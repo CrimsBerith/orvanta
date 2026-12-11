@@ -148,7 +148,7 @@ try {
 
   await fill('#regEmail', email);
   await fill('#regUsername', username);
-  await fill('#regPassword', randomBytes(32).toString('base64url') + 'Aa1!');
+  await fill('#regPassword', randomBytes(48).toString('base64url'));
   await click('#registerBtn');
   await waitFor(() => visible('#createEmpireView'), 'new-account empire setup');
   record('Desktop: registration reaches empire setup', { username });
