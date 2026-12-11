@@ -54,7 +54,7 @@ jobs:
           set -euo pipefail
           cat .orvanta-source-import/part-*.b64 > /tmp/orvanta-rc4-source.b64
           base64 --decode /tmp/orvanta-rc4-source.b64 > /tmp/orvanta-rc4-source.tar.zst
-          echo "f9b1f519507960a4bfd96976188d41255969f430099a22e92824fbf00f3dbf41  /tmp/orvanta-rc4-source.tar.zst" | sha256sum --check
+          echo "298807f98471942fc3685e816313b894e665c197b1dbaf143ffb390ab6c8f0d1  /tmp/orvanta-rc4-source.tar.zst" | sha256sum --check
           tar --zstd -tf /tmp/orvanta-rc4-source.tar.zst > /tmp/orvanta-rc4-source-files.txt
           tar --zstd -xf /tmp/orvanta-rc4-source.tar.zst -C .
           rm -rf .orvanta-source-import
