@@ -31,7 +31,7 @@ const profile = await mkdtemp(join(tmpdir(), 'orvanta-e2e-'));
 const browser = spawn(chromePath(), [
   '--headless=new', '--no-sandbox', '--disable-gpu', '--disable-dev-shm-usage',
   '--no-first-run', '--no-default-browser-check', '--no-proxy-server', '--proxy-bypass-list=*',
-  '--remote-debugging-port=0', '--user-data-dir=' + profile, 'about:blank'
+  '--remote-debugging-port=9222', '--remote-debugging-address=127.0.0.1', '--user-data-dir=' + profile, 'about:blank'
 ], { stdio: ['ignore', 'pipe', 'pipe'] });
 let output = '';
 let socket;
@@ -53,8 +53,18 @@ try {
     stream.setEncoding('utf8');
     stream.on('data', (chunk) => { output += chunk; });
   }
-  await waitFor(() => /DevTools listening on ws:\/\/127\.0\.0\.1:(\d+)\//.test(output), 'Chromium DevTools startup', 15_000);
-  const port = Number(output.match(/DevTools listening on ws:\/\/127\.0\.0\.1:(\d+)\//)[1]);
+  const port = 9222;
+  try {
+    await waitFor(async () => {
+      if (browser.exitCode !== null) throw new Error('Chrome exited before DevTools was ready: ' + output.slice(-3000));
+      const response = await fetch('http://127.0.0.1:' + port + '/json/version');
+      if (!response.ok) return false;
+      const details = await response.json();
+      return typeof details.webSocketDebuggerUrl === 'string' && details.webSocketDebuggerUrl.length > 0;
+    }, 'Chromium DevTools HTTP endpoint', 20_000);
+  } catch (error) {
+    throw new Error(error.message + '; Chrome output: ' + (output.slice(-3000) || '(no stdout/stderr)'));
+  }
   const targetResponse = await fetch('http://127.0.0.1:' + port + '/json/new?about:blank', { method: 'PUT' });
   if (!targetResponse.ok) throw new Error('Unable to create Chromium tab (HTTP ' + targetResponse.status + ').');
   const target = await targetResponse.json();
