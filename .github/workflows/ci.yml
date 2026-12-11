@@ -1,0 +1,161 @@
+name: ORVANTA CI and staging verification
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify-postgres-staging:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: orvanta_test
+          POSTGRES_USER: orvanta_test
+          POSTGRES_PASSWORD: orvanta_test_password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U orvanta_test -d orvanta_test"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 20
+    env:
+      NODE_ENV: test
+      PORT: 3000
+      APP_ORIGIN: http://127.0.0.1:3000
+      DATABASE_URL: postgres://orvanta_test:orvanta_test_password@127.0.0.1:5432/orvanta_test
+      COOKIE_SECURE: "false"
+      RUN_WORKER_IN_API: "false"
+      PAYMENT_MODE: simulated
+      ALLOW_SIMULATED_PAYMENTS: "true"
+      DB_POOL_MAX: 15
+      DB_CONNECTION_TIMEOUT_MS: 5000
+      DB_STATEMENT_TIMEOUT_MS: 15000
+      DB_QUERY_TIMEOUT_MS: 20000
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Resolve dependencies and generate lockfile
+        run: npm install --no-audit --no-fund
+
+      - name: Static checks and unit suite
+        run: npm run verify
+
+      - name: Apply all PostgreSQL migrations
+        run: npm run db:migrate
+
+      - name: Start API
+        shell: bash
+        run: |
+          npm start > /tmp/orvanta-api.log 2>&1 &
+          echo $! > /tmp/orvanta-api.pid
+
+      - name: Start separate game worker
+        shell: bash
+        run: |
+          npm run worker > /tmp/orvanta-worker.log 2>&1 &
+          echo $! > /tmp/orvanta-worker.pid
+
+      - name: Wait for database, schema and worker readiness
+        run: npm run wait:ready
+
+      - name: Two-account staging smoke journey
+        env:
+          BASE_URL: http://127.0.0.1:3000
+          ORVANTA_STAGING_SMOKE_CONFIRM: YES
+          REPORT_PATH: artifacts/staging-smoke.json
+        run: |
+          mkdir -p artifacts
+          npm run test:staging
+
+      - name: Short read-load baseline
+        env:
+          BASE_URL: http://127.0.0.1:3000
+          ORVANTA_STAGING_LOAD_CONFIRM: YES
+          VUS: 5
+          DURATION_SECONDS: 15
+          MAX_ERROR_RATE: 0.02
+          MAX_P95_MS: 5000
+          REPORT_PATH: artifacts/ci-load-baseline.json
+        run: npm run test:load
+
+      - name: Configure PostgreSQL 16 client tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          client_bin="$RUNNER_TEMP/postgres16-client-bin"
+          mkdir -p "$client_bin"
+          for tool in pg_dump pg_restore psql createdb; do
+            cat > "$client_bin/$tool" <<'WRAPPER'
+          #!/usr/bin/env bash
+          set -Eeuo pipefail
+          tool="${0##*/}"
+          exec docker run --rm --network host \
+            --user "$(id -u):$(id -g)" \
+            -e PGPASSWORD \
+            -v "$GITHUB_WORKSPACE:$GITHUB_WORKSPACE" \
+            -v /tmp:/tmp \
+            -w "$GITHUB_WORKSPACE" \
+            postgres:16-alpine "$tool" "$@"
+          WRAPPER
+            chmod 0755 "$client_bin/$tool"
+          done
+          export PATH="$client_bin:$PATH"
+          echo "$client_bin" >> "$GITHUB_PATH"
+          pg_dump --version
+          pg_restore --version
+          psql --version
+          createdb --version
+
+      - name: Create isolated disposable restore database
+        env:
+          PGPASSWORD: orvanta_test_password
+        run: createdb --host 127.0.0.1 --username orvanta_test orvanta_restore
+
+      - name: PostgreSQL backup, restore and data-parity drill
+        env:
+          RESTORE_DATABASE_URL: postgres://orvanta_test:orvanta_test_password@127.0.0.1:5432/orvanta_restore
+          ORVANTA_SOURCE_IS_STAGING: YES
+          ORVANTA_BACKUP_RESTORE_CONFIRM: YES
+          BACKUP_DIR: /tmp/orvanta-backup-restore-drill
+        run: |
+          mkdir -p artifacts
+          status=0
+          npm run test:backup-restore || status=$?
+          cp /tmp/orvanta-backup-restore-drill/orvanta-restore-drill-*.txt artifacts/backup-restore-drill.txt 2>/dev/null || true
+          exit "$status"
+
+      - name: Build immutable application image
+        run: docker build --pull -t orvanta:${{ github.sha }} .
+
+      - name: Capture service logs
+        if: always()
+        run: |
+          mkdir -p artifacts
+          cat /tmp/orvanta-api.log > artifacts/api.log 2>/dev/null || true
+          cat /tmp/orvanta-worker.log > artifacts/worker.log 2>/dev/null || true
+          docker compose config > artifacts/compose-config.txt 2>&1 || true
+
+      - name: Upload verification evidence and generated lockfile
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: orvanta-ci-evidence-${{ github.run_number }}
+          path: |
+            artifacts/
+            package-lock.json
+          if-no-files-found: warn
+          retention-days: 14
