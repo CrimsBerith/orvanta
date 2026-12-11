@@ -18,14 +18,20 @@ test('CI provisions PostgreSQL and runs migration, API, worker, smoke, load and 
   for (const fragment of [
     'postgres:16-alpine', 'npm run verify', 'npm run db:migrate', 'npm start',
     'npm run worker', 'npm run wait:ready', 'npm run test:staging', 'npm run test:load',
-    'docker build --pull', 'actions/upload-artifact@v4'
+    'docker build --pull'
   ]) assert.ok(workflow.includes(fragment), `CI workflow missing ${fragment}`);
+  const actionRefs = [...workflow.matchAll(/^\s+uses:\s*([^\s#]+)/gm)].map((match) => match[1]);
+  assert.ok(actionRefs.includes('actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02'));
+  for (const actionRef of actionRefs) {
+    assert.match(actionRef, /^actions\/[^@]+@[a-f0-9]{40}$/i, `GitHub Action is not pinned to a commit: ${actionRef}`);
+  }
 });
 
 test('smoke harness has explicit consent, remote HTTPS guard and two-player idempotency/concurrency flows', () => {
   const smoke = read('scripts/staging-smoke.mjs');
   assert.ok(smoke.includes("ORVANTA_STAGING_SMOKE_CONFIRM !== 'YES'"));
-  assert.ok(smoke.includes("url.protocol === 'http:'"));
+  assert.ok(smoke.includes('createStagingTarget(baseUrl)'));
+  assert.ok(smoke.includes('stagingTarget.apiUrl(path)'));
   assert.ok(smoke.includes('/api/auth/register'));
   assert.ok(smoke.includes('/api/npc/contracts/asterion_convoy_escort/launch'));
   assert.ok(smoke.includes('Promise.allSettled'));
