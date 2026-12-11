@@ -1,4 +1,5 @@
 import { spawn, spawnSync } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
 import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -29,7 +30,7 @@ function chromePath() {
 
 const profile = await mkdtemp(join(tmpdir(), 'orvanta-e2e-'));
 const browser = spawn(chromePath(), [
-  '--headless=new', '--no-sandbox', '--disable-gpu', '--disable-dev-shm-usage',
+  '--headless=new', '--disable-gpu', '--disable-dev-shm-usage',
   '--no-first-run', '--no-default-browser-check', '--no-proxy-server', '--proxy-bypass-list=*',
   '--remote-debugging-port=9222', '--remote-debugging-address=127.0.0.1', '--user-data-dir=' + profile, 'about:blank'
 ], { stdio: ['ignore', 'pipe', 'pipe'] });
@@ -147,7 +148,7 @@ try {
 
   await fill('#regEmail', email);
   await fill('#regUsername', username);
-  await fill('#regPassword', 'Orvanta.E2E!2026');
+  await fill('#regPassword', randomBytes(32).toString('base64url') + 'Aa1!');
   await click('#registerBtn');
   await waitFor(() => visible('#createEmpireView'), 'new-account empire setup');
   record('Desktop: registration reaches empire setup', { username });
