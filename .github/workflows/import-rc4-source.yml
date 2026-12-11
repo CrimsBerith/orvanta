@@ -124,6 +124,7 @@ jobs:
           WRAPPER
             chmod 0755 "$client_bin/$tool"
           done
+          export PATH="$client_bin:$PATH"
           echo "$client_bin" >> "$GITHUB_PATH"
           pg_dump --version
           pg_restore --version
