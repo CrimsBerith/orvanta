@@ -2,7 +2,7 @@
 
 ORVANTA is a browser-based, 2D-first persistent space strategy game prototype. The visual direction remains deep navy space, cyan/turquoise highlights and restrained gold. The browser is a presentation layer; economy, queues, missions, combat and strategic outcomes are server-authoritative.
 
-> **Release status:** v1.0.0-rc.4 is a staging candidate only. The local suite passes (129 tests), and PostgreSQL-backed migration/smoke/load/backup-restore/Docker checks are configured in GitHub Actions, but no successful CI run or provisioned staging deployment is evidenced by this package. Do not use it for public production.
+> **Release status:** v1.0.0-rc.4 is a staging candidate only. The repository now contains the complete source tree and a passing PostgreSQL-backed GitHub Actions run (132/132 tests, migrations, API/worker readiness, two-account smoke, short load baseline, backup/restore parity and Docker build). This is CI evidence on an ephemeral runner, not a deployed persistent staging environment or production approval. Do not use it for public production.
 
 ## Game scope carried forward from v0.9.0
 
@@ -65,9 +65,9 @@ npm run worker    # terminal 2: game worker
 npm test
 ```
 
-The current automated suite includes the full v0.9 regression coverage plus v1.0 runtime/release checks. Run `npm run verify` for static checks and unit tests. The current `.github/workflows/ci.yml` pipeline adds a PostgreSQL-backed two-account HTTP smoke journey, concurrent trade acceptance test, short authenticated load baseline, isolated backup/restore drill with row-count parity, and Docker image build. These live checks are configured in CI; a successful CI run has not yet been evidenced in this authoring environment.
+The current automated suite includes the full v0.9 regression coverage plus v1.0 runtime/release checks. Run `npm run verify` for static checks and unit tests. The `.github/workflows/ci.yml` pipeline adds PostgreSQL-backed migrations, API/worker readiness, a two-account HTTP smoke journey, a short authenticated load baseline, an isolated backup/restore drill with six-table row-count parity, and a Docker image build. A successful run was recorded on 2026-12-11: [GitHub Actions run 48827778462](https://github.com/CrimsBerith/orvanta/actions/runs/48827778462).
 
-These checks do not replace live database testing. PostgreSQL migration execution, authenticated HTTP/DB transactions, cross-account concurrency, worker retries and full browser E2E have not been executed against a provisioned PostgreSQL staging instance in this environment. They are mandatory before a public release.
+The successful CI run exercised PostgreSQL migrations, API/worker readiness, authenticated two-account HTTP flows, a short read-load baseline, backup/restore into a separate disposable PostgreSQL database, and Docker image build. It ran on an ephemeral CI environment; a persistent deployed staging environment, extended cross-account concurrency and worker-restart testing, full browser E2E, larger load and soak tests remain mandatory before public release.
 
 ## Strategic API routes
 
@@ -149,7 +149,7 @@ Season length is 90 days. Player and alliance score tables rotate; sector influe
 - Megastructures: 3
 - Season length: 90 days
 - NPCs: exactly three fixed scripted neighbors; no external AI
-- Live PostgreSQL / HTTP / full browser E2E: configured in CI but not yet evidenced in this authoring session; v1.0 release candidate is staging-only
+- Live PostgreSQL / HTTP: successfully exercised in GitHub Actions run 48827778462; full browser E2E remains open; v1.0 release candidate is staging-only
 - UI: responsive browser SPA; 2D-first dark-galaxy theme
 - NPCs: exactly three fixed scripted neighbors; no external AI/LLM
 - Production payments: disabled until verified payment provider adapter exists
@@ -186,7 +186,7 @@ Run `npm run verify` for static checks plus the automated test suite. This does 
 - `scripts/restore-invariants.sql` fails the drill if the required runtime migration is absent, resource or wallet balances are negative, or the heartbeat table is missing.
 - After restore, row counts for `schema_migrations`, `users`, `empires`, `planets`, `wallets` and `wallet_ledger` must match the source database.
 - GitHub Actions now provisions a separate disposable PostgreSQL restore database and runs the real dump/restore/parity drill after the two-account smoke and read-load baseline. The report is attached to CI evidence; the dump remains in the ephemeral runner temp directory.
-- The local verification suite passes 129/129 tests, including six focused backup/restore guard tests. The CI step is configured but has not run in this authoring session. A successful GitHub Actions run and report review are still required to close the gate.
+- The current verification suite passes 132/132 tests, including focused backup/restore guard coverage. GitHub Actions run [48827778462](https://github.com/CrimsBerith/orvanta/actions/runs/48827778462) passed migrations, readiness, two-account smoke, short load, PostgreSQL 16 backup/restore parity and Docker build. This closes the RC4 CI evidence gate only; it does not constitute a persistent staging deployment or public-release approval.
 - The drill requires `ORVANTA_SOURCE_IS_STAGING=YES` and `ORVANTA_BACKUP_RESTORE_CONFIRM=YES`; source and restore database names must differ. The restore target is destructively cleaned by `pg_restore --clean`, so it must be disposable and must never be production.
 - Backups are created with restrictive local file permissions. Disk encryption, off-site replication, retention, key management and restore access controls remain infrastructure responsibilities.
 

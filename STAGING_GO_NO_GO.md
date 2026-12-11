@@ -1,36 +1,48 @@
 # ORVANTA — Staging Go / No-Go Checklist
 
-A release owner must assign an individual and attach evidence to each item. A checked box without an evidence URL, CI run ID, log reference or approval record does not count as complete.
+A checked item must have a run URL, artifact, deployment record, log reference or approval record. Passing CI on an ephemeral runner is not the same as a persistent staging deployment.
 
-| Gate | Owner role | Evidence | Status |
+## Completed evidence — 2026-12-11
+
+| Gate | Evidence | Status |
+|---|---|---|
+| Complete source tree in GitHub | `main` includes `src/`, `migrations/`, `tests/`, `scripts/`, `public/`, docs and package lock | PASS |
+| Static verifier and unit suite | Run 48827778462: 132 passed, 0 failed, 0 skipped | PASS |
+| PostgreSQL 16 migrations 001–011 | Run 48827778462 | PASS |
+| API and separate worker readiness | Run 48827778462 | PASS |
+| Two-account authenticated smoke | Run 48827778462 | PASS |
+| Short authenticated load baseline | 5 VUs / 15 sec; 11,640 requests; 0 errors; p95 21.5 ms | PASS |
+| Isolated PostgreSQL backup/restore | Separate disposable database; six-table row-count parity | PASS |
+| Docker image build | Run 48827778462 | PASS |
+| Real payments disabled in RC | Runtime configuration and tests | READY |
+
+Primary evidence: [GitHub Actions run 48827778462](https://github.com/CrimsBerith/orvanta/actions/runs/48827778462). Source import and expansion evidence: [run 48827416201](https://github.com/CrimsBerith/orvanta/actions/runs/48827416201).
+
+## Remaining gates
+
+| Gate | Owner role | Required evidence | Status |
 |---|---|---|---|
-| Lockfile generated and committed | Release engineer | CI artifact exists; Git commit still required | OPEN |
-| Dependencies and container image scanned | Security/DevOps | Scan report + image digest | OPEN |
-| PostgreSQL 15+ provisioned separately from production | DevOps | Environment record | OPEN |
-| Migrations 001–011 applied cleanly | Backend/DB | PostgreSQL 16 migration workflow configured; successful CI run log still required | OPEN |
-| API liveness and readiness return expected values | DevOps | Automated readiness waiter configured; successful CI HTTP output still required | OPEN |
-| Worker heartbeat stays fresh through restart | Backend/DevOps | Worker log + DB heartbeat | OPEN |
-| Two-account core E2E journeys pass | QA | Two-account smoke script configured; successful CI report still required | OPEN |
-| Trade escrow, refunds and PvP concurrency pass | QA/Backend | Concurrent trade double-accept assertion configured; PvP/escrow race evidence remains required | OPEN |
-| Backup restored into isolated database | DBA/DevOps | CI/staging restore report plus post-restore app smoke | OPEN |
-| 50-user load and six-hour soak pass | QA/DevOps | Short CI read-load baseline configured; 50-user and six-hour soak evidence still required | OPEN |
-| Shared edge rate limit configured | Security/DevOps | Config + abuse test | OPEN |
-| Player report/block/appeal/support procedure tested | Community Ops | Moderation test record | OPEN |
-| Privacy, terms, retention and legal review approved | Legal/Product | Approval record | OPEN |
-| Real payments remain disabled in RC | Product/Backend | Runtime config + test | READY |
-
-## RC2 automation update
-
-A GitHub Actions workflow now provisions a disposable PostgreSQL 16 service and wires migration, readiness, two-account HTTP smoke, concurrent player-trade acceptance, short read-load baseline and Docker build checks. The workflow has not run in this authoring environment; the configured tests are not treated as passing until a successful CI run and its artifact are reviewed.
+| Persistent isolated staging deployment | DevOps | Environment URL, deploy record, secrets and rollback plan | OPEN |
+| Container/dependency security scan | Security/DevOps | Scanner report, remediation and immutable image digest | OPEN |
+| Browser E2E across desktop/mobile | QA | Playwright/Cypress report and screenshots/videos | OPEN |
+| Extended trade/PvP/escrow/alliance concurrency | QA/Backend | Multi-account race tests and database invariant report | OPEN |
+| 50/200-user load and six-hour soak | QA/DevOps | Load/soak metrics, resource profile and error budget | OPEN |
+| Worker restart/recovery and queue durability | Backend/DevOps | Restart/failure injection logs and recovery evidence | OPEN |
+| Application smoke against restored database | QA/DBA | Restore target booted by app; core user journey passes | OPEN |
+| Backup encryption, off-site replication and retention | DBA/DevOps | Infrastructure configuration and restore access controls | OPEN |
+| Shared edge rate limiting and abuse controls | Security/DevOps | Proxy/Redis configuration and abuse tests | OPEN |
+| Player report/block/sanction/appeal tooling | Community Ops/Product | Working UI/staff process, audit logs and test record | OPEN |
+| Privacy, terms, data retention and legal review | Legal/Product | Approved policies and sign-off | OPEN |
+| Player support and incident-response ownership | Community Ops | Named owners, escalation path and response runbook | OPEN |
 
 ## Decision rule
 
 - Any unresolved P0/P1 bug: NO-GO.
 - Any data/resource/ledger invariant failure: NO-GO.
-- Any missing database, backup, concurrency or worker evidence: NO-GO for invited alpha.
-- Any missing moderation/privacy/legal review: NO-GO for public launch.
-- Public launch requires all release checklist gates to be closed and separately approved.
+- Missing persistent staging, browser E2E, concurrency or worker-recovery evidence: NO-GO for invited alpha.
+- Missing security, moderation, privacy or legal approval: NO-GO for public launch.
+- Public launch requires all applicable release checklist gates to be closed and independently approved.
 
-## RC4 backup/restore evidence
+## Restore-drill boundary
 
-A guarded operator drill is available as `npm run test:backup-restore`. GitHub Actions now creates a second disposable PostgreSQL database and invokes the real `pg_dump`/`pg_restore` flow after staging smoke/load checks. The drill checks schema/runtime invariants and row-count parity across migrations, users, empires, planets, wallets and wallet ledger. The workflow configuration and local test do not constitute a successful live run. Keep the gate OPEN until a successful CI/staging restore report is reviewed and an application smoke test against the restored database is recorded.
+The successful CI drill created a permission-restricted PostgreSQL custom-format dump in the ephemeral runner, restored it to a separate disposable database, checked runtime invariants and compared row counts for `schema_migrations`, `users`, `empires`, `planets`, `wallets` and `wallet_ledger`. This does not verify off-site replication, encryption/key management, production retention, or a full application smoke journey against the restored DB.
