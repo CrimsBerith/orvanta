@@ -17,7 +17,7 @@
 
 ## Automated CI evidence
 
-Successful independent PostgreSQL-backed CI run: [48827778462](https://github.com/CrimsBerith/orvanta/actions/runs/48827778462).
+Successful full PostgreSQL-backed and Chromium browser CI run: [48836438349](https://github.com/CrimsBerith/orvanta/actions/runs/48836438349).
 
 - [x] Static checks and full unit suite: 132 passed, 0 failed, 0 skipped.
 - [x] PostgreSQL 16 migrations 001–011.
@@ -27,12 +27,14 @@ Successful independent PostgreSQL-backed CI run: [48827778462](https://github.co
 - [x] Disposable PostgreSQL backup/restore with row-count parity across six core tables.
 - [x] Docker application image build.
 - [x] CI verification artifact uploaded.
+- [x] Chromium browser smoke: 11/11 checks passed across 1440×1000 desktop and 390×844 mobile; registration, empire creation, five main navigation panels, refresh/logout, and no horizontal overflow.
+- [x] Browser JSON report and screenshot uploaded in [CI artifact 16550827652](https://github.com/CrimsBerith/orvanta/actions/runs/48836438349/artifacts/16550827652).
 
 ## Operations and deeper QA still required
 
 - [ ] Deploy to a persistent isolated staging environment with owned secrets and monitoring.
 - [x] Chromium CDP core browser journey (registration, empire creation, key navigation, refresh/logout and 390px responsive check) wired into CI.
-- [ ] Successful browser E2E run and screenshot/report artifact reviewed.
+- [x] Core Chromium browser smoke and screenshot/report reviewed in [CI run 48836438349](https://github.com/CrimsBerith/orvanta/actions/runs/48836438349).
 - [ ] Full gameplay browser E2E for economy, combat, alliance, trade and mission interactions.
 - [ ] Run broader trade escrow, refund, PvP, alliance and worker-restart concurrency tests.
 - [ ] Complete 50/200-user load profiles and a six-hour soak.
