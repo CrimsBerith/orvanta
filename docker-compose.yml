@@ -1,0 +1,63 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: orvanta-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: orvanta
+      POSTGRES_USER: orvanta
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-orvanta_dev_password}
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - orvanta_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U orvanta -d orvanta"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  api:
+    build: .
+    container_name: orvanta-api
+    restart: unless-stopped
+    command: ["npm", "start"]
+    environment:
+      NODE_ENV: development
+      PORT: 3000
+      APP_ORIGIN: http://localhost:3000
+      DATABASE_URL: postgres://orvanta:${POSTGRES_PASSWORD:-orvanta_dev_password}@postgres:5432/orvanta
+      COOKIE_SECURE: "false"
+      RUN_WORKER_IN_API: "false"
+      PAYMENT_MODE: simulated
+      ALLOW_SIMULATED_PAYMENTS: "true"
+    ports:
+      - "127.0.0.1:3000:3000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/health/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+  worker:
+    build: .
+    container_name: orvanta-worker
+    restart: unless-stopped
+    command: ["npm", "run", "worker"]
+    environment:
+      NODE_ENV: development
+      DATABASE_URL: postgres://orvanta:${POSTGRES_PASSWORD:-orvanta_dev_password}@postgres:5432/orvanta
+      COOKIE_SECURE: "false"
+      RUN_WORKER_IN_API: "false"
+      PAYMENT_MODE: simulated
+      ALLOW_SIMULATED_PAYMENTS: "true"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+volumes:
+  orvanta_pgdata:

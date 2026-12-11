@@ -1,0 +1,13 @@
+node_modules
+.env
+.env.*
+!.env.staging.example
+*.log
+coverage/
+.git/
+.github/
+tests/
+scripts/
+docs/
+artifacts/
+*.md

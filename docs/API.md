@@ -1,0 +1,262 @@
+# ORVANTA v1.0.0-rc.2 API Reference
+
+All JSON routes are same-origin. Authentication uses the `orvanta_session` HttpOnly cookie. Mutating requests with an Origin header must match `APP_ORIGIN`. Public account data never includes email, password hashes, session tokens or wallet internals.
+
+## Public routes
+
+- `GET /api/health/live` — process liveness probe.
+- `GET /api/health/ready` — database/schema/worker readiness probe; expects migration `011_runtime_readiness` and worker heartbeat within 30 seconds.
+- `GET /api/health` — backward-compatible readiness probe.
+- `POST /api/auth/register` — `{ email, username, password }`, password minimum 12 characters. Creates a public profile row using the username as the initial display name.
+- `POST /api/auth/login` — `{ email, password }`.
+- `POST /api/auth/logout`.
+
+## Empire and gameplay routes
+
+- `GET /api/me`.
+- `POST /api/empire` — `{ name, planetType }`; one empire per account.
+- `GET /api/empire` — settles and returns owned empire state.
+- `POST /api/planets/:planetId/buildings` — `{ buildingKey }`.
+- `POST /api/planets/:planetId/ship-jobs` — `{ shipKey, quantity }`.
+- `POST /api/research` — `{ planetId, technologyKey }`.
+- `POST /api/expeditions` — `{ planetId, missionType, destinationCode, shipKey?, shipCount? }`.
+- `GET /api/galaxy/nearby?radius=12` — visible player empires and the three starter NPC neighbors.
+- `GET /api/galaxy/players` — nearby public player empires; includes username and display name, never account credentials.
+- `GET /api/galaxy/npcs` — the three visible fixed scripted NPC neighbors only.
+- `GET /api/galaxy/feed?limit=25` — local public activity feed for the simple NPC neighborhood.
+
+## Player profiles and friends
+
+- `GET /api/social/me` — current player profile and empire summary.
+- `PATCH /api/social/me` — `{ displayName, bio, avatarKey, isPublic }`. Avatar keys: `wanderer`, `pioneer`, `engineer`, `scientist`, `commander`, `merchant`, `explorer`.
+- `GET /api/social/profile/:username` — public profile; hidden profiles are visible only to their owner or accepted friends.
+- `GET /api/social/friends` — `{ friends, incomingRequests, outgoingRequests }`.
+- `POST /api/social/friends/requests` — `{ username }`.
+- `POST /api/social/friends/respond` — `{ username, action: "accept" | "decline" }`.
+- `DELETE /api/social/friends/:username` — remove an accepted friendship.
+- `GET /api/social/blocks` — list players blocked by the current user.
+- `POST /api/social/blocks` — `{ username }`; blocks friend requests and messages.
+- `DELETE /api/social/blocks/:username` — unblock a player.
+
+## Direct messages
+
+- `GET /api/social/inbox` — conversation summaries and unread counts.
+- `GET /api/social/messages/:username?limit=50` — conversation history; accepted friendship is required.
+- `POST /api/social/messages` — `{ toUsername, body }`; requires `Idempotency-Key`, accepted friendship and a 1–2,000 character body.
+- `POST /api/social/messages/:username` — marks messages received from that friend as read.
+
+Messages are player-to-player only. NPC dialogue remains fixed, scripted and separate. There is no LLM or external AI integration.
+
+## Alliances
+
+- `GET /api/alliances?limit=50` — public alliance directory.
+- `POST /api/alliances` — `{ name, tag, description }`; founder automatically becomes `founder`.
+- `GET /api/alliances/me` — current player's alliance, if any.
+- `GET /api/alliances/:allianceId` — public alliance details and member roster.
+- `GET /api/alliances/invitations` — pending invitations for the current player.
+- `POST /api/alliances/:allianceId/invites` — `{ username }`; founders/officers only.
+- `POST /api/alliances/invitations/:inviteId/respond` — `{ action: "accept" | "decline" }`.
+- `POST /api/alliances/leave` — leave current alliance. If the founder leaves, leadership passes to the oldest officer, otherwise the oldest member; an empty alliance is disbanded.
+
+A player can belong to one alliance at a time. Starter member limit is 30. Alliance membership is invitation-based in v0.5; public applications and role-management UI are deferred.
+
+## Player-to-player market
+
+- `GET /api/market/player-offers?limit=50` — open offers from other players.
+- `POST /api/market/player-offers` — `{ planetId, giveResource, giveAmount, wantResource, wantAmount, expiresHours }`; requires `Idempotency-Key`. Allowed resources: `metal`, `crystal`, `isotope`, `data`. Offered resources are removed from the seller's planet and held in escrow.
+- `POST /api/market/player-offers/:offerId/accept` — `{ planetId }`; requires `Idempotency-Key`. The selected planet must belong to the buyer. Both sides' resources and storage capacity are checked in one database transaction.
+- `POST /api/market/player-offers/:offerId/cancel` — seller only; creates a refund claim.
+- `GET /api/market/player-refunds` — pending refund claims.
+- `POST /api/market/player-refunds/:refundId/claim` — `{ planetId }`; claims as much as the selected owned planet can currently store. Any remainder stays claimable.
+
+Expired/cancelled escrow is never silently discarded. The worker creates a refund claim; if storage is full, the player can free capacity and claim it later.
+
+## Rankings
+
+- `GET /api/rankings?category=empire|colonies|research|industry&limit=50` — public empire rankings. The current score is a prototype formula: prestige + colonies × 250 + building levels × 20 + research levels × 50. It is not a monetization ranking and is subject to balance changes.
+
+## Store routes
+
+- `GET /api/store/catalog`.
+- `GET /api/wallet`.
+- `POST /api/store/purchases` — requires `Idempotency-Key`; body `{ productId, planetId }`.
+- `POST /api/dev/topups/:packageId` — development-only DEMO wallet.
+- `POST /api/checkout/session` — unavailable until a real payment provider and webhook verification are implemented.
+
+## Idempotency and concurrency
+
+Mutating message and trade operations require an `Idempotency-Key` between 8 and 120 safe characters. The server returns the original result for a repeated key with the same payload, and returns `409 IDEMPOTENCY_CONFLICT` if the key is reused for a different payload. Trade acceptance, offer escrow and receipt creation are transactional. PostgreSQL row locks serialize competing acceptances of the same offer. PvP target launch limits use a target-scoped advisory transaction lock; attacker empire rows serialize the attacker's active fleet limit.
+
+
+## PvP Combat
+
+All combat state is server-authoritative. Ship counts, fuel, target eligibility, travel timestamps, battle outcomes and loot are calculated by the API/worker, not accepted from the browser.
+
+- `GET /api/combat/targets?limit=60` — public real-player planets near the player's homeworld, with distance, power score, protection and `canAttack`/`reason` fields.
+- `GET /api/combat/fleets?limit=30` — active and recent combat fleet missions owned by the current player.
+- `POST /api/combat/attacks` — requires `Idempotency-Key`; body:
+
+```json
+{
+  "originPlanetId": "<owned-planet-uuid>",
+  "targetPlanetId": "<public-player-planet-uuid>",
+  "ships": { "scout": 2, "interceptor": 0, "fighter": 3, "frigate": 0, "explorer": 0 },
+  "useCombatBoost": false
+}
+```
+
+  A valid `useCombatBoost: true` consumes one unexpired `combat_protocol_charge` and adds at most +5% attack for that one battle. If the fleet is recalled or the target becomes unavailable before battle because of protection, alliance, visibility or account-status changes, the charge is refunded while the entitlement remains valid. Reusing the same idempotency key with a different payload returns `409 IDEMPOTENCY_CONFLICT`.
+- `POST /api/combat/fleets/:missionId/recall` — recalls an outbound fleet before arrival; fuel is not refunded.
+- `GET /api/combat/reports?limit=30` — list battle reports in which the current player participated.
+- `GET /api/combat/reports/:reportId` — view a report accessible to the attacker or defender.
+- `GET /api/combat/cargo-claims` — list unclaimed fleet cargo overflow.
+- `POST /api/combat/cargo-claims/:claimId/claim` — body `{ "planetId": "<owned-planet-uuid>" }`; claims what fits and preserves the remainder.
+- `GET /api/combat/notifications?limit=30` — incoming attack, battle and fleet-return notifications.
+- `POST /api/combat/notifications/:notificationId/read` — marks one notification read.
+
+### Combat eligibility and limits
+
+- Only public real player empires are valid targets; NPCs cannot be attacked.
+- Both the attacker and target must be outside the 72-hour new-empire protection window.
+- Empire power scores must be within a 3:1 ratio.
+- Members of the same alliance cannot attack each other.
+- Same attacker/defender pair cooldown is 30 minutes.
+- A defender can receive up to 12 incoming attack launches in a rolling 24-hour window, including fleets still in transit. A target-scoped PostgreSQL advisory transaction lock serializes this limit.
+- Empire power score includes ships in outbound/returning combat missions, so a dispatched fleet does not temporarily lower the owner's power score.
+- Public empire/profile visibility, active account status, new-player protection, alliance status and the current power band are checked again when the fleet arrives. If the target is no longer eligible, surviving ships return without battle and an unexpired Combat Protocol charge is refunded.
+- An attacker can have five active combat fleets.
+- Fleet size is 1–1,000 ships, maximum 500 of one type. Defender deployment is capped at 1,000, with excess ships held in reserve.
+
+### Main combat error codes
+
+`ATTACKER_PROTECTED`, `TARGET_NOT_FOUND`, `PLAYER_TARGET_REQUIRED`, `SELF_TARGET`, `ALLIED_TARGET`, `NEW_PLAYER_PROTECTION`, `TARGET_TOO_WEAK`, `TARGET_TOO_STRONG`, `TARGET_OUT_OF_RANGE`, `TARGET_COOLDOWN`, `DEFENDER_DAILY_LIMIT`, `ACTIVE_FLEET_LIMIT`, `INSUFFICIENT_SHIPS`, `INSUFFICIENT_FUEL`, `COMBAT_CHARGE_REQUIRED`, `FLEET_NOT_RECALLABLE`, `IDEMPOTENCY_CONFLICT`.
+
+## NPC policy
+
+Exactly three visible starter NPCs remain enabled: Asterion Compact, Helion Exchange and Veyra Survey Union. They are fixed scripted entities with authored messages and a small market board. They do not autonomously construct, research, expand, wage war or simulate human players. No external AI/LLM service is called.
+
+## Planetary defense
+
+- `GET /api/defense/catalog` — static defense structure definitions, costs, build times and per-planet limits.
+- `GET /api/defense/planet?planetId=<uuid>` — the authenticated player's structure inventory and active construction job for one owned planet.
+- `POST /api/defense/build` — `{ "planetId": "<owned-planet-uuid>", "defenseKey": "missile_battery|orbital_turret|shield_generator|drone_swarm", "quantity": 1 }`; costs are charged server-side and one defense construction job may run per planet.
+
+Static defense structures are not mobile ships. They join the defender side during PvP combat and are resolved by the same deterministic combat engine. Shield generators absorb damage but have no attack value. Destroyed structures contribute to wreckage.
+
+## Persistent wreckage and salvage
+
+- `GET /api/wreckage?radius=20` — nearby active debris fields, up to a 40-coordinate-step radius.
+- `GET /api/wreckage/missions?limit=30` — the current player's active and recent salvage missions.
+- `POST /api/wreckage/salvage` — requires `Idempotency-Key`; body `{ "wreckageId": "<field-uuid>", "originPlanetId": "<owned-planet-uuid>", "ships": { "explorer": 1, "frigate": 1 } }`.
+- `GET /api/wreckage/claims` — unclaimed resource overflow from completed salvage operations.
+- `POST /api/wreckage/claims/:claimId/claim` — `{ "planetId": "<owned-planet-uuid>" }`; claims as much as fits and retains the remainder.
+
+Only an Explorer-enabled fleet may salvage. A maximum of 100 ships can join one salvage mission, and an empire can maintain two active salvage missions. Resources are reserved from the field at launch, ships and round-trip isotope are reserved transactionally, and the server worker returns surviving ships and awards recovered materials. Excess rewards enter a partial-claim escrow rather than disappearing. Fields expire after 30 days only when no salvage reservation is active.
+
+Wreckage is created after PvP battles and selected scripted PvE encounters. It is stored at the battle/encounter coordinates and may be discovered by other players. The field is shared; reservations prevent two players from collecting the same material.
+
+## Alliance defense support
+
+Alliance defense deployments let alliance members temporarily station their own ships at another member's planet.
+
+- `GET /api/alliances/defense-eligible-planets` — planets owned by other members of the current player's alliance.
+- `GET /api/alliances/defense-deployments` — deployments where the current player is donor or host.
+- `POST /api/alliances/defense-deployments` — requires `Idempotency-Key`; body `{ "originPlanetId": "<owned-planet-uuid>", "hostPlanetId": "<ally-planet-uuid>", "ships": { "fighter": 5, "frigate": 1 } }`.
+- `POST /api/alliances/defense-deployments/:deploymentId/recall` — donor only; an arrived active fleet begins its return trip.
+
+A player can keep at most three active support deployments and send at most 100 ships per deployment. The support fleet remains owned by the donor, but while stationed it contributes to the host planet's combat defense and power score. Both players must remain in the same alliance. If either leaves or changes alliance, the worker automatically recalls the support fleet. Battle survivors and losses are split between the locally defending fleet and allied support sources without duplicating ships.
+
+## v0.8 operational notes
+
+- Migration `009_wreckage_defense.sql` adds static defenses, persistent wreckage fields, salvage escrow and alliance support deployments.
+- The worker resolves defense construction, salvage missions, wreckage expiry and support fleet arrivals/returns.
+- The UI adds Planetary Defense and Wreckage panels using the same dark navy/cyan 2D-first design.
+- This release has unit and static integration tests, but PostgreSQL migration execution, concurrent multi-account database tests and browser E2E must be performed in a provisioned staging environment before public launch.
+
+## Current limits
+
+- v0.6 adds the first server-resolved PvP loop, timed fleets, battle reports, plunder, salvage, recall and cargo claims on top of the v0.5.1 community systems.
+- This is a first combat implementation, not a production-ready global war simulation. Staging validation, concurrent two-account tests, PostgreSQL migration verification and browser E2E are still required.
+- PostgreSQL migration/API integration and browser E2E must still be run in a provisioned local/staging database. The automated tests in this package are unit/static tests and do not claim live database validation.
+- The development worker currently runs in the API process. Before horizontal API scaling, move it to a singleton/leased worker deployment.
+
+
+## NPC PvE Fleet Contracts
+
+NPC PvE contracts are authored, repeatable missions offered by exactly three starter NPCs: Asterion Compact, Helion Exchange and Veyra Survey Union. They are fixed scripts and server-side deterministic rules. No external AI, LLM or autonomous NPC planner is connected.
+
+- `GET /api/npc/contracts` — returns six available contract definitions, enabled NPC status, travel estimate, remaining daily launches, active count and recent missions.
+- `POST /api/npc/contracts/:contractKey/launch` — requires `Idempotency-Key`; body:
+
+```json
+{
+  "originPlanetId": "<owned-planet-uuid>",
+  "ships": { "scout": 1, "fighter": 2 }
+}
+```
+
+  The server validates the contract's minimum fleet and the 100-ship PvE cap, reserves ships from the origin planet, charges round-trip isotope fuel, stores a server seed and schedules the mission. A repeated idempotency key with the same payload returns the original mission; a different payload returns `409 IDEMPOTENCY_CONFLICT`.
+- `GET /api/npc/contracts/missions?limit=30` — active and recent missions belonging to the player.
+- `GET /api/npc/contracts/missions/:missionId` — one mission belonging to the current player.
+- `GET /api/npc/contracts/reward-claims` — reward overflow awaiting collection.
+- `POST /api/npc/contracts/reward-claims/:claimId/claim` — body `{ "planetId": "<owned-planet-uuid>" }`; transfers as much as fits and retains the remainder for a later claim.
+
+Limits: at most two active contracts per empire, and at most three launches of each contract per rolling 24 hours. Contracts include escort, recovery, survey and combat. NPC combat uses the shared seeded combat simulator. Ships return to the origin planet after resolution; destroyed ships are removed and surviving ships are restored. The mission duration includes outbound travel, scripted operation time and return travel.
+
+Reward overflow is never discarded. The resolver inserts one unique claim per mission in the same transaction as mission completion. Claiming is transactional, ownership-checked and capacity-aware.
+
+## v0.9 — Sector control, megastructures and seasons
+
+All routes below require an authenticated player session.
+
+### Strategic sectors
+
+- `GET /api/sectors` — returns sector definitions, control, influence leaders, counts and the current player's home coordinates.
+- `GET /api/sectors/:sectorKey` — returns the sector, systems, influence ranking and projects.
+- `GET /api/sectors/operations?limit=30` — returns the current player's recent sector operations.
+- `POST /api/sectors/operations` — requires `Idempotency-Key`; request body:
+
+```json
+{
+  "originPlanetId": "<owned-planet-uuid>",
+  "sectorKey": "haven-core",
+  "operationType": "survey",
+  "ships": { "scout": 2, "explorer": 1 }
+}
+```
+
+`patrol` requires at least one Interceptor, Fighter or Frigate. `survey` requires at least one Scout or Explorer. A player may have at most two active sector operations per empire. Maximum distance is 40 Manhattan steps to the selected sector center. The server reserves ships, charges round-trip isotope and schedules the operation. Ships return when the operation resolves.
+
+### Megastructures
+
+- `GET /api/megastructures?sectorKey=haven-core` — lists projects and contribution counts.
+- `POST /api/megastructures` — founder/officer only; alliance must control the target sector. Body: `{ "sectorKey": "haven-core", "projectType": "research_array" }`.
+- `POST /api/megastructures/:projectId/contributions` — requires `Idempotency-Key`; body:
+
+```json
+{
+  "planetId": "<owned-planet-uuid>",
+  "resources": { "metal": 10000, "crystal": 5000, "isotope": 1000, "data": 100 }
+}
+```
+
+Only members of the project alliance can contribute. Resource amounts are integer and cannot exceed the outstanding project requirement. The project enters construction automatically when fully funded.
+
+### Seasons
+
+- `GET /api/seasons/current`
+- `GET /api/seasons/leaderboard?category=players&limit=50`
+- `GET /api/seasons/leaderboard?category=alliances&limit=50`
+
+Seasons last 90 days. Seasonal scores rotate; sector influence and operational megastructures persist. A sector operation started by a player who leaves their original alliance before completion does not award influence to that former alliance.
+
+## Runtime operations
+
+- Run API: `npm start`
+- Run worker: `npm run worker`
+- Apply migrations: `npm run db:migrate`
+- Run tests: `npm test`
+
+The API must not run the game worker in production. The worker uses a transaction-scoped PostgreSQL advisory lock and updates `service_heartbeats` on successful cycles. The migration runner holds a separate session advisory lock.
+
+Production state-changing requests require an `Origin` header exactly matching `APP_ORIGIN`. Production configuration requires HTTPS, secure cookies, a separate worker and disabled payments. Simulated Orbits top-ups are development-only.

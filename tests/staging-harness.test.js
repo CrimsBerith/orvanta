@@ -1,0 +1,52 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+
+const root = process.cwd();
+const read = (name) => readFileSync(new URL(`../${name}`, import.meta.url), 'utf8');
+
+test('package exposes explicit staging and load verification commands', () => {
+  const pkg = JSON.parse(read('package.json'));
+  assert.equal(pkg.scripts['test:staging'], 'node scripts/staging-smoke.mjs');
+  assert.equal(pkg.scripts['test:load'], 'node scripts/staging-load.mjs');
+  assert.equal(pkg.scripts['wait:ready'], 'node scripts/wait-for-ready.mjs');
+  assert.equal(pkg.version, read('VERSION').trim());
+});
+
+test('CI provisions PostgreSQL and runs migration, API, worker, smoke, load and image build', () => {
+  const workflow = read('.github/workflows/ci.yml');
+  for (const fragment of [
+    'postgres:16-alpine', 'npm run verify', 'npm run db:migrate', 'npm start',
+    'npm run worker', 'npm run wait:ready', 'npm run test:staging', 'npm run test:load',
+    'docker build --pull', 'actions/upload-artifact@v4'
+  ]) assert.ok(workflow.includes(fragment), `CI workflow missing ${fragment}`);
+});
+
+test('smoke harness has explicit consent, remote HTTPS guard and two-player idempotency/concurrency flows', () => {
+  const smoke = read('scripts/staging-smoke.mjs');
+  assert.ok(smoke.includes("ORVANTA_STAGING_SMOKE_CONFIRM !== 'YES'"));
+  assert.ok(smoke.includes("url.protocol === 'http:'"));
+  assert.ok(smoke.includes('/api/auth/register'));
+  assert.ok(smoke.includes('/api/npc/contracts/asterion_convoy_escort/launch'));
+  assert.ok(smoke.includes('Promise.allSettled'));
+  assert.ok(smoke.includes('exactly one concurrent acceptance should win'));
+  assert.ok(smoke.includes('idempotent replay'));
+});
+
+test('load harness caps concurrency and duration and records useful latency/error metrics', () => {
+  const load = read('scripts/staging-load.mjs');
+  assert.ok(load.includes('Math.min(100'));
+  assert.ok(load.includes('Math.min(3600'));
+  assert.ok(load.includes('p50'));
+  assert.ok(load.includes('p95'));
+  assert.ok(load.includes('p99'));
+  assert.ok(load.includes('errorRate'));
+  assert.ok(load.includes("ORVANTA_STAGING_LOAD_CONFIRM !== 'YES'"));
+});
+
+test('container build is lockfile-driven and non-root', () => {
+  const dockerfile = read('Dockerfile');
+  assert.ok(dockerfile.includes('COPY package.json package-lock.json ./'));
+  assert.ok(dockerfile.includes('npm ci --omit=dev'));
+  assert.ok(dockerfile.includes('USER node'));
+});

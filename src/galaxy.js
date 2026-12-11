@@ -1,0 +1,182 @@
+import { pool, withTransaction } from './db.js';
+import { NPC_PRESENTATION_LABEL } from './npc-roster.js';
+import { HttpError } from './errors.js';
+
+export async function getNearbyGalaxy(userId, radius = 12) {
+  const safeRadius = Math.max(2, Math.min(20, Number(radius) || 12));
+  const home = await pool.query(
+    `SELECT e.id AS empire_id,e.name AS empire_name,p.id AS planet_id,p.system_x,p.system_y,p.planet_slot
+       FROM empires e JOIN planets p ON p.id=e.home_planet_id
+      WHERE e.user_id=$1 AND e.owner_type='player'`,
+    [userId]
+  );
+  if (!home.rowCount) {
+    const error = new Error('Create your empire first.'); error.status = 409; error.code = 'EMPIRE_REQUIRED'; throw error;
+  }
+  const center = home.rows[0];
+  const result = await pool.query(
+    `SELECT gs.system_x,gs.system_y,gs.name AS system_name,gs.sector_name,gs.star_class,gs.danger_level,
+            p.id AS planet_id,p.name AS planet_name,p.planet_type,p.planet_slot,
+            e.id AS empire_id,e.name AS empire_name,e.owner_type,
+            np.handle AS npc_handle,np.archetype AS npc_archetype,np.tagline AS npc_tagline,
+            COALESCE(er.relation_score,0) AS relation_score,COALESCE(er.relation_status,'unknown') AS relation_status
+       FROM galaxy_systems gs
+       LEFT JOIN planets p ON p.system_x=gs.system_x AND p.system_y=gs.system_y
+         AND EXISTS (
+           SELECT 1 FROM empires visible_owner
+           LEFT JOIN npc_profiles visible_npc ON visible_npc.empire_id=visible_owner.id
+           WHERE visible_owner.id=p.empire_id AND visible_owner.public_visibility=TRUE
+             AND (visible_owner.owner_type='player'
+               OR (visible_owner.owner_type='npc' AND visible_npc.enabled=TRUE AND visible_npc.is_starter_npc=TRUE))
+         )
+       LEFT JOIN empires e ON e.id=p.empire_id AND e.public_visibility=TRUE
+       LEFT JOIN npc_profiles np ON np.empire_id=e.id AND e.owner_type='npc' AND np.enabled=TRUE AND np.is_starter_npc=TRUE
+       LEFT JOIN empire_relations er ON er.source_empire_id=$1 AND er.target_empire_id=e.id
+      WHERE gs.system_x BETWEEN $2 AND $3 AND gs.system_y BETWEEN $4 AND $5
+      ORDER BY abs(gs.system_x-$6)+abs(gs.system_y-$7),gs.system_x,gs.system_y,p.planet_slot
+      LIMIT 15000`,
+    [center.empire_id, Number(center.system_x) - safeRadius, Number(center.system_x) + safeRadius,
+      Number(center.system_y) - safeRadius, Number(center.system_y) + safeRadius,
+      center.system_x, center.system_y]
+  );
+  const systems = new Map();
+  for (const row of result.rows) {
+    const key = `${row.system_x}:${row.system_y}`;
+    if (!systems.has(key)) {
+      systems.set(key, {
+        x: row.system_x, y: row.system_y, name: row.system_name,
+        sector: row.sector_name, starClass: row.star_class, dangerLevel: row.danger_level, planets: []
+      });
+    }
+    if (row.planet_id) {
+      systems.get(key).planets.push({
+        id: row.planet_id, name: row.planet_name, type: row.planet_type, slot: row.planet_slot,
+        empire: row.empire_id ? {
+          id: row.empire_id, name: row.empire_name, ownerType: row.owner_type,
+          isNpc: row.owner_type === 'npc', npcHandle: row.npc_handle,
+          archetype: row.npc_archetype, tagline: row.npc_tagline,
+          relationScore: Number(row.relation_score), relationStatus: row.relation_status
+        } : null
+      });
+    }
+  }
+  return {
+    center: { x: Number(center.system_x), y: Number(center.system_y), empireName: center.empire_name },
+    radius: safeRadius,
+    systems: [...systems.values()],
+    counts: {
+      systems: systems.size,
+      occupiedPlanets: [...systems.values()].reduce((sum, system) => sum + system.planets.length, 0),
+      npcEmpires: [...systems.values()].reduce((sum, system) => sum + system.planets.filter((planet) => planet.empire?.isNpc).length, 0),
+      playerEmpires: [...systems.values()].reduce((sum, system) => sum + system.planets.filter((planet) => planet.empire?.ownerType === 'player').length, 0)
+    }
+  };
+}
+
+export async function getNpcDirectory(userId) {
+  const result = await pool.query(
+    `SELECT e.id,e.name,np.handle,np.archetype,np.tagline,p.system_x,p.system_y,p.name AS planet_name,
+            COALESCE(er.relation_score,0) AS relation_score,COALESCE(er.relation_status,'unknown') AS relation_status,
+            (SELECT count(*)::int FROM npc_activity_events ev WHERE ev.empire_id=e.id) AS public_activity_count
+       FROM empires e JOIN npc_profiles np ON np.empire_id=e.id
+       LEFT JOIN planets p ON p.id=e.home_planet_id
+       LEFT JOIN empire_relations er ON er.source_empire_id=(SELECT id FROM empires WHERE user_id=$1) AND er.target_empire_id=e.id
+      WHERE e.owner_type='npc' AND e.public_visibility=TRUE AND np.enabled=TRUE
+      ORDER BY e.name`,
+    [userId]
+  );
+  return result.rows.map((row) => ({
+    ...row,
+    isNpc: true,
+    ownerLabel: NPC_PRESENTATION_LABEL,
+    relationScore: Number(row.relation_score),
+    activityCount: Number(row.public_activity_count)
+  }));
+}
+
+export async function getGalaxyFeed(userId, limit = 25) {
+  const safeLimit = Math.max(5, Math.min(50, Number(limit) || 25));
+  const home = await pool.query(
+    `SELECT p.system_x,p.system_y FROM empires e JOIN planets p ON p.id=e.home_planet_id WHERE e.user_id=$1`,
+    [userId]
+  );
+  if (!home.rowCount) return [];
+  const x = Number(home.rows[0].system_x);
+  const y = Number(home.rows[0].system_y);
+  const result = await pool.query(
+    `SELECT ev.id,ev.event_type,ev.headline,ev.narrative,ev.metadata,ev.created_at,
+            e.id AS empire_id,e.name AS empire_name,np.handle,np.archetype,p.system_x,p.system_y
+       FROM npc_activity_events ev JOIN empires e ON e.id=ev.empire_id
+       JOIN npc_profiles np ON np.empire_id=e.id LEFT JOIN planets p ON p.id=e.home_planet_id
+      WHERE e.owner_type='npc' AND np.enabled=TRUE AND np.is_starter_npc=TRUE AND abs(p.system_x-$1)<=20 AND abs(p.system_y-$2)<=20
+      ORDER BY ev.created_at DESC LIMIT $3`,
+    [x, y, safeLimit]
+  );
+  return result.rows.map((row) => ({ ...row, isNpc: true, speakerType: 'NPC', behaviorMode: 'scripted', ownerLabel: NPC_PRESENTATION_LABEL }));
+}
+
+export async function getNpcMarketOffers(userId) {
+  const result = await pool.query(
+    `SELECT o.id,o.give_resource,o.want_resource,o.give_amount,o.want_amount,o.stock_remaining,
+            o.stock_initial,o.expires_at,e.name AS npc_name,np.handle,np.archetype,p.system_x,p.system_y
+       FROM npc_market_offers o JOIN empires e ON e.id=o.npc_empire_id
+       JOIN npc_profiles np ON np.empire_id=e.id JOIN planets p ON p.id=o.planet_id
+      WHERE o.active=TRUE AND o.stock_remaining>0 AND o.expires_at>now() AND np.enabled=TRUE AND np.is_starter_npc=TRUE
+      ORDER BY CASE WHEN np.archetype='trader' THEN 0 ELSE 1 END,o.created_at`,
+    []
+  );
+  return result.rows.map((row) => ({ ...row, isNpcOffer: true, ownerLabel: 'NPC MARKET LOT' }));
+}
+
+export async function getPlayerDirectory(userId) {
+  const home = await pool.query(
+    `SELECT e.id AS empire_id,p.system_x,p.system_y FROM empires e JOIN planets p ON p.id=e.home_planet_id WHERE e.user_id=$1`,
+    [userId]
+  );
+  if (!home.rowCount) return [];
+  const { empire_id: ownEmpireId, system_x: x, system_y: y } = home.rows[0];
+  const result = await pool.query(
+    `SELECT e.id,e.name,e.prestige_points,u.username,
+            COALESCE(pp.display_name,u.username) AS display_name,pp.avatar_key,
+            p.system_x,p.system_y,p.planet_type,p.name AS home_planet,
+            (SELECT count(*)::int FROM planets p2 WHERE p2.empire_id=e.id) AS colony_count
+       FROM empires e JOIN planets p ON p.id=e.home_planet_id
+       JOIN users u ON u.id=e.user_id
+       LEFT JOIN player_profiles pp ON pp.user_id=u.id
+      WHERE e.owner_type='player' AND e.public_visibility=TRUE AND COALESCE(pp.is_public,TRUE)=TRUE AND e.id<>$1
+        AND abs(p.system_x-$2)<=20 AND abs(p.system_y-$3)<=20
+      ORDER BY e.prestige_points DESC,e.created_at ASC LIMIT 100`,
+    [ownEmpireId, x, y]
+  );
+  return result.rows.map((row) => ({ ...row, ownerType: 'player', isNpc: false }));
+}
+
+
+export async function getNpcInbox(userId, limit = 20) {
+  const safeLimit = Math.max(5, Math.min(50, Number(limit) || 20));
+  const result = await pool.query(
+    `SELECT m.id,m.message_type,m.subject,m.body,m.metadata,m.delivered_at,m.read_at,
+            e.id AS npc_empire_id,e.name AS npc_name,np.handle,np.archetype
+       FROM npc_inbox_messages m
+       JOIN empires pe ON pe.id=m.player_empire_id AND pe.user_id=$1 AND pe.owner_type='player'
+       JOIN empires e ON e.id=m.npc_empire_id AND e.owner_type='npc'
+       JOIN npc_profiles np ON np.empire_id=e.id AND np.enabled=TRUE AND np.is_starter_npc=TRUE
+      ORDER BY m.delivered_at DESC LIMIT $2`,
+    [userId, safeLimit]
+  );
+  return result.rows.map((row) => ({ ...row, isNpc: true, speakerType: 'NPC', ownerLabel: NPC_PRESENTATION_LABEL }));
+}
+
+export async function markNpcInboxMessageRead(userId, messageId) {
+  return withTransaction(async (client) => {
+    const result = await client.query(
+      `UPDATE npc_inbox_messages m SET read_at=COALESCE(m.read_at,now())
+         FROM empires e
+        WHERE m.id=$1 AND m.player_empire_id=e.id AND e.user_id=$2 AND e.owner_type='player'
+        RETURNING m.id,m.read_at`,
+      [messageId, userId]
+    );
+    if (!result.rowCount) throw new HttpError(404, 'NPC_MESSAGE_NOT_FOUND', 'NPC transmission not found.');
+    return result.rows[0];
+  });
+}

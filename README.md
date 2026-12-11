@@ -1,32 +1,201 @@
-# ORVANTA
+# ORVANTA v1.0.0-rc.4 — Release Candidate & Staging Automation
 
-Persistent 2D browser-based space strategy game.
+ORVANTA is a browser-based, 2D-first persistent space strategy game prototype. The visual direction remains deep navy space, cyan/turquoise highlights and restrained gold. The browser is a presentation layer; economy, queues, missions, combat and strategic outcomes are server-authoritative.
 
-## Release candidate
+> **Release status:** v1.0.0-rc.4 is a staging candidate only. The local suite passes (129 tests), and PostgreSQL-backed migration/smoke/load/backup-restore/Docker checks are configured in GitHub Actions, but no successful CI run or provisioned staging deployment is evidenced by this package. Do not use it for public production.
 
-**v1.0.0-rc.4 — staging candidate only**
+## Game scope carried forward from v0.9.0
 
-## Repository contents
+- Haven Reach is divided into nine persistent strategic sectors covering the 27×27 starter-system grid.
+- Players can launch two scripted strategic operation types: Patrol and Survey.
+- Sector operations reserve ships, charge round-trip isotope fuel, use server-calculated travel time and resolve through the background worker.
+- Alliance influence is awarded only if the launching player is still a member of the original alliance when the operation resolves. Solo operations still grant personal seasonal score but do not create alliance territory influence.
+- Sector control requires at least 1,000 influence and a 20% lead over the next alliance. A new controller receives a 12-hour control lock.
+- Alliances controlling a sector can start one project of each megastructure type in that sector: Galactic Gate, Orbital Shipyard or Research Array.
+- Megastructure contributions are transactional, idempotent and capped at the remaining project requirement. Donated resources are held in project funding; the project automatically enters construction when fully funded.
+- Operational Galactic Gates reduce allied sector-operation travel by 20%. Orbital Shipyards reduce allied ship production time by 10% for planets in the sector. Research Arrays reduce allied research time by 10% for planets in the sector.
+- A 90-day seasonal score cycle records player operation and contribution points plus alliance activity. Sector influence, control and completed megastructures persist between seasons.
+- Galactic Chronicle records sector captures, megastructure milestones and season transitions.
+- Exactly three fixed scripted starter NPCs remain: Asterion Compact, Helion Exchange and Veyra Survey Union. No external AI, LLM or autonomous NPC planner is connected.
 
-This public repository currently contains the release overview and RC4 design, test, release, moderation and security documentation. The complete source tree and its runnable ZIP bundle are not yet present in this branch; they must be added before this repository can be used as the project checkout.
+## Runtime and security foundation (introduced in RC2)
 
-## Validation status reported by the RC4 package
+- API and worker are separate processes by default. `RUN_WORKER_IN_API=false` is the default and is mandatory in production.
+- Worker cycles are guarded by a PostgreSQL transaction-scoped advisory lock and write a service heartbeat after successful completion.
+- Migration execution is serialized by a PostgreSQL session advisory lock.
+- `GET /api/health/live` is a process liveness probe. `GET /api/health/ready` (and the legacy `/api/health`) returns 200 only when migration `011_runtime_readiness` is applied and a successful worker heartbeat is less than 30 seconds old.
+- Production runtime validation requires PostgreSQL, an HTTPS `APP_ORIGIN`, secure cookies, a separate worker and disabled payments. Simulated payments cannot run in production.
+- Production state-changing requests require an exact matching `Origin` header.
+- Inline app script is allowed by a per-response CSP nonce; `unsafe-eval` is not allowed.
+- Dockerfile runs as the non-root `node` user. Docker Compose includes separate API and worker services.
+- Database readiness/backup, load testing and public-release gates are documented in `DEPLOYMENT_RUNBOOK.md`, `RELEASE_CHECKLIST_v1.0_RC4.md`, `THREAT_MODEL.md` and `LOAD_TEST_PLAN.md`.
 
-- Local automated suite: **129/129 passed**.
-- Static verifier: 54 JavaScript files; 155 unique HTML IDs; 190 literal DOM lookups; zero unresolved.
-- Live PostgreSQL backup/restore and remote GitHub Actions execution have not yet been confirmed.
-- This candidate is not approved for production.
+## Requirements
 
-## Documents
+- Node.js 22+
+- PostgreSQL 15+
+- Docker Compose plugin (optional for local PostgreSQL)
 
-- `docs/ORVANTA_Master_Game_Design_Document_TR_v24.md` — latest Turkish GDD.
-- `docs/TEST_REPORT_v1.0.0-rc.4.md` — executed vs. pending checks.
-- `docs/RELEASE_CHECKLIST_v1.0_RC4.md` — release gates.
-- `docs/RELEASE_MANIFEST_v1.0.0-rc.4.md` — release contents and checksums.
-- `docs/PATCH_NOTES_v1.0.0-rc.4.md` — RC4 changes.
-- `docs/THREAT_MODEL.md` — security threat model.
-- `docs/MODERATION_AND_PLAYER_SUPPORT.md` — player safety policy.
+## Run locally with Docker Compose
 
-## Security
+```bash
+npm install  # generate package-lock.json for the Docker image
+docker compose up -d postgres
+docker compose run --rm api npm run db:migrate
+docker compose up -d api worker
+```
 
-Never commit real `.env` files, credentials, production database dumps, access tokens, private keys or player personal data. Use example environment files and deployment secret storage.
+Open `http://localhost:3000`. Migrations are applied in lexical order through `011_runtime_readiness.sql`. Back up any shared/staging database before applying migrations. The migration runner serializes executions using an advisory lock and records applied versions in `schema_migrations`.
+
+## Run locally without the application containers
+
+Start PostgreSQL locally, then:
+
+```bash
+cp .env.example .env
+npm install
+npm run db:migrate
+npm run dev       # terminal 1: API
+npm run worker    # terminal 2: game worker
+```
+
+## Run tests
+
+```bash
+npm test
+```
+
+The current automated suite includes the full v0.9 regression coverage plus v1.0 runtime/release checks. Run `npm run verify` for static checks and unit tests. The current `.github/workflows/ci.yml` pipeline adds a PostgreSQL-backed two-account HTTP smoke journey, concurrent trade acceptance test, short authenticated load baseline, isolated backup/restore drill with row-count parity, and Docker image build. These live checks are configured in CI; a successful CI run has not yet been evidenced in this authoring environment.
+
+These checks do not replace live database testing. PostgreSQL migration execution, authenticated HTTP/DB transactions, cross-account concurrency, worker retries and full browser E2E have not been executed against a provisioned PostgreSQL staging instance in this environment. They are mandatory before a public release.
+
+## Strategic API routes
+
+### Sectors
+
+- `GET /api/sectors` — lists the nine sectors, home coordinates, sector bounds, system/colony counts, controller and influence leaders.
+- `GET /api/sectors/:sectorKey` — sector details, systems, influence leaders and megaprojects. Valid keys: `haven-nw`, `haven-n`, `haven-ne`, `haven-w`, `haven-core`, `haven-e`, `haven-sw`, `haven-s`, `haven-se`.
+- `GET /api/sectors/operations?limit=30` — current player's recent sector operations.
+- `POST /api/sectors/operations` — requires `Idempotency-Key`; body:
+
+```json
+{
+  "originPlanetId": "<owned-planet-uuid>",
+  "sectorKey": "haven-core",
+  "operationType": "patrol",
+  "ships": { "fighter": 4, "frigate": 1 }
+}
+```
+
+`operationType` is `patrol` or `survey`. Patrol requires at least one Fighter, Frigate or Interceptor. Survey requires at least one Scout or Explorer. The empire can maintain at most two active sector operations. The destination must be within 40 Manhattan coordinate steps of the sector center. Round-trip fuel is charged at launch; ships return when the worker resolves the operation. Patrol and Survey use fixed server-side operation durations of 300 and 420 seconds respectively, in addition to outbound and return travel.
+
+### Sector influence and control
+
+- Patrol influence: `min(240, 45 + floor(totalAttack / 12) + shipCount × 2)`.
+- Survey influence: `min(180, 55 + explorers × 24 + scouts × 8 + floor(shipCount / 2))`.
+- Only an alliance member who remains in the same original alliance at mission completion contributes alliance influence. A player who leaves or changes alliance receives personal seasonal points but cannot grant delayed influence to a former/new alliance.
+- A sector is captured at 1,000 or more influence if the leading alliance has at least a 20% lead over the runner-up. A successful capture starts a 12-hour control lock.
+- Solo players can perform Patrol and Survey and appear on the personal season leaderboard; territory control is alliance-based.
+
+### Megastructures
+
+- `GET /api/megastructures?sectorKey=haven-core` — lists project status and contribution counts; omit `sectorKey` to list all sectors.
+- `POST /api/megastructures` — alliance founder/officer only; body `{ "sectorKey": "haven-core", "projectType": "galactic_gate" }`. The alliance must control the selected sector.
+- `POST /api/megastructures/:projectId/contributions` — requires `Idempotency-Key`; body:
+
+```json
+{
+  "planetId": "<owned-planet-uuid>",
+  "resources": { "metal": 10000, "crystal": 5000, "isotope": 1000, "data": 100 }
+}
+```
+
+Only members of the project's alliance can contribute. Resource requests must be non-negative integers and cannot exceed the remaining requirement. All four resource requirements must be funded before construction starts. Funding is transactional and resource balances are debited from the selected owned planet.
+
+Project catalog:
+
+| Project | Requirements (Metal / Crystal / Isotope / Data) | Build time | Effect |
+|---|---:|---:|---|
+| Galactic Gate | 250,000 / 180,000 / 90,000 / 4,000 | 48 h | 20% faster allied sector-operation travel |
+| Orbital Shipyard | 180,000 / 100,000 / 60,000 / 2,500 | 24 h | 10% faster allied ship construction in the sector |
+| Research Array | 120,000 / 180,000 / 35,000 / 6,000 | 36 h | 10% faster allied research in the sector |
+
+Projects are unique per sector and project type. Contributions are not currently refundable after funding; this must be clearly communicated in the UI before contribution.
+
+### Seasons
+
+- `GET /api/seasons/current` — active season and remaining time.
+- `GET /api/seasons/leaderboard?category=players&limit=50` — player standings.
+- `GET /api/seasons/leaderboard?category=alliances&limit=50` — alliance standings.
+
+Season length is 90 days. Player and alliance score tables rotate; sector influence, control and operational megastructures persist. Sector operation influence contributes to personal score and, when eligible, alliance score. Megastructure resource contribution grants one point for each accumulated 1,000 units of contributed resources over the season, counted cumulatively per player to avoid splitting contributions into smaller requests for extra points.
+
+## Operations and safety
+
+- PostgreSQL is authoritative for player resources, ships, queues, mission outcomes, sector influence and megastructure escrow.
+- `startWorker()` runs in the separate `npm run worker` process by default. API embedding is disabled; production validation rejects `RUN_WORKER_IN_API=true`. Transaction-scoped advisory locking serializes global worker cycles across accidental duplicate instances. Do not scale workers horizontally until job-family concurrency and queue throughput are tested.
+- Use HTTPS, `COOKIE_SECURE=true`, high-entropy opaque session tokens, least-privilege database credentials, structured logs, metrics and rate limiting.
+- Do not accept client-provided operation results, sector influence, project funding or season scores.
+- Sector operation and project contribution POST requests require idempotency keys. All resource and ship changes occur transactionally.
+- NPCs remain visibly marked as scripted. Exactly three starter NPCs remain; no external AI integration exists.
+- Store/payment layer remains simulation-only unless a real provider and verified webhook flow are separately implemented and tested.
+
+## Version
+
+- Package version: `1.0.0-rc.4`
+- Latest migration: `011_runtime_readiness.sql`
+- Strategic sectors: 9
+- Operation types: Patrol, Survey
+- Megastructures: 3
+- Season length: 90 days
+- NPCs: exactly three fixed scripted neighbors; no external AI
+- Live PostgreSQL / HTTP / full browser E2E: configured in CI but not yet evidenced in this authoring session; v1.0 release candidate is staging-only
+- UI: responsive browser SPA; 2D-first dark-galaxy theme
+- NPCs: exactly three fixed scripted neighbors; no external AI/LLM
+- Production payments: disabled until verified payment provider adapter exists
+
+## v1.0.0-rc.4 staging automation
+
+- `.github/workflows/ci.yml` — PostgreSQL 16 migrations, API/worker readiness, two-account smoke, authenticated read-load baseline, guarded backup/restore with row-count parity, and Docker image build.
+- `scripts/wait-for-ready.mjs` — waits for database, migration and worker readiness.
+- `scripts/staging-smoke.mjs` — creates two disposable accounts and exercises social, alliance and trade flows.
+- `scripts/staging-load.mjs` — authenticated API read-load baseline; not a substitute for full browser/soak tests.
+
+The smoke/load scripts create disposable accounts and do not delete them. Use only an isolated staging database.
+
+## Closed alpha readiness kit
+
+Before inviting testers, complete the live PostgreSQL, browser E2E, concurrency, backup/restore and operational gates in `RELEASE_CHECKLIST_v1.0_RC4.md`.
+
+- `CLOSED_ALPHA_PLAN.md` — invited cohort and staged test plan.
+- `ALPHA_TEST_CASES.md` — 46 end-to-end and operational scenarios.
+- `MODERATION_AND_PLAYER_SUPPORT.md` — reporting, sanctions, appeals and support.
+- `PRIVACY_AND_DATA_RETENTION.md` — data inventory and proposed retention policy; legal review required.
+- `PLAYER_FEEDBACK_TEMPLATE.md` — standard feedback form.
+- `STAGING_PREFLIGHT.sql` — read-only staging database checks.
+- `ORVANTA_Master_Game_Design_Document_TR_v24.md` — current GDD and release governance chapter.
+- `scripts/verify-static.mjs` — dependency-free static JavaScript and browser DOM checks.
+
+Run `npm run verify` for static checks plus the automated test suite. This does not replace PostgreSQL or browser E2E testing.
+- `ALPHA_READINESS_REPORT.md` — verified checks versus outstanding staging blockers.
+- `STAGING_GO_NO_GO.md` — owner/evidence-based staging and release gate.
+
+## v1.0.0-rc.4 operational addition
+
+- `scripts/backup-restore-drill.sh` performs a guarded custom-format `pg_dump`, restores into a separately named disposable database, and runs post-restore invariant assertions.
+- `scripts/restore-invariants.sql` fails the drill if the required runtime migration is absent, resource or wallet balances are negative, or the heartbeat table is missing.
+- After restore, row counts for `schema_migrations`, `users`, `empires`, `planets`, `wallets` and `wallet_ledger` must match the source database.
+- GitHub Actions now provisions a separate disposable PostgreSQL restore database and runs the real dump/restore/parity drill after the two-account smoke and read-load baseline. The report is attached to CI evidence; the dump remains in the ephemeral runner temp directory.
+- The local verification suite passes 129/129 tests, including six focused backup/restore guard tests. The CI step is configured but has not run in this authoring session. A successful GitHub Actions run and report review are still required to close the gate.
+- The drill requires `ORVANTA_SOURCE_IS_STAGING=YES` and `ORVANTA_BACKUP_RESTORE_CONFIRM=YES`; source and restore database names must differ. The restore target is destructively cleaned by `pg_restore --clean`, so it must be disposable and must never be production.
+- Backups are created with restrictive local file permissions. Disk encryption, off-site replication, retention, key management and restore access controls remain infrastructure responsibilities.
+
+Run only against isolated staging databases:
+
+```bash
+ORVANTA_SOURCE_IS_STAGING=YES \
+ORVANTA_BACKUP_RESTORE_CONFIRM=YES \
+DATABASE_URL='postgres://.../orvanta_staging' \
+RESTORE_DATABASE_URL='postgres://.../orvanta_restore_drill' \
+npm run test:backup-restore
+```

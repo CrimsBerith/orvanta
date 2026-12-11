@@ -1,0 +1,516 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#07111f">
+  <title>ORVANTA — Living Galaxy</title>
+  <style>
+    :root{color-scheme:dark;--bg:#050b14;--panel:#0b1727;--panel2:#101f33;--line:#1a3550;--text:#e8f2ff;--muted:#8da5bf;--cyan:#43d4df;--blue:#4a8fff;--gold:#d6b36b;--red:#ff737b;--green:#63d7a6}
+    *{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 12% 0%,#10294a 0,transparent 36%),radial-gradient(ellipse at 92% 30%,#10243d 0,transparent 32%),var(--bg);color:var(--text);font:14px/1.5 Inter,ui-sans-serif,system-ui,-apple-system,Segoe UI,sans-serif;min-height:100vh}
+    button,input,select{font:inherit}button{cursor:pointer;border:1px solid #2b6682;background:linear-gradient(135deg,#12344c,#10243a);color:#eaffff;border-radius:9px;padding:9px 13px;font-weight:650}button:hover{border-color:var(--cyan);filter:brightness(1.12)}button:disabled{opacity:.45;cursor:not-allowed}input,select{width:100%;border:1px solid var(--line);background:#071321;color:var(--text);padding:10px;border-radius:8px}label{display:block;color:var(--muted);font-size:12px;margin:8px 0 5px}.shell{max-width:1180px;margin:auto;padding:20px}.top{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:14px 16px;border:1px solid var(--line);background:#071321e8;border-radius:14px;box-shadow:0 15px 50px #0005}.brand{font-size:24px;letter-spacing:.16em;font-weight:850;color:#e7f7ff}.brand span{color:var(--cyan)}.sub{font-size:11px;color:var(--muted);letter-spacing:.18em}.wallet{color:var(--gold);font-weight:800}.layout{display:grid;grid-template-columns:230px 1fr;gap:16px;margin-top:16px}.side,.panel,.resource{border:1px solid var(--line);background:linear-gradient(180deg,#0d1a2b,#081321);border-radius:14px}.side{padding:12px;height:max-content;position:sticky;top:12px}.nav{display:grid;gap:6px}.nav button{text-align:left;background:transparent;border-color:transparent;color:#a9bfd4}.nav button.active,.nav button:hover{background:#112b43;border-color:#24516c;color:#e7fbff}.content{display:grid;gap:14px}.panel{padding:17px}.panel h2{font-size:17px;margin:0 0 10px}.muted{color:var(--muted)}.small{font-size:12px}.resources{display:grid;grid-template-columns:repeat(5,1fr);gap:9px}.resource{padding:12px}.resource b{display:block;font-size:18px;margin-top:3px}.resource span{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.09em}.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px}.card{border:1px solid var(--line);border-radius:11px;background:#0a1726;padding:13px}.card h3{margin:0 0 5px;font-size:14px}.row{display:flex;align-items:center;justify-content:space-between;gap:10px}.stack{display:grid;gap:9px}.actions{display:flex;gap:8px;flex-wrap:wrap}.tag{font-size:10px;border:1px solid #24516c;color:var(--cyan);border-radius:99px;padding:2px 7px;white-space:nowrap}.gold{color:var(--gold)}.green{color:var(--green)}.danger{color:var(--red)}.divider{height:1px;background:var(--line);margin:12px 0}.notice{padding:10px 12px;border:1px solid #735d31;border-radius:9px;background:#302619;color:#eed8a5;font-size:12px}.log{font-size:12px;color:#a9bfd4;max-height:160px;overflow:auto}.log p{margin:4px 0;border-bottom:1px solid #183049;padding-bottom:4px}.auth{max-width:480px;margin:7vh auto}.hidden{display:none!important}.planet-hero{background:radial-gradient(circle at 82% 42%,#164b64 0,#0b223b 28%,transparent 60%),linear-gradient(120deg,#101f35,#071321);border:1px solid #1d4661;border-radius:12px;padding:18px}.planet-dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--cyan);box-shadow:0 0 14px var(--cyan);margin-right:8px}.bar{height:6px;background:#172a40;border-radius:99px;overflow:hidden}.bar>i{display:block;height:100%;background:linear-gradient(90deg,var(--blue),var(--cyan))}.footer{color:#607b96;font-size:11px;text-align:center;padding:20px}.toast{position:fixed;right:20px;bottom:20px;max-width:360px;padding:12px 16px;background:#10283a;border:1px solid #3b8aa0;border-radius:10px;box-shadow:0 8px 40px #0008;z-index:10}.toast.error{border-color:#aa555b;background:#351c26}.npc-badge{display:inline-flex;align-items:center;gap:5px;font-size:10px;letter-spacing:.06em;border:1px solid #386c85;color:#83dce5;border-radius:99px;padding:3px 8px;background:#102b3a}.system-card{background:radial-gradient(circle at 90% 0%,#12314a 0,transparent 50%),#091726;border:1px solid #23435e;border-radius:11px;padding:12px}.planet-chip{border:1px solid #233d56;border-radius:8px;padding:8px;margin-top:7px;background:#071321}.system-star{display:inline-block;width:9px;height:9px;border-radius:50%;background:#54cfe2;box-shadow:0 0 12px #54cfe2;margin-right:7px}.npc-actions{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}.npc-actions button{font-size:11px;padding:6px 8px}.market-line{display:flex;align-items:center;justify-content:space-between;gap:8px}.relation{color:var(--gold);font-size:11px}
+    @media(max-width:820px){.layout{grid-template-columns:1fr}.side{position:static}.nav{grid-template-columns:repeat(3,1fr)}.nav button{text-align:center;font-size:12px;padding:8px 5px}.resources{grid-template-columns:repeat(2,1fr)}.grid2{grid-template-columns:1fr}.top{align-items:flex-start;flex-direction:column}}
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <header class="top">
+      <div><div class="brand">ORV<span>ANTA</span></div><div class="sub">A LIVING GALAXY · SERVER PROTOTYPE v1.0.0-rc.2</div></div>
+      <div class="row" style="gap:18px"><div class="wallet">◈ <span id="orbits">—</span> ORBITS</div><div id="userBadge" class="muted small">Not signed in</div><button id="logoutBtn" class="hidden">Sign out</button></div>
+    </header>
+
+    <section id="authView" class="panel auth">
+      <h2>Enter the known universe</h2>
+      <p class="muted">Create an account or continue to your empire. This development build uses a local PostgreSQL instance.</p>
+      <div class="grid2">
+        <div class="stack">
+          <h3>Register</h3>
+          <label>Email</label><input id="regEmail" type="email" autocomplete="email" placeholder="you@example.com">
+          <label>Username</label><input id="regUsername" autocomplete="username" placeholder="commander_01">
+          <label>Password (12+ characters)</label><input id="regPassword" type="password" autocomplete="new-password" placeholder="••••••••••••">
+          <button id="registerBtn">Create account</button>
+        </div>
+        <div class="stack">
+          <h3>Sign in</h3>
+          <label>Email</label><input id="loginEmail" type="email" autocomplete="email" placeholder="you@example.com">
+          <label>Password</label><input id="loginPassword" type="password" autocomplete="current-password" placeholder="••••••••••••">
+          <button id="loginBtn">Sign in</button>
+        </div>
+      </div>
+      <div class="divider"></div><div class="notice">Development environment only. Demo Orbits top-ups are simulated and never charge real money.</div>
+    </section>
+
+    <section id="createEmpireView" class="panel auth hidden">
+      <h2>Choose your homeworld</h2><p class="muted">Your starting planet grants a strategic specialization, not an exclusive class.</p>
+      <label>Empire name</label><input id="empireName" maxlength="32" placeholder="Asterion Collective">
+      <label>Planet type</label><select id="planetType"><option value="terran">Terran — Balanced</option><option value="volcanic">Volcanic — Metal</option><option value="oceanic">Oceanic — Data</option><option value="glacial">Glacial — Isotope</option><option value="arid">Arid — Crystal</option><option value="exotic">Exotic — Research</option></select>
+      <p id="planetDescription" class="muted small">Balanced population and development.</p><button id="createEmpireBtn">Found my empire</button>
+    </section>
+
+    <div id="gameView" class="layout hidden">
+      <aside class="side"><nav class="nav" id="nav"><button class="active" data-tab="overview">◈ Overview</button><button data-tab="buildings">▦ Buildings</button><button data-tab="research">⌘ Research</button><button data-tab="fleet">➤ Fleet</button><button data-tab="combat">⚔ Combat</button><button data-tab="explore">✧ Explore</button><button data-tab="npc-contracts">☷ NPC Missions</button><button data-tab="defense">▤ Defenses</button><button data-tab="wreckage">☄ Wreckage</button><button data-tab="galaxy">◎ Galaxy</button><button data-tab="sectors">◇ Sector Control</button><button data-tab="community">♙ Community</button><button data-tab="store">◉ ORBIT Store</button></nav><div class="divider"></div><div class="small muted">SERVER AUTHORITY</div><p class="small">Economy, queues, wallet and expedition results are validated by the API and PostgreSQL.</p></aside>
+      <main class="content">
+        <section class="panel" data-panel="overview">
+          <div class="planet-hero"><div class="row"><div><div class="sub">HOMEWORLD</div><h2 id="planetName" style="font-size:23px;margin:4px 0"><span class="planet-dot"></span>—</h2><div id="planetMeta" class="muted small">—</div></div><span class="tag" id="planetTypeBadge">—</span></div></div>
+          <div class="resources" style="margin-top:12px" id="resourceCards"></div>
+          <div class="panel" style="margin-top:12px"><div class="row"><h2>Incoming NPC transmissions</h2><span class="tag" id="npcInboxCount">0 unread</span></div><p class="muted small">Three nearby scripted NPC neighbors sent first-contact messages. Their role is to guide your first steps, offer simple trades and share exploration tips.</p><div id="npcInbox" class="cards"><p class="muted small">Checking nearby signals…</p></div></div>
+          <div class="grid2" style="margin-top:12px">
+            <div class="panel"><h2>Active construction</h2><div id="buildStatus" class="muted">No active construction.</div></div>
+            <div class="panel"><h2>Active research</h2><div id="researchStatus" class="muted">No active research.</div></div>
+          </div>
+          <div class="panel" style="margin-top:12px"><h2>Recent expeditions</h2><div id="expeditionList" class="stack muted">No expeditions yet.</div></div>
+        </section>
+        <section class="panel hidden" data-panel="buildings"><h2>Building yard</h2><p class="muted small">One active construction queue per planet in this vertical slice. Costs are reserved on the server when a build starts.</p><div id="buildingCards" class="cards"></div></section>
+        <section class="panel hidden" data-panel="research"><h2>Research center</h2><p class="muted small">Research consumes resources at start and completes on the server schedule.</p><div id="researchCards" class="cards"></div></section>
+        <section class="panel hidden" data-panel="fleet"><h2>Shipyard & fleet inventory</h2><div id="shipInventory" class="cards"></div><div class="divider"></div><div id="shipCards" class="cards"></div></section>
+        <section class="panel hidden" data-panel="combat">
+          <div class="row"><div><h2>PvP Command</h2><p class="muted small">Launch server-resolved attacks against eligible player planets. Fleets travel in real time.</p></div><button id="refreshCombatBtn">Refresh combat</button></div>
+          <div class="notice">Protection rules: new empires receive 72 hours of mutual PvP protection; your own shield also prevents attacks. Same-alliance attacks are blocked. Power range is 3:1, repeat attacks have a 30-minute cooldown, and each defender can receive at most 12 resolved attacks per 24 hours.</div>
+          <div class="grid2" style="margin-top:12px">
+            <article class="card"><h3>Dispatch attack fleet</h3><label>Target planet</label><select id="combatTarget" style="width:100%"><option value="">Loading eligible targets…</option></select><p id="combatTargetInfo" class="muted small">Choose an eligible player planet.</p><div class="divider"></div><b class="small">Ships from homeworld</b><div class="grid2"><div><label>Scout</label><input id="attackScout" type="number" min="0" max="500" value="0"></div><div><label>Interceptor</label><input id="attackInterceptor" type="number" min="0" max="500" value="0"></div><div><label>Fighter</label><input id="attackFighter" type="number" min="0" max="500" value="0"></div><div><label>Frigate</label><input id="attackFrigate" type="number" min="0" max="500" value="0"></div><div><label>Explorer</label><input id="attackExplorer" type="number" min="0" max="500" value="0"></div></div><label style="display:flex;align-items:center;gap:8px;margin-top:10px"><input id="useCombatBoost" type="checkbox" style="width:auto"> Consume one Combat Protocol charge (+5% attack)</label><button id="launchAttackBtn" style="margin-top:12px">Dispatch attack</button><p class="muted small">Ships and isotope fuel are reserved immediately. If you recall before arrival, surviving ships return; fuel is not refunded.</p></article>
+            <article class="card"><h3>Nearby player targets</h3><div id="combatTargetList" class="stack small"><p class="muted">Loading targets…</p></div></article>
+          </div>
+          <div class="grid2" style="margin-top:12px">
+            <article class="card"><h3>Active & recent fleets</h3><div id="combatFleets" class="stack small">No combat fleets.</div></article>
+            <article class="card"><h3>Battle reports</h3><div id="battleReports" class="stack small">No battles yet.</div></article>
+          </div>
+          <div class="grid2" style="margin-top:12px">
+            <article class="card"><h3>Battle notifications</h3><div id="combatNotifications" class="stack small">No notifications.</div></article>
+            <article class="card"><h3>Unclaimed fleet cargo</h3><div id="combatCargoClaims" class="stack small">No cargo claims.</div></article>
+          </div>
+          <div class="panel" style="margin-top:12px"><h3>Battle report detail</h3><div id="battleReportDetail" class="muted small">Select a report to inspect losses and survivors.</div></div>
+        </section>
+        <section class="panel hidden" data-panel="explore"><h2>Expedition command</h2><p class="muted small">Expedition results are deterministic from the server-assigned seed. Ships are returned when the mission resolves.</p><div class="grid2"><div><label>Mission</label><select id="missionType"><option value="resource_survey">Resource Survey · 90 sec</option><option value="deep_space_exploration">Deep Space Exploration · 180 sec</option><option value="anomaly_research">Anomaly Research · 240 sec</option></select></div><div><label>Destination code</label><input id="destinationCode" value="SECTOR-07" maxlength="20"></div><div><label>Ship</label><select id="expeditionShip"><option value="scout">Scout</option><option value="explorer">Explorer</option></select></div><div><label>Ship count</label><select id="shipCount"><option>1</option><option>2</option><option>3</option></select></div></div><button id="sendExpeditionBtn" style="margin-top:12px">Launch expedition</button><div class="divider"></div><div id="allExpeditions" class="stack"></div></section>
+        <section class="panel hidden" data-panel="npc-contracts">
+          <div class="row"><div><h2>NPC Fleet Contracts</h2><p class="muted small">Take authored missions from the three starter neighbors. Reserve your ships, pay round-trip isotope fuel, then collect the server-resolved result when the fleet returns.</p></div><button id="refreshNpcContractsBtn">Refresh contracts</button></div>
+          <div class="notice">These are simple scripted PvE missions. No external AI is connected. A maximum of 100 ships can join one contract; you can have two active contracts and launch each contract up to three times in a rolling 24-hour window.</div>
+          <div class="divider"></div><h3>Available contracts</h3><div id="npcContractBoard" class="cards"><p class="muted small">Loading NPC contracts…</p></div>
+          <div class="divider"></div><h3>Active and recent operations</h3><div id="npcContractMissions" class="stack"><p class="muted small">No NPC operations yet.</p></div>
+          <div class="divider"></div><h3>Unclaimed NPC rewards</h3><div id="npcContractRewardClaims" class="stack"><p class="muted small">No unclaimed rewards.</p></div>
+        </section>
+        <section class="panel hidden" data-panel="defense">
+          <div class="row"><div><h2>Planetary Defense</h2><p class="muted small">Build static defenses on your homeworld. Construction is server-timed; defenses join the defender side during PvP.</p></div><button id="refreshDefenseBtn">Refresh defenses</button></div>
+          <div class="notice">Missile batteries, orbital turrets and drones attack incoming fleets. Shield generators absorb damage but do not fire. Defenses are planet-bound and cannot be sent on missions.</div>
+          <div class="divider"></div><h3>Defense structures</h3><div id="defenseCards" class="cards"><p class="muted small">Loading defense catalog…</p></div>
+          <div class="divider"></div><h3>Construction queue</h3><div id="defenseJobs" class="stack small"></div>
+          <div class="divider"></div><h3>Alliance defense support</h3>
+          <p class="muted small">Send up to 100 ships to an ally’s planet. Ships remain yours, count toward the host’s defense while stationed, and return when recalled or when alliance membership ends.</p>
+          <div class="grid2"><div><label>Ally planet</label><select id="supportHostPlanet"><option value="">Join an alliance to see eligible planets</option></select></div><div><label>Origin planet</label><input id="supportOriginPlanet" readonly></div><div><label>Scout</label><input id="supportScout" type="number" min="0" max="100" value="0"></div><div><label>Interceptor</label><input id="supportInterceptor" type="number" min="0" max="100" value="0"></div><div><label>Fighter</label><input id="supportFighter" type="number" min="0" max="100" value="0"></div><div><label>Frigate</label><input id="supportFrigate" type="number" min="0" max="100" value="0"></div><div><label>Explorer</label><input id="supportExplorer" type="number" min="0" max="100" value="0"></div></div>
+          <button id="deploySupportBtn" style="margin-top:10px">Send alliance defense fleet</button>
+          <div class="divider"></div><h3>Defense deployments</h3><div id="supportDeployments" class="stack small"></div>
+        </section>
+        <section class="panel hidden" data-panel="wreckage">
+          <div class="row"><div><h2>Galactic Wreckage</h2><p class="muted small">Scan persistent debris fields created by PvP battles and scripted NPC operations. Send an Explorer with cargo ships to recover materials.</p></div><button id="refreshWreckageBtn">Refresh fields</button></div>
+          <div class="notice">Salvage reservations are locked when a mission launches. Your ships return when the mission resolves. Recovered resources that exceed planet storage remain claimable.</div>
+          <div class="divider"></div><h3>Salvage fleet</h3>
+          <div class="grid2"><div><label>Scout</label><input id="salvageScout" type="number" min="0" max="100" value="0"></div><div><label>Fighter</label><input id="salvageFighter" type="number" min="0" max="100" value="0"></div><div><label>Frigate</label><input id="salvageFrigate" type="number" min="0" max="100" value="0"></div><div><label>Explorer (at least 1)</label><input id="salvageExplorer" type="number" min="1" max="100" value="1"></div></div>
+          <div class="divider"></div><h3>Nearby wreckage fields</h3><div id="wreckageCards" class="cards"><p class="muted small">Scanning nearby systems…</p></div>
+          <div class="divider"></div><h3>Salvage missions</h3><div id="salvageMissionList" class="stack small"></div>
+          <div class="divider"></div><h3>Unclaimed salvage</h3><div id="salvageClaims" class="stack small"></div>
+        </section>
+        <section class="panel hidden" data-panel="galaxy">
+          <div class="row"><div><h2>Haven Reach · Nearby civilizations</h2><p class="muted small">A shared starter sector with player empires and three fixed scripted NPC neighbors.</p></div><button id="refreshGalaxyBtn">Refresh galaxy</button></div>
+          <div id="galaxyCounts" class="resources" style="margin:12px 0"></div>
+          <div class="notice">Three small scripted NPC neighbors offer starter guidance, simple trades and exploration hints. No external AI or LLM is connected.</div>
+          <div class="divider"></div><h3>Nearby occupied systems</h3><div id="galaxySystems" class="cards"></div>
+          <div class="divider"></div><h3>Other player empires nearby</h3><div id="playerDirectory" class="cards"></div><div class="divider"></div><h3>Three starter NPC neighbors</h3><div id="npcDirectory" class="cards"></div>
+          <div class="divider"></div><h3>NPC Galactic Exchange</h3><p class="muted small">Visible barter offers. The exact stock and exchange ratio are shown before you accept.</p><div id="npcMarketOffers" class="cards"></div>
+          <div class="divider"></div><h3>Galactic signal feed</h3><div id="galaxyFeed" class="log"></div>
+        </section>
+        <section class="panel hidden" data-panel="sectors">
+          <div class="row"><div><h2>Sector Control & Megastructures</h2><p class="muted small">Send patrol or survey fleets to build alliance influence. Controlled sectors unlock shared megastructure projects.</p></div><button id="refreshSectorsBtn">Refresh sectors</button></div>
+          <div class="notice">Sector influence is earned by completed server-timed operations. Control requires 1,000 influence and a 20% lead; a captured sector is protected by a 12-hour control lock. A Galactic Gate shortens allied sector-operation travel; Orbital Shipyards and Research Arrays improve allied production in their sector.</div>
+          <div class="divider"></div><div class="row"><h3>Haven Reach sectors</h3><span class="tag" id="seasonTag">SEASON</span></div>
+          <div id="sectorCards" class="cards"><p class="muted small">Loading sector status…</p></div>
+          <div class="divider"></div><h3>Dispatch sector operation</h3>
+          <div class="grid2">
+            <div><label>Target sector</label><select id="sectorOperationTarget"></select></div>
+            <div><label>Operation type</label><select id="sectorOperationType"><option value="patrol">Security Patrol · influence</option><option value="survey">Scientific Survey · influence</option></select></div>
+            <div><label>Scout</label><input id="sectorScout" type="number" min="0" max="500" value="0"></div>
+            <div><label>Interceptor</label><input id="sectorInterceptor" type="number" min="0" max="500" value="0"></div>
+            <div><label>Fighter</label><input id="sectorFighter" type="number" min="0" max="500" value="0"></div>
+            <div><label>Frigate</label><input id="sectorFrigate" type="number" min="0" max="500" value="0"></div>
+            <div><label>Explorer</label><input id="sectorExplorer" type="number" min="0" max="500" value="0"></div>
+          </div>
+          <button id="launchSectorOperationBtn" style="margin-top:10px">Launch sector operation</button>
+          <div class="divider"></div><h3>My sector operations</h3><div id="sectorOperationList" class="stack small"></div>
+          <div class="divider"></div><h3>Alliance megastructures</h3>
+          <div class="grid2"><div><label>Controlled sector</label><select id="megaProjectSector"></select></div><div><label>Project type</label><select id="megaProjectType"><option value="galactic_gate">Galactic Gate · 48h</option><option value="orbital_shipyard">Orbital Shipyard · 24h</option><option value="research_array">Research Array · 36h</option></select></div></div>
+          <button id="createMegaProjectBtn" style="margin-top:10px">Announce alliance megaproject</button>
+          <div id="megaProjectList" class="cards" style="margin-top:12px"><p class="muted small">No megastructure projects.</p></div>
+          <div class="divider"></div><div class="row"><h3>Season rankings</h3><select id="seasonRankCategory" style="max-width:180px"><option value="players">Players</option><option value="alliances">Alliances</option></select></div>
+          <div id="seasonRankings" class="stack small"></div>
+        </section>
+        <section class="panel hidden" data-panel="community">
+          <div class="row"><div><h2>Galactic Community</h2><p class="muted small">Meet real players, build alliances and trade resources. The three starter NPCs remain simple scripted guides.</p></div><button id="refreshCommunityBtn">Refresh</button></div>
+          <div id="publicProfileViewer" class="card hidden" style="margin-top:12px"><div class="row"><h3 id="publicProfileTitle">Player profile</h3><button id="closePublicProfileBtn">Close</button></div><div id="publicProfileDetails" class="muted small"></div><div class="actions" style="margin-top:9px"><button id="publicProfileAddFriendBtn">Add friend</button><button id="publicProfileBlockBtn">Block player</button></div></div>
+          <div class="grid2" style="margin-top:12px">
+            <article class="card"><h3>Player profile</h3><label>Display name</label><input id="profileDisplayName" maxlength="32"><label>Short biography</label><textarea id="profileBio" maxlength="280" rows="3" style="width:100%;border:1px solid var(--line);background:#071321;color:var(--text);padding:10px;border-radius:8px"></textarea><label>Avatar style</label><select id="profileAvatar"><option value="wanderer">Wanderer</option><option value="pioneer">Pioneer</option><option value="engineer">Engineer</option><option value="scientist">Scientist</option><option value="commander">Commander</option><option value="merchant">Merchant</option><option value="explorer">Explorer</option></select><label><input id="profilePublic" type="checkbox" checked style="width:auto"> Public profile</label><button id="saveProfileBtn">Save profile</button><div class="muted small" id="profileStatus" style="margin-top:8px"></div></article>
+            <article class="card"><h3>Friends & requests</h3><label>Player username</label><div class="row"><input id="friendUsername" placeholder="playername"><button id="friendRequestBtn">Add friend</button></div><div class="divider"></div><b class="small">Incoming requests</b><div id="incomingFriendRequests" class="stack small muted" style="margin-top:7px"></div><div class="divider"></div><b class="small">Sent requests</b><div id="outgoingFriendRequests" class="stack small muted" style="margin-top:7px"></div><div class="divider"></div><b class="small">Friends</b><div id="friendList" class="stack small muted" style="margin-top:7px"></div><div class="divider"></div><b class="small">Blocked players</b><div id="blockedPlayersList" class="stack small muted" style="margin-top:7px"></div></article>
+          </div>
+          <div class="grid2" style="margin-top:12px">
+            <article class="card"><h3>Direct messages</h3><label>Friend username</label><input id="messageUsername" placeholder="Choose a friend"><label>Message</label><textarea id="messageBody" rows="3" maxlength="2000" style="width:100%;border:1px solid var(--line);background:#071321;color:var(--text);padding:10px;border-radius:8px"></textarea><button id="sendMessageBtn">Send message</button><div class="divider"></div><div id="conversationList" class="stack small"></div><div id="conversationMessages" class="log" style="margin-top:9px"></div></article>
+            <article class="card"><h3>Alliance command</h3><div id="myAlliance" class="muted small">Loading alliance…</div><div id="allianceCreateForm"><div class="divider"></div><b class="small">Found an alliance</b><label>Name</label><input id="allianceName" maxlength="32" placeholder="Frontier Pact"><label>Tag (2–5)</label><input id="allianceTag" maxlength="5" placeholder="PACT"><label>Description</label><input id="allianceDescription" maxlength="280" placeholder="Our place among the stars."><button id="createAllianceBtn">Create alliance</button></div><div class="divider"></div><b class="small">Invitations</b><div id="allianceInvitations" class="stack small" style="margin-top:7px"></div><div class="divider"></div><b class="small">Public alliances</b><div id="publicAllianceList" class="stack small" style="margin-top:7px"></div><div class="divider"></div><b class="small">Invite a player</b><div class="row"><input id="allianceInviteUsername" placeholder="playername"><button id="allianceInviteBtn">Invite</button></div></article>
+          </div>
+          <div class="grid2" style="margin-top:12px">
+            <article class="card"><h3>Player Exchange</h3><p class="muted small">Offers reserve the seller's resources. Expired or cancelled offers return them through a claimable refund.</p><div class="grid2"><div><label>Give</label><select id="tradeGiveResource"><option value="metal">Metal</option><option value="crystal">Crystal</option><option value="isotope">Isotope</option><option value="data">Data</option></select><input id="tradeGiveAmount" type="number" min="1" value="500"></div><div><label>Want</label><select id="tradeWantResource"><option value="crystal">Crystal</option><option value="metal">Metal</option><option value="isotope">Isotope</option><option value="data">Data</option></select><input id="tradeWantAmount" type="number" min="1" value="300"></div></div><button id="createTradeBtn" style="margin-top:9px">Publish offer from homeworld</button><div class="divider"></div><b class="small">Market offers</b><div id="playerTradeOffers" class="stack small"></div><div class="divider"></div><b class="small">My offers</b><div id="myPlayerTradeOffers" class="stack small"></div></article>
+            <article class="card"><h3>Rankings & refunds</h3><label>Ranking</label><select id="rankingCategory"><option value="empire">Empire score</option><option value="colonies">Colonies</option><option value="research">Research</option><option value="industry">Industry</option></select><div id="rankingsList" class="stack small" style="margin-top:8px"></div><div class="divider"></div><b class="small">Trade refunds</b><div id="tradeRefunds" class="stack small" style="margin-top:8px"></div></article>
+          </div>
+        </section>
+        <section class="panel hidden" data-panel="store"><h2>ORBIT Commerce</h2><div class="notice">Sandbox commerce only. Simulated Orbits have no monetary value. No real payment provider is connected.</div><div class="row" style="margin:14px 0"><div><div class="sub">AVAILABLE BALANCE</div><div class="gold" style="font-size:24px;font-weight:850">◈ <span id="storeBalance">0</span> ORBITS</div></div><span class="tag" id="walletMode">DEMO</span></div><h3>Simulated top-ups</h3><div id="topupCards" class="cards"></div><div class="divider"></div><h3>Game advantages</h3><div id="productCards" class="cards"></div><div class="divider"></div><h3>Wallet ledger</h3><div id="walletLedger" class="log"></div></section>
+        <div id="globalLog" class="panel log"><strong>Command log</strong><div id="logItems"></div></div>
+      </main>
+    </div>
+    <div class="footer">ORVANTA v1.0.0-rc.2 · PvP · NPC PvE · Wreckage salvage · Planetary defense · Three scripted NPC neighbors · No external AI</div>
+  </div>
+  <div id="toast" class="toast hidden"></div>
+<script>
+const state={user:null,empire:null,tab:'overview',catalog:null,wallet:null,galaxy:null,npcs:[]};
+const $=(id)=>document.getElementById(id);
+const fmt=(n)=>Number(n||0).toLocaleString('en-US');
+const esc=(v)=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function toast(message,error=false){const t=$('toast');t.textContent=message;t.className='toast'+(error?' error':'');clearTimeout(toast.timer);toast.timer=setTimeout(()=>t.classList.add('hidden'),3600)}
+function log(message){const row=document.createElement('p');row.textContent=`${new Date().toLocaleTimeString()} · ${message}`;$('logItems').prepend(row)}
+async function api(path,options={}){const res=await fetch(path,{credentials:'same-origin',headers:{'Content-Type':'application/json',...(options.headers||{})},...options});const data=await res.json().catch(()=>({}));if(!res.ok)throw new Error(data.message||data.error||`HTTP ${res.status}`);return data}
+function showAuth(){ $('authView').classList.remove('hidden');$('createEmpireView').classList.add('hidden');$('gameView').classList.add('hidden');$('logoutBtn').classList.add('hidden');$('userBadge').textContent='Not signed in';}
+function showEmpireChoice(){ $('authView').classList.add('hidden');$('createEmpireView').classList.remove('hidden');$('gameView').classList.add('hidden');$('logoutBtn').classList.remove('hidden');$('userBadge').textContent=state.user.username; }
+function showGame(){ $('authView').classList.add('hidden');$('createEmpireView').classList.add('hidden');$('gameView').classList.remove('hidden');$('logoutBtn').classList.remove('hidden');$('userBadge').textContent=state.user.username; }
+function activateTab(tab){state.tab=tab;document.querySelectorAll('[data-tab]').forEach(b=>b.classList.toggle('active',b.dataset.tab===tab));document.querySelectorAll('[data-panel]').forEach(p=>p.classList.toggle('hidden',p.dataset.panel!==tab));if(tab==='store')renderStore();if(tab==='galaxy')renderGalaxy();if(tab==='community')renderCommunity();if(tab==='combat')renderCombat();if(tab==='npc-contracts')renderNpcContracts();if(tab==='defense')renderDefense();if(tab==='wreckage')renderWreckage();if(tab==='sectors')renderSectors();}
+const buildingInfo={metal_extractor:['Metal Extraction Complex','Metal output'],crystal_synthesizer:['Crystal Synthesizer','Crystal output'],isotope_extractor:['Isotope Extraction Facility','Isotope output'],solar_array:['Solar Energy Array','Energy production'],research_lab:['Science Laboratory','Unlocks research'],shipyard:['Shipyard','Ship production'],data_archive:['Data Archive','Data production'],orbital_dock:['Orbital Dock','Orbital operations']};
+const researchInfo={advanced_metallurgy:'Advanced Metallurgy',stellar_cartography:'Stellar Cartography',deep_space_scanning:'Deep Space Scanning',quantum_computing:'Quantum Computing',fusion_technology:'Fusion Technology'};
+const shipInfo={scout:'Scout',interceptor:'Interceptor',fighter:'Fighter',frigate:'Frigate',explorer:'Explorer'};
+function home(){return state.empire?.planets?.find(p=>p.id===state.empire.empire.home_planet_id)||state.empire?.planets?.[0]}
+function renderEmpire(){const e=state.empire,p=home();if(!e||!p)return;const rates=p.production?.ratesPerHour||{};$('planetName').innerHTML='<span class="planet-dot"></span>'+esc(p.name);$('planetMeta').textContent=`Coordinates ${p.system_x}:${p.system_y}:${p.planet_slot} · Population ${fmt(p.population)}`;$('planetTypeBadge').textContent=p.planet_type.toUpperCase();$('orbits').textContent=fmt(e.wallet?.balance);const resources=[['metal','Metal'],['crystal','Crystal'],['isotope','Isotope'],['data','Data'],['energy_balance','Energy balance']];$('resourceCards').innerHTML=resources.map(([key,label])=>`<div class="resource"><span>${label}</span><b>${fmt(p[key])}</b><div class="muted small">${key==='energy_balance'? 'Production − demand':`${fmt(rates[key]||0)} / hour`}</div></div>`).join('');const bj=p.activeBuildingJob;$('buildStatus').innerHTML=bj?`${esc(buildingInfo[bj.building_key]?.[0]||bj.building_key)} → L${bj.target_level}<div class="small muted">Completes ${new Date(bj.completes_at).toLocaleTimeString()}</div>`:'No active construction.';const rj=e.activeResearchJob;$('researchStatus').innerHTML=rj?`${esc(researchInfo[rj.technology_key]||rj.technology_key)} → L${rj.target_level}<div class="small muted">Completes ${new Date(rj.completes_at).toLocaleTimeString()}</div>`:'No active research.';const ex=e.expeditions||[];$('expeditionList').innerHTML=ex.slice(0,4).map(x=>`<div class="row"><span>${esc(x.mission_type)} · ${esc(x.destination_code)}</span><span class="tag">${esc(x.status)}</span></div>${x.outcome?`<div class="muted small">${esc(x.outcome.narrative||'')}</div>`:''}`).join('')||'No expeditions yet.';renderBuildingCards();renderResearchCards();renderFleet();void renderNpcInbox();}
+function renderBuildingCards(){const p=home();if(!p)return;$('buildingCards').innerHTML=Object.entries(buildingInfo).map(([key,[name,desc]])=>{const level=Number(p.buildings.find(b=>b.building_key===key)?.level||0);const disabled=!!p.activeBuildingJob;return `<article class="card"><div class="row"><h3>${esc(name)}</h3><span class="tag">LV ${level}</span></div><p class="muted small">${esc(desc)}</p><button data-build="${key}" ${disabled?'disabled':''}>Upgrade to ${level+1}</button></article>`}).join('');document.querySelectorAll('[data-build]').forEach(b=>b.onclick=()=>doBuild(b.dataset.build));}
+function renderResearchCards(){const e=state.empire,p=home();if(!e||!p)return;const levels=Object.fromEntries(e.technologies.map(t=>[t.technology_key,Number(t.level)]));$('researchCards').innerHTML=Object.entries(researchInfo).map(([key,name])=>{const level=levels[key]||0;return `<article class="card"><div class="row"><h3>${esc(name)}</h3><span class="tag">LV ${level}</span></div><p class="muted small">Technology unlocks and economic modifiers.</p><button data-research="${key}" ${e.activeResearchJob?'disabled':''}>Research level ${level+1}</button></article>`}).join('');document.querySelectorAll('[data-research]').forEach(b=>b.onclick=()=>doResearch(b.dataset.research));}
+function renderFleet(){const p=home();if(!p)return;$('shipInventory').innerHTML=(p.ships||[]).map(s=>`<div class="card"><div class="row"><h3>${esc(shipInfo[s.ship_key]||s.ship_key)}</h3><b>${fmt(s.quantity)}</b></div><div class="muted small">Available ships</div></div>`).join('')||'<div class="muted">No ships.</div>';$('shipCards').innerHTML=Object.entries(shipInfo).map(([key,name])=>`<article class="card"><h3>${esc(name)}</h3><p class="muted small">Build one ship. A Shipyard is required.</p><button data-ship="${key}">Build ship</button></article>`).join('');document.querySelectorAll('[data-ship]').forEach(b=>b.onclick=()=>doShip(b.dataset.ship));}
+async function refresh(){const e=await api('/api/empire');state.empire=e;state.wallet=await api('/api/wallet');$('orbits').textContent=fmt(state.wallet.wallet.balance);renderEmpire();if(state.tab==='store')renderStore();if(state.tab==='galaxy')renderGalaxy();if(state.tab==='npc-contracts')renderNpcContracts();if(state.tab==='defense')renderDefense();if(state.tab==='wreckage')renderWreckage();}
+async function doBuild(key){try{const p=home();const result=await api(`/api/planets/${p.id}/buildings`,{method:'POST',body:JSON.stringify({buildingKey:key})});toast(`Construction started · ${result.durationSeconds}s`);log(`Started ${key} construction`);await refresh()}catch(e){toast(e.message,true)}}
+async function doResearch(key){try{const p=home();const result=await api('/api/research',{method:'POST',body:JSON.stringify({planetId:p.id,technologyKey:key})});toast(`Research started · ${result.durationSeconds}s`);log(`Started ${key} research`);await refresh()}catch(e){toast(e.message,true)}}
+async function doShip(key){try{const p=home();const result=await api(`/api/planets/${p.id}/ship-jobs`,{method:'POST',body:JSON.stringify({shipKey:key,quantity:1})});toast(`Ship production started · ${result.durationSeconds}s`);await refresh()}catch(e){toast(e.message,true)}}
+async function sendExpedition(){try{const p=home();const result=await api('/api/expeditions',{method:'POST',body:JSON.stringify({planetId:p.id,missionType:$('missionType').value,destinationCode:$('destinationCode').value,shipKey:$('expeditionShip').value,shipCount:Number($('shipCount').value)})});toast(`Expedition launched · ${result.durationSeconds}s`);log(`Expedition sent to ${$('destinationCode').value}`);await refresh()}catch(e){toast(e.message,true)}}
+const pveShipNames={scout:'Scout',interceptor:'Interceptor',fighter:'Fighter',frigate:'Frigate',explorer:'Explorer'};
+async function renderNpcContracts(){
+  try{
+    const [result,claimResult]=await Promise.all([api('/api/npc/contracts'),api('/api/npc/contracts/reward-claims')]);
+    const p=home();
+    const available=Object.fromEntries((p?.ships||[]).map(s=>[s.ship_key,Number(s.quantity)]));
+    $('npcContractBoard').innerHTML=(result.contracts||[]).map(c=>{
+      const enough=Object.entries(c.minimumShips||{}).every(([k,n])=>(available[k]||0)>=n);
+      const inputs=Object.entries(pveShipNames).map(([key,label])=>{
+        const min=Number(c.minimumShips?.[key]||0),max=Math.min(100,available[key]||0),value=Math.min(max,Math.max(0,min));
+        return `<div><label>${label} · available ${fmt(max)}</label><input type="number" min="0" max="${max}" value="${value}" data-pve-ship="${key}" ${max===0?'disabled':''}></div>`;
+      }).join('');
+      const rewards=Object.entries(c.rewards||{}).filter(([,v])=>Number(v)>0).map(([k,v])=>`${fmt(v)} ${k}`).join(' · ');
+      const enemy=Object.entries(c.enemyShips||{}).map(([k,v])=>`${fmt(v)} ${pveShipNames[k]||k}`).join(' · ')||'No planned combat';
+      const locked=!c.canLaunch||!enough;
+      return `<article class="card" data-pve-card="${esc(c.key)}"><div class="row"><span class="npc-badge">NPC · SCRIPTED</span><span class="tag">${esc(c.category.toUpperCase())}</span></div><h3 style="margin-top:9px">${esc(c.title)}</h3><div class="muted small">${esc(c.npcName)} · ${esc(c.npcTagline||'Starter neighbor')}</div><p class="small">${esc(c.description)}</p><div class="small muted">Minimum fleet: ${Object.entries(c.minimumShips).map(([k,v])=>`${v} ${pveShipNames[k]}`).join(' + ')}<br>Opponent: ${esc(enemy)}<br>Distance: ${c.distance} · Estimated round trip with minimum fleet: ${Math.ceil(c.estimatedDurationSeconds/60)} min<br>Reward on full success: ${esc(rewards)}<br>Daily contracts remaining: ${c.remainingToday}/${c.dailyLimit}</div><div class="divider"></div><div class="grid2">${inputs}</div><button data-launch-npc-contract="${esc(c.key)}" style="margin-top:10px" ${locked?'disabled':''}>${!c.enabled?'NPC unavailable':!c.canLaunch?'Contract limit reached':!enough?'Build required ships':'Launch contract'}</button></article>`;
+    }).join('')||'<p class="muted">No NPC contracts are available.</p>';
+    $('npcContractMissions').innerHTML=(result.missions||[]).map(m=>{
+      const outcome=m.outcome||{};
+      const shipLosses=Object.entries(outcome.shipLosses||{}).filter(([,v])=>Number(v)>0).map(([k,v])=>`${v} ${pveShipNames[k]||k}`).join(', ')||'None';
+      const rewards=Object.entries(outcome.rewards||{}).filter(([,v])=>Number(v)>0).map(([k,v])=>`${fmt(v)} ${k}`).join(' · ')||'No reward';
+      return `<article class="card"><div class="row"><b>${esc(m.contract_title)}</b><span class="tag">${esc(m.status.toUpperCase())}</span></div><div class="muted small">${esc(m.npc_handle.replaceAll('_',' '))} · ${esc(m.mission_type)} · ${new Date(m.started_at).toLocaleString()}</div>${m.status==='active'?`<p class="small">Fleet returns by ${new Date(m.completes_at).toLocaleString()}.</p>`:`<p class="small"><b>${esc(outcome.title||m.status)}</b><br>${esc(outcome.narrative||'Operation resolved.')}</p><div class="muted small">Ship losses: ${esc(shipLosses)}<br>Rewards: ${esc(rewards)}</div>`}</article>`;
+    }).join('')||'<p class="muted small">No operations yet. Choose one of the three NPC neighbors’ contracts above.</p>';
+    $('npcContractRewardClaims').innerHTML=(claimResult.claims||[]).map(c=>{
+      const amounts={metal:Number(c.metal),crystal:Number(c.crystal),isotope:Number(c.isotope),data:Number(c.data)};
+      const summary=Object.entries(amounts).filter(([,v])=>v>0).map(([k,v])=>`${fmt(v)} ${k}`).join(' · ');
+      return `<article class="card"><div class="row"><b>Mission reward overflow</b><span class="tag">CLAIMABLE</span></div><p class="small muted">${esc(summary)}</p><button data-claim-npc-reward="${esc(c.id)}">Claim to selected planet</button></article>`;
+    }).join('')||'<p class="muted small">No unclaimed rewards. Overflow from completed contracts is preserved here.</p>';
+    document.querySelectorAll('[data-launch-npc-contract]').forEach(button=>button.onclick=()=>launchNpcContractFromCard(button.dataset.launchNpcContract));
+    document.querySelectorAll('[data-claim-npc-reward]').forEach(button=>button.onclick=()=>claimNpcReward(button.dataset.claimNpcReward));
+  }catch(error){toast(error.message,true)}
+}
+async function claimNpcReward(claimId){
+  try{const p=home();const result=await api(`/api/npc/contracts/reward-claims/${encodeURIComponent(claimId)}/claim`,{method:'POST',body:JSON.stringify({planetId:p.id})});toast(result.completed?'NPC mission rewards claimed.':'Some rewards claimed; the remaining amount stays available.');await refresh();await renderNpcContracts()}catch(error){toast(error.message,true)}
+}
+async function launchNpcContractFromCard(contractKey){
+  try{
+    const card=document.querySelector(`[data-pve-card="${CSS.escape(contractKey)}"]`);
+    if(!card)throw new Error('Contract card not found.');
+    const ships={};
+    card.querySelectorAll('[data-pve-ship]').forEach(input=>{const n=Number(input.value||0);if(n>0)ships[input.dataset.pveShip]=n});
+    const totalShips=Object.values(ships).reduce((sum,value)=>sum+value,0);
+    if(totalShips>100)throw new Error('NPC contracts allow a maximum of 100 ships per mission.');
+    const p=home();
+    const result=await api(`/api/npc/contracts/${encodeURIComponent(contractKey)}/launch`,{method:'POST',headers:{'Idempotency-Key':idempotency()},body:JSON.stringify({originPlanetId:p.id,ships})});
+    toast(`NPC contract launched · ${result.durationSeconds}s · ${fmt(result.fuelCost)} isotope fuel`);
+    log(`NPC contract started: ${contractKey}`);
+    await refresh();
+    await renderNpcContracts();
+  }catch(error){toast(error.message,true)}
+}
+async function renderDefense(){
+  try{
+    const p=home();if(!p)return;
+    const [catalog,planet,eligible,deployments]=await Promise.all([
+      api('/api/defense/catalog'),api(`/api/defense/planet?planetId=${encodeURIComponent(p.id)}`),
+      api('/api/alliances/defense-eligible-planets'),api('/api/alliances/defense-deployments')
+    ]);
+    $('supportOriginPlanet').value=`${p.name} · ${p.system_x}:${p.system_y}`;
+    const counts=Object.fromEntries((planet.defenses||[]).map(d=>[d.key,Number(d.quantity||0)]));
+    $('defenseCards').innerHTML=(catalog.defenses||[]).map(d=>`<article class="card"><div class="row"><h3>${esc(d.name)}</h3><span class="tag">${fmt(counts[d.key]||0)} built</span></div><p class="muted small">Hull ${fmt(d.hull)} · Shield ${fmt(d.shield)} · Attack ${fmt(d.attack)}<br>Costs / unit: ${fmt(d.costs.metal)} metal · ${fmt(d.costs.crystal)} crystal · ${fmt(d.costs.isotope)} isotope<br>Build time / unit: ${Math.ceil(d.buildSeconds/60)} min · Limit ${d.maxPerPlanet}</p><div class="row"><input type="number" min="1" max="100" value="1" data-defense-qty="${esc(d.key)}" style="max-width:110px"><button data-build-defense="${esc(d.key)}" ${(counts[d.key]||0)>=d.maxPerPlanet||!!planet.activeJob?'disabled':''}>Start construction</button></div></article>`).join('')||'<p class="muted">No defense structures configured.</p>';
+    $('defenseJobs').innerHTML=(planet.jobs||[]).map(j=>`<div class="row"><span><b>${fmt(j.quantity)} ${esc(j.defense_key.replaceAll('_',' '))}</b><br><span class="muted">Completes ${new Date(j.completes_at).toLocaleString()}</span></span><span class="tag">${esc(j.status)}</span></div>`).join('')||'<p class="muted">No active defense construction.</p>';
+    const allies=eligible.planets||[];
+    $('supportHostPlanet').innerHTML='<option value="">Choose an ally planet…</option>'+allies.map(a=>`<option value="${esc(a.planet_id)}">${esc(a.display_name||a.username)} · ${esc(a.empire_name)} — ${esc(a.planet_name)} (${a.system_x}:${a.system_y}:${a.planet_slot})</option>`).join('');
+    $('supportHostPlanet').disabled=!allies.length;
+    $('deploySupportBtn').disabled=!allies.length;
+    $('supportDeployments').innerHTML=(deployments.deployments||[]).map(d=>`<article class="card"><div class="row"><b>${esc(d.donor_empire_name)} → ${esc(d.host_empire_name)}</b><span class="tag">${esc(d.status.toUpperCase())}</span></div><p class="muted small">${esc(d.origin_planet_name)} → ${esc(d.host_planet_name)}<br>Ships: ${esc(JSON.stringify(d.ships_remaining))}<br>${d.status==='outbound'?'Arrival: ':d.status==='returning'?'Return: ':''}${d.status==='outbound'&&d.arrives_at?new Date(d.arrives_at).toLocaleString():d.status==='returning'&&d.return_at?new Date(d.return_at).toLocaleString():''}</p>${d.donor_user_id===state.user.id&&d.status==='active'?`<button data-recall-support="${esc(d.id)}">Recall support fleet</button>`:''}</article>`).join('')||'<p class="muted">No alliance defense deployments. Join an alliance and select an ally planet to send support.</p>';
+    document.querySelectorAll('[data-build-defense]').forEach(b=>b.onclick=()=>buildDefense(b.dataset.buildDefense));
+    document.querySelectorAll('[data-recall-support]').forEach(b=>b.onclick=()=>recallAllianceSupport(b.dataset.recallSupport));
+  }catch(e){toast(e.message,true)}
+}
+async function buildDefense(defenseKey){
+  try{const p=home();const input=document.querySelector(`[data-defense-qty="${CSS.escape(defenseKey)}"]`);const quantity=Number(input?.value||1);const result=await api('/api/defense/build',{method:'POST',body:JSON.stringify({planetId:p.id,defenseKey,quantity})});toast(`Defense construction started · ${result.durationSeconds}s`);await refresh();await renderDefense()}catch(e){toast(e.message,true)}
+}
+async function deployAllianceSupport(){
+  try{const p=home();const hostPlanetId=$('supportHostPlanet').value;if(!hostPlanetId)throw new Error('Choose an ally planet.');const ships={scout:Number($('supportScout').value||0),interceptor:Number($('supportInterceptor').value||0),fighter:Number($('supportFighter').value||0),frigate:Number($('supportFrigate').value||0),explorer:Number($('supportExplorer').value||0)};if(!Object.values(ships).some(n=>n>0))throw new Error('Choose at least one ship.');if(Object.values(ships).reduce((a,b)=>a+b,0)>100)throw new Error('Alliance support is limited to 100 ships.');const r=await api('/api/alliances/defense-deployments',{method:'POST',headers:{'Idempotency-Key':idempotency()},body:JSON.stringify({hostPlanetId,originPlanetId:p.id,ships})});toast(`Defense support dispatched · ${r.arrivalSeconds}s`);await refresh();await renderDefense()}catch(e){toast(e.message,true)}
+}
+async function recallAllianceSupport(id){try{const r=await api(`/api/alliances/defense-deployments/${id}/recall`,{method:'POST',body:'{}'});toast(`Support fleet returning · ${r.returnSeconds}s`);await renderDefense()}catch(e){toast(e.message,true)}}
+async function renderWreckage(){
+  try{
+    const [fields,missions,claims]=await Promise.all([api('/api/wreckage?radius=40'),api('/api/wreckage/missions?limit=40'),api('/api/wreckage/claims')]);
+    $('wreckageCards').innerHTML=(fields.fields||[]).map(f=>`<article class="card"><div class="row"><h3>Debris field · ${esc(f.source_type.replaceAll('_',' ').toUpperCase())}</h3><span class="tag">DIST ${fmt(f.distance)}</span></div><p class="muted small">Coordinates ${f.system_x}:${f.system_y}<br>Available: ${fmt(f.metal_remaining)} metal · ${fmt(f.crystal_remaining)} crystal<br>Reserved by other fleets: ${fmt(f.reserved_metal)} metal · ${fmt(f.reserved_crystal)} crystal<br>Expires ${new Date(f.expires_at).toLocaleDateString()}</p><button data-start-salvage="${esc(f.id)}">Send salvage fleet</button></article>`).join('')||'<p class="muted">No active wreckage in range. Battles and some exploration events create debris fields.</p>';
+    $('salvageMissionList').innerHTML=(missions.missions||[]).map(m=>`<article class="card"><div class="row"><b>Salvage operation</b><span class="tag">${esc(m.status.toUpperCase())}</span></div><p class="muted small">Ships: ${esc(JSON.stringify(m.ship_manifest))}<br>Reserved cargo: ${fmt(m.reserved_metal)} metal · ${fmt(m.reserved_crystal)} crystal<br>${m.status==='active'?'Returns: '+new Date(m.completes_at).toLocaleString():m.outcome?`Recovered: ${fmt(m.outcome.recovered?.metal||0)} metal · ${fmt(m.outcome.recovered?.crystal||0)} crystal`:''}</p></article>`).join('')||'<p class="muted">No salvage missions yet.</p>';
+    $('salvageClaims').innerHTML=(claims.claims||[]).map(c=>`<article class="card"><div class="row"><b>Recovered materials</b><span class="tag">CLAIMABLE</span></div><p class="muted small">${fmt(c.metal)} metal · ${fmt(c.crystal)} crystal</p><button data-claim-salvage="${esc(c.id)}">Claim to homeworld</button></article>`).join('')||'<p class="muted">No unclaimed salvage. Overflow is preserved here until storage is available.</p>';
+    document.querySelectorAll('[data-start-salvage]').forEach(b=>b.onclick=()=>launchSalvage(b.dataset.startSalvage));
+    document.querySelectorAll('[data-claim-salvage]').forEach(b=>b.onclick=()=>claimSalvage(b.dataset.claimSalvage));
+  }catch(e){toast(e.message,true)}
+}
+async function launchSalvage(wreckageId){
+  try{const p=home();const ships={scout:Number($('salvageScout').value||0),fighter:Number($('salvageFighter').value||0),frigate:Number($('salvageFrigate').value||0),explorer:Number($('salvageExplorer').value||0)};if(ships.explorer<1)throw new Error('At least one Explorer is required.');if(Object.values(ships).reduce((a,b)=>a+b,0)>100)throw new Error('A salvage fleet is limited to 100 ships.');const r=await api('/api/wreckage/salvage',{method:'POST',headers:{'Idempotency-Key':idempotency()},body:JSON.stringify({wreckageId,originPlanetId:p.id,ships})});toast(`Salvage fleet dispatched · ${r.durationSeconds}s`);await refresh();await renderWreckage()}catch(e){toast(e.message,true)}
+}
+async function claimSalvage(claimId){try{const p=home();const r=await api(`/api/wreckage/claims/${claimId}/claim`,{method:'POST',body:JSON.stringify({planetId:p.id})});toast(r.completed?'Salvage claimed.':'Storage was reached; remaining salvage is still claimable.');await refresh();await renderWreckage()}catch(e){toast(e.message,true)}}
+
+async function renderCombat(){
+  try{
+    const [targets, fleets, reports, claims, notifications] = await Promise.all([
+      api('/api/combat/targets?limit=60'),api('/api/combat/fleets?limit=30'),api('/api/combat/reports?limit=30'),api('/api/combat/cargo-claims'),api('/api/combat/notifications?limit=30')
+    ]);
+    const list=targets.targets||[];
+    $('combatTarget').innerHTML='<option value="">Choose an eligible target…</option>'+list.filter(t=>t.canAttack).map(t=>`<option value="${esc(t.planetId)}">${esc(t.displayName)} · ${esc(t.empireName)} — ${esc(t.planetName)} (${t.x}:${t.y}:${t.slot}) · distance ${t.distance}</option>`).join('');
+    $('combatTargetInfo').textContent=list.length?`${list.filter(t=>t.canAttack).length} eligible of ${list.length} nearby player planets. Protected, allied or out-of-range targets cannot be selected.`:'No nearby player targets are available yet.';
+    $('combatTargetList').innerHTML=list.map(t=>`<div class="row"><span><b>${esc(t.displayName)}</b> · ${esc(t.empireName)}<br><span class="muted">${esc(t.planetName)} · ${t.x}:${t.y}:${t.slot} · score ${fmt(t.powerScore)}</span></span><span class="tag">${t.canAttack?'ELIGIBLE':esc(t.reason||'PROTECTED')}</span></div>`).join('')||'<p class="muted">No nearby player empires yet.</p>';
+    $('combatFleets').innerHTML=(fleets.fleets||[]).map(f=>`<div class="card"><div class="row"><b>${esc(f.target_empire||'Unknown target')} · ${esc(f.target_planet||'Planet')}</b><span class="tag">${esc(f.status)}</span></div><p class="muted">Ships: ${esc(JSON.stringify(f.ship_manifest))}<br>Next event: ${new Date(f.next_event_at).toLocaleString()}</p>${f.status==='outbound'?`<button data-recall-fleet="${esc(f.id)}">Recall fleet</button>`:''}${f.battle_report_id?`<button data-open-battle="${esc(f.battle_report_id)}">View report · ${esc(f.outcome||'resolved')}</button>`:''}</div>`).join('')||'<p class="muted">No combat fleets yet.</p>';
+    $('battleReports').innerHTML=(reports.reports||[]).map(r=>`<div class="row"><span><b>${esc(r.outcome.replaceAll('_',' '))}</b><br><span class="muted">${esc(r.attacker_empire)} → ${esc(r.defender_empire)} · ${new Date(r.created_at).toLocaleString()}</span></span><button data-open-battle="${esc(r.id)}">Open</button></div>`).join('')||'<p class="muted">No battles yet.</p>';
+    $('combatNotifications').innerHTML=(notifications.notifications||[]).map(n=>`<div class="row"><span><b>${esc(n.title)}</b><br><span class="muted">${esc(n.body)}</span></span>${n.read_at?'':'<button data-read-combat-note="'+esc(n.id)+'">Read</button>'}</div>`).join('')||'<p class="muted">No notifications.</p>';
+    $('combatCargoClaims').innerHTML=(claims.claims||[]).map(c=>`<div class="row"><span><b>Mission cargo</b><br><span class="muted">M ${fmt(c.metal)} · C ${fmt(c.crystal)} · I ${fmt(c.isotope)} · D ${fmt(c.data)}</span></span><button data-claim-fleet-cargo="${esc(c.id)}">Claim to homeworld</button></div>`).join('')||'<p class="muted">No cargo claims.</p>';
+    document.querySelectorAll('[data-recall-fleet]').forEach(b=>b.onclick=()=>recallCombatFleet(b.dataset.recallFleet));
+    document.querySelectorAll('[data-open-battle]').forEach(b=>b.onclick=()=>showBattleReport(b.dataset.openBattle));
+    document.querySelectorAll('[data-read-combat-note]').forEach(b=>b.onclick=()=>readCombatNotification(b.dataset.readCombatNote));
+    document.querySelectorAll('[data-claim-fleet-cargo]').forEach(b=>b.onclick=()=>claimCombatCargo(b.dataset.claimFleetCargo));
+  }catch(e){toast(e.message,true)}
+}
+async function launchPvpAttack(){
+  try{
+    const p=home();const targetPlanetId=$('combatTarget').value;if(!targetPlanetId)throw new Error('Choose an eligible player planet.');
+    const ships={scout:Number($('attackScout').value||0),interceptor:Number($('attackInterceptor').value||0),fighter:Number($('attackFighter').value||0),frigate:Number($('attackFrigate').value||0),explorer:Number($('attackExplorer').value||0)};
+    if(!Object.values(ships).some(n=>n>0))throw new Error('Select at least one ship.');
+    const result=await api('/api/combat/attacks',{method:'POST',headers:{'Idempotency-Key':idempotency()},body:JSON.stringify({originPlanetId:p.id,targetPlanetId,ships,useCombatBoost:$('useCombatBoost').checked})});
+    toast(`Fleet dispatched · ${result.flightSeconds}s · fuel ${fmt(result.fuelCost)}`);log(`PvP fleet dispatched toward ${targetPlanetId}`);$('useCombatBoost').checked=false;await refresh();await renderCombat();
+  }catch(e){toast(e.message,true)}
+}
+async function recallCombatFleet(id){try{const r=await api(`/api/combat/fleets/${id}/recall`,{method:'POST',body:'{}'});toast(`Fleet recalled · ${r.returnSeconds}s to return.`);await renderCombat()}catch(e){toast(e.message,true)}}
+async function showBattleReport(id){try{const r=await api(`/api/combat/reports/${id}`);const b=r.report;$('battleReportDetail').innerHTML=`<h3>${esc(b.outcome.replaceAll('_',' ').toUpperCase())}</h3><p>${esc(b.attacker_empire)} attacked ${esc(b.target_planet)} defended by ${esc(b.defender_empire)} · ${b.rounds} rounds</p><div class="grid2"><div><b>Attacker losses</b><pre>${esc(JSON.stringify(b.attacker_losses,null,2))}</pre><b>Attacker survivors</b><pre>${esc(JSON.stringify(b.attacker_survivors,null,2))}</pre></div><div><b>Defender losses</b><pre>${esc(JSON.stringify(b.defender_losses,null,2))}</pre><b>Defender survivors</b><pre>${esc(JSON.stringify(b.defender_survivors,null,2))}</pre></div></div><p>Plunder: ${esc(JSON.stringify(b.plunder))} · Salvage: ${esc(JSON.stringify(b.salvaged))}</p>`}catch(e){toast(e.message,true)}}
+async function readCombatNotification(id){try{await api(`/api/combat/notifications/${id}/read`,{method:'POST',body:'{}'});await renderCombat()}catch(e){toast(e.message,true)}}
+async function claimCombatCargo(id){try{const p=home();const r=await api(`/api/combat/cargo-claims/${id}/claim`,{method:'POST',body:JSON.stringify({planetId:p.id})});toast(r.completed?'Cargo claimed.':'Available cargo claimed; remainder remains in storage claim.');await refresh();await renderCombat()}catch(e){toast(e.message,true)}}
+async function renderNpcInbox(){
+  try{
+    const result=await api('/api/npcs/inbox');
+    const messages=result.messages||[];
+    const unread=messages.filter(message=>!message.read_at).length;
+    $('npcInboxCount').textContent=`${unread} unread`;
+    $('npcInbox').innerHTML=messages.slice(0,3).map(message=>`<article class="card"><div class="row"><h3>${esc(message.subject)}</h3><span class="npc-badge">NPC · SCRIPTED</span></div><div class="small muted">${esc(message.npc_name)} · ${esc(message.archetype)} · ${new Date(message.delivered_at).toLocaleString()}</div><p class="small">${esc(message.body)}</p>${message.read_at?'<span class="tag">READ</span>':`<button data-read-npc="${message.id}">Mark as read</button>`}</article>`).join('')||'<p class="muted small">No incoming transmissions yet. Your three nearby scripted NPC neighbors can share basic tips, trade offers and exploration clues.</p>';
+    document.querySelectorAll('[data-read-npc]').forEach(button=>button.onclick=()=>markNpcMessageRead(button.dataset.readNpc));
+  }catch(error){$('npcInboxCount').textContent='Unavailable';$('npcInbox').innerHTML=`<p class="muted small">${esc(error.message)}</p>`;}
+}
+async function markNpcMessageRead(messageId){
+  try{await api(`/api/npcs/inbox/${messageId}/read`,{method:'POST',body:'{}'});await renderNpcInbox();}
+  catch(error){toast(error.message,true)}
+}
+
+async function renderGalaxy(){
+  try{
+    const [galaxy,npcResult,feedResult,marketResult,playerResult]=await Promise.all([
+      api('/api/galaxy/nearby?radius=12'),api('/api/galaxy/npcs'),api('/api/galaxy/feed?limit=25'),api('/api/market/npc-offers'),api('/api/galaxy/players')
+    ]);
+    state.galaxy=galaxy;state.npcs=npcResult.npcs||[];
+    $('galaxyCounts').innerHTML=[['Systems',galaxy.counts.systems],['Occupied planets',galaxy.counts.occupiedPlanets],['NPC empires',galaxy.counts.npcEmpires],['Player empires',galaxy.counts.playerEmpires]].map(([label,value])=>`<div class="resource"><span>${esc(label)}</span><b>${fmt(value)}</b></div>`).join('');
+    const occupied=(galaxy.systems||[]).filter(system=>system.planets.length).slice(0,30);
+    $('galaxySystems').innerHTML=occupied.map(system=>`<article class="system-card"><div class="row"><h3><span class="system-star"></span>${esc(system.name)}</h3><span class="tag">${system.x}:${system.y}</span></div><div class="muted small">${esc(system.sector)} · ${esc(system.starClass)} class star · danger ${system.dangerLevel}</div>${system.planets.map(planet=>`<div class="planet-chip"><div class="row"><b>${esc(planet.name)}</b><span class="tag">${esc(planet.type)}</span></div><div class="small muted">Slot ${planet.slot}${planet.empire?` · ${esc(planet.empire.name)}`:' · Unclaimed'}</div>${planet.empire?.isNpc?'<span class="npc-badge">● NPC · SCRIPTED</span>':planet.empire?.ownerType==='player'?'<span class="tag">PLAYER EMPIRE</span>':''}</div>`).join('')}</article>`).join('')||'<p class="muted">No occupied systems in this radius yet.</p>';
+    $('playerDirectory').innerHTML=(playerResult.players||[]).map(player=>`<article class="card"><div class="row"><h3>${esc(player.name)}</h3><span class="tag">PLAYER EMPIRE</span></div><p class="muted small">${esc(player.display_name||player.username)} · @${esc(player.username)}</p><p class="muted small">${esc(player.home_planet)} · ${esc(player.planet_type)}</p><div class="small">Coordinates ${player.system_x}:${player.system_y} · ${fmt(player.colony_count)} colonies</div><div class="actions" style="margin-top:8px"><button data-view-player="${esc(player.username)}">View profile</button><button data-quick-friend="${esc(player.username)}">Add friend</button></div></article>`).join('')||'<p class="muted">No other player empires in the nearby sector yet.</p>';
+    $('npcDirectory').innerHTML=state.npcs.map(npc=>`<article class="card"><div class="row"><h3>${esc(npc.name)}</h3><span class="npc-badge">NPC · SCRIPTED</span></div><p class="muted small">${esc(npc.tagline)}</p><div class="small">${esc(npc.archetype)} · ${esc(npc.planet_name||'Unknown homeworld')} · ${npc.system_x}:${npc.system_y}</div><div class="relation">Relation: ${esc(npc.relation_status)} (${fmt(npc.relation_score)})</div><div class="npc-actions"><button data-npc="${npc.id}" data-kind="greeting">Greet</button><button data-npc="${npc.id}" data-kind="trade_inquiry">Trade</button><button data-npc="${npc.id}" data-kind="research_inquiry">Research</button><button data-npc="${npc.id}" data-kind="non_aggression">Non-aggression</button></div></article>`).join('')||'<p class="muted">No nearby NPC neighbors found.</p>';
+    $('npcMarketOffers').innerHTML=(marketResult.offers||[]).map(offer=>`<article class="card"><div class="row"><h3>${esc(offer.npc_name)}</h3><span class="npc-badge">NPC MARKET</span></div><div class="market-line"><b class="green">+${fmt(offer.give_amount)} ${esc(offer.give_resource)}</b><span class="muted">for</span><b class="gold">${fmt(offer.want_amount)} ${esc(offer.want_resource)}</b></div><p class="muted small">${fmt(offer.stock_remaining)} lots available · valid until ${new Date(offer.expires_at).toLocaleDateString()}</p><button data-offer="${offer.id}">Accept 1 lot</button></article>`).join('')||'<p class="muted">No NPC offers available right now.</p>';
+    $('galaxyFeed').innerHTML=(feedResult.events||[]).map(event=>`<p><span class="npc-badge">NPC</span> <b>${esc(event.empire_name)}</b> · ${esc(event.headline)}<br><span class="muted">${esc(event.narrative)}</span> <span class="muted">${new Date(event.created_at).toLocaleString()}</span></p>`).join('')||'<p class="muted">No recent signals.</p>';
+    document.querySelectorAll('[data-npc]').forEach(button=>button.onclick=()=>contactNpc(button.dataset.npc,button.dataset.kind));
+    document.querySelectorAll('[data-quick-friend]').forEach(button=>button.onclick=()=>quickFriendRequest(button.dataset.quickFriend));
+    document.querySelectorAll('[data-view-player]').forEach(button=>button.onclick=()=>viewPublicProfile(button.dataset.viewPlayer));
+    document.querySelectorAll('[data-offer]').forEach(button=>button.onclick=()=>acceptNpcOffer(button.dataset.offer));
+  }catch(error){toast(error.message,true)}
+}
+async function quickFriendRequest(username){try{const r=await api('/api/social/friends/requests',{method:'POST',body:JSON.stringify({username})});toast(r.status==='accepted'?'You are now friends.':'Friend request sent.');if(state.tab==='community')await renderCommunity();if(state.tab==='galaxy')await renderGalaxy()}catch(e){toast(e.message,true)}}
+async function contactNpc(npcId,interactionType){
+  try{const result=await api(`/api/npcs/${npcId}/interactions`,{method:'POST',headers:{'Idempotency-Key':idempotency()},body:JSON.stringify({interactionType})});const npc=result.npc?.name||'NPC';const relation=result.relation||{};toast(`${npc}: ${result.interaction?.response_text||'Signal received.'}`);log(`${npc} relation ${relation.status||''} (${relation.score??'—'})`);await renderGalaxy();}
+  catch(error){toast(error.message,true)}
+}
+async function acceptNpcOffer(offerId){
+  try{const result=await api(`/api/market/npc-offers/${offerId}/accept`,{method:'POST',headers:{'Idempotency-Key':idempotency()},body:JSON.stringify({quantity:1})});toast(`NPC trade complete · received ${fmt(result.receipt.received_amount)} ${result.receipt.received_resource}`);await refresh();await renderGalaxy();}
+  catch(error){toast(error.message,true)}
+}
+async function renderStore(){try{const [catalog,wallet]=await Promise.all([api('/api/store/catalog'),api('/api/wallet')]);state.catalog=catalog;state.wallet=wallet;$('storeBalance').textContent=fmt(wallet.wallet.balance);$('walletMode').textContent=wallet.wallet.mode;$('topupCards').innerHTML=catalog.topups.map(p=>`<article class="card"><h3>${esc(p.name)}</h3><div class="gold"><b>${fmt(p.orbits)} Orbits</b></div><p class="muted small">${esc(p.priceLabel)}</p><button data-topup="${p.id}" ${wallet.wallet.mode!=='DEMO'?'disabled':''}>Simulate top-up</button></article>`).join('');$('productCards').innerHTML=catalog.products.map(p=>`<article class="card"><div class="row"><h3>${esc(p.name)}</h3><span class="tag">${esc(p.category)}</span></div><div class="gold"><b>${fmt(p.priceOrbits)} ◈</b></div><p class="muted small">${esc(p.effect.type.replaceAll('_',' '))}</p><button data-product="${p.id}">Purchase</button></article>`).join('');$('walletLedger').innerHTML=wallet.ledger.map(l=>`<p>${esc(l.entry_type)} · <b class="${Number(l.delta)>=0?'green':'gold'}">${Number(l.delta)>0?'+':''}${fmt(l.delta)}</b> · balance ${fmt(l.balance_after)} · ${new Date(l.created_at).toLocaleString()}</p>`).join('')||'No transactions yet.';document.querySelectorAll('[data-topup]').forEach(b=>b.onclick=()=>doTopup(b.dataset.topup));document.querySelectorAll('[data-product]').forEach(b=>b.onclick=()=>doPurchase(b.dataset.product));}catch(e){toast(e.message,true)}}
+function idempotency(){return `web-${Date.now()}-${Math.random().toString(36).slice(2,12)}`}
+async function doTopup(id){try{const result=await api(`/api/dev/topups/${id}`,{method:'POST',headers:{'Idempotency-Key':idempotency()},body:'{}'});toast(`Demo credit +${result.credited} Orbits. No payment taken.`);await refresh()}catch(e){toast(e.message,true)}}
+async function doPurchase(id){try{const p=home();const result=await api('/api/store/purchases',{method:'POST',headers:{'Idempotency-Key':idempotency()},body:JSON.stringify({productId:id,planetId:p.id})});toast(`Product granted · balance ${result.walletBalance??'updated'}`);log(`Purchased ${id}`);await refresh()}catch(e){toast(e.message,true)}}
+async function renderSectors(){
+  try{
+    const [overview,operations,projects,season,rankings]=await Promise.all([
+      api('/api/sectors'),api('/api/sectors/operations'),api('/api/megastructures'),api('/api/seasons/current'),api('/api/seasons/leaderboard?category='+encodeURIComponent($('seasonRankCategory').value||'players'))
+    ]);
+    const sectors=overview.sectors||[];
+    const options=sectors.map(s=>`<option value="${esc(s.sector_key)}">${esc(s.display_name)}</option>`).join('');
+    $('sectorOperationTarget').innerHTML=options;
+    $('megaProjectSector').innerHTML=sectors.filter(s=>s.isControlledByMyAlliance).map(s=>`<option value="${esc(s.sector_key)}">${esc(s.display_name)}</option>`).join('')||'<option value="">No sector controlled by your alliance</option>';
+    $('seasonTag').textContent=season.season?`${season.season.name} · ${Math.max(0,Math.floor(Number(season.season.seconds_remaining||0)/86400))} days left`:'NO ACTIVE SEASON';
+    $('sectorCards').innerHTML=sectors.map(s=>{
+      const leaders=(s.influence_leaders||[]).slice(0,3).map(x=>`${esc(x.tag)} ${fmt(x.points)}`).join(' · ')||'No influence recorded';
+      const controller=s.controller_tag?`${esc(s.controller_tag)} · ${esc(s.controller_name)}`:'Unclaimed';
+      return `<article class="card"><div class="row"><h3>${esc(s.display_name)}</h3><span class="tag">${esc(s.system_count)} systems</span></div><p class="small">Controller: <b>${controller}</b></p><p class="muted small">Colonies: ${fmt(s.colony_count)} · Influence: ${leaders}</p>${s.isControlledByMyAlliance?'<span class="green small">Controlled by your alliance</span>':''}</article>`;
+    }).join('')||'<p class="muted">No sectors are available.</p>';
+    $('sectorOperationList').innerHTML=(operations.operations||[]).map(o=>`<article class="card"><div class="row"><b>${esc(o.operation_type.toUpperCase())} · ${esc(o.sector_name)}</b><span class="tag">${esc(o.status.toUpperCase())}</span></div><p class="muted small">Fleet returns: ${new Date(o.completes_at).toLocaleString()} · Fuel: ${fmt(o.fuel_cost)} isotope</p>${o.outcome?`<p class="small">Influence earned: <b class="gold">${fmt(o.influence_awarded)}</b></p>`:''}</article>`).join('')||'<p class="muted">No sector operations yet.</p>';
+    $('megaProjectList').innerHTML=(projects.projects||[]).map(project=>{
+      const req=project.requirements||{},fund=project.funded||{};
+      const pct=Math.min(100,Math.floor(['metal','crystal','isotope','data'].reduce((sum,k)=>sum+(Number(fund[k]||0)/Math.max(1,Number(req[k]||0))),0)/4*100));
+      const effect=({galactic_gate:'20% faster sector operations',orbital_shipyard:'10% faster ship production in sector',research_array:'10% faster research in sector'})[project.project_type]||'';
+      const contributionInputs=project.canContribute?`<div class="grid2">${['metal','crystal','isotope','data'].map(k=>`<div><label>${k}</label><input type="number" min="0" max="1000000" value="0" data-mega-resource="${k}"></div>`).join('')}</div><button data-mega-contribute="${esc(project.id)}" style="margin-top:8px">Contribute resources</button>`:'';
+      return `<article class="card" data-mega-card="${esc(project.id)}"><div class="row"><h3>${esc(project.project_type.replaceAll('_',' ').toUpperCase())}</h3><span class="tag">${esc(project.status.toUpperCase())}</span></div><p class="muted small">${esc(project.alliance_tag)} · ${esc(project.sector_name)}</p><p class="small">${effect}</p><div class="bar"><i style="width:${pct}%"></i></div><p class="muted small">Funding progress: ${pct}% · Contributors: ${fmt(project.contribution_count)}</p><p class="muted small">${['metal','crystal','isotope','data'].map(k=>`${k}: ${fmt(fund[k]||0)} / ${fmt(req[k]||0)}`).join(' · ')}</p>${project.status==='building'?`<p class="small">Construction completes: ${new Date(project.completes_at).toLocaleString()}</p>`:''}${contributionInputs}</article>`;
+    }).join('')||'<p class="muted">No megastructure projects announced. Your alliance must control a sector before its officers can start one.</p>';
+    $('seasonRankings').innerHTML=(rankings.entries||[]).map(row=>`<div class="row"><span><b>#${fmt(row.rank)}</b> ${esc(row.display_name||row.name||row.tag)} ${row.isMe||row.isMyAlliance?'<span class="tag">YOU</span>':''}</span><b class="gold">${fmt(row.score)} pts</b></div>`).join('')||'<p class="muted">No seasonal scores yet. Complete sector operations or support an alliance megaproject.</p>';
+    document.querySelectorAll('[data-mega-contribute]').forEach(button=>button.onclick=()=>contributeMegaProject(button.dataset.megaContribute));
+  }catch(error){toast(error.message,true)}
+}
+async function launchSectorOperation(){
+  try{
+    const ships={};
+    for(const key of ['scout','interceptor','fighter','frigate','explorer']){const n=Number($('sector'+key[0].toUpperCase()+key.slice(1)).value||0);if(!Number.isInteger(n)||n<0||n>500)throw new Error(`Invalid ${key} quantity.`);if(n>0)ships[key]=n;}
+    if(Object.values(ships).reduce((a,b)=>a+b,0)>1000)throw new Error('A sector operation may contain at most 1,000 ships.');
+    const result=await api('/api/sectors/operations',{method:'POST',headers:{'Idempotency-Key':idempotency()},body:JSON.stringify({originPlanetId:home().id,sectorKey:$('sectorOperationTarget').value,operationType:$('sectorOperationType').value,ships})});
+    toast(`Sector operation launched · ${Math.ceil(result.durationSeconds/60)} min · ${fmt(result.fuelCost)} isotope`);await refresh();await renderSectors();
+  }catch(error){toast(error.message,true)}
+}
+async function createMegaProject(){
+  try{const sectorKey=$('megaProjectSector').value;if(!sectorKey)throw new Error('Your alliance must control a sector first.');const result=await api('/api/megastructures',{method:'POST',body:JSON.stringify({sectorKey,projectType:$('megaProjectType').value})});toast('Alliance megaproject announced. Members can now contribute.');await renderSectors();}catch(error){toast(error.message,true)}
+}
+async function contributeMegaProject(projectId){
+  try{const card=document.querySelector(`[data-mega-card="${CSS.escape(projectId)}"]`);const resources={};card.querySelectorAll('[data-mega-resource]').forEach(input=>{const value=Number(input.value||0);if(!Number.isSafeInteger(value)||value<0)throw new Error('Resource contribution must be a non-negative integer.');resources[input.dataset.megaResource]=value;});const result=await api(`/api/megastructures/${encodeURIComponent(projectId)}/contributions`,{method:'POST',headers:{'Idempotency-Key':idempotency()},body:JSON.stringify({planetId:home().id,resources})});toast(result.ready?'Project fully funded; construction has started.':'Alliance contribution recorded.');await refresh();await renderSectors();}catch(error){toast(error.message,true)}
+}
+async function renderCommunity(){
+  try{
+    const [profile,friends,inbox,alliance,invites,alliances,offers,myOffers,refunds,rankings,blocks]=await Promise.all([
+      api('/api/social/me'),api('/api/social/friends'),api('/api/social/inbox'),api('/api/alliances/me'),api('/api/alliances/invitations'),api('/api/alliances'),api('/api/market/player-offers'),api('/api/market/player-offers/mine'),api('/api/market/player-refunds'),api('/api/rankings?category='+encodeURIComponent($('rankingCategory')?.value||'empire')),api('/api/social/blocks')
+    ]);
+    const p=profile.profile||{};
+    $('profileDisplayName').value=p.display_name||p.username||'';$('profileBio').value=p.bio||'';$('profileAvatar').value=p.avatar_key||'wanderer';$('profilePublic').checked=p.is_public!==false;
+    $('profileStatus').textContent=`${p.empire_name||'Empire not found'} · ${p.username||''}`;
+    const fr=friends.friends||[],incoming=friends.incomingRequests||[],outgoing=friends.outgoingRequests||[];
+    $('incomingFriendRequests').innerHTML=incoming.map(x=>`<div class="row"><span>${esc(x.display_name||x.username)} <span class="muted">@${esc(x.username)}</span></span><span><button data-friend-accept="${esc(x.username)}">Accept</button> <button data-friend-decline="${esc(x.username)}">Decline</button></span></div>`).join('')||'<span>No incoming requests.</span>';
+    $('outgoingFriendRequests').innerHTML=outgoing.map(x=>`<div class="row"><span>${esc(x.display_name||x.username)} <span class="muted">@${esc(x.username)}</span></span><span class="tag">PENDING</span></div>`).join('')||'<span>No sent requests.</span>';
+    $('friendList').innerHTML=fr.map(x=>`<div class="row"><span>${esc(x.display_name||x.username)} <span class="muted">@${esc(x.username)}</span></span><span><button data-open-chat="${esc(x.username)}">Message</button> <button data-remove-friend="${esc(x.username)}">Remove</button></span></div>`).join('')||'<span>No friends yet. Add a nearby player by username.</span>';
+    $('blockedPlayersList').innerHTML=(blocks.blockedPlayers||[]).map(x=>`<div class="row"><span>${esc(x.display_name||x.username)} <span class="muted">@${esc(x.username)}</span></span><button data-unblock-player="${esc(x.username)}">Unblock</button></div>`).join('')||'<span>No blocked players.</span>';
+    $('conversationList').innerHTML=(inbox.conversations||[]).map(x=>`<button data-open-chat="${esc(x.username)}" style="text-align:left"><b>${esc(x.display_name||x.username)}</b> · ${fmt(x.unread_count)} unread<br><span class="muted small">${esc(x.last_message||'')}</span></button>`).join('')||'<span class="muted">No conversations yet.</span>';
+    $('myAlliance').innerHTML=alliance.alliance?`<div class="row"><b>[${esc(alliance.alliance.tag)}] ${esc(alliance.alliance.name)}</b><span class="tag">${esc(alliance.alliance.myRole)}</span></div><p>${esc(alliance.alliance.description||'')}</p><p class="muted">${fmt(alliance.alliance.member_count)} / ${fmt(alliance.alliance.member_limit)} members</p><div class="small">${(alliance.alliance.members||[]).map(m=>`${esc(m.display_name||m.username)} (${esc(m.role)})`).join(' · ')}</div><button id="leaveAllianceBtn" style="margin-top:8px">Leave alliance</button>`:'<span>You are not in an alliance.</span>';
+    $('allianceCreateForm').classList.toggle('hidden',!!alliance.alliance);
+    $('allianceInvitations').innerHTML=(invites.invitations||[]).map(i=>`<div class="row"><span>[${esc(i.tag)}] ${esc(i.name)} · ${esc(i.inviter_username)}</span><span><button data-alliance-accept="${i.id}">Accept</button> <button data-alliance-decline="${i.id}">Decline</button></span></div>`).join('')||'<span>No pending invitations.</span>';
+    $('publicAllianceList').innerHTML=(alliances.alliances||[]).filter(a=>!alliance.alliance||a.id!==alliance.alliance.id).slice(0,8).map(a=>`<div class="row"><span>[${esc(a.tag)}] ${esc(a.name)} · ${fmt(a.member_count)} members</span><button data-alliance-join="${a.id}" ${alliance.alliance?'disabled':''}>Join</button></div>`).join('')||'<span>No public alliances yet.</span>';
+    $('playerTradeOffers').innerHTML=(offers.offers||[]).map(o=>`<div class="card"><div class="row"><b>${esc(o.seller_display_name||o.seller_username)}</b><span class="tag">PLAYER OFFER</span></div><div>${fmt(o.give_amount)} ${esc(o.give_resource)} <span class="muted">for</span> ${fmt(o.want_amount)} ${esc(o.want_resource)}</div><div class="muted small">${esc(o.seller_empire||'Empire')} · expires ${new Date(o.expires_at).toLocaleString()}</div><button data-accept-player-trade="${o.id}">Accept from homeworld</button></div>`).join('')||'<span>No player offers available.</span>';
+    $('myPlayerTradeOffers').innerHTML=(myOffers.offers||[]).slice(0,8).map(o=>`<div class="row"><span>${fmt(o.give_amount)} ${esc(o.give_resource)} → ${fmt(o.want_amount)} ${esc(o.want_resource)} <span class="tag">${esc(o.status)}</span></span>${o.status==='open'?`<button data-cancel-player-trade="${o.id}">Cancel</button>`:''}</div>`).join('')||'<span>No offers published yet.</span>';
+    $('tradeRefunds').innerHTML=(refunds.refunds||[]).map(r=>`<div class="row"><span>${fmt(r.remaining_amount)} ${esc(r.resource)} · ${esc(r.preferred_planet||'Refund')}</span><button data-claim-refund="${r.id}">Claim to homeworld</button></div>`).join('')||'<span>No pending refunds.</span>';
+    $('rankingsList').innerHTML=(rankings.rankings||[]).slice(0,12).map(r=>`<div class="row"><span>#${r.rank} ${esc(r.display_name)} <span class="muted">${esc(r.empire_name)}</span></span><b>${fmt(r.score)}</b></div>`).join('')||'<span>No ranked empires yet.</span>';
+    document.querySelectorAll('[data-friend-accept]').forEach(b=>b.onclick=()=>respondFriend(b.dataset.friendAccept,'accept'));
+    document.querySelectorAll('[data-friend-decline]').forEach(b=>b.onclick=()=>respondFriend(b.dataset.friendDecline,'decline'));
+    document.querySelectorAll('[data-open-chat]').forEach(b=>b.onclick=()=>loadConversation(b.dataset.openChat));
+    document.querySelectorAll('[data-remove-friend]').forEach(b=>b.onclick=()=>removeFriend(b.dataset.removeFriend));
+    document.querySelectorAll('[data-unblock-player]').forEach(b=>b.onclick=()=>unblockPlayer(b.dataset.unblockPlayer));
+    document.querySelectorAll('[data-alliance-accept]').forEach(b=>b.onclick=()=>respondAlliance(b.dataset.allianceAccept,'accept'));
+    document.querySelectorAll('[data-alliance-decline]').forEach(b=>b.onclick=()=>respondAlliance(b.dataset.allianceDecline,'decline'));
+    document.querySelectorAll('[data-alliance-join]').forEach(b=>b.onclick=()=>joinAlliance(b.dataset.allianceJoin));
+    document.querySelectorAll('[data-cancel-player-trade]').forEach(b=>b.onclick=()=>cancelPlayerTrade(b.dataset.cancelPlayerTrade));
+    document.querySelectorAll('[data-accept-player-trade]').forEach(b=>b.onclick=()=>acceptPlayerTrade(b.dataset.acceptPlayerTrade));
+    document.querySelectorAll('[data-claim-refund]').forEach(b=>b.onclick=()=>claimTradeRefund(b.dataset.claimRefund));
+    if($('leaveAllianceBtn'))$('leaveAllianceBtn').onclick=leaveCurrentAlliance;
+  }catch(error){toast(error.message,true)}
+}
+async function viewPublicProfile(username){
+  try{
+    activateTab('community');
+    const result=await api('/api/social/profile/'+encodeURIComponent(username));
+    const p=result.profile||{};
+    state.viewedProfile=p;
+    $('publicProfileTitle').textContent=`${p.display_name||p.username} · @${p.username}`;
+    $('publicProfileDetails').innerHTML=`<p>${esc(p.bio||'No biography provided.')}</p><p>Empire: <b>${esc(p.empire_name||'Unknown')}</b> · Colonies: ${fmt(p.colony_count)} · Research levels: ${fmt(p.research_levels)}</p><p class="muted">Buildings: ${fmt(p.building_levels)} · Prestige: ${fmt(p.prestige_points)}</p>`;
+    $('publicProfileViewer').classList.remove('hidden');
+    $('publicProfileAddFriendBtn').textContent=p.is_friend?'Already friends':'Add friend';
+    $('publicProfileAddFriendBtn').disabled=!!p.is_friend;
+    $('publicProfileAddFriendBtn').onclick=()=>quickFriendRequest(p.username);
+    $('publicProfileBlockBtn').onclick=()=>blockCommunityPlayer(p.username);
+    $('publicProfileViewer').scrollIntoView({behavior:'smooth',block:'nearest'});
+  }catch(e){toast(e.message,true)}
+}
+async function blockCommunityPlayer(username){
+  if(!confirm(`Block @${username}? This prevents friend requests and direct messages.`))return;
+  try{await api('/api/social/blocks',{method:'POST',body:JSON.stringify({username})});toast(`@${username} blocked.`);$('publicProfileViewer').classList.add('hidden');await renderCommunity()}catch(e){toast(e.message,true)}
+}
+async function unblockPlayer(username){
+  try{await api('/api/social/blocks/'+encodeURIComponent(username),{method:'DELETE'});toast(`@${username} unblocked.`);await renderCommunity()}catch(e){toast(e.message,true)}
+}
+$('closePublicProfileBtn').onclick=()=>$('publicProfileViewer').classList.add('hidden');
+async function saveProfile(){try{await api('/api/social/me',{method:'PATCH',body:JSON.stringify({displayName:$('profileDisplayName').value,bio:$('profileBio').value,avatarKey:$('profileAvatar').value,isPublic:$('profilePublic').checked})});toast('Profile updated.');await renderCommunity()}catch(e){toast(e.message,true)}}
+async function addFriend(){try{const username=$('friendUsername').value.trim();const r=await api('/api/social/friends/requests',{method:'POST',body:JSON.stringify({username})});toast(r.status==='accepted'?'You are now friends.':'Friend request sent.');$('friendUsername').value='';await renderCommunity()}catch(e){toast(e.message,true)}}
+async function removeFriend(username){
+  if(!confirm(`Remove @${username} from your friends?`))return;
+  try{await api('/api/social/friends/'+encodeURIComponent(username),{method:'DELETE'});toast(`@${username} removed from friends.`);$('conversationMessages').innerHTML='<p class="muted">Friendship removed. Direct messages are no longer available.</p>';await renderCommunity()}catch(e){toast(e.message,true)}
+}
+async function respondFriend(username,action){try{await api('/api/social/friends/respond',{method:'POST',body:JSON.stringify({username,action})});toast(action==='accept'?'Friend request accepted.':'Request declined.');await renderCommunity()}catch(e){toast(e.message,true)}}
+async function loadConversation(username){try{const r=await api('/api/social/messages/'+encodeURIComponent(username));$('messageUsername').value=username;$('conversationMessages').innerHTML=r.messages.map(m=>`<p><b>${m.sender_user_id===state.user.id?'You':esc(username)}</b> · ${new Date(m.sent_at).toLocaleString()}<br>${esc(m.body)}</p>`).join('')||'<p class="muted">No messages yet.</p>';await api('/api/social/messages/'+encodeURIComponent(username),{method:'POST',body:'{}'});await renderCommunity()}catch(e){toast(e.message,true)}}
+async function sendPlayerMessage(){try{const toUsername=$('messageUsername').value.trim();const body=$('messageBody').value.trim();await api('/api/social/messages',{method:'POST',headers:{'Idempotency-Key':idempotency()},body:JSON.stringify({toUsername,body})});$('messageBody').value='';toast('Message sent.');await loadConversation(toUsername)}catch(e){toast(e.message,true)}}
+async function foundAlliance(){try{await api('/api/alliances',{method:'POST',body:JSON.stringify({name:$('allianceName').value,tag:$('allianceTag').value,description:$('allianceDescription').value})});toast('Alliance founded.');await renderCommunity()}catch(e){toast(e.message,true)}}
+async function inviteAllianceMember(){try{const alliance=await api('/api/alliances/me');if(!alliance.alliance)throw new Error('Found or join an alliance first.');await api(`/api/alliances/${alliance.alliance.id}/invites`,{method:'POST',body:JSON.stringify({username:$('allianceInviteUsername').value.trim()})});toast('Alliance invitation sent.');$('allianceInviteUsername').value='';}catch(e){toast(e.message,true)}}
+async function respondAlliance(id,action){try{await api(`/api/alliances/invitations/${id}/respond`,{method:'POST',body:JSON.stringify({action})});toast(action==='accept'?'Joined alliance.':'Invitation declined.');await renderCommunity()}catch(e){toast(e.message,true)}}
+async function joinAlliance(id){try{await api(`/api/alliances/${id}/join`,{method:'POST',body:'{}'});toast('Joined public alliance.');await renderCommunity()}catch(e){toast(e.message,true)}}
+async function leaveCurrentAlliance(){try{await api('/api/alliances/leave',{method:'POST',body:'{}'});toast('You left the alliance.');await renderCommunity()}catch(e){toast(e.message,true)}}
+async function publishPlayerTrade(){try{const p=home();await api('/api/market/player-offers',{method:'POST',headers:{'Idempotency-Key':idempotency()},body:JSON.stringify({planetId:p.id,giveResource:$('tradeGiveResource').value,giveAmount:Number($('tradeGiveAmount').value),wantResource:$('tradeWantResource').value,wantAmount:Number($('tradeWantAmount').value),expiresHours:24})});toast('Trade offer published. Offered resources are reserved.');await renderCommunity();await refresh()}catch(e){toast(e.message,true)}}
+async function acceptPlayerTrade(id){try{const p=home();await api(`/api/market/player-offers/${id}/accept`,{method:'POST',headers:{'Idempotency-Key':idempotency()},body:JSON.stringify({planetId:p.id})});toast('Player trade completed.');await refresh();await renderCommunity()}catch(e){toast(e.message,true)}}
+async function cancelPlayerTrade(id){try{await api(`/api/market/player-offers/${id}/cancel`,{method:'POST',body:'{}'});toast('Offer cancelled. Escrow moved to refund claims.');await renderCommunity()}catch(e){toast(e.message,true)}}
+async function claimTradeRefund(id){try{const p=home();const result=await api(`/api/market/player-refunds/${id}/claim`,{method:'POST',body:JSON.stringify({planetId:p.id})});toast(`Claimed ${fmt(result.claimed)} ${result.resource}.`);await refresh();await renderCommunity()}catch(e){toast(e.message,true)}}
+$('refreshCommunityBtn').onclick=renderCommunity;
+$('saveProfileBtn').onclick=saveProfile;
+$('friendRequestBtn').onclick=addFriend;
+$('sendMessageBtn').onclick=sendPlayerMessage;
+$('createAllianceBtn').onclick=foundAlliance;
+$('allianceInviteBtn').onclick=inviteAllianceMember;
+$('createTradeBtn').onclick=publishPlayerTrade;
+$('rankingCategory').onchange=renderCommunity;
+
+async function afterAuth(){const me=await api('/api/me');state.user=me.user;try{state.empire=await api('/api/empire');state.wallet=await api('/api/wallet');showGame();renderEmpire();}catch(e){if(e.message.includes('Create your empire'))showEmpireChoice();else throw e} $('orbits').textContent=fmt(state.empire?.wallet?.balance||state.wallet?.wallet?.balance||0);}
+$('registerBtn').onclick=async()=>{try{const r=await api('/api/auth/register',{method:'POST',body:JSON.stringify({email:$('regEmail').value,username:$('regUsername').value,password:$('regPassword').value})});state.user=r.user;showEmpireChoice();toast('Account created. Choose your homeworld.')}catch(e){toast(e.message,true)}};
+$('loginBtn').onclick=async()=>{try{const r=await api('/api/auth/login',{method:'POST',body:JSON.stringify({email:$('loginEmail').value,password:$('loginPassword').value})});state.user=r.user;await afterAuth();toast('Welcome back.')}catch(e){toast(e.message,true)}};
+$('createEmpireBtn').onclick=async()=>{try{const result=await api('/api/empire',{method:'POST',body:JSON.stringify({name:$('empireName').value,planetType:$('planetType').value})});toast(`Empire founded on ${result.planet.planet_type}`);await afterAuth()}catch(e){toast(e.message,true)}};
+$('logoutBtn').onclick=async()=>{try{await api('/api/auth/logout',{method:'POST',body:'{}'})}finally{state.user=null;state.empire=null;showAuth()}};
+$('sendExpeditionBtn').onclick=sendExpedition;
+$('refreshGalaxyBtn').onclick=renderGalaxy;
+$('refreshCombatBtn').onclick=renderCombat;
+$('refreshNpcContractsBtn').onclick=renderNpcContracts;
+$('refreshDefenseBtn').onclick=renderDefense;
+$('refreshWreckageBtn').onclick=renderWreckage;
+$('refreshSectorsBtn').onclick=renderSectors;
+$('launchSectorOperationBtn').onclick=launchSectorOperation;
+$('createMegaProjectBtn').onclick=createMegaProject;
+$('seasonRankCategory').onchange=renderSectors;
+$('deploySupportBtn').onclick=deployAllianceSupport;
+$('launchAttackBtn').onclick=launchPvpAttack;
+$('nav').addEventListener('click',e=>{const b=e.target.closest('[data-tab]');if(b)activateTab(b.dataset.tab)});
+$('planetType').onchange=()=>{$('planetDescription').textContent=({terran:'Balanced population and development.',volcanic:'Metal specialization; harsher habitation conditions.',oceanic:'Data and bioscience specialization.',glacial:'Isotope specialization; higher habitation costs.',arid:'Crystal specialization; slower population growth.',exotic:'Research specialization; reduced base metal output.'})[$('planetType').value]};
+(async()=>{try{await afterAuth()}catch{showAuth()}})();
+setInterval(async()=>{if(state.user&&state.empire){try{await refresh()}catch(e){console.warn(e)}}},15000);
+</script>
+</body>
+</html>

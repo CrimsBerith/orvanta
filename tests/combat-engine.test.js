@@ -1,0 +1,123 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { SHIPS } from '../src/catalog.js';
+import {
+  COMBAT_SHIPS, calculateBattleCargo, calculateFleetTravel,
+  calculatePvpEligibility, selectDefenderFleet, simulateBattle, validateFleetManifest
+} from '../src/combat-engine.js';
+
+test('fleet manifest accepts supported ships and totals quantity', () => {
+  const result = validateFleetManifest({ scout: 2, fighter: 3, explorer: 0 });
+  assert.equal(result.total, 5);
+  assert.equal(result.totalAttack, 258);
+  assert.deepEqual(result.manifest, { scout: 2, fighter: 3 });
+});
+
+test('fleet manifest rejects unknown, fractional, excessive and empty fleets', () => {
+  assert.throws(() => validateFleetManifest({ battleship: 1 }), /Unknown ship type/);
+  assert.throws(() => validateFleetManifest({ scout: 1.5 }), /must be an integer/);
+  assert.throws(() => validateFleetManifest({ scout: 501 }), /must be an integer/);
+  assert.throws(() => validateFleetManifest({ scout: 0 }), /Fleet must contain/);
+});
+
+test('fleet travel uses the slowest selected ship and has a minimum travel time', () => {
+  const one = calculateFleetTravel(0, { scout: 1 });
+  const mixed = calculateFleetTravel(8, { scout: 2, frigate: 1 });
+  assert.equal(one.distance, 1);
+  assert.ok(one.flightSeconds >= 90);
+  assert.equal(mixed.slowestSpeed, COMBAT_SHIPS.frigate.speed);
+  assert.ok(mixed.flightSeconds > one.flightSeconds);
+  assert.ok(mixed.fuelCost > 0);
+});
+
+test('battle result is deterministic for the same fleet and seed', () => {
+  const input = {
+    attackerShips: { interceptor: 4, fighter: 3 },
+    defenderShips: { fighter: 4, frigate: 1 },
+    seed: 183721,
+    attackerBonus: 0.05
+  };
+  assert.deepEqual(simulateBattle(input), simulateBattle(input));
+});
+
+test('combat bonus is capped at five percent', () => {
+  const result = simulateBattle({ attackerShips: { fighter: 1 }, defenderShips: {}, seed: 11, attackerBonus: 0.50 });
+  assert.equal(result.attackerBonus, 0.05);
+  assert.equal(result.outcome, 'attacker_won');
+});
+
+test('empty defender fleet resolves without a combat round', () => {
+  const result = simulateBattle({ attackerShips: { scout: 2 }, defenderShips: {}, seed: 4 });
+  assert.equal(result.outcome, 'attacker_won');
+  assert.equal(result.rounds, 0);
+  assert.deepEqual(result.attackerSurvivors, { scout: 2 });
+});
+
+test('battle cargo never exceeds surviving fleet cargo capacity or 10% resource plunder', () => {
+  const result = calculateBattleCargo({
+    defenderResources: { metal: 1000, crystal: 1000, isotope: 1000, data: 1000 },
+    attackerSurvivors: { fighter: 2 }, attackerLosses: {}, defenderLosses: {}
+  });
+  assert.equal(result.plunder.metal, 60);
+  assert.equal(result.cargoCapacityUsed, 60);
+  assert.ok(result.cargoCapacityUsed <= 2 * COMBAT_SHIPS.fighter.cargo);
+});
+
+test('wreckage can only be salvaged by surviving explorers', () => {
+  const withoutExplorer = calculateBattleCargo({
+    defenderResources: {}, attackerSurvivors: { fighter: 1 },
+    attackerLosses: { frigate: 1 }, defenderLosses: { interceptor: 2 }
+  });
+  const withExplorer = calculateBattleCargo({
+    defenderResources: {}, attackerSurvivors: { fighter: 1, explorer: 1 },
+    attackerLosses: { frigate: 1 }, defenderLosses: { fighter: 2 }
+  });
+  assert.deepEqual(withoutExplorer.salvaged, { metal: 0, crystal: 0 });
+  assert.ok(withExplorer.salvaged.metal + withExplorer.salvaged.crystal > 0);
+});
+
+test('new player protection, alliance rules and three-to-one power band are enforced', () => {
+  const now = new Date('2026-12-10T00:00:00Z');
+  assert.equal(calculatePvpEligibility({ attackerScore: 100, defenderScore: 100, defenderProtectionUntil: '2026-12-11T00:00:00Z', now }).reason, 'NEW_PLAYER_PROTECTION');
+  assert.equal(calculatePvpEligibility({ attackerScore: 100, defenderScore: 100, sameAlliance: true, now }).reason, 'ALLIED_TARGET');
+  assert.equal(calculatePvpEligibility({ attackerScore: 400, defenderScore: 100, now }).reason, 'TARGET_TOO_WEAK');
+  assert.equal(calculatePvpEligibility({ attackerScore: 100, defenderScore: 400, now }).reason, 'TARGET_TOO_STRONG');
+  assert.equal(calculatePvpEligibility({ attackerScore: 300, defenderScore: 100, now }).allowed, true);
+});
+
+
+test('defender deployment is capped per battle without deleting reserve ships', () => {
+  const selected = selectDefenderFleet({ frigate: 700, fighter: 700, unknown_legacy_ship: 12 });
+  assert.equal(Object.values(selected.engaged).reduce((sum, n) => sum + n, 0), 1000);
+  assert.equal(selected.engaged.fighter, 500);
+  assert.equal(selected.engaged.frigate, 500);
+  assert.equal(selected.reserve.fighter, 200);
+  assert.equal(selected.reserve.frigate, 200);
+  assert.equal(selected.reserve.unknown_legacy_ship, 12);
+});
+
+
+test('maximum-size battle stays bounded and returns valid ship counts', () => {
+  const manifest = { scout: 200, interceptor: 200, fighter: 200, frigate: 200, explorer: 200 };
+  const result = simulateBattle({ attackerShips: manifest, defenderShips: manifest, seed: 991827, attackerBonus: 0 });
+  assert.ok(result.rounds >= 1 && result.rounds <= 6);
+  assert.ok(Object.values(result.attackerSurvivors).reduce((sum, n) => sum + n, 0) <= 1000);
+  assert.ok(Object.values(result.defenderSurvivors).reduce((sum, n) => sum + n, 0) <= 1000);
+  assert.ok(Object.values(result.attackerLosses).reduce((sum, n) => sum + n, 0) <= 1000);
+  assert.ok(Object.values(result.defenderLosses).reduce((sum, n) => sum + n, 0) <= 1000);
+});
+
+
+test('defender deployment distributes a full-cap fleet across available ship classes', () => {
+  const selected = selectDefenderFleet({ scout: 500, interceptor: 500, fighter: 500, frigate: 500, explorer: 500 });
+  assert.equal(Object.values(selected.engaged).reduce((sum, n) => sum + n, 0), 1000);
+  for (const count of Object.values(selected.engaged)) assert.ok(count >= 199 && count <= 201);
+  for (const [key, count] of Object.entries(selected.engaged)) assert.equal(count + (selected.reserve[key] || 0), 500);
+});
+
+
+test('combat cargo capacity stays aligned with the shipyard catalog', () => {
+  for (const [key, ship] of Object.entries(SHIPS)) {
+    assert.equal(COMBAT_SHIPS[key].cargo, ship.cargo, `${key} cargo mismatch between shipyard and combat engine`);
+  }
+});
