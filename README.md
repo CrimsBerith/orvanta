@@ -2,30 +2,31 @@
 
 Persistent 2D browser-based space strategy game.
 
-## Current release candidate
+## Release candidate
 
-**v1.0.0-rc.4 — Alpha candidate**
+**v1.0.0-rc.4 — staging candidate only**
 
-The complete source and documentation bundle is provided in:
-- releases/v1.0.0-rc.4/ORVANTA_v1_0_RC4_Alpha_Pack.zip
+## Repository contents
 
-Additional release records:
-- docs/ORVANTA_Master_Game_Design_Document_TR_v24.md
-- docs/TEST_REPORT_v1.0.0-rc.4.md
-- docs/RELEASE_CHECKLIST_v1.0_RC4.md
-- docs/RELEASE_MANIFEST_v1.0.0-rc.4.md
+This public repository currently contains the release overview and RC4 design, test, release, moderation and security documentation. The complete source tree and its runnable ZIP bundle are not yet present in this branch; they must be added before this repository can be used as the project checkout.
 
-## Validation status
+## Validation status reported by the RC4 package
 
 - Local automated suite: **129/129 passed**.
-- Static verification: **54 JavaScript files**, 155 unique HTML IDs, 190 literal DOM lookups, 0 unresolved.
-- Backup/restore drill: guarded script and CI job are configured; live PostgreSQL restore and remote GitHub Actions run have **not yet been executed**.
-- This is a release candidate, not a production-ready release.
+- Static verifier: 54 JavaScript files; 155 unique HTML IDs; 190 literal DOM lookups; zero unresolved.
+- Live PostgreSQL backup/restore and remote GitHub Actions execution have not yet been confirmed.
+- This candidate is not approved for production.
 
-## Quick start
+## Documents
 
-See the bundled README and deployment runbook for prerequisites, local setup, staging configuration, and operational safeguards.
+- `docs/ORVANTA_Master_Game_Design_Document_TR_v24.md` — latest Turkish GDD.
+- `docs/TEST_REPORT_v1.0.0-rc.4.md` — executed vs. pending checks.
+- `docs/RELEASE_CHECKLIST_v1.0_RC4.md` — release gates.
+- `docs/RELEASE_MANIFEST_v1.0.0-rc.4.md` — release contents and checksums.
+- `docs/PATCH_NOTES_v1.0.0-rc.4.md` — RC4 changes.
+- `docs/THREAT_MODEL.md` — security threat model.
+- `docs/MODERATION_AND_PLAYER_SUPPORT.md` — player safety policy.
 
 ## Security
 
-Never commit real environment files, credentials, production dumps, access tokens, or player personal data. Use the supplied example environment files and keep production secrets in the deployment platform's secret store.
+Never commit real `.env` files, credentials, production database dumps, access tokens, private keys or player personal data. Use example environment files and deployment secret storage.
