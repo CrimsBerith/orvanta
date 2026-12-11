@@ -31,7 +31,9 @@ Successful independent PostgreSQL-backed CI run: [48827778462](https://github.co
 ## Operations and deeper QA still required
 
 - [ ] Deploy to a persistent isolated staging environment with owned secrets and monitoring.
-- [ ] Run Playwright/Cypress browser E2E on desktop and mobile viewports.
+- [x] Chromium CDP core browser journey (registration, empire creation, key navigation, refresh/logout and 390px responsive check) wired into CI.
+- [ ] Successful browser E2E run and screenshot/report artifact reviewed.
+- [ ] Full gameplay browser E2E for economy, combat, alliance, trade and mission interactions.
 - [ ] Run broader trade escrow, refund, PvP, alliance and worker-restart concurrency tests.
 - [ ] Complete 50/200-user load profiles and a six-hour soak.
 - [ ] Run an application smoke journey against a restored database.

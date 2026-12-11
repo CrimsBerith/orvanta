@@ -92,6 +92,28 @@ jobs:
           REPORT_PATH: artifacts/ci-load-baseline.json
         run: npm run test:load
 
+      - name: Locate preinstalled Chrome or Chromium
+        shell: bash
+        run: |
+          set -euo pipefail
+          chrome_bin="$(command -v google-chrome || command -v google-chrome-stable || command -v chromium || command -v chromium-browser || true)"
+          if [[ -z "$chrome_bin" ]]; then
+            echo "Chrome/Chromium is not available on this runner."
+            exit 1
+          fi
+          echo "CHROME_BIN=$chrome_bin" >> "$GITHUB_ENV"
+          "$chrome_bin" --version
+
+      - name: Desktop and mobile browser onboarding journey
+        env:
+          BASE_URL: http://127.0.0.1:3000
+          ORVANTA_BROWSER_E2E_CONFIRM: YES
+          REPORT_PATH: artifacts/browser-e2e.json
+          SCREENSHOT_PATH: artifacts/browser-e2e.png
+        run: |
+          mkdir -p artifacts
+          npm run test:e2e
+
       - name: Configure PostgreSQL 16 client tools
         shell: bash
         run: |

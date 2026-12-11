@@ -1,0 +1,213 @@
+import { spawn, spawnSync } from 'node:child_process';
+import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
+
+const base = new URL(process.env.BASE_URL || 'http://127.0.0.1:3000');
+if (process.env.ORVANTA_BROWSER_E2E_CONFIRM !== 'YES') throw new Error('Set ORVANTA_BROWSER_E2E_CONFIRM=YES to run disposable browser tests.');
+if (!['127.0.0.1', 'localhost', '::1'].includes(base.hostname) || !['http:', 'https:'].includes(base.protocol)) {
+  throw new Error('Browser E2E is restricted to a loopback test server.');
+}
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+async function waitFor(check, label, timeout = 12_000) {
+  const until = Date.now() + timeout;
+  while (Date.now() < until) {
+    try { if (await check()) return; } catch {}
+    await sleep(150);
+  }
+  throw new Error('Timed out waiting for ' + label);
+}
+function chromePath() {
+  for (const name of [process.env.CHROME_BIN, 'google-chrome', 'google-chrome-stable', 'chromium', 'chromium-browser'].filter(Boolean)) {
+    if (name.includes('/')) return name;
+    const result = spawnSync('which', [name], { encoding: 'utf8' });
+    if (result.status === 0 && result.stdout.trim()) return result.stdout.trim();
+  }
+  throw new Error('Chrome/Chromium not found. Set CHROME_BIN.');
+}
+
+const profile = await mkdtemp(join(tmpdir(), 'orvanta-e2e-'));
+const browser = spawn(chromePath(), [
+  '--headless=new', '--no-sandbox', '--disable-gpu', '--disable-dev-shm-usage',
+  '--no-first-run', '--no-default-browser-check', '--no-proxy-server', '--proxy-bypass-list=*',
+  '--remote-debugging-port=0', '--user-data-dir=' + profile, 'about:blank'
+], { stdio: ['ignore', 'pipe', 'pipe'] });
+let output = '';
+let socket;
+let failure;
+let screenshotSaved = false;
+const errors = [];
+const steps = [];
+const startedAt = Date.now();
+const runId = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+const username = ('browser_e2e_' + runId).slice(0, 24);
+const email = username + '@example.test';
+const record = (name, extra = {}) => steps.push({ name, status: 'PASS', ...extra });
+let command;
+let waitEvent;
+let captureScreenshot;
+
+try {
+  for (const stream of [browser.stdout, browser.stderr]) {
+    stream.setEncoding('utf8');
+    stream.on('data', (chunk) => { output += chunk; });
+  }
+  await waitFor(() => /DevTools listening on ws:\/\/127\.0\.0\.1:(\d+)\//.test(output), 'Chromium DevTools startup', 15_000);
+  const port = Number(output.match(/DevTools listening on ws:\/\/127\.0\.0\.1:(\d+)\//)[1]);
+  const targetResponse = await fetch('http://127.0.0.1:' + port + '/json/new?about:blank', { method: 'PUT' });
+  if (!targetResponse.ok) throw new Error('Unable to create Chromium tab (HTTP ' + targetResponse.status + ').');
+  const target = await targetResponse.json();
+  socket = new WebSocket(target.webSocketDebuggerUrl);
+  const pending = new Map();
+  const listeners = new Map();
+  let commandId = 0;
+  await new Promise((resolve, reject) => {
+    socket.addEventListener('open', resolve, { once: true });
+    socket.addEventListener('error', () => reject(new Error('DevTools WebSocket connection failed.')), { once: true });
+  });
+  socket.addEventListener('message', (event) => {
+    const message = JSON.parse(event.data);
+    if (message.method) {
+      for (const callback of listeners.get(message.method) || []) callback(message.params || {});
+    } else if (pending.has(message.id)) {
+      const item = pending.get(message.id);
+      pending.delete(message.id);
+      clearTimeout(item.timer);
+      if (message.error) item.reject(new Error(item.method + ': ' + message.error.message));
+      else item.resolve(message.result || {});
+    }
+  });
+  command = (method, params = {}) => new Promise((resolve, reject) => {
+    const id = ++commandId;
+    const timer = setTimeout(() => { pending.delete(id); reject(new Error('DevTools command timed out: ' + method)); }, 15_000);
+    pending.set(id, { resolve, reject, timer, method });
+    socket.send(JSON.stringify({ id, method, params }));
+  });
+  waitEvent = (name) => new Promise((resolve, reject) => {
+    const callbacks = listeners.get(name) || [];
+    const callback = (params) => {
+      clearTimeout(timer);
+      listeners.set(name, callbacks.filter((item) => item !== callback));
+      resolve(params);
+    };
+    const timer = setTimeout(() => {
+      listeners.set(name, callbacks.filter((item) => item !== callback));
+      reject(new Error('Timed out waiting for browser event ' + name));
+    }, 15_000);
+    callbacks.push(callback);
+    listeners.set(name, callbacks);
+  });
+  const on = (name, callback) => listeners.set(name, [...(listeners.get(name) || []), callback]);
+  const evaluate = async (expression) => {
+    const result = await command('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true, userGesture: true });
+    if (result.exceptionDetails) throw new Error(result.exceptionDetails.exception?.description || result.exceptionDetails.text);
+    return result.result?.value;
+  };
+  const visible = (selector) => evaluate('(() => { const e=document.querySelector(' + JSON.stringify(selector) + '); return !!e && !e.classList.contains("hidden") && getComputedStyle(e).display!=="none"; })()');
+  const click = async (selector) => {
+    const clicked = await evaluate('(() => { const e=document.querySelector(' + JSON.stringify(selector) + '); if(!e) return false; e.click(); return true; })()');
+    if (!clicked) throw new Error('Missing browser control: ' + selector);
+  };
+  const fill = async (selector, value) => {
+    const filled = await evaluate('(() => { const e=document.querySelector(' + JSON.stringify(selector) + '); if(!e) return false; e.value=' + JSON.stringify(value) + '; e.dispatchEvent(new Event("input",{bubbles:true})); e.dispatchEvent(new Event("change",{bubbles:true})); return true; })()');
+    if (!filled) throw new Error('Missing browser field: ' + selector);
+  };
+  on('Runtime.exceptionThrown', ({ exceptionDetails }) => errors.push(exceptionDetails?.exception?.description || exceptionDetails?.text || 'Uncaught browser exception'));
+  await command('Page.enable');
+  await command('Runtime.enable');
+  await command('Network.enable');
+  await command('Emulation.setDeviceMetricsOverride', { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false });
+  captureScreenshot = async () => {
+    if (!process.env.SCREENSHOT_PATH) return;
+    const shot = await command('Page.captureScreenshot', { format: 'png', fromSurface: true });
+    const path = resolve(process.env.SCREENSHOT_PATH);
+    await mkdir(dirname(path), { recursive: true });
+    await writeFile(path, Buffer.from(shot.data, 'base64'), { mode: 0o600 });
+    screenshotSaved = true;
+  };
+
+  const pageLoaded = waitEvent('Page.loadEventFired');
+  await command('Page.navigate', { url: base.origin + '/' });
+  await pageLoaded;
+  await waitFor(() => visible('#authView'), 'desktop authentication screen');
+  const title = await evaluate('document.title');
+  if (!title.includes('ORVANTA')) throw new Error('Unexpected page title: ' + title);
+  record('Desktop: application loads and displays authentication', { title });
+
+  await fill('#regEmail', email);
+  await fill('#regUsername', username);
+  await fill('#regPassword', 'Orvanta.E2E!2026');
+  await click('#registerBtn');
+  await waitFor(() => visible('#createEmpireView'), 'new-account empire setup');
+  record('Desktop: registration reaches empire setup', { username });
+
+  await fill('#empireName', 'ORVANTA E2E ' + runId.slice(-6));
+  await fill('#planetType', 'volcanic');
+  await click('#createEmpireBtn');
+  await waitFor(() => visible('#gameView'), 'game dashboard');
+  await waitFor(async () => (await evaluate('document.querySelector("#userBadge")?.textContent || ""')).includes(username), 'authenticated username');
+  const homeworld = await evaluate('document.querySelector("#planetName")?.textContent?.trim() || ""');
+  if (!homeworld) throw new Error('Homeworld did not render after empire creation.');
+  record('Desktop: empire creation opens the game dashboard', { homeworld });
+
+  for (const tab of ['buildings', 'research', 'fleet', 'sectors', 'community']) {
+    await click('[data-tab="' + tab + '"]');
+    const panelSelector = JSON.stringify('[data-panel="' + tab + '"]');
+    await waitFor(() => evaluate('(() => { const e=document.querySelector(' + panelSelector + '); return Boolean(e && !e.classList.contains("hidden")); })()'), tab + ' navigation');
+    record('Desktop: ' + tab + ' panel opens');
+  }
+
+  await command('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
+  await click('[data-tab="overview"]');
+  const mobile = await evaluate('({width:window.innerWidth,documentWidth:document.documentElement.scrollWidth})');
+  if (mobile.width !== 390) throw new Error('Mobile viewport did not apply: ' + JSON.stringify(mobile));
+  if (mobile.documentWidth > mobile.width + 1) throw new Error('Mobile layout has horizontal overflow: ' + JSON.stringify(mobile));
+  await click('[data-tab="buildings"]');
+  await waitFor(() => visible('[data-panel="buildings"]'), 'mobile buildings panel');
+  record('Mobile: 390px responsive layout and navigation have no horizontal overflow', mobile);
+  await captureScreenshot?.();
+
+  const reloaded = waitEvent('Page.loadEventFired');
+  await command('Page.reload', { ignoreCache: true });
+  await reloaded;
+  await waitFor(() => visible('#gameView'), 'game dashboard restored after refresh');
+  await waitFor(async () => (await evaluate('document.querySelector("#userBadge")?.textContent || ""')).includes(username), 'session restored after refresh');
+  record('Session: authenticated empire survives page refresh');
+
+  await click('#logoutBtn');
+  await waitFor(() => visible('#authView'), 'authentication screen after logout');
+  await waitFor(async () => !(await visible('#gameView')), 'game dashboard hidden after logout');
+  record('Session: logout returns to the authentication screen');
+  if (errors.length) throw new Error('Uncaught browser exceptions: ' + errors.join(' | '));
+} catch (error) {
+  failure = error;
+  errors.push(error.stack || error.message);
+} finally {
+  if (process.env.SCREENSHOT_PATH && captureScreenshot && !screenshotSaved && socket?.readyState === WebSocket.OPEN) {
+    try { await captureScreenshot(); } catch (error) { console.error('Optional screenshot could not be saved: ' + error.message); }
+  }
+  const report = {
+    status: failure ? 'FAIL' : 'PASS',
+    baseUrl: base.origin,
+    runId,
+    browser: 'Chromium via Chrome DevTools Protocol',
+    viewports: ['1440x1000 desktop', '390x844 mobile'],
+    durationMs: Date.now() - startedAt,
+    steps,
+    errors,
+    note: 'Creates one disposable browser-E2E account and empire. Use only an isolated test/staging database.'
+  };
+  if (process.env.REPORT_PATH) {
+    const path = resolve(process.env.REPORT_PATH);
+    await mkdir(dirname(path), { recursive: true });
+    await writeFile(path, JSON.stringify(report, null, 2) + '\n', { mode: 0o600 });
+  }
+  if (socket?.readyState === WebSocket.OPEN) socket.close();
+  browser.kill('SIGTERM');
+  await Promise.race([new Promise((resolve) => browser.once('exit', resolve)), sleep(2_000)]);
+  if (browser.exitCode === null) browser.kill('SIGKILL');
+  await rm(profile, { recursive: true, force: true });
+  console.log('\nORVANTA BROWSER E2E RESULT\n' + JSON.stringify(report, null, 2));
+}
+if (failure) throw failure;

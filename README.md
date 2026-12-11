@@ -67,7 +67,7 @@ npm test
 
 The current automated suite includes the full v0.9 regression coverage plus v1.0 runtime/release checks. Run `npm run verify` for static checks and unit tests. The `.github/workflows/ci.yml` pipeline adds PostgreSQL-backed migrations, API/worker readiness, a two-account HTTP smoke journey, a short authenticated load baseline, an isolated backup/restore drill with six-table row-count parity, and a Docker image build. A successful run was recorded on 2026-12-11: [GitHub Actions run 48827778462](https://github.com/CrimsBerith/orvanta/actions/runs/48827778462).
 
-The successful CI run exercised PostgreSQL migrations, API/worker readiness, authenticated two-account HTTP flows, a short read-load baseline, backup/restore into a separate disposable PostgreSQL database, and Docker image build. It ran on an ephemeral CI environment; a persistent deployed staging environment, extended cross-account concurrency and worker-restart testing, full browser E2E, larger load and soak tests remain mandatory before public release.
+The successful CI run exercised PostgreSQL migrations, API/worker readiness, authenticated two-account HTTP flows, a short read-load baseline, backup/restore into a separate disposable PostgreSQL database, and Docker image build. It ran on an ephemeral CI environment; a persistent deployed staging environment, extended cross-account concurrency and worker-restart testing, the core Chromium browser onboarding smoke is now wired into CI; full gameplay browser E2E, larger load and soak tests remain mandatory before public release.
 
 ## Strategic API routes
 
@@ -149,7 +149,7 @@ Season length is 90 days. Player and alliance score tables rotate; sector influe
 - Megastructures: 3
 - Season length: 90 days
 - NPCs: exactly three fixed scripted neighbors; no external AI
-- Live PostgreSQL / HTTP: successfully exercised in GitHub Actions run 48827778462; full browser E2E remains open; v1.0 release candidate is staging-only
+- Live PostgreSQL / HTTP: successfully exercised in GitHub Actions run 48827778462; core browser onboarding smoke is CI-wired; full gameplay browser E2E remains open; v1.0 release candidate is staging-only
 - UI: responsive browser SPA; 2D-first dark-galaxy theme
 - NPCs: exactly three fixed scripted neighbors; no external AI/LLM
 - Production payments: disabled until verified payment provider adapter exists
@@ -160,6 +160,7 @@ Season length is 90 days. Player and alliance score tables rotate; sector influe
 - `scripts/wait-for-ready.mjs` — waits for database, migration and worker readiness.
 - `scripts/staging-smoke.mjs` — creates two disposable accounts and exercises social, alliance and trade flows.
 - `scripts/staging-load.mjs` — authenticated API read-load baseline; not a substitute for full browser/soak tests.
+- `scripts/browser-e2e.mjs` — Chromium browser smoke for registration, empire creation, key navigation, session refresh/logout and a 390px mobile overflow check; it emits a JSON report and screenshot.
 
 The smoke/load scripts create disposable accounts and do not delete them. Use only an isolated staging database.
 
