@@ -53,10 +53,10 @@ jobs:
         run: |
           set -euo pipefail
           cat .orvanta-source-import/part-*.b64 > /tmp/orvanta-rc4-source.b64
-          base64 --decode /tmp/orvanta-rc4-source.b64 > /tmp/orvanta-rc4-source.tar.gz
-          echo "4025fb32594cc0dc58bd6c9a1ef1e42d86d80ee80ba2c3c767c2abac25e5aaa6  /tmp/orvanta-rc4-source.tar.gz" | sha256sum --check
-          tar -tzf /tmp/orvanta-rc4-source.tar.gz > /tmp/orvanta-rc4-source-files.txt
-          tar -xzf /tmp/orvanta-rc4-source.tar.gz -C .
+          base64 --decode /tmp/orvanta-rc4-source.b64 > /tmp/orvanta-rc4-source.tar.zst
+          echo "69d4dd597cbbcc503cf1d37c2c41528fd47eb5b338a75d52269b72b9fc21d03f  /tmp/orvanta-rc4-source.tar.zst" | sha256sum --check
+          tar --zstd -tf /tmp/orvanta-rc4-source.tar.zst > /tmp/orvanta-rc4-source-files.txt
+          tar --zstd -xf /tmp/orvanta-rc4-source.tar.zst -C .
           rm -rf .orvanta-source-import
 
       - name: Resolve dependencies
