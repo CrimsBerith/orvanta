@@ -7,6 +7,10 @@ import {
 import { settlePlanetEconomy } from './game.js';
 
 const MAX_ALLIANCE_MEMBERS = 30;
+// Durable per-player abuse limits. They are checked in the database, so they hold across API instances and restarts.
+export const MAX_OPEN_TRADE_OFFERS = 10;
+export const MAX_MESSAGES_PER_HOUR = 120;
+export const MAX_UNREAD_MESSAGES_PER_PEER = 50;
 const RESOURCE_KEYS = Object.keys(RESOURCE_COLUMNS);
 
 async function assertHasEmpire(client, userId) {
@@ -23,6 +27,16 @@ async function findUser(client, username) {
   );
   if (!result.rowCount) throw new HttpError(404, 'PLAYER_NOT_FOUND', 'Player not found.');
   return result.rows[0];
+}
+
+async function lockPlayerScope(client, scope, userId) {
+  await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [`${scope}:${userId}`]);
+}
+
+async function isBlockedPair(client, userA, userB) {
+  const [low, high] = canonicalPair(userA, userB);
+  const result = await client.query("SELECT 1 FROM player_relationships WHERE user_low=$1 AND user_high=$2 AND status='blocked'", [low, high]);
+  return result.rowCount > 0;
 }
 
 async function assertFriends(client, userA, userB) {
@@ -159,14 +173,18 @@ export async function removeFriend(userId, username) {
 
 export async function blockPlayer(userId, username) {
   const target = await findUser(pool, username);
+  if (target.id === userId) throw new HttpError(400, 'SELF_BLOCK', 'You cannot block yourself.');
   const [low, high] = canonicalPair(userId, target.id);
-  await pool.query(
+  // An existing block is never taken over: if the other player blocked first, their block (and their right to lift it) stays.
+  const result = await pool.query(
     `INSERT INTO player_relationships(user_low,user_high,requested_by,status,blocked_by)
      VALUES($1,$2,$3,'blocked',$3)
-     ON CONFLICT(user_low,user_high) DO UPDATE SET status='blocked',blocked_by=EXCLUDED.blocked_by,requested_by=EXCLUDED.requested_by,updated_at=now()`,
+     ON CONFLICT(user_low,user_high) DO UPDATE SET status='blocked',blocked_by=EXCLUDED.blocked_by,requested_by=EXCLUDED.requested_by,updated_at=now()
+      WHERE player_relationships.status<>'blocked'
+     RETURNING blocked_by`,
     [low, high, userId]
   );
-  return { blocked: true, username: target.username };
+  return { blocked: true, username: target.username, alreadyBlocked: result.rowCount === 0 };
 }
 
 
@@ -244,6 +262,20 @@ export async function sendPlayerMessage(userId, input, idempotencyHeader) {
     if (peer.id === userId) throw new HttpError(400, 'SELF_MESSAGE', 'You cannot message yourself.');
     // A blocked pair is never 'accepted', so the friendship check also rejects blocked players.
     await assertFriends(client, userId, peer.id);
+    await lockPlayerScope(client, 'player-message', userId);
+    const replayed = await client.query('SELECT id,sent_at,body FROM player_messages WHERE sender_user_id=$1 AND idempotency_key=$2', [userId, key]);
+    if (replayed.rowCount) {
+      if (replayed.rows[0].body !== body) throw new HttpError(409, 'IDEMPOTENCY_CONFLICT', 'Idempotency key was already used for a different message.');
+      return { message: replayed.rows[0], replayed: true, recipient: peer.username };
+    }
+    const volume = await client.query(
+      `SELECT count(*) FILTER (WHERE sent_at>now()-interval '1 hour')::int AS last_hour,
+              count(*) FILTER (WHERE recipient_user_id=$2 AND read_at IS NULL)::int AS unread_to_peer
+         FROM player_messages WHERE sender_user_id=$1 AND (sent_at>now()-interval '1 hour' OR (recipient_user_id=$2 AND read_at IS NULL))`,
+      [userId, peer.id]
+    );
+    if (volume.rows[0].last_hour >= MAX_MESSAGES_PER_HOUR) throw new HttpError(429, 'MESSAGE_LIMIT_REACHED', 'You have sent too many messages in the last hour.', { limit: MAX_MESSAGES_PER_HOUR });
+    if (volume.rows[0].unread_to_peer >= MAX_UNREAD_MESSAGES_PER_PEER) throw new HttpError(429, 'UNREAD_LIMIT_REACHED', 'This player has not read your earlier messages yet.', { limit: MAX_UNREAD_MESSAGES_PER_PEER });
     const result = await client.query(
       `INSERT INTO player_messages(sender_user_id,recipient_user_id,body,idempotency_key)
        VALUES($1,$2,$3,$4) ON CONFLICT(sender_user_id,idempotency_key) DO NOTHING RETURNING id,sent_at,body`,
@@ -443,6 +475,11 @@ export async function createPlayerTradeOffer(userId, input, idempotencyHeader) {
       if (!samePayload) throw new HttpError(409, 'IDEMPOTENCY_CONFLICT', 'Idempotency key was already used for a different trade offer.');
       return { offer: existing, replayed: true };
     }
+    await lockPlayerScope(client, 'player-trade-offer', userId);
+    const open = await client.query(
+      "SELECT count(*)::int AS count FROM player_trade_offers WHERE seller_user_id=$1 AND status='open' AND expires_at>now()", [userId]
+    );
+    if (open.rows[0].count >= MAX_OPEN_TRADE_OFFERS) throw new HttpError(409, 'TRADE_OFFER_LIMIT', `You can have at most ${MAX_OPEN_TRADE_OFFERS} open trade offers.`, { limit: MAX_OPEN_TRADE_OFFERS });
     const planetResult = await client.query(
       `SELECT p.*,e.id AS owner_empire_id FROM planets p JOIN empires e ON e.id=p.empire_id
         WHERE p.id=$1 AND e.user_id=$2 AND e.owner_type='player' FOR UPDATE OF p`, [input.planetId, userId]
@@ -475,6 +512,9 @@ export async function listPlayerTradeOffers(userId, limit = 50) {
        LEFT JOIN player_profiles pp ON pp.user_id=u.id LEFT JOIN empires e ON e.id=o.seller_empire_id
        JOIN planets pl ON pl.id=o.seller_planet_id
       WHERE o.status='open' AND o.expires_at>now() AND o.seller_user_id<>$1
+        AND NOT EXISTS (
+          SELECT 1 FROM player_relationships r
+           WHERE r.status='blocked' AND r.user_low=LEAST(o.seller_user_id,$1::uuid) AND r.user_high=GREATEST(o.seller_user_id,$1::uuid))
       ORDER BY o.created_at DESC LIMIT $2`, [userId, safeLimit]
   );
   return result.rows;
@@ -503,6 +543,7 @@ export async function acceptPlayerTradeOffer(userId, offerId, buyerPlanetId, ide
     const offer = offerResult.rows[0];
     if (offer.seller_user_id === userId) throw new HttpError(400, 'OWN_TRADE_OFFER', 'You cannot accept your own offer.');
     if (offer.status !== 'open') throw new HttpError(409, 'TRADE_NOT_OPEN', 'This offer is no longer open.');
+    if (await isBlockedPair(client, userId, offer.seller_user_id)) throw new HttpError(403, 'PLAYER_BLOCKED', 'You cannot trade with this player.');
     if (new Date(offer.expires_at).getTime() <= Date.now()) {
       await client.query("UPDATE player_trade_offers SET status='expired' WHERE id=$1", [offerId]);
       await client.query(
