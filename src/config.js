@@ -1,8 +1,10 @@
 import { loadEnvFile } from 'node:process';
+import { parseTrustedProxies } from './client-ip.js';
 
 try { loadEnvFile('.env'); } catch (error) { if (error.code !== 'ENOENT') throw error; }
 
 const nodeEnv = process.env.NODE_ENV || 'development';
+const trustedProxies = parseTrustedProxies(process.env.TRUSTED_PROXY_IPS);
 const paymentMode = process.env.PAYMENT_MODE || (nodeEnv === 'production' ? 'disabled' : 'simulated');
 
 export const config = Object.freeze({
@@ -12,6 +14,9 @@ export const config = Object.freeze({
   databaseUrl: process.env.DATABASE_URL || (nodeEnv === 'production' ? '' : 'postgres://orvanta:orvanta_dev_password@localhost:5432/orvanta'),
   sessionTtlDays: Math.max(1, Math.min(30, Number(process.env.SESSION_TTL_DAYS || 14))),
   cookieSecure: String(process.env.COOKIE_SECURE || (nodeEnv === 'production')).toLowerCase() === 'true',
+  // Exact IP addresses of reverse proxies whose X-Forwarded-For header may be trusted. Empty: use the socket address.
+  trustedProxies: Object.freeze(trustedProxies.valid),
+  invalidTrustedProxies: Object.freeze(trustedProxies.invalid),
   runWorkerInApi: String(process.env.RUN_WORKER_IN_API || 'false').toLowerCase() === 'true',
   paymentMode,
   simulatedPayments: nodeEnv !== 'production' && paymentMode === 'simulated' && String(process.env.ALLOW_SIMULATED_PAYMENTS).toLowerCase() === 'true'
@@ -22,6 +27,7 @@ export function getRuntimeConfigErrors(value = config) {
   if (!['development', 'test', 'production'].includes(value.nodeEnv)) errors.push('NODE_ENV must be development, test or production.');
   if (!Number.isSafeInteger(value.port) || value.port < 1 || value.port > 65535) errors.push('PORT must be an integer between 1 and 65535.');
   if (!Number.isFinite(value.sessionTtlDays) || value.sessionTtlDays < 1 || value.sessionTtlDays > 30) errors.push('SESSION_TTL_DAYS must be between 1 and 30.');
+  if (value.invalidTrustedProxies?.length) errors.push(`TRUSTED_PROXY_IPS contains invalid IP addresses: ${value.invalidTrustedProxies.join(', ')}.`);
   if (value.databaseUrl && !/^postgres(?:ql)?:\/\//i.test(value.databaseUrl)) errors.push('DATABASE_URL must use PostgreSQL.');
 
   if (value.nodeEnv === 'production') {

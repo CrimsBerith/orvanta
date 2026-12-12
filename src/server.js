@@ -7,7 +7,11 @@ import { config, validateRuntimeConfig } from './config.js';
 import { pool, withTransaction } from './db.js';
 import { HttpError } from './errors.js';
 import { readJson, stringField, integerField } from './validation.js';
-import { authenticateRequest, clearSessionCookie, createSession, destroySession, hashPassword, setSessionCookie, verifyPassword } from './security.js';
+import {
+  authenticateRequest, clearFailedLogins, clearSessionCookie, createSession, destroySession, hashPassword,
+  isLoginLocked, recordFailedLogin, setSessionCookie, verifyPassword
+} from './security.js';
+import { resolveClientIp } from './client-ip.js';
 import { createEmpire, getEmpireSnapshot, startBuilding, startResearch, startShipJob, startExpedition, listStoreCatalog, getWallet } from './game.js';
 import { purchaseStoreProduct, simulateTopup, createCheckoutOrder } from './store.js';
 import { startWorker } from './worker.js';
@@ -38,9 +42,11 @@ const publicDir = resolve(root, 'public');
 const attempts = new Map();
 let lastRateLimitPrune = 0;
 
-function rateLimit(req, key, max = 30, windowMs = 60_000) {
-  const ip = req.socket.remoteAddress || 'unknown';
-  const id = `${ip}:${key}`;
+function rateLimit(req, key, max = 30, windowMs = 60_000, { scope } = {}) {
+  // Behind a reverse proxy every socket comes from the proxy, so the client address is taken from
+  // X-Forwarded-For, but only when the proxy is listed in TRUSTED_PROXY_IPS.
+  const subject = scope || resolveClientIp(req.socket.remoteAddress, req.headers['x-forwarded-for'], config.trustedProxies);
+  const id = `${subject}:${key}`;
   const now = Date.now();
   const current = attempts.get(id);
   if (!current || current.until < now) {
@@ -86,15 +92,17 @@ async function handleApi(req, res, url) {
       await pool.query('SELECT 1');
       const migration = await pool.query('SELECT max(version) AS latest FROM schema_migrations');
       const runtimeSchema = await pool.query("SELECT EXISTS(SELECT 1 FROM schema_migrations WHERE version='011_runtime_readiness') AS applied");
+      const loginSchema = await pool.query("SELECT EXISTS(SELECT 1 FROM schema_migrations WHERE version='012_login_lockout') AS applied");
       const npcCount = await pool.query("SELECT count(*)::int AS count FROM npc_profiles WHERE enabled=TRUE");
       const heartbeat = await pool.query("SELECT max(last_completed_at) AS last_success FROM service_heartbeats WHERE service_name='game-worker'");
       const latestMigration = migration.rows[0]?.latest || null;
       const workerLastSuccess = heartbeat.rows[0]?.last_success || null;
       const workerFresh = Boolean(workerLastSuccess && Date.now() - new Date(workerLastSuccess).getTime() <= 30_000);
-      const ready = runtimeSchema.rows[0]?.applied === true && workerFresh;
+      const loginSchemaApplied = loginSchema.rows[0]?.applied === true;
+      const ready = runtimeSchema.rows[0]?.applied === true && loginSchemaApplied && workerFresh;
       return sendJson(res, ready ? 200 : 503, {
         status: ready ? 'ready' : 'not_ready', service: 'orvanta-api', version: '1.0.0-rc.2',
-        latestMigration, requiredMigration: '011_runtime_readiness', runtimeSchemaApplied: runtimeSchema.rows[0]?.applied === true, workerFresh, workerLastSuccess,
+        latestMigration, requiredMigration: '012_login_lockout', runtimeSchemaApplied: runtimeSchema.rows[0]?.applied === true, loginSchemaApplied, workerFresh, workerLastSuccess,
         enabledNpcCivilizations: npcCount.rows[0].count, npcMode: 'scripted', externalAiConnected: false,
         pveContractCount: Object.keys(NPC_CONTRACTS).length,
         paymentMode: config.simulatedPayments ? 'simulated' : 'disabled'
@@ -133,13 +141,25 @@ async function handleApi(req, res, url) {
     const body = await readJson(req);
     const email = stringField(body.email, 'email', { min: 5, max: 254 }).toLowerCase();
     const password = stringField(body.password, 'password', { min: 1, max: 128 });
-    const result = await pool.query('SELECT id,email,username,password_hash,status FROM users WHERE email=$1', [email]);
-    if (!result.rowCount || result.rows[0].status !== 'active' || !(await verifyPassword(password, result.rows[0].password_hash))) {
+    // A per-account budget that does not depend on the client address, so rotating addresses does not help.
+    rateLimit(req, 'login-account', 20, 15 * 60_000, { scope: `account:${email}` });
+    const result = await pool.query(
+      'SELECT id,email,username,password_hash,status,login_locked_until FROM users WHERE email=$1', [email]
+    );
+    const account = result.rows[0];
+    if (account && isLoginLocked(account)) {
+      throw new HttpError(429, 'ACCOUNT_LOCKED', 'Too many failed sign-in attempts. Try again later.', { retryAfter: account.login_locked_until });
+    }
+    if (!account || account.status !== 'active' || !(await verifyPassword(password, account.password_hash))) {
+      if (account) await recordFailedLogin(pool, account.id);
       throw new HttpError(401, 'INVALID_CREDENTIALS', 'Email or password is incorrect.');
     }
-    const session = await withTransaction((client) => createSession(client, result.rows[0].id));
+    const session = await withTransaction(async (client) => {
+      await clearFailedLogins(client, account.id);
+      return createSession(client, account.id);
+    });
     setSessionCookie(res, session.token, config.sessionTtlDays * 86400);
-    return sendJson(res, 200, { user: { id: result.rows[0].id, email: result.rows[0].email, username: result.rows[0].username } });
+    return sendJson(res, 200, { user: { id: account.id, email: account.email, username: account.username } });
   }
 
   if (method === 'POST' && path === '/api/auth/logout') {
