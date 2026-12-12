@@ -19,7 +19,8 @@
     "wait:ready": "node scripts/wait-for-ready.mjs",
     "test:staging": "node scripts/staging-smoke.mjs",
     "test:load": "node scripts/staging-load.mjs",
-    "test:backup-restore": "bash scripts/backup-restore-drill.sh"
+    "test:backup-restore": "bash scripts/backup-restore-drill.sh",
+    "test:e2e": "node scripts/browser-e2e.mjs"
   },
   "dependencies": {
     "pg": "^8.13.1"
