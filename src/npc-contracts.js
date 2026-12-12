@@ -98,7 +98,7 @@ export async function startNpcContract(userId, contractKey, input, idempotencyHe
 
   return withTransaction(async (client) => {
     const empireResult = await client.query(
-      `SELECT id,home_planet_id FROM empires WHERE user_id=$1 AND owner_type='player' FOR UPDATE`, [userId]
+      `SELECT id,home_planet_id FROM empires WHERE user_id=$1 AND owner_type='player' FOR NO KEY UPDATE`, [userId]
     );
     if (!empireResult.rowCount) throw new HttpError(409, 'EMPIRE_REQUIRED', 'Create your empire first.');
     const empire = empireResult.rows[0];
