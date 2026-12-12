@@ -362,15 +362,21 @@ export async function listExpeditionRewardClaims(userId) {
   return result.rows;
 }
 
-/** Move as much of an expedition's overflow as fits into one of the player's planets; the rest stays claimable. */
-export async function claimExpeditionReward(userId, claimId, planetId) {
+const RESOURCE_CLAIM_TABLES = new Set(['expedition_reward_claims', 'npc_pve_reward_claims']);
+
+/**
+ * Move as much of a resource claim as fits into one of the player's planets; the rest stays claimable.
+ * Shared by expedition and NPC reward claims, whose tables have the same resource columns.
+ */
+export async function claimResourceGrant(userId, claimId, planetId, { table, notFoundCode, notFoundMessage, fullMessage }) {
+  if (!RESOURCE_CLAIM_TABLES.has(table)) throw new TypeError(`Unsupported claim table: ${table}`);
   if (!UUID_PATTERN.test(String(claimId || ''))) throw new HttpError(400, 'INVALID_CLAIM_ID', 'Reward claim ID is invalid.');
   if (!UUID_PATTERN.test(String(planetId || ''))) throw new HttpError(400, 'INVALID_PLANET', 'A valid planetId is required.');
   return withTransaction(async (client) => {
     const claimResult = await client.query(
-      'SELECT * FROM expedition_reward_claims WHERE id=$1 AND user_id=$2 AND claimed_at IS NULL FOR UPDATE', [claimId, userId]
+      `SELECT * FROM ${table} WHERE id=$1 AND user_id=$2 AND claimed_at IS NULL FOR UPDATE`, [claimId, userId]
     );
-    if (!claimResult.rowCount) throw new HttpError(404, 'EXPEDITION_REWARD_CLAIM_NOT_FOUND', 'Expedition reward claim not found.');
+    if (!claimResult.rowCount) throw new HttpError(404, notFoundCode, notFoundMessage);
     const claim = claimResult.rows[0];
     const planetResult = await client.query(
       `SELECT p.* FROM planets p JOIN empires e ON e.id=p.empire_id
@@ -380,19 +386,28 @@ export async function claimExpeditionReward(userId, claimId, planetId) {
     const planet = (await settlePlanetEconomy(client, planetResult.rows[0])).planet;
     const applied = applyResourceGrant(planet, claim);
     const moved = Object.fromEntries(RESOURCE_KEYS.map((key) => [key, Number(claim[key]) - Number(applied.overflow[key])]));
-    if (Object.values(moved).every((value) => value <= 0)) throw new HttpError(409, 'STORAGE_FULL', 'No reward fits in this planet storage. Spend some resources or choose another planet.');
+    if (Object.values(moved).every((value) => value <= 0)) throw new HttpError(409, 'STORAGE_FULL', fullMessage);
     await client.query(
       'UPDATE planets SET metal=$2,crystal=$3,isotope=$4,data=$5 WHERE id=$1',
       [planet.id, applied.resources.metal, applied.resources.crystal, applied.resources.isotope, applied.resources.data]
     );
     const remainingTotal = Object.values(applied.overflow).reduce((sum, value) => sum + Number(value), 0);
     await client.query(
-      `UPDATE expedition_reward_claims SET preferred_planet_id=$2,metal=$3,crystal=$4,isotope=$5,data=$6,
+      `UPDATE ${table} SET preferred_planet_id=$2,metal=$3,crystal=$4,isotope=$5,data=$6,
               claimed_at=CASE WHEN $7=0 THEN now() ELSE NULL END
         WHERE id=$1`,
       [claimId, planet.id, applied.overflow.metal, applied.overflow.crystal, applied.overflow.isotope, applied.overflow.data, remainingTotal]
     );
     return { claimId, moved, remaining: applied.overflow, completed: remainingTotal === 0 };
+  });
+}
+
+export function claimExpeditionReward(userId, claimId, planetId) {
+  return claimResourceGrant(userId, claimId, planetId, {
+    table: 'expedition_reward_claims',
+    notFoundCode: 'EXPEDITION_REWARD_CLAIM_NOT_FOUND',
+    notFoundMessage: 'Expedition reward claim not found.',
+    fullMessage: 'No reward fits in this planet storage. Spend some resources or choose another planet.'
   });
 }
 

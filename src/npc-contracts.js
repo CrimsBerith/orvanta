@@ -5,7 +5,7 @@ import { COMBAT_SHIPS, calculateFleetTravel } from './combat-engine.js';
 import { NPC_CONTRACTS, evaluateNpcContract, getNpcContractDefinitions, validateContractFleet } from './npc-contract-catalog.js';
 import { applyResourceGrant } from './economy.js';
 import { relationStatus } from './npc-policy.js';
-import { settlePlanetEconomy } from './game.js';
+import { claimResourceGrant, settlePlanetEconomy } from './game.js';
 import { withoutSecretFields } from './public-rows.js';
 import { calculateWreckageFromLosses } from './wreckage-engine.js';
 import { createWreckageField } from './wreckage.js';
@@ -336,35 +336,11 @@ export async function listNpcRewardClaims(userId) {
   return result.rows;
 }
 
-export async function claimNpcReward(userId, claimId, planetId) {
-  if (!UUID_RE.test(String(claimId || ''))) throw new HttpError(400, 'INVALID_CLAIM_ID', 'Reward claim ID is invalid.');
-  if (!UUID_RE.test(String(planetId || ''))) throw new HttpError(400, 'INVALID_PLANET', 'A valid planetId is required.');
-  return withTransaction(async (client) => {
-    const claimResult = await client.query(
-      `SELECT * FROM npc_pve_reward_claims WHERE id=$1 AND user_id=$2 AND claimed_at IS NULL FOR UPDATE`, [claimId, userId]
-    );
-    if (!claimResult.rowCount) throw new HttpError(404, 'NPC_REWARD_CLAIM_NOT_FOUND', 'NPC reward claim not found.');
-    const claim = claimResult.rows[0];
-    const planetResult = await client.query(
-      `SELECT p.* FROM planets p JOIN empires e ON e.id=p.empire_id
-        WHERE p.id=$1 AND e.user_id=$2 AND e.owner_type='player' FOR UPDATE OF p`, [planetId, userId]
-    );
-    if (!planetResult.rowCount) throw new HttpError(404, 'PLANET_NOT_FOUND', 'Choose one of your own planets.');
-    const planet = (await settlePlanetEconomy(client, planetResult.rows[0])).planet;
-    const applied = applyResourceGrant(planet, claim);
-    const moved = Object.fromEntries(RESOURCE_KEYS.map((key) => [key, Number(claim[key]) - Number(applied.overflow[key])]));
-    if (Object.values(moved).every((value) => value <= 0)) throw new HttpError(409, 'STORAGE_FULL', 'No reward fits in this planet storage. Upgrade storage or choose another planet.');
-    await client.query(
-      `UPDATE planets SET metal=$2,crystal=$3,isotope=$4,data=$5 WHERE id=$1`,
-      [planet.id, applied.resources.metal, applied.resources.crystal, applied.resources.isotope, applied.resources.data]
-    );
-    const remainingTotal = Object.values(applied.overflow).reduce((sum, value) => sum + Number(value), 0);
-    await client.query(
-      `UPDATE npc_pve_reward_claims SET preferred_planet_id=$2,metal=$3,crystal=$4,isotope=$5,data=$6,
-              claimed_at=CASE WHEN $7=0 THEN now() ELSE NULL END
-        WHERE id=$1`,
-      [claimId, planet.id, applied.overflow.metal, applied.overflow.crystal, applied.overflow.isotope, applied.overflow.data, remainingTotal]
-    );
-    return { claimId, moved, remaining: applied.overflow, completed: remainingTotal === 0 };
+export function claimNpcReward(userId, claimId, planetId) {
+  return claimResourceGrant(userId, claimId, planetId, {
+    table: 'npc_pve_reward_claims',
+    notFoundCode: 'NPC_REWARD_CLAIM_NOT_FOUND',
+    notFoundMessage: 'NPC reward claim not found.',
+    fullMessage: 'No reward fits in this planet storage. Upgrade storage or choose another planet.'
   });
 }
