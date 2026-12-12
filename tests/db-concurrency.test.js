@@ -11,7 +11,7 @@ if (!database) {
   test('PostgreSQL concurrency suite (set ORVANTA_TEST_DATABASE_URL to run)', { skip: true }, () => {});
 } else {
   const { pool, withTransaction } = await import('../src/db.js');
-  const { getEmpireSnapshot, startBuilding } = await import('../src/game.js');
+  const { getEmpireSnapshot, startBuilding, startResearch } = await import('../src/game.js');
   const { processDueFleetMissions } = await import('../src/combat.js');
   const { acceptNpcMarketOffer, interactWithNpc, processNpcMarketMaintenance } = await import('../src/npc-engine.js');
   const social = await import('../src/social.js');
@@ -157,5 +157,28 @@ if (!database) {
     assert.equal(before - after, sold);
     const receipts = await pool.query('SELECT count(*)::int AS count FROM npc_trade_receipts WHERE npc_offer_id=$1 AND player_empire_id=ANY($2::uuid[])', [offer.id, players.map((p) => p.empireId)]);
     assert.equal(receipts.rows[0].count, sold);
+  });
+
+  test('a research start holding its empire never deadlocks with a trade offer on the same planet', async () => {
+    // Found by the mixed load test: research took the empire row FOR UPDATE and then waited for the planet,
+    // while a trade offer held the planet and its insert needed a key-share lock on the same empire row.
+    const player = await createPlayer(pool, { prefix: 'dl' });
+    await setResources(pool, player.planetId, { metal: 5000, crystal: 5000, isotope: 1000, data: 500 });
+    const trade = await pool.connect();
+    try {
+      await trade.query('BEGIN');
+      await trade.query("SET LOCAL lock_timeout='5s'");
+      await trade.query('SELECT id FROM planets WHERE id=$1 FOR UPDATE', [player.planetId]);
+      const research = startResearch(player.userId, player.planetId, 'advanced_metallurgy');
+      await waitForLockWaiters(1);
+      // The foreign-key check of an offer insert takes exactly this lock on the seller's empire.
+      await trade.query('SELECT id FROM empires WHERE id=$1 FOR KEY SHARE', [player.empireId]);
+      await trade.query('COMMIT');
+      const { job } = await research;
+      assert.equal(job.technology_key, 'advanced_metallurgy');
+    } finally {
+      await trade.query('ROLLBACK').catch(() => {});
+      trade.release();
+    }
   });
 }

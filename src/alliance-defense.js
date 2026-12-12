@@ -29,7 +29,7 @@ export async function deployAllianceDefense(userId, input, idempotencyHeader) {
   const requestHash = createHash('sha256').update(JSON.stringify({ hostPlanetId, originPlanetId, ships: manifest })).digest('hex');
 
   return withTransaction(async (client) => {
-    const donorResult = await client.query(`SELECT id,user_id,name FROM empires WHERE user_id=$1 AND owner_type='player' FOR UPDATE`, [userId]);
+    const donorResult = await client.query(`SELECT id,user_id,name FROM empires WHERE user_id=$1 AND owner_type='player' FOR NO KEY UPDATE`, [userId]);
     if (!donorResult.rowCount) throw new HttpError(409, 'EMPIRE_REQUIRED', 'Create your empire first.');
     const donor = donorResult.rows[0];
     const replay = await client.query(

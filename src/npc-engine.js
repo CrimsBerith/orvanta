@@ -104,7 +104,7 @@ export async function interactWithNpc(userId, npcEmpireId, input, idempotencyKey
     throw new HttpError(400, 'IDEMPOTENCY_KEY_REQUIRED', 'Idempotency-Key header is required.');
   }
   return withTransaction(async (client) => {
-    const player = await client.query(`SELECT id FROM empires WHERE user_id=$1 AND owner_type='player' FOR UPDATE`, [userId]);
+    const player = await client.query(`SELECT id FROM empires WHERE user_id=$1 AND owner_type='player' FOR NO KEY UPDATE`, [userId]);
     if (!player.rowCount) {
       throw new HttpError(409, 'EMPIRE_REQUIRED', 'Create your empire first.');
     }
@@ -188,7 +188,7 @@ export async function acceptNpcMarketOffer(userId, offerId, quantity, idempotenc
   const columns = new Set(['metal', 'crystal', 'isotope', 'data']);
   const capacities = { metal: 'metal_capacity', crystal: 'crystal_capacity', isotope: 'isotope_capacity', data: 'data_capacity' };
   return withTransaction(async (client) => {
-    const player = await client.query(`SELECT id,home_planet_id FROM empires WHERE user_id=$1 AND owner_type='player' FOR UPDATE`, [userId]);
+    const player = await client.query(`SELECT id,home_planet_id FROM empires WHERE user_id=$1 AND owner_type='player' FOR NO KEY UPDATE`, [userId]);
     if (!player.rowCount || !player.rows[0].home_planet_id) {
       throw new HttpError(409, 'EMPIRE_REQUIRED', 'Create your empire first.');
     }

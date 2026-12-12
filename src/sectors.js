@@ -36,7 +36,7 @@ function normalizeResources(input) {
 }
 
 async function getUserEmpire(client, userId) {
-  const result = await client.query("SELECT id FROM empires WHERE user_id=$1 AND owner_type='player' FOR UPDATE", [userId]);
+  const result = await client.query("SELECT id FROM empires WHERE user_id=$1 AND owner_type='player' FOR NO KEY UPDATE", [userId]);
   if (!result.rowCount) throw new HttpError(409, 'EMPIRE_REQUIRED', 'Create your empire first.');
   return result.rows[0].id;
 }

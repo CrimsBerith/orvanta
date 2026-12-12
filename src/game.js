@@ -232,7 +232,7 @@ export async function startResearch(userId, planetId, technologyKey) {
     );
     if (!empireResult.rowCount) throw new HttpError(404, 'PLANET_NOT_FOUND', 'Planet not found.');
     const empire = empireResult.rows[0];
-    await client.query('SELECT id FROM empires WHERE id=$1 FOR UPDATE', [empire.id]);
+    await client.query('SELECT id FROM empires WHERE id=$1 FOR NO KEY UPDATE', [empire.id]);
     const active = await client.query("SELECT id FROM research_jobs WHERE empire_id=$1 AND status='active'", [empire.id]);
     if (active.rowCount) throw new HttpError(409, 'RESEARCH_QUEUE_BUSY', 'The research queue is busy.');
     const planetResult = await client.query('SELECT * FROM planets WHERE id=$1 FOR UPDATE', [planetId]);
