@@ -581,7 +581,7 @@ async function handleApi(req, res, url) {
   }
   const expeditionRewardClaimMatch = path.match(/^\/api\/expeditions\/reward-claims\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/claim$/i);
   if (method === 'POST' && expeditionRewardClaimMatch) {
-    rateLimit(req, 'expedition-reward-claim', 30, 60_000);
+    await rateLimit(req, 'expedition-reward-claim', 30, 60_000);
     const body = await readJson(req);
     return sendJson(res, 200, await claimExpeditionReward(user.id, expeditionRewardClaimMatch[1], body.planetId));
   }
