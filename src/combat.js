@@ -10,6 +10,8 @@ import {
 import { splitSurvivorsAcrossSources } from './wreckage-engine.js';
 import { calculateWreckageFromLosses } from './wreckage-engine.js';
 import { createWreckageField } from './wreckage.js';
+import { withoutSecretFields } from './public-rows.js';
+import { withSavepoint } from './savepoint.js';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const RESOURCE_KEYS = ['metal', 'crystal', 'isotope', 'data'];
@@ -210,7 +212,7 @@ export async function launchAttack(userId, input, idempotencyHeader) {
     const previous = await client.query('SELECT * FROM fleet_missions WHERE owner_user_id=$1 AND idempotency_key=$2 FOR UPDATE', [userId, idempotencyKey]);
     if (previous.rowCount) {
       if (previous.rows[0].request_hash !== requestHash) throw new HttpError(409, 'IDEMPOTENCY_CONFLICT', 'This Idempotency-Key was already used for a different fleet request.');
-      return { replayed: true, mission: previous.rows[0] };
+      return { replayed: true, mission: withoutSecretFields(previous.rows[0]) };
     }
 
     const attackerResult = await client.query("SELECT * FROM empires WHERE user_id=$1 AND owner_type='player' FOR UPDATE", [userId]);
@@ -324,7 +326,7 @@ export async function launchAttack(userId, input, idempotencyHeader) {
        VALUES($1,'pvp.attack.launched','fleet_mission',$2,$3::jsonb)`,
       [userId, mission.id, JSON.stringify({ targetEmpireId: target.target_empire_id, targetPlanetId, distance, shipCount: total, attackBonus: boost.bonus })]
     );
-    return { replayed: false, mission, distance, fuelCost: travel.fuelCost, flightSeconds: travel.flightSeconds, attackBonus: boost.bonus };
+    return { replayed: false, mission: withoutSecretFields(mission), distance, fuelCost: travel.fuelCost, flightSeconds: travel.flightSeconds, attackBonus: boost.bonus };
   });
 }
 
@@ -337,6 +339,21 @@ async function setShipInventory(client, empireId, planetId, manifest) {
       `INSERT INTO ship_inventory(empire_id,planet_id,ship_key,quantity)
        VALUES($1,$2,$3,$4)
        ON CONFLICT(empire_id,planet_id,ship_key) DO UPDATE SET quantity=EXCLUDED.quantity,updated_at=now()`,
+      [empireId, planetId, key, quantity]
+    );
+  }
+}
+
+// Returning ships join whatever is already stationed at the planet. Never use setShipInventory here:
+// it overwrites quantities and zeroes every ship type that is not part of the returning fleet.
+async function addShipsToInventory(client, empireId, planetId, manifest) {
+  for (const [key, raw] of Object.entries(manifest || {})) {
+    const quantity = Math.max(0, Math.floor(Number(raw) || 0));
+    if (quantity <= 0) continue;
+    await client.query(
+      `INSERT INTO ship_inventory(empire_id,planet_id,ship_key,quantity)
+       VALUES($1,$2,$3,$4)
+       ON CONFLICT(empire_id,planet_id,ship_key) DO UPDATE SET quantity=ship_inventory.quantity+EXCLUDED.quantity,updated_at=now()`,
       [empireId, planetId, key, quantity]
     );
   }
@@ -553,8 +570,9 @@ async function resolveReturningMission(client, mission) {
     await client.query("UPDATE fleet_missions SET status='failed',resolved_at=now(),updated_at=now() WHERE id=$1", [mission.id]);
     return;
   }
-  await setShipInventory(client, mission.owner_empire_id, mission.origin_planet_id, normalizeManifest(mission.survivor_manifest));
-  const origin = originResult.rows[0];
+  await addShipsToInventory(client, mission.owner_empire_id, mission.origin_planet_id, normalizeManifest(mission.survivor_manifest));
+  // Settle production before adding cargo so storage caps are checked against current stock.
+  const origin = (await settlePlanetEconomy(client, originResult.rows[0])).planet;
   const cargo = Object.fromEntries(RESOURCE_KEYS.map((key) => [key, Math.max(0, Number(mission.cargo?.[key] || 0))]));
   const applied = applyResourceGrant(origin, cargo);
   await client.query(
@@ -578,14 +596,18 @@ async function resolveReturningMission(client, mission) {
   );
 }
 
-export async function processDueFleetMissions(client, batchSize = 20) {
+export async function processDueFleetMissions(client, batchSize = 20, { logger = console } = {}) {
   const due = await client.query(
     `SELECT * FROM fleet_missions WHERE status IN ('outbound','returning') AND next_event_at<=now()
       ORDER BY next_event_at LIMIT $1 FOR UPDATE SKIP LOCKED`, [Math.max(1, Math.min(100, batchSize))]
   );
   for (const mission of due.rows) {
-    if (mission.status === 'outbound') await resolveOutboundMission(client, mission);
-    else await resolveReturningMission(client, mission);
+    // Each mission runs in its own savepoint: a mission that fails is rolled back and retried next cycle,
+    // while every other due mission is still resolved.
+    const result = await withSavepoint(client, () => (
+      mission.status === 'outbound' ? resolveOutboundMission(client, mission) : resolveReturningMission(client, mission)
+    ));
+    if (!result.ok) logger.error?.(`[worker] fleet_mission ${mission.id} failed:`, result.error?.message || result.error);
   }
   return due.rowCount;
 }
@@ -608,7 +630,7 @@ export async function recallFleet(userId, missionId) {
          next_event_at=now()+($2 * interval '1 second'),updated_at=now()
        WHERE id=$1 RETURNING *`, [missionId, elapsed]
     );
-    return { mission: updated.rows[0], returnSeconds: elapsed };
+    return { mission: withoutSecretFields(updated.rows[0]), returnSeconds: elapsed };
   });
 }
 
@@ -674,7 +696,7 @@ export async function claimFleetCargo(userId, claimId, planetId) {
       `SELECT p.* FROM planets p JOIN empires e ON e.id=p.empire_id WHERE p.id=$1 AND e.user_id=$2 FOR UPDATE OF p`, [planetId, userId]
     );
     if (!planetResult.rowCount) throw new HttpError(404, 'PLANET_NOT_FOUND', 'Choose one of your planets.');
-    const planet = planetResult.rows[0];
+    const planet = (await settlePlanetEconomy(client, planetResult.rows[0])).planet;
     const applied = applyResourceGrant(planet, claim);
     const moved = Object.fromEntries(RESOURCE_KEYS.map((key) => [key, Number(claim[key]) - Number(applied.overflow[key])]));
     if (Object.values(moved).every((value) => value <= 0)) throw new HttpError(409, 'STORAGE_FULL', 'No cargo fits in this planet storage.');

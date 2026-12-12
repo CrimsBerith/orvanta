@@ -29,6 +29,46 @@ export async function verifyPassword(password, stored) {
   return expected.length === derived.length && timingSafeEqual(expected, derived);
 }
 
+// Account lockout: after LOGIN_MAX_FAILURES wrong passwords within LOGIN_FAILURE_WINDOW_MINUTES the account
+// refuses sign-in for LOGIN_LOCK_MINUTES. A successful sign-in resets the counter.
+export const LOGIN_MAX_FAILURES = 10;
+export const LOGIN_FAILURE_WINDOW_MINUTES = 15;
+export const LOGIN_LOCK_MINUTES = 15;
+
+export function isLoginLocked(user, now = new Date()) {
+  return Boolean(user?.login_locked_until && new Date(user.login_locked_until).getTime() > new Date(now).getTime());
+}
+
+/** Records one failed password attempt atomically and returns the updated lock state. */
+export async function recordFailedLogin(client, userId) {
+  const result = await client.query(
+    `UPDATE users SET
+       failed_login_count = CASE
+         WHEN last_failed_login_at IS NULL OR last_failed_login_at < now() - ($2 * interval '1 minute') THEN 1
+         ELSE failed_login_count + 1 END,
+       last_failed_login_at = now()
+     WHERE id=$1
+     RETURNING failed_login_count`,
+    [userId, LOGIN_FAILURE_WINDOW_MINUTES]
+  );
+  const count = Number(result.rows[0]?.failed_login_count || 0);
+  if (count < LOGIN_MAX_FAILURES) return { failedCount: count, locked: false };
+  const locked = await client.query(
+    `UPDATE users SET login_locked_until=now()+($2 * interval '1 minute'), failed_login_count=0
+      WHERE id=$1 RETURNING login_locked_until`,
+    [userId, LOGIN_LOCK_MINUTES]
+  );
+  return { failedCount: count, locked: true, lockedUntil: locked.rows[0]?.login_locked_until || null };
+}
+
+export async function clearFailedLogins(client, userId) {
+  await client.query(
+    `UPDATE users SET failed_login_count=0,last_failed_login_at=NULL,login_locked_until=NULL
+      WHERE id=$1 AND (failed_login_count<>0 OR last_failed_login_at IS NOT NULL OR login_locked_until IS NOT NULL)`,
+    [userId]
+  );
+}
+
 export function parseCookies(header = '') {
   return Object.fromEntries(header.split(';').map((part) => part.trim()).filter(Boolean).map((part) => {
     const index = part.indexOf('=');
