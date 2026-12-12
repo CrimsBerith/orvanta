@@ -601,8 +601,16 @@ async function serveStatic(req, res, url) {
       const html = body.toString('utf8');
       body = Buffer.from(html.replace(/<script>/i, `<script nonce=\"${req.cspNonce}\">`));
     }
-    const contentType = isHtml ? 'text/html; charset=utf-8' : 'application/octet-stream';
-    res.writeHead(200, { 'Content-Type': contentType, 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'no-store' });
+    const extension = extname(filePath).toLowerCase();
+    const contentType = isHtml
+      ? 'text/html; charset=utf-8'
+      : extension === '.webmanifest'
+        ? 'application/manifest+json'
+        : extension === '.png'
+          ? 'image/png'
+          : 'application/octet-stream';
+    const cacheControl = extension === '.png' ? 'public, max-age=86400' : 'no-store';
+    res.writeHead(200, { 'Content-Type': contentType, 'X-Content-Type-Options': 'nosniff', 'Cache-Control': cacheControl });
     if (req.method === 'HEAD') res.end(); else res.end(body);
   } catch {
     throw new HttpError(404, 'NOT_FOUND', 'Page not found.');

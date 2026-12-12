@@ -1,6 +1,6 @@
 # ORVANTA v1.0.0-rc.4 — Release Candidate & Staging Automation
 
-ORVANTA is a browser-based, 2D-first persistent space strategy game prototype. The visual direction remains deep navy space, cyan/turquoise highlights and restrained gold. The browser is a presentation layer; economy, queues, missions, combat and strategic outcomes are server-authoritative.
+ORVANTA is a web-based, 2D-first persistent space strategy game prototype. The responsive browser client can be installed as an online-only PWA on supported mobile devices; it is not an App Store or Google Play native app. The visual direction remains deep navy space, cyan/turquoise highlights and restrained gold. The client is a presentation layer; economy, queues, missions, combat and strategic outcomes are server-authoritative.
 
 > **Release status:** v1.0.0-rc.4 is a staging candidate only. The latest PostgreSQL-backed GitHub Actions run passed the 132-test suite, migrations, API/worker readiness, two-account smoke, authenticated load baseline, core Chromium browser smoke, PostgreSQL backup/restore parity and Docker build. This is CI evidence on an ephemeral runner, not a deployed persistent staging environment or production approval. Do not use it for public production.
 
@@ -36,10 +36,19 @@ ORVANTA is a browser-based, 2D-first persistent space strategy game prototype. T
 - PostgreSQL 15+
 - Docker Compose plugin (optional for local PostgreSQL)
 
+See [CONTRIBUTING.md](CONTRIBUTING.md) for the macOS setup, reproducible
+dependency installation, Git/PR workflow, and native iOS/Android tooling
+prerequisites.
+
+On supported browsers, use the browser's install/add-to-home-screen action to
+install the web client. The app still requires a network connection; private
+game data is not cached for offline use. Store-distributed iOS/Android apps are
+not part of this PWA release.
+
 ## Run locally with Docker Compose
 
 ```bash
-npm install  # generate package-lock.json for the Docker image
+npm ci
 docker compose up -d postgres
 docker compose run --rm api npm run db:migrate
 docker compose up -d api worker
@@ -53,7 +62,7 @@ Start PostgreSQL locally, then:
 
 ```bash
 cp .env.example .env
-npm install
+npm ci
 npm run db:migrate
 npm run dev       # terminal 1: API
 npm run worker    # terminal 2: game worker
