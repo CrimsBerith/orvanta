@@ -10,4 +10,5 @@ COPY public ./public
 RUN chown -R node:node /app
 USER node
 EXPOSE 3000
-CMD ["npm", "start"]
+# Run node directly so it receives SIGTERM from the container runtime and can shut down cleanly.
+CMD ["node", "src/server.js"]

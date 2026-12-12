@@ -1,6 +1,6 @@
 # ORVANTA — Kapalı Alfa Test Planı
 
-**Sürüm:** v1.0.0-rc.2  
+**Sürüm:** v1.0.0-rc.4  
 **Aşama:** Davetli staging / kapalı alfa hazırlığı  
 **Durum:** Test ortamı ve canlı PostgreSQL doğrulaması tamamlanmadan oyuncu kabulü başlamaz.
 

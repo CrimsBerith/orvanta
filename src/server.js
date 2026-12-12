@@ -6,6 +6,8 @@ import { fileURLToPath } from 'node:url';
 import { config, validateRuntimeConfig } from './config.js';
 import { pool, withTransaction } from './db.js';
 import { HttpError } from './errors.js';
+import { VERSION } from './version.js';
+import { listMigrationVersions } from './migrations.js';
 import { readJson, stringField, integerField } from './validation.js';
 import {
   authenticateRequest, clearFailedLogins, clearSessionCookie, createSession, destroySession, hashPassword,
@@ -39,6 +41,8 @@ import { listSectors, getSectorDetail, listSectorOperations, startSectorOperatio
 
 const root = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const publicDir = resolve(root, 'public');
+// Readiness requires the newest migration shipped with this build, so a new migration needs no code change here.
+const REQUIRED_MIGRATION = listMigrationVersions().at(-1);
 const attempts = new Map();
 let lastRateLimitPrune = 0;
 
@@ -85,30 +89,29 @@ async function handleApi(req, res, url) {
   if (method !== 'GET' && method !== 'HEAD') safeEqualOrigin(req);
 
   if (method === 'GET' && path === '/api/health/live') {
-    return sendJson(res, 200, { status: 'alive', service: 'orvanta-api', version: '1.0.0-rc.2' });
+    return sendJson(res, 200, { status: 'alive', service: 'orvanta-api', version: VERSION });
   }
   if (method === 'GET' && (path === '/api/health/ready' || path === '/api/health')) {
     try {
       await pool.query('SELECT 1');
       const migration = await pool.query('SELECT max(version) AS latest FROM schema_migrations');
-      const runtimeSchema = await pool.query("SELECT EXISTS(SELECT 1 FROM schema_migrations WHERE version='011_runtime_readiness') AS applied");
-      const loginSchema = await pool.query("SELECT EXISTS(SELECT 1 FROM schema_migrations WHERE version='012_login_lockout') AS applied");
+      const requiredSchema = await pool.query('SELECT EXISTS(SELECT 1 FROM schema_migrations WHERE version=$1) AS applied', [REQUIRED_MIGRATION]);
       const npcCount = await pool.query("SELECT count(*)::int AS count FROM npc_profiles WHERE enabled=TRUE");
       const heartbeat = await pool.query("SELECT max(last_completed_at) AS last_success FROM service_heartbeats WHERE service_name='game-worker'");
       const latestMigration = migration.rows[0]?.latest || null;
       const workerLastSuccess = heartbeat.rows[0]?.last_success || null;
       const workerFresh = Boolean(workerLastSuccess && Date.now() - new Date(workerLastSuccess).getTime() <= 30_000);
-      const loginSchemaApplied = loginSchema.rows[0]?.applied === true;
-      const ready = runtimeSchema.rows[0]?.applied === true && loginSchemaApplied && workerFresh;
+      const schemaCurrent = requiredSchema.rows[0]?.applied === true;
+      const ready = schemaCurrent && workerFresh;
       return sendJson(res, ready ? 200 : 503, {
-        status: ready ? 'ready' : 'not_ready', service: 'orvanta-api', version: '1.0.0-rc.2',
-        latestMigration, requiredMigration: '012_login_lockout', runtimeSchemaApplied: runtimeSchema.rows[0]?.applied === true, loginSchemaApplied, workerFresh, workerLastSuccess,
+        status: ready ? 'ready' : 'not_ready', service: 'orvanta-api', version: VERSION,
+        latestMigration, requiredMigration: REQUIRED_MIGRATION, schemaCurrent, workerFresh, workerLastSuccess,
         enabledNpcCivilizations: npcCount.rows[0].count, npcMode: 'scripted', externalAiConnected: false,
         pveContractCount: Object.keys(NPC_CONTRACTS).length,
         paymentMode: config.simulatedPayments ? 'simulated' : 'disabled'
       });
     } catch (error) {
-      return sendJson(res, 503, { status: 'not_ready', service: 'orvanta-api', version: '1.0.0-rc.2', reason: 'database_or_schema_unavailable' });
+      return sendJson(res, 503, { status: 'not_ready', service: 'orvanta-api', version: VERSION, reason: 'database_or_schema_unavailable' });
     }
   }
 
@@ -599,7 +602,7 @@ async function serveStatic(req, res, url) {
     const isHtml = extname(filePath) === '.html';
     if (isHtml) {
       const html = body.toString('utf8');
-      body = Buffer.from(html.replace(/<script>/i, `<script nonce=\"${req.cspNonce}\">`));
+      body = Buffer.from(html.replace(/<script>/i, `<script nonce=\"${req.cspNonce}\">`).replaceAll('__ORVANTA_VERSION__', VERSION));
     }
     const extension = extname(filePath).toLowerCase();
     const contentType = isHtml
@@ -644,7 +647,7 @@ const server = createServer(async (req, res) => {
 validateRuntimeConfig();
 const stopWorker = config.runWorkerInApi ? startWorker() : null;
 server.listen(config.port, () => {
-  console.log(`ORVANTA API v1.0.0-rc.2 listening on port ${config.port}`);
+  console.log(`ORVANTA API v${VERSION} listening on port ${config.port}`);
   console.log(`Payment mode: ${config.simulatedPayments ? 'SIMULATED (no real payments)' : 'disabled'}`);
 });
 

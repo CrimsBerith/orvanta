@@ -4,6 +4,7 @@ import { HttpError } from './errors.js';
 import { COMBAT_SHIPS, calculateFleetTravel } from './combat-engine.js';
 import { NPC_CONTRACTS, evaluateNpcContract, getNpcContractDefinitions, validateContractFleet } from './npc-contract-catalog.js';
 import { applyResourceGrant } from './economy.js';
+import { relationStatus } from './npc-policy.js';
 import { settlePlanetEconomy } from './game.js';
 import { withoutSecretFields } from './public-rows.js';
 import { calculateWreckageFromLosses } from './wreckage-engine.js';
@@ -28,16 +29,6 @@ function validateIdempotency(value) {
   const key = String(value || '').trim();
   if (!IDEMPOTENCY_RE.test(key)) throw new HttpError(400, 'IDEMPOTENCY_KEY_REQUIRED', 'Provide an Idempotency-Key header (8–120 characters).');
   return key;
-}
-
-function relationStatus(score) {
-  if (score <= -35) return 'hostile';
-  if (score <= -10) return 'wary';
-  if (score < 10) return 'unknown';
-  if (score < 35) return 'contacted';
-  if (score < 60) return 'friendly';
-  if (score < 85) return 'trusted';
-  return 'allied';
 }
 
 export async function getNpcContractBoard(userId) {

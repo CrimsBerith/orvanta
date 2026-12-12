@@ -1,11 +1,11 @@
-# ORVANTA v1.0.0-rc.2 API Reference
+# ORVANTA v1.0.0-rc.4 API Reference
 
 All JSON routes are same-origin. Authentication uses the `orvanta_session` HttpOnly cookie. Mutating requests with an Origin header must match `APP_ORIGIN`. Public account data never includes email, password hashes, session tokens or wallet internals.
 
 ## Public routes
 
 - `GET /api/health/live` — process liveness probe.
-- `GET /api/health/ready` — database/schema/worker readiness probe; expects migration `011_runtime_readiness` and worker heartbeat within 30 seconds.
+- `GET /api/health/ready` — database/schema/worker readiness probe; expects the newest migration shipped with the build and a worker heartbeat within 30 seconds.
 - `GET /api/health` — backward-compatible readiness probe.
 - `POST /api/auth/register` — `{ email, username, password }`, password minimum 12 characters. Creates a public profile row using the username as the initial display name.
 - `POST /api/auth/login` — `{ email, password }`.
