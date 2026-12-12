@@ -215,10 +215,21 @@ try {
     await writeFile(path, JSON.stringify(report, null, 2) + '\n', { mode: 0o600 });
   }
   if (socket?.readyState === WebSocket.OPEN) socket.close();
+  const exited = () => browser.exitCode !== null || browser.signalCode !== null;
+  const waitForExit = () => (exited() ? Promise.resolve() : Promise.race([new Promise((resolve) => browser.once('exit', resolve)), sleep(2_000)]));
   browser.kill('SIGTERM');
-  await Promise.race([new Promise((resolve) => browser.once('exit', resolve)), sleep(2_000)]);
-  if (browser.exitCode === null) browser.kill('SIGKILL');
-  await rm(profile, { recursive: true, force: true });
+  await waitForExit();
+  if (!exited()) {
+    browser.kill('SIGKILL');
+    await waitForExit();
+  }
+  // Chrome's helper processes can still be writing the profile for a moment after the main process exits,
+  // so retry the removal, and never let cleanup turn a finished run into a failure.
+  try {
+    await rm(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+  } catch (error) {
+    console.error('Temporary Chrome profile could not be removed: ' + error.message);
+  }
   console.log('\nORVANTA BROWSER E2E RESULT\n' + JSON.stringify(report, null, 2));
 }
 if (failure) throw failure;
