@@ -173,7 +173,7 @@ const percentile = (values, p) => {
 };
 const latency = (items) => {
   const durations = items.map((item) => item.elapsed);
-  return { count: items.length, p50: percentile(durations, 0.50), p95: percentile(durations, 0.95), p99: percentile(durations, 0.99), max: Number(Math.max(0, ...durations).toFixed(1)) };
+  return { count: items.length, p50: percentile(durations, 0.50), p95: percentile(durations, 0.95), p99: percentile(durations, 0.99), max: Number(durations.reduce((worst, value) => Math.max(worst, value), 0).toFixed(1)) };
 };
 // 409 and 429 are the game refusing a move (busy queue, short on resources, rate limit). They are counted, not failed.
 const refused = results.filter((item) => item.status === 409 || item.status === 429);
