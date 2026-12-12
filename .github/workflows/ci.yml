@@ -109,12 +109,11 @@ jobs:
           DURATION_SECONDS: 20
           MAX_READ_P95_MS: 2000
           MAX_WRITE_P95_MS: 3000
-          INVARIANT_DATABASE_URL: postgres://orvanta_test:orvanta_test_password@127.0.0.1:5432/orvanta_test
           REPORT_PATH: artifacts/ci-load-mixed.json
         # Registration allows 6 per minute per address. The mixed run registers its own accounts,
         # so wait out that window before the browser journey registers new ones.
         run: |
-          npm run test:load
+          INVARIANT_DATABASE_URL="$DATABASE_URL" npm run test:load
           sleep 61
 
       - name: Locate preinstalled Chrome or Chromium
@@ -197,8 +196,9 @@ jobs:
         env:
           PORT: 3001
           APP_ORIGIN: http://127.0.0.1:3001
-          DATABASE_URL: postgres://orvanta_test:orvanta_test_password@127.0.0.1:5432/orvanta_restore
         run: |
+          # Same server and credentials as the job's DATABASE_URL, pointed at the restored database.
+          export DATABASE_URL="${DATABASE_URL%/*}/orvanta_restore"
           npm start > /tmp/orvanta-restore-api.log 2>&1 &
           npm run worker > /tmp/orvanta-restore-worker.log 2>&1 &
 
