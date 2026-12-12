@@ -111,7 +111,11 @@ jobs:
           MAX_WRITE_P95_MS: 3000
           INVARIANT_DATABASE_URL: postgres://orvanta_test:orvanta_test_password@127.0.0.1:5432/orvanta_test
           REPORT_PATH: artifacts/ci-load-mixed.json
-        run: npm run test:load
+        # Registration allows 6 per minute per address. The mixed run registers its own accounts,
+        # so wait out that window before the browser journey registers new ones.
+        run: |
+          npm run test:load
+          sleep 61
 
       - name: Locate preinstalled Chrome or Chromium
         shell: bash

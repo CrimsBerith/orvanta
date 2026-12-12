@@ -148,9 +148,12 @@ async function checkInvariants(connectionString) {
       wallet_ledger_mismatch: `SELECT count(*)::int AS n FROM wallets w
          LEFT JOIN (SELECT user_id,sum(delta)::bigint AS total FROM wallet_ledger GROUP BY user_id) l ON l.user_id=w.user_id
         WHERE w.balance<>COALESCE(l.total,0)`,
-      overdue_jobs: `SELECT (SELECT count(*) FROM building_jobs WHERE status='active' AND completes_at<now()-interval '${maxJobLagSeconds} seconds')
-         + (SELECT count(*) FROM research_jobs WHERE status='active' AND completes_at<now()-interval '${maxJobLagSeconds} seconds')
-         + (SELECT count(*) FROM ship_jobs WHERE status='active' AND completes_at<now()-interval '${maxJobLagSeconds} seconds')::int AS n`,
+      overdue_jobs: {
+        text: `SELECT (SELECT count(*) FROM building_jobs WHERE status='active' AND completes_at<now()-($1::integer * interval '1 second'))
+           + (SELECT count(*) FROM research_jobs WHERE status='active' AND completes_at<now()-($1::integer * interval '1 second'))
+           + (SELECT count(*) FROM ship_jobs WHERE status='active' AND completes_at<now()-($1::integer * interval '1 second'))::int AS n`,
+        values: [maxJobLagSeconds]
+      },
       open_offers_without_escrow: "SELECT count(*)::int AS n FROM player_trade_offers WHERE status='open' AND give_amount<=0"
     };
     const failures = {};
