@@ -4,13 +4,16 @@ import { applyResourceGrant } from './economy.js';
 import { settlePlanetEconomy } from './game.js';
 import { config } from './config.js';
 import { HttpError } from './errors.js';
+import { uuidField } from './validation.js';
+
+const PLANET_EFFECTS = new Set(['resources', 'build_reduction']);
 
 export async function purchaseStoreProduct(userId, input) {
   const product = STORE_PRODUCTS[input.productId];
   if (!product) throw new HttpError(404, 'PRODUCT_NOT_FOUND', 'Store product not found.');
   const idempotencyKey = String(input.idempotencyKey || '').trim();
   if (idempotencyKey.length < 8 || idempotencyKey.length > 120) throw new HttpError(400, 'IDEMPOTENCY_KEY_REQUIRED', 'A valid Idempotency-Key header is required.');
-  const planetId = String(input.planetId || '').trim();
+  const planetId = PLANET_EFFECTS.has(product.effect.type) ? uuidField(input.planetId, 'planetId') : null;
 
   return withTransaction(async (client) => {
     const walletResult = await client.query('SELECT * FROM wallets WHERE user_id=$1 FOR UPDATE', [userId]);

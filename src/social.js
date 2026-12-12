@@ -5,6 +5,7 @@ import {
   normalizeAllianceTag, validateIdempotencyKey, validateProfileInput, validateResource
 } from './social-utils.js';
 import { settlePlanetEconomy } from './game.js';
+import { uuidField } from './validation.js';
 
 const MAX_ALLIANCE_MEMBERS = 30;
 const RESOURCE_KEYS = Object.keys(RESOURCE_COLUMNS);
@@ -423,6 +424,7 @@ function resourceCapacity(planet, resource) { return Number(planet[RESOURCE_COLU
 
 export async function createPlayerTradeOffer(userId, input, idempotencyHeader) {
   const key = validateIdempotencyKey(idempotencyHeader);
+  const planetId = uuidField(input.planetId, 'planetId');
   const giveResource = String(input.giveResource || '');
   const wantResource = String(input.wantResource || '');
   const giveColumn = validateResource(giveResource, 'giveResource');
@@ -438,14 +440,14 @@ export async function createPlayerTradeOffer(userId, input, idempotencyHeader) {
     const replay = await client.query('SELECT * FROM player_trade_offers WHERE seller_user_id=$1 AND idempotency_key=$2', [userId, key]);
     if (replay.rowCount) {
       const existing = replay.rows[0];
-      const samePayload = existing.seller_planet_id === input.planetId && existing.give_resource === giveResource
+      const samePayload = existing.seller_planet_id === planetId && existing.give_resource === giveResource
         && Number(existing.give_amount) === giveAmount && existing.want_resource === wantResource && Number(existing.want_amount) === wantAmount;
       if (!samePayload) throw new HttpError(409, 'IDEMPOTENCY_CONFLICT', 'Idempotency key was already used for a different trade offer.');
       return { offer: existing, replayed: true };
     }
     const planetResult = await client.query(
       `SELECT p.*,e.id AS owner_empire_id FROM planets p JOIN empires e ON e.id=p.empire_id
-        WHERE p.id=$1 AND e.user_id=$2 AND e.owner_type='player' FOR UPDATE OF p`, [input.planetId, userId]
+        WHERE p.id=$1 AND e.user_id=$2 AND e.owner_type='player' FOR UPDATE OF p`, [planetId, userId]
     );
     if (!planetResult.rowCount) throw new HttpError(404, 'PLANET_NOT_FOUND', 'Trade source planet not found.');
     let planet = planetResult.rows[0];
@@ -490,8 +492,10 @@ export async function listMyPlayerTradeOffers(userId, limit = 50) {
   return result.rows;
 }
 
-export async function acceptPlayerTradeOffer(userId, offerId, buyerPlanetId, idempotencyHeader) {
+export async function acceptPlayerTradeOffer(userId, offerIdInput, buyerPlanetIdInput, idempotencyHeader) {
   const key = validateIdempotencyKey(idempotencyHeader);
+  const offerId = uuidField(offerIdInput, 'offerId');
+  const buyerPlanetId = uuidField(buyerPlanetIdInput, 'planetId');
   const result = await withTransaction(async (client) => {
     const replay = await client.query('SELECT * FROM player_trade_receipts WHERE buyer_user_id=$1 AND idempotency_key=$2', [userId, key]);
     if (replay.rowCount) {
@@ -586,7 +590,9 @@ export async function getPlayerTradeRefunds(userId) {
   return result.rows;
 }
 
-export async function claimPlayerTradeRefund(userId, refundId, planetId) {
+export async function claimPlayerTradeRefund(userId, refundIdInput, planetIdInput) {
+  const refundId = uuidField(refundIdInput, 'refundId');
+  const planetId = uuidField(planetIdInput, 'planetId');
   return withTransaction(async (client) => {
     const refund = await client.query('SELECT * FROM player_trade_refunds WHERE id=$1 AND user_id=$2 FOR UPDATE', [refundId, userId]);
     if (!refund.rowCount || Number(refund.rows[0].remaining_amount) <= 0) throw new HttpError(404, 'REFUND_NOT_FOUND', 'No pending refund found.');
