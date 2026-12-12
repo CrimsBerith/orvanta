@@ -27,6 +27,13 @@ export async function createThrowawayDatabase(prefix) {
     migrate,
     async drop(pool) {
       await pool.end();
+      // pool.end() resolves before every client's socket has closed. Wait for those backends to leave, or
+      // the forced drop terminates them and their clients raise an uncaught error after the suite ends.
+      for (let attempt = 0; attempt < 50; attempt += 1) {
+        const open = await admin.query('SELECT count(*)::int AS count FROM pg_stat_activity WHERE datname=$1', [dbName]);
+        if (open.rows[0].count === 0) break;
+        await new Promise((resolve) => setTimeout(resolve, 100));
+      }
       await admin.query(`DROP DATABASE IF EXISTS ${dbName} WITH (FORCE)`);
       await admin.end();
     }
