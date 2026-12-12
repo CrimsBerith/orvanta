@@ -306,7 +306,7 @@ export async function launchAttack(userId, input, idempotencyHeader) {
     const missionResult = await client.query(
       `INSERT INTO fleet_missions(owner_empire_id,owner_user_id,origin_planet_id,target_planet_id,mission_type,status,
           ship_manifest,distance,flight_seconds,fuel_cost,attack_bonus,seed,combat_entitlement_id,idempotency_key,request_hash,next_event_at)
-       VALUES($1,$2,$3,$4,'attack','outbound',$5::jsonb,$6,$7,$8,$9,$10,$11,$12,$13,now()+($7 * interval '1 second'))
+       VALUES($1,$2,$3,$4,'attack','outbound',$5::jsonb,$6,$7,$8,$9,$10,$11,$12,$13,now()+($7::integer * interval '1 second'))
        RETURNING *`,
       [attackerEmpire.id, userId, originPlanetId, targetPlanetId, JSON.stringify(manifest), distance, travel.flightSeconds,
         travel.fuelCost, boost.bonus, seed, boost.entitlementId, idempotencyKey, requestHash]
