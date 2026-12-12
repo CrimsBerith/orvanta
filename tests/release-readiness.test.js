@@ -47,7 +47,8 @@ test('API does not embed worker in production and exposes liveness/readiness pro
   assert.match(server, /config\.runWorkerInApi \? startWorker\(\) : null/);
   assert.match(server, /\/api\/health\/live/);
   assert.match(server, /\/api\/health\/ready/);
-  assert.match(server, /EXISTS\(SELECT 1 FROM schema_migrations WHERE version='011_runtime_readiness'\)/);
+  assert.match(server, /EXISTS\(SELECT 1 FROM schema_migrations WHERE version=\$1\)/);
+  assert.match(server, /REQUIRED_MIGRATION = listMigrationVersions\(\)\.at\(-1\)/);
   assert.match(server, /ORIGIN_REQUIRED/);
   assert.match(server, /nonce-\$\{cspNonce\}/);
 });

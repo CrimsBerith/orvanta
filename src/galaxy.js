@@ -11,7 +11,7 @@ export async function getNearbyGalaxy(userId, radius = 12) {
     [userId]
   );
   if (!home.rowCount) {
-    const error = new Error('Create your empire first.'); error.status = 409; error.code = 'EMPIRE_REQUIRED'; throw error;
+    throw new HttpError(409, 'EMPIRE_REQUIRED', 'Create your empire first.');
   }
   const center = home.rows[0];
   const result = await pool.query(

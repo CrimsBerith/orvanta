@@ -25,14 +25,6 @@ async function findUser(client, username) {
   return result.rows[0];
 }
 
-async function ensureNotBlocked(client, userA, userB) {
-  const [low, high] = canonicalPair(userA, userB);
-  const relation = await client.query(
-    `SELECT status,blocked_by FROM player_relationships WHERE user_low=$1 AND user_high=$2`, [low, high]
-  );
-  if (relation.rows[0]?.status === 'blocked') throw new HttpError(403, 'PLAYER_BLOCKED', 'This player relationship is blocked.');
-}
-
 async function assertFriends(client, userA, userB) {
   const [low, high] = canonicalPair(userA, userB);
   const result = await client.query(
@@ -250,8 +242,8 @@ export async function sendPlayerMessage(userId, input, idempotencyHeader) {
   return withTransaction(async (client) => {
     const peer = await findUser(client, username);
     if (peer.id === userId) throw new HttpError(400, 'SELF_MESSAGE', 'You cannot message yourself.');
+    // A blocked pair is never 'accepted', so the friendship check also rejects blocked players.
     await assertFriends(client, userId, peer.id);
-    await ensureNotBlocked(client, userId, peer.id);
     const result = await client.query(
       `INSERT INTO player_messages(sender_user_id,recipient_user_id,body,idempotency_key)
        VALUES($1,$2,$3,$4) ON CONFLICT(sender_user_id,idempotency_key) DO NOTHING RETURNING id,sent_at,body`,

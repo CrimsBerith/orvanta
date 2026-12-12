@@ -1,6 +1,7 @@
 import { config, validateRuntimeConfig } from './config.js';
 import { pool } from './db.js';
 import { startWorker } from './worker.js';
+import { VERSION } from './version.js';
 
 validateRuntimeConfig();
 const stop = startWorker();
@@ -17,4 +18,4 @@ async function shutdown(signal) {
 
 process.once('SIGINT', () => void shutdown('SIGINT'));
 process.once('SIGTERM', () => void shutdown('SIGTERM'));
-console.log(`[worker] ORVANTA v1.0.0-rc.2 worker started; interval=5000ms; env=${config.nodeEnv}`);
+console.log(`[worker] ORVANTA v${VERSION} worker started; interval=5000ms; env=${config.nodeEnv}`);

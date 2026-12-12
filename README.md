@@ -23,7 +23,7 @@ ORVANTA is a web-based, 2D-first persistent space strategy game prototype. The r
 - API and worker are separate processes by default. `RUN_WORKER_IN_API=false` is the default and is mandatory in production.
 - Worker cycles are guarded by a PostgreSQL transaction-scoped advisory lock and write a service heartbeat after successful completion.
 - Migration execution is serialized by a PostgreSQL session advisory lock.
-- `GET /api/health/live` is a process liveness probe. `GET /api/health/ready` (and the legacy `/api/health`) returns 200 only when migration `011_runtime_readiness` is applied and a successful worker heartbeat is less than 30 seconds old.
+- `GET /api/health/live` is a process liveness probe. `GET /api/health/ready` (and the legacy `/api/health`) returns 200 only when the newest migration shipped with the build is applied and a successful worker heartbeat is less than 30 seconds old.
 - Production runtime validation requires PostgreSQL, an HTTPS `APP_ORIGIN`, secure cookies, a separate worker and disabled payments. Simulated payments cannot run in production.
 - Production state-changing requests require an exact matching `Origin` header.
 - Inline app script is allowed by a per-response CSP nonce; `unsafe-eval` is not allowed.
@@ -49,12 +49,10 @@ not part of this PWA release.
 
 ```bash
 npm ci
-docker compose up -d postgres
-docker compose run --rm api npm run db:migrate
-docker compose up -d api worker
+docker compose up -d
 ```
 
-Open `http://localhost:3000`. Migrations are applied in lexical order through `011_runtime_readiness.sql`. Back up any shared/staging database before applying migrations. The migration runner serializes executions using an advisory lock and records applied versions in `schema_migrations`.
+Open `http://localhost:3000`. The one-shot `migrate` service applies every migration in lexical order before the API and worker start. Back up any shared/staging database before applying migrations. The migration runner serializes executions using an advisory lock and records applied versions in `schema_migrations`.
 
 ## Run locally without the application containers
 
@@ -152,7 +150,7 @@ Season length is 90 days. Player and alliance score tables rotate; sector influe
 ## Version
 
 - Package version: `1.0.0-rc.4`
-- Latest migration: `011_runtime_readiness.sql`
+- Latest migration: see `migrations/` (readiness requires the newest file)
 - Strategic sectors: 9
 - Operation types: Patrol, Survey
 - Megastructures: 3

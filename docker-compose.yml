@@ -17,11 +17,29 @@ services:
       timeout: 3s
       retries: 20
 
+  # One-shot schema migration. The API and worker start only after it finishes successfully,
+  # so `docker compose up` is ready on first start and picks up new migrations without edits.
+  migrate:
+    build: .
+    container_name: orvanta-migrate
+    restart: "no"
+    command: ["node", "src/migrate.js"]
+    environment:
+      NODE_ENV: development
+      DATABASE_URL: postgres://orvanta:${POSTGRES_PASSWORD:-orvanta_dev_password}@postgres:5432/orvanta
+      COOKIE_SECURE: "false"
+      RUN_WORKER_IN_API: "false"
+      PAYMENT_MODE: simulated
+      ALLOW_SIMULATED_PAYMENTS: "true"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
   api:
     build: .
     container_name: orvanta-api
     restart: unless-stopped
-    command: ["npm", "start"]
+    command: ["node", "src/server.js"]
     environment:
       NODE_ENV: development
       PORT: 3000
@@ -36,6 +54,8 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/health/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
       interval: 15s
@@ -47,7 +67,7 @@ services:
     build: .
     container_name: orvanta-worker
     restart: unless-stopped
-    command: ["npm", "run", "worker"]
+    command: ["node", "src/worker-runner.js"]
     environment:
       NODE_ENV: development
       DATABASE_URL: postgres://orvanta:${POSTGRES_PASSWORD:-orvanta_dev_password}@postgres:5432/orvanta
@@ -58,6 +78,8 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
 
 volumes:
   orvanta_pgdata:

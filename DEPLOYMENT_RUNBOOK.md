@@ -1,4 +1,4 @@
-# ORVANTA v1.0.0-rc.2 — Staging & Deployment Runbook
+# ORVANTA v1.0.0-rc.4 — Staging & Deployment Runbook
 
 This is a release-candidate deployment guide, not a statement that the current build has passed live PostgreSQL or browser E2E validation.
 
@@ -20,14 +20,12 @@ Use separate least-privilege database credentials for migrations and runtime whe
 ```bash
 npm ci
 cp .env.example .env
-docker compose up -d postgres
-docker compose run --rm api npm run db:migrate
-docker compose up -d api worker
+docker compose up -d
 curl -i http://localhost:3000/api/health/live
 curl -i http://localhost:3000/api/health/ready
 ```
 
-The readiness endpoint returns 200 only after migration `011_runtime_readiness` exists and a successful game-worker cycle has completed within the last 30 seconds. A 503 means the deployment must not receive player traffic yet.
+`docker compose up -d` runs the one-shot `migrate` service first; the API and worker start only after it succeeds. The readiness endpoint returns 200 only after the newest migration shipped with the build exists and a successful game-worker cycle has completed within the last 30 seconds. A 503 means the deployment must not receive player traffic yet.
 
 Run tests in the source directory:
 

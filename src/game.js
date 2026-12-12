@@ -7,6 +7,9 @@ import { HttpError } from './errors.js';
 import { welcomeTransmission } from './npc-policy.js';
 import { withoutSecretFields } from './public-rows.js';
 
+const MAX_PLANETS_PER_SYSTEM = 8;
+const FALLBACK_SPAWN_ATTEMPTS = 20;
+
 function assertRequirementLevels(requirements, buildingLevels, techLevels = {}) {
   for (const [key, needed] of Object.entries(requirements || {})) {
     const actual = key in buildingLevels ? buildingLevels[key] : (techLevels[key] || 0);
@@ -67,9 +70,10 @@ export async function createEmpire(userId, input) {
               COALESCE((SELECT MAX(p.planet_slot) FROM planets p WHERE p.system_x=gs.system_x AND p.system_y=gs.system_y),0)+1 AS next_slot
          FROM galaxy_systems gs
         WHERE gs.region='starter'
-          AND (SELECT count(*) FROM planets p WHERE p.system_x=gs.system_x AND p.system_y=gs.system_y) < 8
+          AND (SELECT count(*) FROM planets p WHERE p.system_x=gs.system_x AND p.system_y=gs.system_y) < $1
         ORDER BY ((gs.system_x-10000)*(gs.system_x-10000) + (gs.system_y-10000)*(gs.system_y-10000)) + random()*18
-        LIMIT 1 FOR UPDATE OF gs SKIP LOCKED`
+        LIMIT 1 FOR UPDATE OF gs SKIP LOCKED`,
+      [MAX_PLANETS_PER_SYSTEM]
     );
     if (candidate.rowCount) {
       const { system_x: x, system_y: y, next_slot: slot } = candidate.rows[0];
@@ -81,19 +85,32 @@ export async function createEmpire(userId, input) {
       planet = result.rows[0];
     } else {
       // Safe fallback for a completely full starter sector; it still creates a known galaxy-system record.
-      const x = randomInt(9990, 10011);
-      const y = randomInt(9990, 10011);
-      await client.query(
-        `INSERT INTO galaxy_systems(system_x,system_y,name,sector_name,star_class,region)
-         VALUES($1,$2,$3,'Haven Reach','G','starter') ON CONFLICT(system_x,system_y) DO NOTHING`,
-        [x, y, `HR-${x}-${y}`]
-      );
-      const result = await client.query(
-        `INSERT INTO planets(empire_id,name,planet_type,system_x,system_y,planet_slot)
-         VALUES($1,$2,$3,$4,$5,1) RETURNING *`,
-        [empire.id, `${name} Prime`, planetType, x, y]
-      );
-      planet = result.rows[0];
+      // A random system may already hold planets, so lock it and take the next free slot instead of
+      // assuming slot 1, and try another system when it is full.
+      for (let attempt = 0; attempt < FALLBACK_SPAWN_ATTEMPTS && !planet; attempt += 1) {
+        const x = randomInt(9990, 10011);
+        const y = randomInt(9990, 10011);
+        await client.query(
+          `INSERT INTO galaxy_systems(system_x,system_y,name,sector_name,star_class,region)
+           VALUES($1,$2,$3,'Haven Reach','G','starter') ON CONFLICT(system_x,system_y) DO NOTHING`,
+          [x, y, `HR-${x}-${y}`]
+        );
+        await client.query('SELECT 1 FROM galaxy_systems WHERE system_x=$1 AND system_y=$2 FOR UPDATE', [x, y]);
+        const occupancy = await client.query(
+          `SELECT count(*)::int AS planets,COALESCE(MAX(planet_slot),0)+1 AS next_slot
+             FROM planets WHERE system_x=$1 AND system_y=$2`,
+          [x, y]
+        );
+        const { planets, next_slot: slot } = occupancy.rows[0];
+        if (planets >= MAX_PLANETS_PER_SYSTEM) continue;
+        const result = await client.query(
+          `INSERT INTO planets(empire_id,name,planet_type,system_x,system_y,planet_slot)
+           VALUES($1,$2,$3,$4,$5,$6) RETURNING *`,
+          [empire.id, `${name} Prime`, planetType, x, y, Number(slot)]
+        );
+        planet = result.rows[0];
+      }
+      if (!planet) throw new HttpError(503, 'NO_STARTER_SYSTEM', 'No starter system has room right now. Try again shortly.');
     }
     await client.query('UPDATE empires SET home_planet_id=$2 WHERE id=$1', [empire.id, planet.id]);
     // New players receive three nearby, explicitly automated first-contact transmissions.
