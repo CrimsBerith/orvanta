@@ -16,10 +16,7 @@ END $$;
 
 -- All NPCs use fixed, authored dialogue. Only these three remain visible in the starter sector.
 UPDATE npc_profiles
-   SET enabled=FALSE, is_starter_npc=FALSE, behavior_mode='scripted'
- WHERE enabled IS DISTINCT FROM FALSE
-    OR is_starter_npc IS DISTINCT FROM FALSE
-    OR behavior_mode IS DISTINCT FROM 'scripted';
+   SET enabled=FALSE, is_starter_npc=FALSE, behavior_mode='scripted';
 
 UPDATE npc_profiles
    SET enabled=TRUE,

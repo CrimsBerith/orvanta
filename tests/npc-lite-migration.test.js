@@ -10,7 +10,6 @@ const galaxy = await readFile(new URL('../src/galaxy.js', import.meta.url), 'utf
 test('migration keeps exactly the three starter handles active', () => {
   assert.match(migration, /handle IN \('asterion_compact','helion_exchange','veyra_survey_union'\)/);
   assert.match(migration, /enabled=FALSE, is_starter_npc=FALSE/);
-  assert.match(migration, /WHERE enabled IS DISTINCT FROM FALSE\s+OR is_starter_npc IS DISTINCT FROM FALSE\s+OR behavior_mode IS DISTINCT FROM 'scripted'/);
   assert.match(migration, /is_starter_npc=TRUE/);
 });
 
