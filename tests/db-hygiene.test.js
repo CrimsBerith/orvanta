@@ -2,42 +2,22 @@
 // server where the user may create databases; each run migrates a throwaway database and drops it afterwards.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { fileURLToPath } from 'node:url';
-import pg from 'pg';
+import { createThrowawayDatabase } from './helpers/throwaway-db.js';
 
-const adminUrl = process.env.ORVANTA_TEST_DATABASE_URL;
+const database = await createThrowawayDatabase('orvanta_hygiene');
 
-if (!adminUrl) {
+if (!database) {
   test('PostgreSQL hygiene suite (set ORVANTA_TEST_DATABASE_URL to run)', { skip: true }, () => {});
 } else {
-  const dbName = `orvanta_hygiene_${process.pid}_${randomBytes(3).toString('hex')}`;
-  const testUrl = new URL(adminUrl);
-  testUrl.pathname = `/${dbName}`;
-  const admin = new pg.Client({ connectionString: adminUrl });
-  await admin.connect();
-  await admin.query(`CREATE DATABASE ${dbName}`);
-  const root = fileURLToPath(new URL('..', import.meta.url));
-  const migrate = () => spawnSync(process.execPath, ['src/migrate.js'], {
-    cwd: root, encoding: 'utf8', env: { ...process.env, DATABASE_URL: testUrl.href, NODE_ENV: 'test' }
-  });
-  const migrated = migrate();
-  assert.equal(migrated.status, 0, migrated.stderr || migrated.stdout);
-
-  process.env.DATABASE_URL = testUrl.href;
-  process.env.NODE_ENV = 'test';
+  const { migrate } = database;
   const { pool } = await import('../src/db.js');
   const { createEmpire } = await import('../src/game.js');
   const { getNearbyGalaxy } = await import('../src/galaxy.js');
   const { startNpcContract, listNpcContractMissions, getNpcContractMission } = await import('../src/npc-contracts.js');
   const { listMigrationVersions } = await import('../src/migrations.js');
 
-  test.after(async () => {
-    await pool.end();
-    await admin.query(`DROP DATABASE IF EXISTS ${dbName} WITH (FORCE)`);
-    await admin.end();
-  });
+  test.after(() => database.drop(pool));
 
   let counter = 0;
   async function createUser() {
