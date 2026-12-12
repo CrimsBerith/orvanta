@@ -5,6 +5,7 @@ import { BUILDINGS, EXPEDITION_TYPES, PLANET_TYPES, SHIPS, TECHNOLOGIES } from '
 import { accrueResourcesWithBonusWindows, buildingCost, buildingDuration, calcProductionRates, canAfford, researchCost } from './economy.js';
 import { HttpError } from './errors.js';
 import { welcomeTransmission } from './npc-policy.js';
+import { withoutSecretFields } from './public-rows.js';
 
 function assertRequirementLevels(requirements, buildingLevels, techLevels = {}) {
   for (const [key, needed] of Object.entries(requirements || {})) {
@@ -13,7 +14,13 @@ function assertRequirementLevels(requirements, buildingLevels, techLevels = {}) 
   }
 }
 
-export async function settlePlanetEconomy(client, planet) {
+/**
+ * Brings a planet's stored resources up to date. Call it, with the planet row locked, before anything that
+ * spends, grants or changes production (building or technology levels); otherwise the next settlement would
+ * apply today's rates and stock to the whole elapsed interval. `until` settles only up to that moment (never
+ * past now), for example a construction job's completion time.
+ */
+export async function settlePlanetEconomy(client, planet, { until } = {}) {
   const [buildingRows, techRows, bonusRows] = await Promise.all([
     client.query('SELECT building_key, level FROM buildings WHERE planet_id = $1', [planet.id]),
     client.query('SELECT technology_key, level FROM technologies WHERE empire_id = $1', [planet.empire_id]),
@@ -25,7 +32,9 @@ export async function settlePlanetEconomy(client, planet) {
   const techLevels = Object.fromEntries(techRows.rows.map((row) => [row.technology_key, Number(row.level)]));
   // Calculate base production once; bonus time windows are applied only to the intervals they cover.
   const baseProduction = calcProductionRates({ buildings: buildingRows.rows, planetType: planet.planet_type, techLevels, activeBonuses: [] });
-  const now = new Date();
+  const realNow = new Date();
+  const untilMs = until ? new Date(until).getTime() : Number.NaN;
+  const now = Number.isFinite(untilMs) && untilMs < realNow.getTime() ? new Date(untilMs) : realNow;
   const activeBonuses = bonusRows.rows
     .filter((row) => new Date(row.starts_at).getTime() <= now.getTime() && (!row.expires_at || new Date(row.expires_at).getTime() > now.getTime()))
     .map((row) => ({ percent: Number(row.percent || 0) }));
@@ -175,7 +184,7 @@ export async function startBuilding(userId, planetId, buildingKey) {
         WHERE p.id=$1 AND e.user_id=$2 FOR UPDATE OF p`, [planetId, userId]
     );
     if (!planetResult.rowCount) throw new HttpError(404, 'PLANET_NOT_FOUND', 'Planet not found.');
-    const planet = planetResult.rows[0];
+    const planet = (await settlePlanetEconomy(client, planetResult.rows[0])).planet;
     const active = await client.query("SELECT id FROM building_jobs WHERE planet_id=$1 AND status='active'", [planetId]);
     if (active.rowCount) throw new HttpError(409, 'BUILD_QUEUE_BUSY', 'This planet already has an active construction job.');
     const [buildingRows, techRows] = await Promise.all([
@@ -218,7 +227,7 @@ export async function startResearch(userId, planetId, technologyKey) {
     const active = await client.query("SELECT id FROM research_jobs WHERE empire_id=$1 AND status='active'", [empire.id]);
     if (active.rowCount) throw new HttpError(409, 'RESEARCH_QUEUE_BUSY', 'The research queue is busy.');
     const planetResult = await client.query('SELECT * FROM planets WHERE id=$1 FOR UPDATE', [planetId]);
-    const planet = planetResult.rows[0];
+    const planet = (await settlePlanetEconomy(client, planetResult.rows[0])).planet;
     const [buildingRows, techRows] = await Promise.all([
       client.query('SELECT building_key,level FROM buildings WHERE planet_id=$1', [planetId]),
       client.query('SELECT technology_key,level FROM technologies WHERE empire_id=$1', [empire.id])
@@ -263,7 +272,7 @@ export async function startShipJob(userId, planetId, shipKey, quantity) {
       [planetId, userId]
     );
     if (!planetResult.rowCount) throw new HttpError(404, 'PLANET_NOT_FOUND', 'Planet not found.');
-    const planet = planetResult.rows[0];
+    const planet = (await settlePlanetEconomy(client, planetResult.rows[0])).planet;
     const shipyard = await client.query("SELECT level FROM buildings WHERE planet_id=$1 AND building_key='shipyard'", [planetId]);
     if (!shipyard.rowCount || Number(shipyard.rows[0].level) < 1) throw new HttpError(409, 'SHIPYARD_REQUIRED', 'Build a Shipyard first.');
     const costs = Object.fromEntries(Object.entries(definition.costs).map(([key, value]) => [key, value * quantity]));
@@ -308,10 +317,11 @@ export async function startExpedition(userId, planetId, missionType, destination
       [planetId, userId]
     );
     if (!planet.rowCount) throw new HttpError(404, 'PLANET_NOT_FOUND', 'Planet not found.');
+    const settled = (await settlePlanetEconomy(client, planet.rows[0])).planet;
     const inv = await client.query('SELECT quantity FROM ship_inventory WHERE empire_id=$1 AND planet_id=$2 AND ship_key=$3 FOR UPDATE', [planet.rows[0].empire_id, planetId, shipKey]);
     if (!inv.rowCount || Number(inv.rows[0].quantity) < shipCount) throw new HttpError(409, 'INSUFFICIENT_SHIPS', 'Not enough exploration ships.');
     const fuel = 40 * shipCount * (missionType === 'anomaly_research' ? 2 : 1);
-    if (Number(planet.rows[0].isotope) < fuel) throw new HttpError(409, 'INSUFFICIENT_FUEL', 'Not enough isotope for this expedition.', { fuel });
+    if (Number(settled.isotope) < fuel) throw new HttpError(409, 'INSUFFICIENT_FUEL', 'Not enough isotope for this expedition.', { fuel });
     await client.query('UPDATE ship_inventory SET quantity=quantity-$4,updated_at=now() WHERE empire_id=$1 AND planet_id=$2 AND ship_key=$3', [planet.rows[0].empire_id, planetId, shipKey, shipCount]);
     await client.query('UPDATE planets SET isotope=isotope-$2 WHERE id=$1', [planetId, fuel]);
     const seed = randomInt(1, 2_000_000_000);
@@ -321,7 +331,7 @@ export async function startExpedition(userId, planetId, missionType, destination
        VALUES($1,$2,$3,$4,$5,$6,$7,now()+($8 * interval '1 second')) RETURNING *`,
       [planet.rows[0].empire_id, planetId, missionType, destination, shipKey, shipCount, seed, Math.ceil(durationSeconds)]
     );
-    return { expedition: expedition.rows[0], fuel, durationSeconds: Math.ceil(durationSeconds) };
+    return { expedition: withoutSecretFields(expedition.rows[0]), fuel, durationSeconds: Math.ceil(durationSeconds) };
   });
 }
 

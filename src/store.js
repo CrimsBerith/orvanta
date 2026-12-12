@@ -1,6 +1,7 @@
 import { withTransaction, pool } from './db.js';
 import { STORE_PRODUCTS, TOPUP_PACKAGES } from './catalog.js';
 import { applyResourceGrant } from './economy.js';
+import { settlePlanetEconomy } from './game.js';
 import { config } from './config.js';
 import { HttpError } from './errors.js';
 
@@ -35,7 +36,8 @@ export async function purchaseStoreProduct(userId, input) {
         [planetId, userId]
       );
       if (!planetResult.rowCount) throw new HttpError(404, 'PLANET_NOT_FOUND', 'Choose one of your planets for this resource delivery.');
-      const planet = planetResult.rows[0];
+      // Settle production first so the storage check uses current stock.
+      const planet = (await settlePlanetEconomy(client, planetResult.rows[0])).planet;
       const applied = applyResourceGrant(planet, effect);
       const overflowTotal = Object.values(applied.overflow).reduce((sum, value) => sum + value, 0);
       if (overflowTotal > 0) throw new HttpError(409, 'STORAGE_CAPACITY', 'The resource package does not fit in this planet storage. Upgrade storage or choose another planet.', { overflow: applied.overflow });
