@@ -45,6 +45,26 @@ const idSet = new Set(ids);
 const duplicates = ids.filter((id, index) => ids.indexOf(id) !== index);
 if (duplicates.length) failures.push(`Duplicate HTML IDs: ${[...new Set(duplicates)].join(', ')}`);
 
+const controls = [...html.matchAll(/<(input|select|textarea)\b([^>]*)>/gi)];
+const labels = [...html.matchAll(/<label\b([^>]*)>[\s\S]*?<\/label>/gi)];
+const labeledIds = new Set(labels.flatMap(([, attributes]) => {
+  const match = attributes.match(/\bfor\s*=\s*["']([^"']+)["']/i);
+  return match ? [match[1]] : [];
+}));
+const unlabeledControls = controls.filter((control) => {
+  const [, tag, attributes] = control;
+  const id = attributes.match(/\bid\s*=\s*["']([^"']+)["']/i)?.[1];
+  const hasAriaLabel = /\baria-label(?:ledby)?\s*=\s*["'][^"']+["']/i.test(attributes);
+  const insideLabel = labels.some((label) => label.index <= control.index && label.index + label[0].length >= control.index + control[0].length);
+  return !hasAriaLabel && !insideLabel && (!id || !labeledIds.has(id));
+});
+if (unlabeledControls.length) {
+  failures.push(`HTML controls without accessible labels: ${unlabeledControls.map(([, tag, attributes]) => {
+    const id = attributes.match(/\bid\s*=\s*["']([^"']+)["']/i)?.[1];
+    return id ? `${tag}#${id}` : tag;
+  }).join(', ')}`);
+}
+
 const lookups = [...html.matchAll(/\$\(\s*["']([^"']+)["']\s*\)/g)].map((match) => match[1]);
 const unresolved = [...new Set(lookups.filter((id) => !idSet.has(id)))];
 if (unresolved.length) failures.push(`Unresolved literal DOM lookups: ${unresolved.join(', ')}`);

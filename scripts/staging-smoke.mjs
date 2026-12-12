@@ -1,16 +1,13 @@
 import { randomBytes } from 'node:crypto';
 import assert from 'node:assert/strict';
+import { createStagingTarget } from './staging-url.mjs';
 
 const baseUrl = String(process.env.BASE_URL || '').replace(/\/$/, '');
 if (!baseUrl) throw new Error('BASE_URL is required, e.g. https://staging.example.com');
 if (process.env.ORVANTA_STAGING_SMOKE_CONFIRM !== 'YES') {
   throw new Error('Refusing to create test accounts. Set ORVANTA_STAGING_SMOKE_CONFIRM=YES and use an isolated staging database. Accounts are intentionally not deleted by this script.');
 }
-const url = new URL(baseUrl);
-if (!['http:', 'https:'].includes(url.protocol)) throw new Error('BASE_URL must use HTTP or HTTPS.');
-if (url.protocol === 'http:' && !['localhost', '127.0.0.1'].includes(url.hostname)) {
-  throw new Error('HTTP is only permitted for localhost. Use HTTPS for remote staging.');
-}
+const stagingTarget = createStagingTarget(baseUrl);
 
 const runId = randomBytes(5).toString('hex');
 const password = `Orvanta-Smoke-${randomBytes(18).toString('base64url')}!`;
@@ -27,9 +24,9 @@ function record(name, detail = 'PASS') {
 async function request(path, { user = null, method = 'GET', body, headers = {}, expected = 200 } = {}) {
   const requestHeaders = { accept: 'application/json', ...headers };
   if (body !== undefined) requestHeaders['content-type'] = 'application/json';
-  if (method !== 'GET' && method !== 'HEAD') requestHeaders.origin = baseUrl;
+  if (method !== 'GET' && method !== 'HEAD') requestHeaders.origin = stagingTarget.origin;
   if (user?.cookie) requestHeaders.cookie = user.cookie;
-  const response = await fetch(`${baseUrl}${path}`, {
+  const response = await fetch(stagingTarget.apiUrl(path), {
     method,
     headers: requestHeaders,
     body: body === undefined ? undefined : JSON.stringify(body),
@@ -204,7 +201,7 @@ try {
   }
 } catch (error) {
   console.error('\nSTAGING SMOKE FAILED');
-  console.error(error.stack || error.message);
+  console.error(JSON.stringify(error.stack || error.message));
   console.error(`Disposable accounts created so far: ${userA.id ? userA.username : '(none)'}, ${userB.id ? userB.username : '(none)'}`);
   process.exitCode = 1;
 }

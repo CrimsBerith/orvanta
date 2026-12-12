@@ -26,7 +26,7 @@ Independent PostgreSQL-backed workflow: [run 48827778462](https://github.com/Cri
 - Docker application image build: passed.
 - Evidence artifact: `orvanta-ci-evidence-1`, attached to run 48827778462.
 
-The source-import workflow also completed successfully: [run 48827416201](https://github.com/CrimsBerith/orvanta/actions/runs/48827416201).
+The one-time source-import workflow completed successfully in [run 48827416201](https://github.com/CrimsBerith/orvanta/actions/runs/48827416201) and has since been retired; the regular verification workflow remains active.
 
 ## RC4 scope
 

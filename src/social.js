@@ -520,7 +520,7 @@ export async function acceptPlayerTradeOffer(userId, offerId, buyerPlanetId, ide
       );
       return { expired: true };
     }
-    const planetIds = [offer.seller_planet_id, buyerPlanetId].sort();
+    const planetIds = [offer.seller_planet_id, buyerPlanetId].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
     const planetsResult = await client.query(
       `SELECT p.*,e.user_id AS owner_user_id,e.id AS owner_empire_id
          FROM planets p JOIN empires e ON e.id=p.empire_id

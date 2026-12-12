@@ -18,7 +18,7 @@ Use separate least-privilege database credentials for migrations and runtime whe
 ## Local Docker validation
 
 ```bash
-npm install  # generates package-lock.json, required by Dockerfile/npm ci
+npm ci
 cp .env.example .env
 docker compose up -d postgres
 docker compose run --rm api npm run db:migrate
@@ -32,14 +32,14 @@ The readiness endpoint returns 200 only after migration `011_runtime_readiness` 
 Run tests in the source directory:
 
 ```bash
-npm install
+npm ci
 npm test
 ```
 
 ## Staging rollout
 
 1. Provision a PostgreSQL 15+ database and take a verified backup.
-2. Deploy the API and worker images with identical application version and database schema compatibility. Generate and commit a dependency lockfile in CI before producing the immutable release image.
+2. Deploy the API and worker images with identical application version and database schema compatibility. Build the immutable release image from the committed dependency lockfile using `npm ci`.
 3. Keep public traffic disabled while migrations run.
 4. Run `npm run db:migrate` once from the migration job. The migrator holds a session advisory lock.
 5. Start exactly one worker service. The worker uses a transaction advisory lock as an additional duplicate-cycle guard.
