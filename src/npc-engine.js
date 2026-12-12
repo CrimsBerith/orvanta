@@ -1,7 +1,7 @@
 import { withTransaction } from './db.js';
 import { HttpError } from './errors.js';
 import { settlePlanetEconomy } from './game.js';
-import { calculateEscrowRefund } from './npc-market-policy.js';
+import { calculateEscrowRefund, npcPaymentCredit } from './npc-market-policy.js';
 import { NPC_PRESENTATION_LABEL } from './npc-roster.js';
 
 async function writeNpcEvent(client, empireId, eventType, headline, narrative, metadata = {}) {
@@ -78,7 +78,8 @@ async function replenishNpcMarket(client, limit = 20) {
     const reserve = lots * Number(offer.give_amount);
     await client.query(`UPDATE planets SET ${resource}=${resource}-$2 WHERE id=$1`, [planet.id, reserve]);
     await client.query(
-      `UPDATE npc_market_offers SET stock_remaining=$2,escrow_remaining=$3,
+      // Add to any escrow still waiting for a refund; overwriting it would destroy that reserve.
+      `UPDATE npc_market_offers SET stock_remaining=$2,escrow_remaining=escrow_remaining+$3,
        restock_at=now()+interval '6 hours',expires_at=now()+interval '90 days' WHERE id=$1`,
       [offer.id, lots, reserve]
     );
@@ -216,16 +217,19 @@ export async function acceptNpcMarketOffer(userId, offerId, quantity, idempotenc
     if (Number(offer.escrow_remaining) < receiveAmount) {
       throw new HttpError(409, 'NPC_ESCROW_LOW', 'This NPC offer no longer has enough reserved stock.');
     }
-    const sellerPayCapacity = Number(seller[capacities[payKey]]) - Number(seller[payKey]);
     const buyerReceiveCapacity = Number(buyer[capacities[giveKey]]) - Number(buyer[giveKey]);
-    if (sellerPayCapacity < payAmount || buyerReceiveCapacity < receiveAmount) {
+    if (buyerReceiveCapacity < receiveAmount) {
       throw new HttpError(409, 'STORAGE_CAPACITY_LOW', 'Storage capacity is insufficient for this trade.');
     }
     // NPC sale inventory lives in escrow; the NPC planet only receives the player's payment resource.
-    await client.query(
-      `UPDATE planets SET ${payKey}=${payKey}+$2 WHERE id=$1`,
-      [seller.id, payAmount]
-    );
+    // The NPC keeps what fits in its storage and consumes the rest, so a full NPC store never closes the market.
+    const npcCredited = npcPaymentCredit(seller[payKey], seller[capacities[payKey]], payAmount);
+    if (npcCredited > 0) {
+      await client.query(
+        `UPDATE planets SET ${payKey}=${payKey}+$2 WHERE id=$1`,
+        [seller.id, npcCredited]
+      );
+    }
     await client.query(
       `UPDATE planets SET ${payKey}=${payKey}-$2,${giveKey}=${giveKey}+$3 WHERE id=$1`,
       [buyer.id, payAmount, receiveAmount]

@@ -14,7 +14,7 @@ import {
   isLoginLocked, recordFailedLogin, setSessionCookie, verifyPassword
 } from './security.js';
 import { resolveClientIp } from './client-ip.js';
-import { createEmpire, getEmpireSnapshot, startBuilding, startResearch, startShipJob, startExpedition, listStoreCatalog, getWallet } from './game.js';
+import { createEmpire, getEmpireSnapshot, startBuilding, startResearch, startShipJob, startExpedition, listExpeditionRewardClaims, claimExpeditionReward, listStoreCatalog, getWallet } from './game.js';
 import { purchaseStoreProduct, simulateTopup, createCheckoutOrder } from './store.js';
 import { startWorker } from './worker.js';
 import { getNearbyGalaxy, getNpcDirectory, getGalaxyFeed, getNpcMarketOffers, getPlayerDirectory, getNpcInbox, markNpcInboxMessageRead } from './galaxy.js';
@@ -575,6 +575,15 @@ async function handleApi(req, res, url) {
   if (method === 'POST' && path === '/api/research') {
     const body = await readJson(req);
     return sendJson(res, 201, await startResearch(user.id, stringField(body.planetId, 'planetId', { max: 64 }), stringField(body.technologyKey, 'technologyKey', { max: 60 })));
+  }
+  if (method === 'GET' && path === '/api/expeditions/reward-claims') {
+    return sendJson(res, 200, { claims: await listExpeditionRewardClaims(user.id) });
+  }
+  const expeditionRewardClaimMatch = path.match(/^\/api\/expeditions\/reward-claims\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/claim$/i);
+  if (method === 'POST' && expeditionRewardClaimMatch) {
+    rateLimit(req, 'expedition-reward-claim', 30, 60_000);
+    const body = await readJson(req);
+    return sendJson(res, 200, await claimExpeditionReward(user.id, expeditionRewardClaimMatch[1], body.planetId));
   }
   if (method === 'POST' && path === '/api/expeditions') {
     const body = await readJson(req);

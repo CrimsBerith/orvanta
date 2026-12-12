@@ -262,13 +262,16 @@ export async function processDueNpcPveMissions(client, batchSize = 25) {
     if (wreckage.metal + wreckage.crystal > 0) {
       const offset = Math.max(1, Number(mission.distance) || 1);
       const direction = Number(mission.seed) % 4;
-      const destinationX = Math.max(1, Number(planet.system_x) + (direction === 0 ? offset : direction === 1 ? -offset : 0));
-      const destinationY = Math.max(1, Number(planet.system_y) + (direction === 2 ? offset : direction === 3 ? -offset : 0));
-      await client.query(
-        `INSERT INTO galaxy_systems(system_x,system_y,name,sector_name,star_class,region,danger_level)
-         VALUES($1,$2,$3,'Haven Reach','G','frontier',2) ON CONFLICT(system_x,system_y) DO NOTHING`,
-        [destinationX, destinationY, `SALVAGE-${destinationX}-${destinationY}`]
+      const targetX = Number(planet.system_x) + (direction === 0 ? offset : direction === 1 ? -offset : 0);
+      const targetY = Number(planet.system_y) + (direction === 2 ? offset : direction === 3 ? -offset : 0);
+      // Wreckage lands in the charted system closest to the battle point; it never adds systems to the map.
+      const nearest = await client.query(
+        `SELECT system_x,system_y FROM galaxy_systems
+          ORDER BY abs(system_x-$1)+abs(system_y-$2),system_x,system_y LIMIT 1`,
+        [targetX, targetY]
       );
+      const destinationX = nearest.rowCount ? Number(nearest.rows[0].system_x) : Number(planet.system_x);
+      const destinationY = nearest.rowCount ? Number(nearest.rows[0].system_y) : Number(planet.system_y);
       const field = await createWreckageField(client, {
         sourceType: 'npc_pve', sourceId: mission.id, planetId: null,
         systemX: destinationX, systemY: destinationY, metal: wreckage.metal, crystal: wreckage.crystal
