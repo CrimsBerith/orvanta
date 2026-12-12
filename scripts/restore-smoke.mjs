@@ -43,7 +43,7 @@ if (mode === 'seed') {
   assert.ok(canary.planetId, 'canary has no planet');
   // The password is a throwaway for a disposable database; the file stays private to this run.
   await writeFile(canaryPath, `${JSON.stringify(canary)}\n`, { mode: 0o600 });
-  console.log(`RESTORE CANARY SEEDED: ${canary.username}`);
+  console.log('RESTORE CANARY SEEDED: one disposable player with an empire was created before the backup.');
 } else {
   const canary = JSON.parse(await readFile(canaryPath, 'utf8'));
   const ready = await call('/api/health/ready');
@@ -54,5 +54,5 @@ if (mode === 'seed') {
   assert.equal(snapshot.status, 200);
   assert.equal(snapshot.json?.empire?.name, canary.empireName, 'restored empire name differs');
   assert.equal(snapshot.json?.planets?.[0]?.id, canary.planetId, 'restored planet differs');
-  console.log(`RESTORE SMOKE PASS: ${canary.username} signed in on the restored database and found the same empire and planet.`);
+  console.log('RESTORE SMOKE PASS: the canary player signed in on the restored database and found the same empire and planet.');
 }
