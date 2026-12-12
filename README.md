@@ -2,7 +2,7 @@
 
 ORVANTA is a web-based, 2D-first persistent space strategy game prototype. The responsive browser client can be installed as an online-only PWA on supported mobile devices; it is not an App Store or Google Play native app. The visual direction remains deep navy space, cyan/turquoise highlights and restrained gold. The client is a presentation layer; economy, queues, missions, combat and strategic outcomes are server-authoritative.
 
-> **Release status:** v1.0.0-rc.4 is a staging candidate only. The repository now contains the complete source tree and a passing PostgreSQL-backed GitHub Actions run (132/132 tests, migrations, API/worker readiness, two-account smoke, short load baseline, backup/restore parity and Docker build). This is CI evidence on an ephemeral runner, not a deployed persistent staging environment or production approval. Do not use it for public production.
+> **Release status:** v1.0.0-rc.4 is a staging candidate only. The latest PostgreSQL-backed GitHub Actions run passed the 132-test suite, migrations, API/worker readiness, two-account smoke, authenticated load baseline, core Chromium browser smoke, PostgreSQL backup/restore parity and Docker build. This is CI evidence on an ephemeral runner, not a deployed persistent staging environment or production approval. Do not use it for public production.
 
 ## Game scope carried forward from v0.9.0
 
@@ -74,9 +74,11 @@ npm run worker    # terminal 2: game worker
 npm test
 ```
 
-The current automated suite includes the full v0.9 regression coverage plus v1.0 runtime/release checks. Run `npm run verify` for static checks and unit tests. The `.github/workflows/ci.yml` pipeline adds PostgreSQL-backed migrations, API/worker readiness, a two-account HTTP smoke journey, a short authenticated load baseline, an isolated backup/restore drill with six-table row-count parity, and a Docker image build. A successful run was recorded on 2026-12-11: [GitHub Actions run 48827778462](https://github.com/CrimsBerith/orvanta/actions/runs/48827778462).
+The current automated suite includes the full v0.9 regression coverage plus v1.0 runtime/release checks. Run `npm run verify` for static checks and unit tests. The `.github/workflows/ci.yml` pipeline adds PostgreSQL-backed migrations, API/worker readiness, a two-account HTTP smoke journey, a short authenticated load baseline, Chromium browser smoke, an isolated backup/restore drill with six-table row-count parity, and a Docker image build.
 
-The successful CI run exercised PostgreSQL migrations, API/worker readiness, authenticated two-account HTTP flows, a short read-load baseline, backup/restore into a separate disposable PostgreSQL database, and Docker image build. It ran on an ephemeral CI environment; a persistent deployed staging environment, extended cross-account concurrency and worker-restart testing, full browser E2E, larger load and soak tests remain mandatory before public release.
+The latest full CI run on 2026-12-11 is [run 48836438349](https://github.com/CrimsBerith/orvanta/actions/runs/48836438349). It passed 132/132 unit tests and every configured CI step. The Chromium smoke passed 11/11 checks across a 1440×1000 desktop viewport and a 390×844 mobile viewport, including registration, empire creation, five key navigation panels, session refresh/logout and zero horizontal overflow. The [CI evidence artifact](https://github.com/CrimsBerith/orvanta/actions/runs/48836438349/artifacts/16550827652) includes the browser JSON report and screenshot.
+
+The run used an ephemeral CI environment. A persistent deployed staging environment, full gameplay browser E2E, extended cross-account concurrency and worker-restart testing, larger load and soak tests remain mandatory before public release.
 
 ## Strategic API routes
 
@@ -158,7 +160,7 @@ Season length is 90 days. Player and alliance score tables rotate; sector influe
 - Megastructures: 3
 - Season length: 90 days
 - NPCs: exactly three fixed scripted neighbors; no external AI
-- Live PostgreSQL / HTTP: successfully exercised in GitHub Actions run 48827778462; full browser E2E remains open; v1.0 release candidate is staging-only
+- Live PostgreSQL / HTTP and core Chromium onboarding smoke: passed in GitHub Actions run 48836438349; full gameplay browser E2E remains open; v1.0 release candidate is staging-only
 - UI: responsive browser SPA; 2D-first dark-galaxy theme
 - NPCs: exactly three fixed scripted neighbors; no external AI/LLM
 - Production payments: disabled until verified payment provider adapter exists
@@ -169,6 +171,7 @@ Season length is 90 days. Player and alliance score tables rotate; sector influe
 - `scripts/wait-for-ready.mjs` — waits for database, migration and worker readiness.
 - `scripts/staging-smoke.mjs` — creates two disposable accounts and exercises social, alliance and trade flows.
 - `scripts/staging-load.mjs` — authenticated API read-load baseline; not a substitute for full browser/soak tests.
+- `scripts/browser-e2e.mjs` — Chromium browser smoke for registration, empire creation, key navigation, session refresh/logout and a 390px mobile overflow check; it emits a JSON report and screenshot.
 
 The smoke/load scripts create disposable accounts and do not delete them. Use only an isolated staging database.
 
