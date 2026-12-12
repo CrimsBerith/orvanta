@@ -66,11 +66,9 @@ async function addSeasonScores(client, { userId, allianceId, personalPoints, all
 }
 
 async function recalculateSectorController(client, sectorKey) {
-  const [definition, control, ranks] = await Promise.all([
-    client.query('SELECT control_threshold FROM sector_definitions WHERE sector_key=$1', [sectorKey]),
-    client.query('SELECT controller_alliance_id,control_lock_until FROM sector_control WHERE sector_key=$1 FOR UPDATE', [sectorKey]),
-    client.query('SELECT alliance_id,influence_points FROM sector_influence WHERE sector_key=$1 ORDER BY influence_points DESC,updated_at ASC LIMIT 10', [sectorKey])
-  ]);
+  const definition = await client.query('SELECT control_threshold FROM sector_definitions WHERE sector_key=$1', [sectorKey]);
+  const control = await client.query('SELECT controller_alliance_id,control_lock_until FROM sector_control WHERE sector_key=$1 FOR UPDATE', [sectorKey]);
+  const ranks = await client.query('SELECT alliance_id,influence_points FROM sector_influence WHERE sector_key=$1 ORDER BY influence_points DESC,updated_at ASC LIMIT 10', [sectorKey]);
   if (!definition.rowCount || !control.rowCount) return null;
   const current = control.rows[0];
   const decision = selectSectorController(
