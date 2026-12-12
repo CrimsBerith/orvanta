@@ -62,7 +62,7 @@ jobs:
       - name: PostgreSQL regression tests
         env:
           ORVANTA_TEST_DATABASE_URL: postgres://orvanta_test:orvanta_test_password@127.0.0.1:5432/orvanta_test
-        run: node --test tests/db-critical-fixes.test.js tests/db-hygiene.test.js
+        run: node --test tests/db-*.test.js
 
       - name: Start API
         shell: bash
@@ -115,6 +115,7 @@ jobs:
         env:
           BASE_URL: http://127.0.0.1:3000
           ORVANTA_BROWSER_E2E_CONFIRM: YES
+          E2E_DATABASE_URL: postgres://orvanta_test:orvanta_test_password@127.0.0.1:5432/orvanta_test
           REPORT_PATH: artifacts/browser-e2e.json
           SCREENSHOT_PATH: artifacts/browser-e2e.png
         run: |
