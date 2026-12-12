@@ -12,6 +12,7 @@ import { processDueDefenseJobs } from './defense.js';
 import { processDueSalvageMissions, expireWreckageFields } from './wreckage.js';
 import { processDueAllianceDefenseDeployments } from './alliance-defense.js';
 import { processDueSectorOperations, processDueMegaProjects, rotateSeasonsIfDue } from './sectors.js';
+import { createFailureCollector } from './savepoint.js';
 
 const WORKER_LOCK_NAMESPACE = 1329749590;
 const WORKER_LOCK_ID = 1;
@@ -26,105 +27,128 @@ function chooseOutcome(seed, outcomes) {
   return outcomes[outcomes.length - 1];
 }
 
-async function processConstruction(client) {
+async function lockAndSettlePlanetUntil(client, planetId, until) {
+  const planetResult = await client.query('SELECT * FROM planets WHERE id=$1 FOR UPDATE', [planetId]);
+  if (!planetResult.rowCount) return null;
+  return (await settlePlanetEconomy(client, planetResult.rows[0], { until })).planet;
+}
+
+async function processConstruction(client, guard) {
   const due = await client.query(
     `SELECT * FROM building_jobs WHERE status='active' AND completes_at<=now()
      ORDER BY completes_at LIMIT 50 FOR UPDATE SKIP LOCKED`
   );
   for (const job of due.rows) {
-    await client.query(
-      `INSERT INTO buildings(planet_id,building_key,level) VALUES($1,$2,$3)
-       ON CONFLICT(planet_id,building_key) DO UPDATE SET level=EXCLUDED.level,updated_at=now()`,
-      [job.planet_id, job.building_key, job.target_level]
-    );
-    await client.query("UPDATE building_jobs SET status='completed' WHERE id=$1", [job.id]);
+    await guard.run(client, `building_job ${job.id}`, async () => {
+      // Production up to the completion time is earned at the old level; the new level applies only afterwards.
+      await lockAndSettlePlanetUntil(client, job.planet_id, job.completes_at);
+      await client.query(
+        `INSERT INTO buildings(planet_id,building_key,level) VALUES($1,$2,$3)
+         ON CONFLICT(planet_id,building_key) DO UPDATE SET level=EXCLUDED.level,updated_at=now()`,
+        [job.planet_id, job.building_key, job.target_level]
+      );
+      await client.query("UPDATE building_jobs SET status='completed' WHERE id=$1", [job.id]);
+    });
   }
 }
 
-async function processResearch(client) {
+async function processResearch(client, guard) {
   const due = await client.query(
     `SELECT * FROM research_jobs WHERE status='active' AND completes_at<=now()
      ORDER BY completes_at LIMIT 50 FOR UPDATE SKIP LOCKED`
   );
   for (const job of due.rows) {
-    await client.query(
-      `INSERT INTO technologies(empire_id,technology_key,level) VALUES($1,$2,$3)
-       ON CONFLICT(empire_id,technology_key) DO UPDATE SET level=EXCLUDED.level,updated_at=now()`,
-      [job.empire_id, job.technology_key, job.target_level]
-    );
-    await client.query("UPDATE research_jobs SET status='completed' WHERE id=$1", [job.id]);
+    await guard.run(client, `research_job ${job.id}`, async () => {
+      // Technologies change production on every planet of the empire, so settle them all at the old level first.
+      const planets = await client.query('SELECT * FROM planets WHERE empire_id=$1 ORDER BY id FOR UPDATE', [job.empire_id]);
+      for (const planet of planets.rows) await settlePlanetEconomy(client, planet, { until: job.completes_at });
+      await client.query(
+        `INSERT INTO technologies(empire_id,technology_key,level) VALUES($1,$2,$3)
+         ON CONFLICT(empire_id,technology_key) DO UPDATE SET level=EXCLUDED.level,updated_at=now()`,
+        [job.empire_id, job.technology_key, job.target_level]
+      );
+      await client.query("UPDATE research_jobs SET status='completed' WHERE id=$1", [job.id]);
+    });
   }
 }
 
-async function processShips(client) {
+async function processShips(client, guard) {
   const due = await client.query(
     `SELECT * FROM ship_jobs WHERE status='active' AND completes_at<=now()
      ORDER BY completes_at LIMIT 50 FOR UPDATE SKIP LOCKED`
   );
   for (const job of due.rows) {
-    await client.query(
-      `INSERT INTO ship_inventory(empire_id,planet_id,ship_key,quantity) VALUES($1,$2,$3,$4)
-       ON CONFLICT(empire_id,planet_id,ship_key) DO UPDATE SET quantity=ship_inventory.quantity+EXCLUDED.quantity,updated_at=now()`,
-      [job.empire_id, job.planet_id, job.ship_key, job.quantity]
-    );
-    await client.query("UPDATE ship_jobs SET status='completed' WHERE id=$1", [job.id]);
+    await guard.run(client, `ship_job ${job.id}`, async () => {
+      await client.query(
+        `INSERT INTO ship_inventory(empire_id,planet_id,ship_key,quantity) VALUES($1,$2,$3,$4)
+         ON CONFLICT(empire_id,planet_id,ship_key) DO UPDATE SET quantity=ship_inventory.quantity+EXCLUDED.quantity,updated_at=now()`,
+        [job.empire_id, job.planet_id, job.ship_key, job.quantity]
+      );
+      await client.query("UPDATE ship_jobs SET status='completed' WHERE id=$1", [job.id]);
+    });
   }
 }
 
-async function processExpeditions(client) {
+async function processExpeditions(client, guard) {
   const due = await client.query(
     `SELECT x.*,e.user_id,e.owner_type,e.name AS empire_name FROM expeditions x JOIN empires e ON e.id=x.empire_id
       WHERE x.status='active' AND x.completes_at<=now()
       ORDER BY x.completes_at LIMIT 50 FOR UPDATE OF x SKIP LOCKED`
   );
   for (const mission of due.rows) {
-    const definition = EXPEDITION_TYPES[mission.mission_type];
-    if (!definition) continue;
-    const outcome = chooseOutcome(mission.seed, definition.outcomes);
-    const planetResult = await client.query('SELECT * FROM planets WHERE id=$1 FOR UPDATE', [mission.planet_id]);
-    if (!planetResult.rowCount) continue;
-    const planet = planetResult.rows[0];
-    const applied = applyResourceGrant(planet, outcome.reward);
-    const overflowTotal = Object.values(applied.overflow).reduce((sum, value) => sum + value, 0);
-    await client.query(
-      `UPDATE planets SET metal=$2,crystal=$3,isotope=$4,data=$5 WHERE id=$1`,
-      [planet.id, applied.resources.metal, applied.resources.crystal, applied.resources.isotope, applied.resources.data]
-    );
-    await client.query(
-      `INSERT INTO ship_inventory(empire_id,planet_id,ship_key,quantity) VALUES($1,$2,$3,$4)
-       ON CONFLICT(empire_id,planet_id,ship_key) DO UPDATE SET quantity=ship_inventory.quantity+EXCLUDED.quantity,updated_at=now()`,
-      [mission.empire_id, mission.planet_id, mission.ship_key, mission.ship_count]
-    );
-    const finalOutcome = { key: outcome.key, narrative: outcome.narrative, reward: outcome.reward, overflow: applied.overflow, overflowTotal };
-    await client.query(
-      `UPDATE expeditions SET status='completed',outcome=$2,resolved_at=now() WHERE id=$1`,
-      [mission.id, JSON.stringify(finalOutcome)]
-    );
-    if (mission.owner_type === 'npc') {
-      await client.query(
-        `INSERT INTO npc_activity_events(empire_id,event_type,headline,narrative,metadata)
-         VALUES($1,'expedition_returned',$2,$3,$4::jsonb)`,
-        [mission.empire_id, `${mission.empire_name} completed an expedition`, finalOutcome.narrative, JSON.stringify({ missionType: mission.mission_type, destination: mission.destination_code, outcome: finalOutcome, isNpc: true })]
-      );
-    } else {
-      await client.query(
-        `INSERT INTO audit_events(user_id,event_type,entity_type,entity_id,metadata)
-         VALUES($1,'expedition.completed','expedition',$2,$3)`,
-        [mission.user_id, mission.id, JSON.stringify({ missionType: mission.mission_type, destination: mission.destination_code, outcome: finalOutcome })]
-      );
-    }
+    await guard.run(client, `expedition ${mission.id}`, () => resolveExpedition(client, mission));
   }
 }
 
-async function accruePlanets(client) {
+async function resolveExpedition(client, mission) {
+  const definition = EXPEDITION_TYPES[mission.mission_type];
+  if (!definition) return;
+  const outcome = chooseOutcome(mission.seed, definition.outcomes);
+  // Settle production before adding the reward so storage caps are checked against current stock.
+  const planet = await lockAndSettlePlanetUntil(client, mission.planet_id);
+  if (!planet) return;
+  const applied = applyResourceGrant(planet, outcome.reward);
+  const overflowTotal = Object.values(applied.overflow).reduce((sum, value) => sum + value, 0);
+  await client.query(
+    `UPDATE planets SET metal=$2,crystal=$3,isotope=$4,data=$5 WHERE id=$1`,
+    [planet.id, applied.resources.metal, applied.resources.crystal, applied.resources.isotope, applied.resources.data]
+  );
+  await client.query(
+    `INSERT INTO ship_inventory(empire_id,planet_id,ship_key,quantity) VALUES($1,$2,$3,$4)
+     ON CONFLICT(empire_id,planet_id,ship_key) DO UPDATE SET quantity=ship_inventory.quantity+EXCLUDED.quantity,updated_at=now()`,
+    [mission.empire_id, mission.planet_id, mission.ship_key, mission.ship_count]
+  );
+  const finalOutcome = { key: outcome.key, narrative: outcome.narrative, reward: outcome.reward, overflow: applied.overflow, overflowTotal };
+  await client.query(
+    `UPDATE expeditions SET status='completed',outcome=$2,resolved_at=now() WHERE id=$1`,
+    [mission.id, JSON.stringify(finalOutcome)]
+  );
+  if (mission.owner_type === 'npc') {
+    await client.query(
+      `INSERT INTO npc_activity_events(empire_id,event_type,headline,narrative,metadata)
+       VALUES($1,'expedition_returned',$2,$3,$4::jsonb)`,
+      [mission.empire_id, `${mission.empire_name} completed an expedition`, finalOutcome.narrative, JSON.stringify({ missionType: mission.mission_type, destination: mission.destination_code, outcome: finalOutcome, isNpc: true })]
+    );
+  } else {
+    await client.query(
+      `INSERT INTO audit_events(user_id,event_type,entity_type,entity_id,metadata)
+       VALUES($1,'expedition.completed','expedition',$2,$3)`,
+      [mission.user_id, mission.id, JSON.stringify({ missionType: mission.mission_type, destination: mission.destination_code, outcome: finalOutcome })]
+    );
+  }
+}
+
+async function accruePlanets(client, guard) {
   const due = await client.query(
     `SELECT * FROM planets WHERE last_economy_at < now() - interval '5 seconds'
      ORDER BY last_economy_at LIMIT 100 FOR UPDATE SKIP LOCKED`
   );
-  for (const planet of due.rows) await settlePlanetEconomy(client, planet);
+  for (const planet of due.rows) {
+    await guard.run(client, `planet_economy ${planet.id}`, () => settlePlanetEconomy(client, planet));
+  }
 }
 
-export async function runWorkerCycle(workerId = 'orvanta-worker') {
+export async function runWorkerCycle(workerId = 'orvanta-worker', { logger = console } = {}) {
   return withTransaction(async (client) => {
     // A transaction-scoped advisory lock prevents two API/worker processes from
     // resolving the same global event loop at the same time.
@@ -132,31 +156,41 @@ export async function runWorkerCycle(workerId = 'orvanta-worker') {
     if (!lock.rows[0]?.acquired) return { acquired: false };
 
     const cycleStartedAt = new Date();
-    await processConstruction(client);
-    await processResearch(client);
-    await processShips(client);
-    await processExpeditions(client);
-    await accruePlanets(client);
-    await processNpcMarketMaintenance(client);
-    await expirePlayerTradeOffers(client);
-    await processDueFleetMissions(client);
-    await processDueNpcPveMissions(client);
-    await processDueDefenseJobs(client);
-    await processDueSalvageMissions(client);
-    await expireWreckageFields(client);
-    await processDueAllianceDefenseDeployments(client);
-    await processDueSectorOperations(client);
-    await processDueMegaProjects(client);
-    await rotateSeasonsIfDue(client);
+    // Every stage, and every item inside the stages that loop here, runs in its own savepoint.
+    // A failing row is rolled back and reported; the rest of the world keeps moving.
+    const guard = createFailureCollector(logger);
+    const stages = [
+      ['construction', () => processConstruction(client, guard)],
+      ['research', () => processResearch(client, guard)],
+      ['ships', () => processShips(client, guard)],
+      ['expeditions', () => processExpeditions(client, guard)],
+      ['planet_economy', () => accruePlanets(client, guard)],
+      ['npc_market', () => processNpcMarketMaintenance(client)],
+      ['player_trade_expiry', () => expirePlayerTradeOffers(client)],
+      ['fleet_missions', async () => { await processDueFleetMissions(client); }],
+      ['npc_pve_missions', async () => { await processDueNpcPveMissions(client); }],
+      ['defense_jobs', () => processDueDefenseJobs(client)],
+      ['salvage_missions', () => processDueSalvageMissions(client)],
+      ['wreckage_expiry', () => expireWreckageFields(client)],
+      ['alliance_defense', () => processDueAllianceDefenseDeployments(client)],
+      ['sector_operations', () => processDueSectorOperations(client)],
+      ['mega_projects', () => processDueMegaProjects(client)],
+      ['seasons', () => rotateSeasonsIfDue(client)]
+    ];
+    for (const [name, run] of stages) await guard.run(client, `stage ${name}`, run);
+
+    const lastError = guard.failures.length
+      ? `${guard.failures.length} item(s) failed: ${guard.failures.slice(0, 5).map((f) => `${f.scope}: ${f.message}`).join(' | ')}`.slice(0, 1000)
+      : null;
     await client.query(
       `INSERT INTO service_heartbeats(service_name,instance_id,last_started_at,last_completed_at,successful_cycles,last_error,last_error_at,updated_at)
-       VALUES('game-worker',$1,$2,now(),1,NULL,NULL,now())
+       VALUES('game-worker',$1,$2,now(),1,$3::text,CASE WHEN $3::text IS NULL THEN NULL ELSE now() END,now())
        ON CONFLICT(service_name,instance_id) DO UPDATE SET
          last_started_at=EXCLUDED.last_started_at,last_completed_at=now(),successful_cycles=service_heartbeats.successful_cycles+1,
-         last_error=NULL,last_error_at=NULL,updated_at=now()`,
-      [workerId, cycleStartedAt]
+         last_error=EXCLUDED.last_error,last_error_at=EXCLUDED.last_error_at,updated_at=now()`,
+      [workerId, cycleStartedAt, lastError]
     );
-    return { acquired: true };
+    return { acquired: true, failures: guard.failures };
   });
 }
 
@@ -183,7 +217,7 @@ export function startWorker({ intervalMs = 5000, logger = console, workerId = `$
     running = true;
     currentTick = (async () => {
       try {
-        await runWorkerCycle(workerId);
+        await runWorkerCycle(workerId, { logger });
       } catch (error) {
         logger.error('[worker] cycle failed:', error.message);
         await recordWorkerFailure(workerId, error);

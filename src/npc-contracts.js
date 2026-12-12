@@ -5,6 +5,7 @@ import { COMBAT_SHIPS, calculateFleetTravel } from './combat-engine.js';
 import { NPC_CONTRACTS, evaluateNpcContract, getNpcContractDefinitions, validateContractFleet } from './npc-contract-catalog.js';
 import { applyResourceGrant } from './economy.js';
 import { settlePlanetEconomy } from './game.js';
+import { withoutSecretFields } from './public-rows.js';
 import { calculateWreckageFromLosses } from './wreckage-engine.js';
 import { createWreckageField } from './wreckage.js';
 
@@ -114,7 +115,7 @@ export async function startNpcContract(userId, contractKey, input, idempotencyHe
     if (replay.rowCount) {
       const row = replay.rows[0];
       if (row.request_hash !== requestHash) throw new HttpError(409, 'IDEMPOTENCY_CONFLICT', 'This idempotency key was already used for a different contract request.');
-      return { replayed: true, mission: row, durationSeconds, fuelCost, shipsReserved: validated.manifest };
+      return { replayed: true, mission: withoutSecretFields(row), durationSeconds, fuelCost, shipsReserved: validated.manifest };
     }
 
     const active = await client.query("SELECT count(*)::int AS count FROM npc_pve_missions WHERE owner_empire_id=$1 AND status='active'", [empire.id]);
@@ -170,7 +171,7 @@ export async function startNpcContract(userId, contractKey, input, idempotencyHe
        VALUES($1,'npc.contract.started','npc_pve_mission',$2,$3::jsonb)`,
       [userId, mission.rows[0].id, JSON.stringify({ contractKey, npcHandle: contract.npcHandle, ships: validated.manifest, fuelCost, durationSeconds })]
     );
-    return { replayed: false, mission: mission.rows[0], durationSeconds, fuelCost, shipsReserved: validated.manifest };
+    return { replayed: false, mission: withoutSecretFields(mission.rows[0]), durationSeconds, fuelCost, shipsReserved: validated.manifest };
   });
 }
 
