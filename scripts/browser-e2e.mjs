@@ -188,7 +188,9 @@ try {
   await fill('#expeditionShip', 'scout');
   await fill('#shipCount', '1');
   await click('#sendExpeditionBtn');
-  await waitFor(async () => (await fieldText('#allExpeditions')).toLowerCase().includes('resource'), 'expedition listed');
+  await expectToast('Expedition launched', 'expedition launch');
+  // The overview's expedition list is the one the client fills after a refresh.
+  await waitFor(async () => (await fieldText('#expeditionList')).includes('resource_survey'), 'expedition listed');
   record('Desktop: a scout expedition launches and is listed');
 
   await openTab('community');
@@ -208,7 +210,14 @@ try {
     const api = async (path, body, cookie) => fetch(base.origin + path, {
       method: 'POST', headers: { 'content-type': 'application/json', origin: base.origin, ...(cookie ? { cookie } : {}) }, body: JSON.stringify(body)
     });
-    const registered = await api('/api/auth/register', { email: defenderName + '@example.test', username: defenderName, password: randomBytes(36).toString('base64url') });
+    const defenderBody = { email: defenderName + '@example.test', username: defenderName, password: randomBytes(36).toString('base64url') };
+    let registered = await api('/api/auth/register', defenderBody);
+    // Registration allows a few accounts per minute per address; wait out the window once if earlier steps used it.
+    if (registered.status === 429) {
+      const waitSeconds = Math.min(65, Number(registered.headers.get('retry-after')) || 61);
+      await new Promise((resolve) => setTimeout(resolve, waitSeconds * 1000));
+      registered = await api('/api/auth/register', defenderBody);
+    }
     if (registered.status !== 201) throw new Error('Defender registration failed with ' + registered.status);
     const defenderCookie = (registered.headers.getSetCookie?.() || []).find((value) => value.startsWith('orvanta_session='))?.split(';', 1)[0];
     const defenderEmpire = await api('/api/empire', { name: 'E2E Target ' + runId.slice(-6), planetType: 'terran' }, defenderCookie);
