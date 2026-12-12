@@ -2,7 +2,7 @@
 // SCENARIO=mixed spreads virtual users over several accounts, mixes in real writes
 // (building, research, trade offer and cancel), samples how late due jobs resolve,
 // and can check database invariants afterwards when INVARIANT_DATABASE_URL is set.
-import { randomBytes, randomUUID } from 'node:crypto';
+import { randomBytes, randomInt, randomUUID } from 'node:crypto';
 import assert from 'node:assert/strict';
 
 const baseUrl = String(process.env.BASE_URL || '').replace(/\/$/, '');
@@ -110,7 +110,7 @@ await Promise.all(Array.from({ length: vus }, async (_, vu) => {
   const account = accounts[vu % accounts.length];
   let writeIndex = vu;
   while (Date.now() < deadline) {
-    const isWrite = scenario === 'mixed' && Math.random() < writeShare;
+    const isWrite = scenario === 'mixed' && randomInt(1_000_000) < writeShare * 1_000_000;
     const path = readRoutes[(requestIndex++ + vu) % readRoutes.length];
     try {
       const result = isWrite ? await writeActions[writeIndex++ % writeActions.length](account) : await request(path, { cookie: account.cookie });
