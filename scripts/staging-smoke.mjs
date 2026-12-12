@@ -68,7 +68,9 @@ try {
   assert.equal(live.payload.status, 'alive');
   record('API liveness');
 
-  const ready = await request('/api/health/ready');
+  // Production hides readiness details unless the operator token is sent.
+  const healthHeaders = process.env.HEALTH_DETAILS_TOKEN ? { 'x-health-token': process.env.HEALTH_DETAILS_TOKEN } : {};
+  const ready = await request('/api/health/ready', { headers: healthHeaders });
   assert.equal(ready.payload.status, 'ready');
   assert.equal(ready.payload.npcMode, 'scripted');
   assert.equal(ready.payload.externalAiConnected, false);

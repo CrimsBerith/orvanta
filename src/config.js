@@ -19,6 +19,8 @@ export const config = Object.freeze({
   invalidTrustedProxies: Object.freeze(trustedProxies.invalid),
   runWorkerInApi: String(process.env.RUN_WORKER_IN_API || 'false').toLowerCase() === 'true',
   paymentMode,
+  // Optional shared secret: with it, /api/health/ready returns worker, migration and payment details in production.
+  healthDetailsToken: process.env.HEALTH_DETAILS_TOKEN || '',
   simulatedPayments: nodeEnv !== 'production' && paymentMode === 'simulated' && String(process.env.ALLOW_SIMULATED_PAYMENTS).toLowerCase() === 'true'
 });
 

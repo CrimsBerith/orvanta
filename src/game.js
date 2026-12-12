@@ -6,6 +6,7 @@ import { accrueResourcesWithBonusWindows, buildingCost, buildingDuration, calcPr
 import { HttpError } from './errors.js';
 import { welcomeTransmission } from './npc-policy.js';
 import { withoutSecretFields } from './public-rows.js';
+import { uuidField } from './validation.js';
 
 const MAX_PLANETS_PER_SYSTEM = 8;
 const FALLBACK_SPAWN_ATTEMPTS = 20;
@@ -192,7 +193,8 @@ export async function getEmpireSnapshot(userId) {
   });
 }
 
-export async function startBuilding(userId, planetId, buildingKey) {
+export async function startBuilding(userId, planetIdInput, buildingKey) {
+  const planetId = uuidField(planetIdInput, 'planetId');
   const definition = BUILDINGS[buildingKey];
   if (!definition) throw new HttpError(404, 'BUILDING_NOT_FOUND', 'Unknown building.');
   return withTransaction(async (client) => {
@@ -230,7 +232,8 @@ export async function startBuilding(userId, planetId, buildingKey) {
   });
 }
 
-export async function startResearch(userId, planetId, technologyKey) {
+export async function startResearch(userId, planetIdInput, technologyKey) {
+  const planetId = uuidField(planetIdInput, 'planetId');
   const definition = TECHNOLOGIES[technologyKey];
   if (!definition) throw new HttpError(404, 'TECH_NOT_FOUND', 'Unknown technology.');
   return withTransaction(async (client) => {
@@ -279,7 +282,8 @@ export async function startResearch(userId, planetId, technologyKey) {
   });
 }
 
-export async function startShipJob(userId, planetId, shipKey, quantity) {
+export async function startShipJob(userId, planetIdInput, shipKey, quantity) {
+  const planetId = uuidField(planetIdInput, 'planetId');
   const definition = SHIPS[shipKey];
   if (!definition) throw new HttpError(404, 'SHIP_NOT_FOUND', 'Unknown ship type.');
   if (!Number.isInteger(quantity) || quantity < 1 || quantity > 100) throw new HttpError(400, 'INVALID_QUANTITY', 'Quantity must be 1–100.');
@@ -321,7 +325,8 @@ export async function startShipJob(userId, planetId, shipKey, quantity) {
   });
 }
 
-export async function startExpedition(userId, planetId, missionType, destinationCode, shipKey = 'scout', shipCount = 1) {
+export async function startExpedition(userId, planetIdInput, missionType, destinationCode, shipKey = 'scout', shipCount = 1) {
+  const planetId = uuidField(planetIdInput, 'planetId');
   const mission = EXPEDITION_TYPES[missionType];
   if (!mission) throw new HttpError(400, 'INVALID_MISSION', 'Unknown expedition mission.');
   if (!['scout', 'explorer'].includes(shipKey)) throw new HttpError(400, 'INVALID_EXPEDITION_SHIP', 'This ship cannot perform exploration missions.');

@@ -31,3 +31,11 @@ export function integerField(value, name, { min = 1, max = 100000 } = {}) {
   if (!Number.isSafeInteger(value) || value < min || value > max) throw new HttpError(400, 'INVALID_FIELD', `${name} is invalid.`);
   return value;
 }
+
+export const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** A UUID input, checked before it reaches PostgreSQL so a malformed ID is a 400 and not a database error. */
+export function uuidField(value, name) {
+  if (typeof value !== 'string' || !UUID_PATTERN.test(value.trim())) throw new HttpError(400, 'INVALID_FIELD', `${name} is invalid.`);
+  return value.trim().toLowerCase();
+}
