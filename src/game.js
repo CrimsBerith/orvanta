@@ -1,3 +1,4 @@
+import { applyMegaSpeedup, hasPlanetMegaBonus } from './mega-bonuses.js';
 import { randomInt } from 'node:crypto';
 import { config } from './config.js';
 import { withTransaction, pool } from './db.js';
@@ -258,14 +259,7 @@ export async function startResearch(userId, planetId, technologyKey) {
     if (!canAfford(planet, costs)) throw new HttpError(409, 'INSUFFICIENT_RESOURCES', 'Not enough resources.', { costs });
     const labLevel = levels.research_lab || 0;
     let durationSeconds = Math.max(30, Math.ceil(definition.baseSeconds * Math.pow(1.4, currentLevel) / (1 + labLevel * 0.10)));
-    const researchArray = await client.query(
-      `SELECT 1 FROM planets p
-         JOIN sector_definitions sd ON p.system_x BETWEEN sd.min_x AND sd.max_x AND p.system_y BETWEEN sd.min_y AND sd.max_y
-         JOIN mega_projects mp ON mp.sector_key=sd.sector_key AND mp.project_type='research_array' AND mp.status='operational'
-         JOIN alliance_members am ON am.alliance_id=mp.alliance_id AND am.user_id=$1
-        WHERE p.id=$2 LIMIT 1`, [userId, planetId]
-    );
-    if (researchArray.rowCount) durationSeconds = Math.max(30, Math.ceil(durationSeconds * 0.90));
+    if (await hasPlanetMegaBonus(client, userId, planetId, 'research_array')) durationSeconds = applyMegaSpeedup(durationSeconds, 'research_array', 30);
     await client.query(
       `UPDATE planets SET metal=metal-$2, crystal=crystal-$3, isotope=isotope-$4, data=data-$5 WHERE id=$1`,
       [planetId, costs.metal || 0, costs.crystal || 0, costs.isotope || 0, costs.data || 0]
@@ -300,14 +294,7 @@ export async function startShipJob(userId, planetId, shipKey, quantity) {
     ]);
     if (jobCount.rows[0].count >= Math.max(1, Number(shipyard.rows[0].level))) throw new HttpError(409, 'SHIP_QUEUE_FULL', 'Shipyard production lanes are full.');
     let durationSeconds = definition.buildSeconds * quantity;
-    const orbitalShipyard = await client.query(
-      `SELECT 1 FROM planets p
-         JOIN sector_definitions sd ON p.system_x BETWEEN sd.min_x AND sd.max_x AND p.system_y BETWEEN sd.min_y AND sd.max_y
-         JOIN mega_projects mp ON mp.sector_key=sd.sector_key AND mp.project_type='orbital_shipyard' AND mp.status='operational'
-         JOIN alliance_members am ON am.alliance_id=mp.alliance_id AND am.user_id=$1
-        WHERE p.id=$2 LIMIT 1`, [userId, planetId]
-    );
-    if (orbitalShipyard.rowCount) durationSeconds = Math.max(30, Math.ceil(durationSeconds * 0.90));
+    if (await hasPlanetMegaBonus(client, userId, planetId, 'orbital_shipyard')) durationSeconds = applyMegaSpeedup(durationSeconds, 'orbital_shipyard', 30);
     await client.query(
       `UPDATE planets SET metal=metal-$2, crystal=crystal-$3, isotope=isotope-$4 WHERE id=$1`,
       [planetId, costs.metal || 0, costs.crystal || 0, costs.isotope || 0]

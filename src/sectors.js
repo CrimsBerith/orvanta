@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { pool, withTransaction } from './db.js';
 import { HttpError } from './errors.js';
+import { applyMegaSpeedup, hasSectorMegaBonus } from './mega-bonuses.js';
 import { settlePlanetEconomy } from './game.js';
 import { COMBAT_SHIPS, calculateFleetTravel, validateFleetManifest } from './combat-engine.js';
 import { MEGA_PROJECTS, RESOURCE_KEYS, calculateSectorInfluence, capProjectContribution, mergeFunding, projectReadiness, selectSectorController, isValidSectorKey } from './sector-engine.js';
@@ -215,13 +216,7 @@ export async function startSectorOperation(userId, input, idempotencyHeader) {
     }
     const travel = calculateFleetTravel(Math.max(1, distance), manifest);
     let flightSeconds = travel.flightSeconds;
-    if (allianceId) {
-      const gate = await client.query(
-        `SELECT 1 FROM mega_projects mp WHERE mp.sector_key=$1 AND mp.alliance_id=$2 AND mp.project_type='galactic_gate' AND mp.status='operational' LIMIT 1`,
-        [sectorKey, allianceId]
-      );
-      if (gate.rowCount) flightSeconds = Math.max(60, Math.floor(flightSeconds * 0.80));
-    }
+    if (await hasSectorMegaBonus(client, sectorKey, allianceId, 'galactic_gate')) flightSeconds = applyMegaSpeedup(flightSeconds, 'galactic_gate', 60);
     const fuelCost = travel.fuelCost * 2;
     if (Number(planet.isotope) < fuelCost) throw new HttpError(409, 'INSUFFICIENT_FUEL', 'Not enough isotope for the round trip.', { fuelCost });
     const operationSeconds = operationType === 'patrol' ? 300 : 420;
@@ -506,15 +501,4 @@ export async function getSeasonLeaderboard(userId, category = 'players', limit =
     return { season, category, entries: result.rows.map((row)=>({...row,isMyAlliance:mine.rows[0]?.alliance_id===row.alliance_id})) };
   }
   throw new HttpError(400,'INVALID_LEADERBOARD_CATEGORY','Category must be players or alliances.');
-}
-
-export async function getOperationalSectorBonus(client, userId, planetId, projectType) {
-  const result = await client.query(
-    `SELECT mp.id FROM planets p
-       JOIN sector_definitions sd ON p.system_x BETWEEN sd.min_x AND sd.max_x AND p.system_y BETWEEN sd.min_y AND sd.max_y
-       JOIN mega_projects mp ON mp.sector_key=sd.sector_key AND mp.project_type=$3 AND mp.status='operational'
-       JOIN alliance_members am ON am.alliance_id=mp.alliance_id AND am.user_id=$1
-      WHERE p.id=$2 LIMIT 1`, [userId,planetId,projectType]
-  );
-  return result.rowCount > 0;
 }
