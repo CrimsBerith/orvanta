@@ -62,7 +62,7 @@ jobs:
       - name: PostgreSQL regression tests
         env:
           ORVANTA_TEST_DATABASE_URL: postgres://orvanta_test:orvanta_test_password@127.0.0.1:5432/orvanta_test
-        run: node --test tests/db-critical-fixes.test.js tests/db-hygiene.test.js
+        run: node --test tests/db-*.test.js
 
       - name: Start API
         shell: bash
@@ -98,6 +98,23 @@ jobs:
           MAX_P95_MS: 5000
           REPORT_PATH: artifacts/ci-load-baseline.json
         run: npm run test:load
+
+      - name: Short mixed read/write load with invariants
+        env:
+          BASE_URL: http://127.0.0.1:3000
+          ORVANTA_STAGING_LOAD_CONFIRM: YES
+          SCENARIO: mixed
+          VUS: 5
+          ACCOUNTS: 3
+          DURATION_SECONDS: 20
+          MAX_READ_P95_MS: 2000
+          MAX_WRITE_P95_MS: 3000
+          REPORT_PATH: artifacts/ci-load-mixed.json
+        # Registration allows 6 per minute per address. The mixed run registers its own accounts,
+        # so wait out that window before the browser journey registers new ones.
+        run: |
+          INVARIANT_DATABASE_URL="$DATABASE_URL" npm run test:load
+          sleep 61
 
       - name: Locate preinstalled Chrome or Chromium
         shell: bash
@@ -154,6 +171,13 @@ jobs:
           PGPASSWORD: orvanta_test_password
         run: createdb --host 127.0.0.1 --username orvanta_test orvanta_restore
 
+      - name: Seed a restore canary player before the backup
+        env:
+          BASE_URL: http://127.0.0.1:3000
+          ORVANTA_RESTORE_SMOKE_CONFIRM: YES
+          CANARY_PATH: /tmp/orvanta-restore-canary.json
+        run: node scripts/restore-smoke.mjs seed
+
       - name: PostgreSQL backup, restore and data-parity drill
         env:
           RESTORE_DATABASE_URL: postgres://orvanta_test:orvanta_test_password@127.0.0.1:5432/orvanta_restore
@@ -167,6 +191,29 @@ jobs:
           cp /tmp/orvanta-backup-restore-drill/orvanta-restore-drill-*.txt artifacts/backup-restore-drill.txt 2>/dev/null || true
           exit "$status"
 
+      - name: Start API and worker on the restored database
+        shell: bash
+        env:
+          PORT: 3001
+          APP_ORIGIN: http://127.0.0.1:3001
+        run: |
+          # Same server and credentials as the job's DATABASE_URL, pointed at the restored database.
+          export DATABASE_URL="${DATABASE_URL%/*}/orvanta_restore"
+          npm start > /tmp/orvanta-restore-api.log 2>&1 &
+          npm run worker > /tmp/orvanta-restore-worker.log 2>&1 &
+
+      - name: Restore smoke on the restored database
+        env:
+          BASE_URL: http://127.0.0.1:3001
+          ORVANTA_RESTORE_SMOKE_CONFIRM: YES
+          ORVANTA_STAGING_SMOKE_CONFIRM: YES
+          CANARY_PATH: /tmp/orvanta-restore-canary.json
+          REPORT_PATH: artifacts/restore-staging-smoke.json
+        run: |
+          npm run wait:ready
+          node scripts/restore-smoke.mjs verify
+          npm run test:staging
+
       - name: Build immutable application image
         run: docker build --pull -t orvanta:${{ github.sha }} .
 
@@ -176,6 +223,8 @@ jobs:
           mkdir -p artifacts
           cat /tmp/orvanta-api.log > artifacts/api.log 2>/dev/null || true
           cat /tmp/orvanta-worker.log > artifacts/worker.log 2>/dev/null || true
+          cat /tmp/orvanta-restore-api.log > artifacts/restore-api.log 2>/dev/null || true
+          cat /tmp/orvanta-restore-worker.log > artifacts/restore-worker.log 2>/dev/null || true
           docker compose config > artifacts/compose-config.txt 2>&1 || true
 
       - name: Upload verification evidence
