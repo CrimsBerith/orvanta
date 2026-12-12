@@ -44,8 +44,10 @@ test('frontend contains sector operations and alliance megaproject controls', ()
 
 test('megaproject effects are checked by the core build and research flows', async () => {
   const game = await readFile(new URL('../src/game.js', import.meta.url), 'utf8');
-  assert.match(game, /project_type='research_array'/);
-  assert.match(game, /project_type='orbital_shipyard'/);
+  assert.match(game, /hasPlanetMegaBonus\(client, userId, planetId, 'research_array'\)/);
+  assert.match(game, /hasPlanetMegaBonus\(client, userId, planetId, 'orbital_shipyard'\)/);
+  assert.match(sectors, /hasSectorMegaBonus\(client, sectorKey, allianceId, 'galactic_gate'\)/);
+  for (const source of [game, sectors]) assert.doesNotMatch(source, /project_type='(research_array|orbital_shipyard|galactic_gate)'/);
 });
 
 test('sector-operation fleets remain included in PvP power accounting', async () => {
