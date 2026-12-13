@@ -20,6 +20,7 @@ export function validateFleetManifest(input) {
   let totalAttack = 0;
   for (const [key, raw] of Object.entries(input)) {
     if (!Object.hasOwn(COMBAT_SHIPS, key)) throw new HttpError(400, 'UNKNOWN_SHIP', `Unknown ship type: ${key}.`);
+    if (COMBAT_SHIPS[key].civilian) throw new HttpError(400, 'CIVILIAN_SHIP', `${COMBAT_SHIPS[key].name} cannot join a fleet.`);
     if (!Number.isSafeInteger(raw) || raw < 0 || raw > MAX_SHIPS_PER_TYPE) {
       throw new HttpError(400, 'INVALID_SHIP_COUNT', `Ship count for ${key} must be an integer between 0 and ${MAX_SHIPS_PER_TYPE}.`);
     }
@@ -41,7 +42,7 @@ export function selectDefenderFleet(manifest) {
   const reserve = {};
   const entries = Object.entries(manifest || {})
     .sort(([a], [b]) => a.localeCompare(b))
-    .filter(([key]) => Object.hasOwn(COMBAT_SHIPS, key))
+    .filter(([key]) => Object.hasOwn(COMBAT_SHIPS, key) && !COMBAT_SHIPS[key].civilian)
     .map(([key, raw]) => [key, Math.max(0, Math.floor(Number(raw) || 0))]);
 
   // Deploy proportionally by round-robin instead of letting the alphabetically

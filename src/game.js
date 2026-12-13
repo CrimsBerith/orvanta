@@ -8,6 +8,8 @@ import {
   DEFAULT_ENERGY_PRIORITY, ENERGY_CONSUMERS, expeditionDuration, expeditionFuel, missingRequirement, normalizeEnergyPriority, RESOURCE_KEYS,
   researchCost, researchDuration
 } from './economy.js';
+import { COLONY_ROLES } from './colony-rules.js';
+import { colonyRightsUsage, listColonyMissions } from './colonies.js';
 import { BUILD_QUEUE_SLOTS, chainQueue, planQueueCancel, projectedLevels, refundOf } from './build-queue.js';
 import { HttpError } from './errors.js';
 import { welcomeTransmission } from './npc-policy.js';
@@ -43,7 +45,7 @@ export async function settlePlanetEconomy(client, planet, { until } = {}) {
     AND starts_at < now() AND (expires_at IS NULL OR expires_at > $2)`, [planet.empire_id, planet.last_economy_at]);
   const techLevels = Object.fromEntries(techRows.rows.map((row) => [row.technology_key, Number(row.level)]));
   const starClass = await planetStarClass(client, planet);
-  const location = { planetSlot: planet.planet_slot, starClass, energyPriority: planet.energy_priority };
+  const location = { planetSlot: planet.planet_slot, starClass, energyPriority: planet.energy_priority, colonyRole: planet.colony_role || null };
   // Calculate base production once; bonus time windows are applied only to the intervals they cover.
   const baseProduction = calcProductionRates({ buildings: buildingRows.rows, planetType: planet.planet_type, techLevels, activeBonuses: [], ...location });
   const realNow = new Date();
@@ -187,6 +189,7 @@ export async function getEmpireSnapshot(userId) {
       const ships = await client.query('SELECT ship_key,quantity FROM ship_inventory WHERE planet_id=$1 ORDER BY ship_key', [planet.id]);
       planets.push({
         ...settled.planet,
+        isHome: planet.id === empire.home_planet_id,
         buildings: buildings.rows,
         activeBuildingJob: buildQueue.find((job) => job.status === 'active') || null,
         buildQueue,
@@ -199,7 +202,9 @@ export async function getEmpireSnapshot(userId) {
     const researchJob = await client.query("SELECT id,technology_key,target_level,started_at,completes_at,status FROM research_jobs WHERE empire_id=$1 AND status='active'", [empire.id]);
     const expeditions = await client.query('SELECT id,mission_type,destination_code,started_at,completes_at,status,outcome FROM expeditions WHERE empire_id=$1 ORDER BY started_at DESC LIMIT 20', [empire.id]);
     const wallet = await client.query('SELECT balance,mode FROM wallets WHERE user_id=$1', [userId]);
-    return { empire, planets, technologies: technologies.rows, activeResearchJob: researchJob.rows[0] || null, expeditions: expeditions.rows, wallet: wallet.rows[0] || { balance: 0, mode: 'LIVE' } };
+    const colonyMissions = await listColonyMissions(client, empire.id);
+    const colonyRights = await colonyRightsUsage(client, empire);
+    return { empire, planets, colonyMissions, colonyRights, technologies: technologies.rows, activeResearchJob: researchJob.rows[0] || null, expeditions: expeditions.rows, wallet: wallet.rows[0] || { balance: 0, mode: 'LIVE' } };
   });
 }
 
@@ -398,12 +403,17 @@ export async function startShipJob(userId, planetIdInput, shipKey, quantity) {
     const planet = (await settlePlanetEconomy(client, planetResult.rows[0])).planet;
     const slipway = await client.query("SELECT level FROM buildings WHERE planet_id=$1 AND building_key='slipway'", [planetId]);
     if (!slipway.rowCount || Number(slipway.rows[0].level) < 1) throw new HttpError(409, 'SLIPWAY_REQUIRED', 'Build a Slipway first.');
+    if (definition.requirements) {
+      const buildingRows = await client.query('SELECT building_key,level FROM buildings WHERE planet_id=$1', [planetId]);
+      assertRequirementLevels(definition.requirements, Object.fromEntries(buildingRows.rows.map((r) => [r.building_key, Number(r.level)])));
+    }
     const costs = Object.fromEntries(Object.entries(definition.costs).map(([key, value]) => [key, value * quantity]));
     if (!canAfford(planet, costs)) throw new HttpError(409, 'INSUFFICIENT_RESOURCES', 'Not enough resources.', { costs });
     const jobCount = await client.query("SELECT count(*)::int AS count FROM ship_jobs WHERE planet_id=$1 AND status='active'", [planetId]);
     const empire = await client.query('SELECT id FROM empires WHERE user_id=$1', [userId]);
     if (jobCount.rows[0].count >= Math.max(1, Number(slipway.rows[0].level))) throw new HttpError(409, 'SHIP_QUEUE_FULL', 'Slipway production lanes are full.');
-    let durationSeconds = definition.buildSeconds * quantity;
+    // A shipyard colony (plan item B4) builds faster.
+    let durationSeconds = Math.ceil(definition.buildSeconds * quantity * (COLONY_ROLES[planet.colony_role]?.shipBuildTime ?? 1));
     if (await hasPlanetMegaBonus(client, userId, planetId, 'orbital_shipyard')) durationSeconds = applyMegaSpeedup(durationSeconds, 'orbital_shipyard', 30);
     await client.query(
       `UPDATE planets SET metal=metal-$2, nanite=nanite-$3, plasma=plasma-$4 WHERE id=$1`,

@@ -18,6 +18,8 @@ All JSON routes are same-origin. Authentication uses the `orvanta_session` HttpO
 - `GET /api/empire` — settles and returns owned empire state.
 - `POST /api/planets/:planetId/buildings` — `{ buildingKey }`. Adds the next level to the planet's construction queue (3 jobs) and pays for it now. Jobs run one after another; a full queue answers `409 BUILD_QUEUE_FULL`. The empire snapshot lists each planet's `buildQueue`.
 - `POST /api/planets/:planetId/building-jobs/:jobId/cancel` — cancels an active or queued job and refunds all it cost. Later jobs that depend on it are cancelled and refunded too. If the refund does not fit in storage the answer is `409 REFUND_STORAGE_FULL` and nothing changes.
+- `POST /api/colonies` — body `{originPlanetId, systemX, systemY, slot, name, role}`. Sends a Seed Ark from the origin planet to found a colony. Errors: `409 COLONY_LIMIT_REACHED`, `404 SYSTEM_NOT_FOUND`, `409 SLOT_TAKEN`, `409 SEED_ARK_REQUIRED`, `409 INSUFFICIENT_FUEL`, `400 INVALID_COLONY_ROLE`. The empire snapshot lists `colonyMissions` and `colonyRights`, and each planet has `isHome`, `colony_role`, `pending_role` and `role_change_at`.
+- `POST /api/planets/:planetId/role` — body `{role}` (`mining`, `research`, `shipyard`, `trade`). The change lands after the wait in `changeSeconds`. Errors: `409 HOME_PLANET_HAS_NO_ROLE`, `409 ROLE_CHANGE_PENDING`, `400 ROLE_UNCHANGED`.
 - `POST /api/planets/:planetId/ship-jobs` — `{ shipKey, quantity }`.
 - `POST /api/planets/:planetId/energy-priority` — `{ order }`: the energy grid order, a list of grid buildings (deep_bore, nanite_hive, star_siphon, memory_core). Buildings left out follow in default order. When power is short, the lowest ones stop.
 - `POST /api/research` — `{ planetId, technologyKey }`.

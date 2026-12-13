@@ -6,8 +6,8 @@ import {
   shipValue, fleetForBudget, simulatePairing, runCombatMatrix, formatCombatReport
 } from '../src/combat-sim.js';
 
-test('matrix covers every ship in the catalog', () => {
-  assert.deepEqual([...MATRIX_SHIPS].sort(), Object.keys(SHIPS).sort());
+test('matrix covers every combat ship in the catalog', () => {
+  assert.deepEqual([...MATRIX_SHIPS].sort(), Object.keys(SHIPS).filter((key) => !SHIPS[key].civilian).sort());
   for (const [stronger, weaker] of ROLE_TRIANGLE) {
     assert.ok(MATRIX_SHIPS.includes(stronger));
     assert.ok(MATRIX_SHIPS.includes(weaker));
