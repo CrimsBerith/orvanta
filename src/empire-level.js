@@ -12,7 +12,7 @@ export function resourceValue(resources) {
   return Object.entries(RESOURCE_VALUE).reduce((sum, [key, weight]) => sum + Math.max(0, Number(resources?.[key] || 0)) * weight, 0);
 }
 
-export const EMPIRE_PATHS = Object.freeze(['combat', 'build', 'quest', 'trade', 'diplomacy']);
+export const EMPIRE_PATHS = Object.freeze(['combat', 'build', 'quest', 'trade', 'diplomacy', 'science']);
 
 /**
  * Empire points are measured in hours of the empire's own output, so they mean the same early and late:
@@ -22,7 +22,7 @@ export const EMPIRE_PATHS = Object.freeze(['combat', 'build', 'quest', 'trade', 
  */
 export const POINTS_PER_HOUR = 10;
 export const OUTPUT_FLOOR_KE_PER_HOUR = 1500;
-export const XP_RATE = Object.freeze({ combat: 1, build: 1.1, quest: 1, trade: 1, diplomacy: 1 });
+export const XP_RATE = Object.freeze({ combat: 1, build: 1.1, quest: 1, trade: 1, diplomacy: 1, science: 1 });
 
 /** Hours of output a resource bundle is worth, given the empire's output per hour. */
 export function outputHours(resources, outputPerHour) {

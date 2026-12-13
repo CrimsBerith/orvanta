@@ -23,6 +23,8 @@ import { welcomeTransmission } from './npc-policy.js';
 import { withoutSecretFields } from './public-rows.js';
 import { uuidField } from './validation.js';
 import { equippedArtifactBonuses } from './artifacts-db.js';
+import { empireSideTechFactors } from './science-effects.js';
+import { scaleCost } from './science-engine.js';
 import { reduceByBonus } from './artifacts.js';
 
 const MAX_PLANETS_PER_SYSTEM = 8;
@@ -332,13 +334,15 @@ export async function startBuilding(userId, planetIdInput, buildingKey) {
     assertRequirementLevels(definition.requirements, levels, techs);
     const currentLevel = levels[buildingKey] || 0;
     const targetLevel = currentLevel + 1;
-    const costs = buildingCost(definition.base, targetLevel);
+    // Plan item Y3: Patient Foundry, when switched on, trades a lower cost for a longer build.
+    const sideTech = await empireSideTechFactors(client, planet.empire_id);
+    const costs = scaleCost(buildingCost(definition.base, targetLevel), sideTech.buildingCost);
     if (!canAfford(planet, costs)) throw new HttpError(409, 'INSUFFICIENT_RESOURCES', 'Not enough resources.', { costs });
     const reduction = buildingTimeReduction(techs);
     const artifacts = await equippedArtifactBonuses(client, planet.empire_id);
     // Artifacts (plan item D3) shorten it; the first-ten-minutes guide (plan item C3) caps the one build it asks for.
     const seconds = applyGuideCap(
-      reduceByBonus(buildingDuration(definition.baseSeconds, currentLevel, reduction), artifacts.building_time),
+      Math.ceil(reduceByBonus(buildingDuration(definition.baseSeconds, currentLevel, reduction), artifacts.building_time) * sideTech.buildingTime),
       await guideTimerCap(client, planet.empire_id, 'building', buildingKey)
     );
     await client.query(
@@ -498,13 +502,15 @@ export async function startExpedition(userId, planetIdInput, missionType, destin
     if (!inv.rowCount || Number(inv.rows[0].quantity) < shipCount) throw new HttpError(409, 'INSUFFICIENT_SHIPS', 'Not enough exploration ships.');
     const techs = await empireTechLevels(client, planet.rows[0].empire_id);
     const artifacts = await equippedArtifactBonuses(client, planet.rows[0].empire_id);
-    const fuel = reduceByBonus(expeditionFuel(missionType, shipCount, techs), artifacts.expedition_fuel);
+    // Plan item Y3: Ember Drive, when switched on, burns less plasma and flies longer.
+    const sideTech = await empireSideTechFactors(client, planet.rows[0].empire_id);
+    const fuel = Math.ceil(reduceByBonus(expeditionFuel(missionType, shipCount, techs), artifacts.expedition_fuel) * sideTech.expeditionFuel);
     if (Number(settled.plasma) < fuel) throw new HttpError(409, 'INSUFFICIENT_FUEL', 'Not enough plasma for this expedition.', { fuel });
     await client.query('UPDATE ship_inventory SET quantity=quantity-$4,updated_at=now() WHERE empire_id=$1 AND planet_id=$2 AND ship_key=$3', [planet.rows[0].empire_id, planetId, shipKey, shipCount]);
     await client.query('UPDATE planets SET plasma=plasma-$2 WHERE id=$1', [planetId, fuel]);
     const seed = randomInt(1, 2_000_000_000);
     const durationSeconds = applyGuideCap(
-      reduceByBonus(expeditionDuration(mission.seconds, shipKey, shipCount, techs), artifacts.expedition_time),
+      reduceByBonus(expeditionDuration(mission.seconds, shipKey, shipCount, techs), artifacts.expedition_time) * sideTech.expeditionTime,
       await guideTimerCap(client, planet.rows[0].empire_id, 'expedition')
     );
     const expedition = await client.query(

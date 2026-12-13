@@ -9,14 +9,16 @@ import {
   boldSucceeds, chainEvent, chainRoll, chainUnlocked, publicChain, stepOutcome
 } from '../src/discovery-chains.js';
 
-test('six chains: two per starter NPC, three to five steps, each with an artifact', () => {
-  assert.equal(DISCOVERY_CHAINS.length, 6);
-  assert.equal(new Set(DISCOVERY_CHAINS.map((chain) => chain.key)).size, 6);
+test('seven chains: two per starter NPC plus one a science finding opens, three to five steps, each with an artifact', () => {
+  assert.equal(DISCOVERY_CHAINS.length, 7);
+  assert.equal(new Set(DISCOVERY_CHAINS.map((chain) => chain.key)).size, 7);
+  const npcChains = DISCOVERY_CHAINS.filter((chain) => !chain.requires);
   for (const npc of STARTER_NPC_HANDLES) {
-    const own = DISCOVERY_CHAINS.filter((chain) => chain.npc === npc);
+    const own = npcChains.filter((chain) => chain.npc === npc);
     assert.equal(own.length, 2, `${npc} tells two chains`);
     assert.deepEqual(own.map((chain) => chain.tier).sort(), [1, 2], `${npc} has one early and one later chain`);
   }
+  assert.deepEqual(DISCOVERY_CHAINS.filter((chain) => chain.requires).map((chain) => [chain.key, chain.requires]), [['hollow_star', 'science']]);
   for (const chain of DISCOVERY_CHAINS) {
     assert.ok(chain.steps.length >= 3 && chain.steps.length <= 5, `${chain.key} has ${chain.steps.length} steps`);
     assert.ok(chain.artifact.key && chain.artifact.name && chain.artifact.effect);
@@ -27,15 +29,18 @@ test('six chains: two per starter NPC, three to five steps, each with an artifac
       assert.ok(step.bold.chance > 0 && step.bold.chance < 1 && step.bold.success && step.bold.failure);
     }
   }
-  assert.equal(new Set(DISCOVERY_CHAINS.map((chain) => chain.artifact.key)).size, 6, 'every chain has its own artifact');
+  assert.equal(new Set(DISCOVERY_CHAINS.map((chain) => chain.artifact.key)).size, 7, 'every chain has its own artifact');
 });
 
-test('the early chains are open from the start and the later ones at their tier level', () => {
-  for (const chain of DISCOVERY_CHAINS) {
+test('the early chains are open from the start, the later ones at their tier level, the science chain after a finding', () => {
+  for (const chain of DISCOVERY_CHAINS.filter((item) => !item.requires)) {
     assert.equal(chainUnlocked(chain, CHAIN_TIERS[chain.tier].level), true);
     assert.equal(chainUnlocked(chain, CHAIN_TIERS[chain.tier].level - 1), chain.tier === 1 ? true : false);
   }
   assert.equal(chainUnlocked(DISCOVERY_CHAINS[0], 1), true);
+  const science = DISCOVERY_CHAINS.find((chain) => chain.key === 'hollow_star');
+  assert.equal(chainUnlocked(science, 10), false);
+  assert.equal(chainUnlocked(science, 1, { scienceChainOpen: true }), true);
 });
 
 test('draws are repeatable from the seed, independent per step, and follow the event weights', () => {

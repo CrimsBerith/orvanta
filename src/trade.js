@@ -15,6 +15,7 @@ import { awardEmpireXp } from './empire-progress.js';
 import { adjustNpcRelation, reputationByHandle } from './npc-reputation-db.js';
 import { discountedAmount } from './npc-reputation.js';
 import { activeTreaties, treatyMarketDiscount, treatySafeLane } from './treaties.js';
+import { empireSideTechFactors } from './science-effects.js';
 import { validateIdempotencyKey } from './social-utils.js';
 import { withoutSecretFields } from './public-rows.js';
 import { UUID_PATTERN } from './validation.js';
@@ -123,10 +124,13 @@ async function planConvoy(client, empire, route, nowMs, { lock = false } = {}) {
   const reputationTier = Math.max(0, (standing?.tier || 1) - 1);
   const margin = (sell.total - buy.total) / Math.max(1, buy.total);
   const safeLane = treatySafeLane(treaties, route.from.npcHandle, route.to.npcHandle);
-  const risk = convoyRisk({ distance, margin, escort: escortAttack(route.manifest), cargoValue: buy.total, reputationTier, safeLane });
+  // Plan item Y3: Ballast Holds, when switched on, lowers the risk and lengthens the flight.
+  const sideTech = await empireSideTechFactors(client, empire.id);
+  const baseRisk = convoyRisk({ distance, margin, escort: escortAttack(route.manifest), cargoValue: buy.total, reputationTier, safeLane });
+  const risk = Math.round(baseRisk * sideTech.convoyRisk * 10000) / 10000;
   return {
     buy, sell, distance, risk, reputationTier, margin, tariffDiscount, safeLane,
-    durationSeconds: travel.flightSeconds + 2 * DOCK_SECONDS,
+    durationSeconds: Math.ceil(travel.flightSeconds * sideTech.convoyTime) + 2 * DOCK_SECONDS,
     fuelCost: travel.fuelCost,
     payment: keBundle(buy.total, { roundUp: true })
   };

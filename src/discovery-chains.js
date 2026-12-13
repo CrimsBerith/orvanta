@@ -40,7 +40,7 @@ const step = (definition) => Object.freeze({
 const chain = (definition) => Object.freeze({ ...definition, steps: Object.freeze(definition.steps.map(step)) });
 
 /**
- * The six chains, two per starter NPC. The stories are plain data in src/data/discovery-chains.json; each step has
+ * The chains: two per starter NPC, and one that a science finding opens (plan item Y3). The stories are plain data in src/data/discovery-chains.json; each step has
  * a title, a briefing, its leg in seconds, weighted events ({ key, weight, mult, text }), a careful answer
  * ({ label, text }) and a bold one ({ label, chance, success, failure }).
  */
@@ -95,8 +95,12 @@ export function stepOutcome(definition, stepIndex, seed, choice) {
   return { event: event.key, choice, success, reward, text, finale, artifact: finale ? { ...definition.artifact } : null };
 }
 
-/** Whether an empire at this level may start the chain. */
-export function chainUnlocked(definition, empireLevel) {
+/**
+ * Whether an empire at this level may start the chain. A chain that requires 'science' also waits for a finding in
+ * the galaxy atlas that opens it (plan item Y3).
+ */
+export function chainUnlocked(definition, empireLevel, { scienceChainOpen = false } = {}) {
+  if (definition.requires === 'science' && !scienceChainOpen) return false;
   return Number(empireLevel || 1) >= CHAIN_TIERS[definition.tier].level;
 }
 
@@ -104,11 +108,12 @@ export function chainUnlocked(definition, empireLevel) {
  * The chain as a player sees it, from its definition and the empire's row (or none). The seed is never part of
  * it; the event shows only once the leg is back, and a bold answer's result only once it was chosen.
  */
-export function publicChain(definition, row, { empireLevel = 1, now = new Date() } = {}) {
+export function publicChain(definition, row, { empireLevel = 1, now = new Date(), scienceChainOpen = false } = {}) {
   const tier = CHAIN_TIERS[definition.tier];
   const base = {
     key: definition.key, npc: definition.npc, tier: definition.tier, title: definition.title, intro: definition.intro,
-    totalSteps: definition.steps.length, unlockLevel: tier.level, unlocked: chainUnlocked(definition, empireLevel),
+    totalSteps: definition.steps.length, unlockLevel: tier.level, unlocked: chainUnlocked(definition, empireLevel, { scienceChainOpen }),
+    requires: definition.requires || null,
     fuel: tier.fuel, artifact: { ...definition.artifact }
   };
   if (!row) return { ...base, status: 'available', step: 0, phase: null, history: [] };
