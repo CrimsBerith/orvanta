@@ -60,31 +60,125 @@ export function chooseWeightedOutcome(seed, outcomes) {
   return outcomes[outcomes.length - 1];
 }
 
-export function calcProductionRates({ buildings, planetType, techLevels = {}, activeBonuses = [] }) {
+/** Buildings that draw from the energy grid, with their draw per level. The Energy Core feeds it. */
+export const ENERGY_CONSUMERS = Object.freeze({ deep_bore: 4, nanite_hive: 5, star_siphon: 3, memory_core: 2 });
+/** Grid order when the player has set none: the first building is powered first and stopped last. */
+export const DEFAULT_ENERGY_PRIORITY = Object.freeze(['deep_bore', 'nanite_hive', 'star_siphon', 'memory_core']);
+/** Plasma yield by star class; an unknown class counts as a G star. */
+export const STAR_CLASS_PLASMA = Object.freeze({ O: 1.4, B: 1.3, A: 1.2, F: 1.1, G: 1.0, K: 0.85, M: 0.7 });
+/** Nanite stock grows this share per hour on top of the hive's base output, slowing near hive capacity. */
+export const NANITE_GROWTH_PER_HOUR = 0.04;
+/** Hive capacity is this many hours of the hive's base output. */
+export const HIVE_CAPACITY_HOURS = 80;
+const MIN_SLOT = 1;
+const MAX_SLOT = 8;
+
+/** Keeps known consumers once, in the given order, then adds any missing ones in the default order. */
+export function normalizeEnergyPriority(order) {
+  const seen = new Set();
+  const result = [];
+  for (const key of Array.isArray(order) ? order : []) {
+    if (Object.hasOwn(ENERGY_CONSUMERS, key) && !seen.has(key)) { seen.add(key); result.push(key); }
+  }
+  for (const key of DEFAULT_ENERGY_PRIORITY) if (!seen.has(key)) result.push(key);
+  return result;
+}
+
+function clampSlot(slot) {
+  const value = Number(slot);
+  return Number.isFinite(value) ? Math.min(MAX_SLOT, Math.max(MIN_SLOT, Math.round(value))) : 4;
+}
+
+/** Inner orbits give about 1.5x plasma, the outermost slot about 0.6x, scaled by the star's class. */
+export function plasmaLocationMultiplier(slot, starClass) {
+  const orbit = 1.5 - (clampSlot(slot) - MIN_SLOT) * 0.9 / (MAX_SLOT - MIN_SLOT);
+  const star = STAR_CLASS_PLASMA[String(starClass || 'G').toUpperCase()] ?? 1;
+  return Number((orbit * star).toFixed(4));
+}
+
+/** Outer orbits (slots 6 to 8) make up for weak plasma with 5% more metal per slot past 5. */
+export function outerOrbitMetalMultiplier(slot) {
+  return 1 + Math.max(0, clampSlot(slot) - 5) * 0.05;
+}
+
+/**
+ * Powers consumers in priority order. Buildings are stopped from the bottom of the order until the rest fit,
+ * so a shortfall stops only the lowest buildings and every powered one runs at full output.
+ */
+export function allocateEnergy(levels, energyProduction, priority) {
+  const order = normalizeEnergyPriority(priority);
+  const draws = order.map((key) => ({ key, draw: (levels[key] || 0) * ENERGY_CONSUMERS[key] })).filter((item) => item.draw > 0);
+  const energyDemand = draws.reduce((sum, item) => sum + item.draw, 0);
+  let used = energyDemand;
+  const stopped = [];
+  for (let i = draws.length - 1; i >= 0 && used > energyProduction; i -= 1) {
+    used -= draws[i].draw;
+    stopped.unshift(draws[i].key);
+  }
+  return { energyPriority: order, energyDemand, energyUsed: used, stoppedBuildings: stopped };
+}
+
+export function calcProductionRates({ buildings, planetType, techLevels = {}, activeBonuses = [], planetSlot = 4, starClass = 'G', energyPriority = [] }) {
   const type = PLANET_TYPES[planetType];
   if (!type) throw new Error('Unknown planet type');
   const levels = Object.fromEntries(buildings.map((b) => [b.building_key, Number(b.level)]));
-  const metalLevel = levels.deep_bore || 0;
-  const naniteLevel = levels.nanite_hive || 0;
-  const plasmaLevel = levels.star_siphon || 0;
   const energyCoreLevel = levels.energy_core || 0;
-  const dataLevel = levels.memory_core || 0;
-
   const energyProduction = Math.floor(20 * energyCoreLevel * Math.pow(1.12, Math.max(0, energyCoreLevel - 1)));
-  const energyDemand = metalLevel * 4 + naniteLevel * 5 + plasmaLevel * 3 + dataLevel * 2;
-  const energyEfficiency = energyDemand === 0 ? 1 : Math.max(0.25, Math.min(1, energyProduction / energyDemand));
+  const grid = allocateEnergy(levels, energyProduction, energyPriority);
+  const running = (key) => (grid.stoppedBuildings.includes(key) ? 0 : levels[key] || 0);
+  const metalLevel = running('deep_bore');
+  const naniteLevel = running('nanite_hive');
+  const plasmaLevel = running('star_siphon');
+  const dataLevel = running('memory_core');
+
   const techBonus = 1 + Math.min(0.30, (techLevels.alloy_science || 0) * 0.02);
   const bonusPercent = activeBonuses.reduce((sum, bonus) => sum + Number(bonus.percent || 0), 0);
   const paidBonus = 1 + Math.min(0.50, bonusPercent);
+  const typeMultiplier = (resource) => (type.bonus === resource ? type.multiplier : 1);
+  const curve = (base, level, multiplier = 1) => (level > 0 ? base * level * Math.pow(1.09, level - 1) * multiplier : 0);
+  const plasmaMultiplier = plasmaLocationMultiplier(planetSlot, starClass);
+  const naniteBase = curve(12, naniteLevel, typeMultiplier('nanite'));
 
-  const rate = (base, level, multiplier = 1) => level > 0 ? base * level * Math.pow(1.09, level - 1) * multiplier * energyEfficiency * paidBonus : 0;
   const rates = {
-    metal: rate(20, metalLevel, (type.bonus === 'metal' ? type.multiplier : 1) * techBonus),
-    nanite: rate(12, naniteLevel, type.bonus === 'nanite' ? type.multiplier : 1),
-    plasma: rate(7, plasmaLevel, type.bonus === 'plasma' ? type.multiplier : 1),
-    data: rate(3, dataLevel, type.bonus === 'data' ? type.multiplier : 1) + (type.bonus === 'research' ? dataLevel * 0.3 : 0)
+    metal: curve(20, metalLevel, typeMultiplier('metal') * techBonus * outerOrbitMetalMultiplier(planetSlot)) * paidBonus,
+    nanite: naniteBase * paidBonus,
+    plasma: curve(7, plasmaLevel, typeMultiplier('plasma') * plasmaMultiplier) * paidBonus,
+    // The Memory Core gives only a small, linear base; battles, exploration and missions are the real data source.
+    data: (2 * dataLevel * typeMultiplier('data') + (type.bonus === 'research' ? dataLevel * 0.3 : 0)) * paidBonus
   };
-  return { ratesPerHour: Object.fromEntries(Object.entries(rates).map(([k, v]) => [k, Number(v.toFixed(4))])), energyProduction, energyDemand, energyEfficiency };
+  const naniteGrowth = naniteLevel > 0
+    ? { ratePerHour: NANITE_GROWTH_PER_HOUR, hiveCapacity: Math.floor(naniteBase * HIVE_CAPACITY_HOURS) }
+    : null;
+  return {
+    ratesPerHour: Object.fromEntries(Object.entries(rates).map(([k, v]) => [k, Number(v.toFixed(4))])),
+    naniteGrowth,
+    energyProduction,
+    energyDemand: grid.energyDemand,
+    energyUsed: grid.energyUsed,
+    energyPriority: grid.energyPriority,
+    stoppedBuildings: grid.stoppedBuildings,
+    plasmaMultiplier
+  };
+}
+
+/**
+ * Integrates nanite stock over `hours`: base output always runs, and logistic growth adds
+ * rate x stock x (1 - stock / hiveCapacity), which can never carry stock past hive capacity.
+ * Stock never exceeds storage. Uses steps of at most ten minutes, and at most 2000 of them.
+ */
+export function integrateNaniteStock(amount, basePerHour, growth, hours, storage = Number.POSITIVE_INFINITY) {
+  if (!(hours > 0)) return Math.min(storage, amount);
+  if (!growth || !(growth.hiveCapacity > 0)) return Math.min(storage, amount + basePerHour * hours);
+  const steps = Math.min(2000, Math.max(1, Math.ceil(hours * 6)));
+  const dt = hours / steps;
+  const capacity = growth.hiveCapacity;
+  let stock = amount;
+  for (let i = 0; i < steps; i += 1) {
+    const room = Math.max(0, capacity - stock);
+    const grown = Math.min(room, growth.ratePerHour * Math.max(0, stock) * (room / capacity) * dt);
+    stock = Math.min(storage, stock + basePerHour * dt + grown);
+  }
+  return stock;
 }
 
 export function accrueResources(planet, production, now = new Date()) {
@@ -97,8 +191,11 @@ export function accrueResources(planet, production, now = new Date()) {
     const capacity = Number(planet[RESOURCE_CAPACITY_KEYS[key]]);
     const currentAmount = Number(planet[key]);
     const previousRemainder = Math.max(0, Number(remainders[key] || 0));
-    const produced = (production.ratesPerHour[key] || 0) * elapsedSeconds / 3600;
-    const exactAmount = currentAmount + previousRemainder + produced;
+    const rate = production.ratesPerHour[key] || 0;
+    const start = currentAmount + previousRemainder;
+    const exactAmount = key === 'nanite' && production.naniteGrowth && start < capacity
+      ? integrateNaniteStock(start, rate, production.naniteGrowth, elapsedSeconds / 3600)
+      : start + rate * elapsedSeconds / 3600;
     const wholeAmount = Math.max(0, Math.floor(exactAmount + 1e-9));
     next[key] = Math.min(capacity, wholeAmount);
     // Preserve sub-unit production between short worker ticks; discard it only when storage is full.

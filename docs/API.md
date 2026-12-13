@@ -18,6 +18,7 @@ All JSON routes are same-origin. Authentication uses the `orvanta_session` HttpO
 - `GET /api/empire` — settles and returns owned empire state.
 - `POST /api/planets/:planetId/buildings` — `{ buildingKey }`.
 - `POST /api/planets/:planetId/ship-jobs` — `{ shipKey, quantity }`.
+- `POST /api/planets/:planetId/energy-priority` — `{ order }`: the energy grid order, a list of grid buildings (deep_bore, nanite_hive, star_siphon, memory_core). Buildings left out follow in default order. When power is short, the lowest ones stop.
 - `POST /api/research` — `{ planetId, technologyKey }`.
 - `POST /api/expeditions` — `{ planetId, missionType, destinationCode, shipKey?, shipCount? }`.
 - `GET /api/galaxy/nearby?radius=12` — visible player empires and the three starter NPC neighbors.

@@ -5,7 +5,8 @@ import { withTransaction, pool } from './db.js';
 import { BUILDINGS, EXPEDITION_TYPES, PLANET_TYPES, SHIPS, STARTING_BUILDINGS, STARTING_SHIPS, TECHNOLOGIES } from './catalog.js';
 import {
   accrueResourcesWithBonusWindows, applyResourceGrant, buildingCost, buildingDuration, buildingTimeReduction, calcProductionRates, canAfford,
-  expeditionDuration, expeditionFuel, missingRequirement, RESOURCE_KEYS, researchCost, researchDuration
+  DEFAULT_ENERGY_PRIORITY, ENERGY_CONSUMERS, expeditionDuration, expeditionFuel, missingRequirement, normalizeEnergyPriority, RESOURCE_KEYS,
+  researchCost, researchDuration
 } from './economy.js';
 import { HttpError } from './errors.js';
 import { welcomeTransmission } from './npc-policy.js';
@@ -18,6 +19,12 @@ const FALLBACK_SPAWN_ATTEMPTS = 20;
 function assertRequirementLevels(requirements, buildingLevels, techLevels = {}) {
   const missing = missingRequirement(requirements, buildingLevels, techLevels);
   if (missing) throw new HttpError(409, 'PREREQUISITE_MISSING', `Requires ${missing.key} level ${missing.required}.`, missing);
+}
+
+/** The class of the planet's star; a system missing from the galaxy table counts as a G star. */
+async function planetStarClass(client, planet) {
+  const result = await client.query('SELECT star_class FROM galaxy_systems WHERE system_x=$1 AND system_y=$2', [planet.system_x, planet.system_y]);
+  return result.rows[0]?.star_class || 'G';
 }
 
 /**
@@ -34,15 +41,17 @@ export async function settlePlanetEconomy(client, planet, { until } = {}) {
     AND entitlement_key IN ('industrial_overdrive','frontier_membership')
     AND starts_at < now() AND (expires_at IS NULL OR expires_at > $2)`, [planet.empire_id, planet.last_economy_at]);
   const techLevels = Object.fromEntries(techRows.rows.map((row) => [row.technology_key, Number(row.level)]));
+  const starClass = await planetStarClass(client, planet);
+  const location = { planetSlot: planet.planet_slot, starClass, energyPriority: planet.energy_priority };
   // Calculate base production once; bonus time windows are applied only to the intervals they cover.
-  const baseProduction = calcProductionRates({ buildings: buildingRows.rows, planetType: planet.planet_type, techLevels, activeBonuses: [] });
+  const baseProduction = calcProductionRates({ buildings: buildingRows.rows, planetType: planet.planet_type, techLevels, activeBonuses: [], ...location });
   const realNow = new Date();
   const untilMs = until ? new Date(until).getTime() : Number.NaN;
   const now = Number.isFinite(untilMs) && untilMs < realNow.getTime() ? new Date(untilMs) : realNow;
   const activeBonuses = bonusRows.rows
     .filter((row) => new Date(row.starts_at).getTime() <= now.getTime() && (!row.expires_at || new Date(row.expires_at).getTime() > now.getTime()))
     .map((row) => ({ percent: Number(row.percent || 0) }));
-  const production = calcProductionRates({ buildings: buildingRows.rows, planetType: planet.planet_type, techLevels, activeBonuses });
+  const production = calcProductionRates({ buildings: buildingRows.rows, planetType: planet.planet_type, techLevels, activeBonuses, ...location });
   const accrued = accrueResourcesWithBonusWindows(planet, baseProduction, bonusRows.rows, now);
   const updated = await client.query(
     `UPDATE planets SET metal=$2, nanite=$3, plasma=$4, data=$5, energy_balance=$6, last_economy_at=$7, production_remainders=$8
@@ -185,6 +194,37 @@ export async function getEmpireSnapshot(userId) {
     const expeditions = await client.query('SELECT id,mission_type,destination_code,started_at,completes_at,status,outcome FROM expeditions WHERE empire_id=$1 ORDER BY started_at DESC LIMIT 20', [empire.id]);
     const wallet = await client.query('SELECT balance,mode FROM wallets WHERE user_id=$1', [userId]);
     return { empire, planets, technologies: technologies.rows, activeResearchJob: researchJob.rows[0] || null, expeditions: expeditions.rows, wallet: wallet.rows[0] || { balance: 0, mode: 'LIVE' } };
+  });
+}
+
+/**
+ * Sets the order in which a planet's buildings draw from the energy grid. The order must name each grid
+ * building at most once; buildings left out keep their default place after the named ones.
+ */
+export async function setEnergyPriority(userId, planetIdInput, orderInput) {
+  const planetId = uuidField(planetIdInput, 'planetId');
+  if (!Array.isArray(orderInput) || orderInput.length > DEFAULT_ENERGY_PRIORITY.length) {
+    throw new HttpError(400, 'INVALID_ENERGY_PRIORITY', `order must be a list of at most ${DEFAULT_ENERGY_PRIORITY.length} grid buildings.`);
+  }
+  const seen = new Set();
+  for (const key of orderInput) {
+    if (typeof key !== 'string' || !Object.hasOwn(ENERGY_CONSUMERS, key) || seen.has(key)) {
+      throw new HttpError(400, 'INVALID_ENERGY_PRIORITY', 'order may name each grid building once: deep_bore, nanite_hive, star_siphon, memory_core.');
+    }
+    seen.add(key);
+  }
+  const order = normalizeEnergyPriority(orderInput);
+  return withTransaction(async (client) => {
+    const planetResult = await client.query(
+      `SELECT p.* FROM planets p JOIN empires e ON e.id=p.empire_id
+        WHERE p.id=$1 AND e.user_id=$2 FOR UPDATE OF p`, [planetId, userId]
+    );
+    if (!planetResult.rowCount) throw new HttpError(404, 'PLANET_NOT_FOUND', 'Planet not found.');
+    // Settle at the old order first so the new one applies only from now on.
+    await settlePlanetEconomy(client, planetResult.rows[0]);
+    const updated = await client.query('UPDATE planets SET energy_priority=$2 WHERE id=$1 RETURNING *', [planetId, JSON.stringify(order)]);
+    const settled = await settlePlanetEconomy(client, updated.rows[0]);
+    return { planet: withoutSecretFields(settled.planet), production: settled.production };
   });
 }
 
