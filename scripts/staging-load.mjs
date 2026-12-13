@@ -125,19 +125,26 @@ let worstJobLagSeconds = 0;
 const deadline = Date.now() + durationSeconds * 1000;
 let requestIndex = 0;
 
+/** One request by one virtual user, recorded in `results`. */
+async function step(account, vu, writeIndex) {
+  const isWrite = scenario === 'mixed' && randomInt(1_000_000) < writeShare * 1_000_000;
+  const kind = isWrite ? 'write' : 'read';
+  const path = readRoutes[(requestIndex++ + vu) % readRoutes.length];
+  try {
+    const result = isWrite ? await writeActions[writeIndex % writeActions.length](account) : await request(path, { cookie: account.cookie });
+    if (!isWrite && path === '/api/empire') worstJobLagSeconds = Math.max(worstJobLagSeconds, dueJobLagSeconds(result.json));
+    results.push({ kind, status: result.status, elapsed: result.elapsed, path: result.path });
+  } catch (error) {
+    results.push({ kind, status: 0, elapsed: 10_000, path, error: error.message });
+  }
+  return isWrite;
+}
+
 await Promise.all(Array.from({ length: vus }, async (_, vu) => {
   const account = accounts[vu % accounts.length];
   let writeIndex = vu;
   while (Date.now() < deadline) {
-    const isWrite = scenario === 'mixed' && randomInt(1_000_000) < writeShare * 1_000_000;
-    const path = readRoutes[(requestIndex++ + vu) % readRoutes.length];
-    try {
-      const result = isWrite ? await writeActions[writeIndex++ % writeActions.length](account) : await request(path, { cookie: account.cookie });
-      if (!isWrite && path === '/api/empire') worstJobLagSeconds = Math.max(worstJobLagSeconds, dueJobLagSeconds(result.json));
-      results.push({ kind: isWrite ? 'write' : 'read', status: result.status, elapsed: result.elapsed, path: result.path });
-    } catch (error) {
-      results.push({ kind: isWrite ? 'write' : 'read', status: 0, elapsed: 10_000, path, error: error.message });
-    }
+    if (await step(account, vu, writeIndex)) writeIndex += 1;
     if (thinkMs) await sleep(thinkMs / 2 + randomInt(Math.max(1, thinkMs)));
   }
 }));
@@ -218,7 +225,7 @@ const summary = {
   latencyMs: latency(results),
   readLatencyMs: latency(reads),
   writeLatencyMs: latency(writes),
-  routeP95Ms: Object.fromEntries([...new Set(results.map((item) => item.path))].sort()
+  routeP95Ms: Object.fromEntries([...new Set(results.map((item) => item.path))].sort((a, b) => a.localeCompare(b))
     .map((path) => [path, latency(results.filter((item) => item.path === path)).p95])),
   worstJobLagSeconds: Number(worstJobLagSeconds.toFixed(1)),
   drainSeconds,
