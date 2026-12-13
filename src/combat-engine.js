@@ -129,6 +129,11 @@ function applyDamage(target, damage) {
   target.hp = Math.max(0, target.hp - (damage - shieldDamage));
 }
 
+/** Role triangle: a ship hits the role it is built to hunt harder. Structures have no counters. */
+export function counterMultiplier(shooterKey, targetKey) {
+  return Number(COMBAT_SHIPS[shooterKey]?.counters?.[targetKey]) || 1;
+}
+
 function assignRoundDamage(shooters, startOfRoundTargets, rng, attackBonus) {
   const damageByTarget = new Map();
   if (!startOfRoundTargets.length) return damageByTarget;
@@ -140,7 +145,7 @@ function assignRoundDamage(shooters, startOfRoundTargets, rng, attackBonus) {
     const base = Number(shooterStats?.attack || 0);
     if (base <= 0) continue;
     const variance = 0.90 + rng() * 0.20;
-    const damage = Math.max(1, Math.round(base * (1 + attackBonus) * variance));
+    const damage = Math.max(1, Math.round(base * counterMultiplier(shooter.shipKey, target.shipKey) * (1 + attackBonus) * variance));
     damageByTarget.set(target, (damageByTarget.get(target) || 0) + damage);
   }
   return damageByTarget;

@@ -5,6 +5,7 @@ import {
   MATRIX_SHIPS, ROLE_TRIANGLE, COUNTER_WIN_RATE,
   shipValue, fleetForBudget, simulatePairing, runCombatMatrix, formatCombatReport
 } from '../src/combat-sim.js';
+import { counterMultiplier } from '../src/combat-engine.js';
 
 test('matrix covers every combat ship in the catalog', () => {
   assert.deepEqual([...MATRIX_SHIPS].sort(), Object.keys(SHIPS).filter((key) => !SHIPS[key].civilian).sort());
@@ -55,4 +56,38 @@ test('full 5x5 matrix runs and reports the role triangle', () => {
   assert.match(text, /## Attacker win rate/);
   assert.match(text, /falcon > lance/);
   assert.throws(() => runCombatMatrix({ trials: 0 }), /trials/);
+});
+
+test('role triangle holds and no single ship type beats every other', () => {
+  const report = runCombatMatrix({ trials: 40, seed: 7 });
+  for (const row of report.triangle) assert.ok(row.pass, `${row.stronger} should beat ${row.weaker}: ${row.winRate}`);
+  assert.deepEqual(report.dominant, []);
+  for (const budget of [6_000, 100_000]) assert.deepEqual(runCombatMatrix({ trials: 10, budget }).dominant, []);
+});
+
+test('counters only change damage against the hunted role', () => {
+  for (const [stronger, weaker] of ROLE_TRIANGLE) {
+    assert.equal(counterMultiplier(stronger, weaker), SHIPS[stronger].counters[weaker]);
+    assert.ok(counterMultiplier(stronger, weaker) > 1);
+    assert.equal(counterMultiplier(weaker, stronger), 1);
+  }
+  assert.equal(counterMultiplier('spark', 'falcon'), 1);
+  assert.equal(counterMultiplier('lance', 'thorn_battery'), 1);
+  for (const [key, ship] of Object.entries(SHIPS)) {
+    for (const [target, factor] of Object.entries(ship.counters || {})) {
+      assert.ok(SHIPS[target], `${key} counters unknown ship ${target}`);
+      assert.ok(factor > 1 && factor <= 2, `${key} counter factor ${factor}`);
+    }
+  }
+});
+
+test('shipyard cards name each warship role and its prey', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const client = await readFile(new URL('../public/js/empire.js', import.meta.url), 'utf8');
+  assert.match(client, /data-ship-role=/);
+  const roles = client.match(/const shipRoles=\{([^}]+)\}/)?.[1] || '';
+  for (const [stronger, weaker] of ROLE_TRIANGLE) {
+    const line = roles.match(new RegExp(`${stronger}:'([^']+)'`))?.[1] || '';
+    assert.match(line, new RegExp(`${SHIPS[weaker].name}s`), `${stronger} role text names ${weaker}`);
+  }
 });
