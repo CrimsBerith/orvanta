@@ -2,6 +2,7 @@ import { applyMegaSpeedup, hasPlanetMegaBonus } from './mega-bonuses.js';
 import { randomInt } from 'node:crypto';
 import { config } from './config.js';
 import { withTransaction, pool } from './db.js';
+import { shipBuildTimeMultiplier } from './research-tree.js';
 import { BUILDINGS, EXPEDITION_TYPES, PLANET_TYPES, SHIPS, STARTING_BUILDINGS, STARTING_SHIPS, TECHNOLOGIES } from './catalog.js';
 import {
   accrueResourcesWithBonusWindows, applyResourceGrant, buildingCost, buildingDuration, buildingTimeReduction, calcProductionRates, canAfford,
@@ -65,6 +66,12 @@ export async function settlePlanetEconomy(client, planet, { until } = {}) {
     [planet.id, accrued.metal, accrued.nanite, accrued.plasma, accrued.data, accrued.energy_balance, accrued.last_economy_at, JSON.stringify(accrued.production_remainders), accrued.population ?? planet.population]
   );
   return { planet: updated.rows[0], production };
+}
+
+/** The empire's technology levels by key, for the research tree's effects (plan item B6). */
+export async function empireTechLevels(client, empireId) {
+  const rows = await client.query('SELECT technology_key,level FROM technologies WHERE empire_id=$1', [empireId]);
+  return Object.fromEntries(rows.rows.map((row) => [row.technology_key, Number(row.level)]));
 }
 
 export async function createEmpire(userId, input) {
@@ -374,7 +381,7 @@ export async function startResearch(userId, planetIdInput, technologyKey) {
     const costs = researchCost(definition.base, targetLevel);
     if (!canAfford(planet, costs)) throw new HttpError(409, 'INSUFFICIENT_RESOURCES', 'Not enough resources.', { costs });
     const labLevel = levels.codex || 0;
-    let durationSeconds = researchDuration(definition.baseSeconds, currentLevel, labLevel);
+    let durationSeconds = researchDuration(definition.baseSeconds, currentLevel, labLevel, techs);
     if (await hasPlanetMegaBonus(client, userId, planetId, 'research_array')) durationSeconds = applyMegaSpeedup(durationSeconds, 'research_array', 30);
     await client.query(
       `UPDATE planets SET metal=metal-$2, nanite=nanite-$3, plasma=plasma-$4, data=data-$5 WHERE id=$1`,
@@ -413,7 +420,10 @@ export async function startShipJob(userId, planetIdInput, shipKey, quantity) {
     const empire = await client.query('SELECT id FROM empires WHERE user_id=$1', [userId]);
     if (jobCount.rows[0].count >= Math.max(1, Number(slipway.rows[0].level))) throw new HttpError(409, 'SHIP_QUEUE_FULL', 'Slipway production lanes are full.');
     // A shipyard colony (plan item B4) builds faster.
-    let durationSeconds = Math.ceil(definition.buildSeconds * quantity * (COLONY_ROLES[planet.colony_role]?.shipBuildTime ?? 1));
+    // Drydock Doctrine (plan item B6) shortens it too.
+    const techs = await empireTechLevels(client, empire.rows[0].id);
+    let durationSeconds = Math.ceil(definition.buildSeconds * quantity * (COLONY_ROLES[planet.colony_role]?.shipBuildTime ?? 1)
+      * shipBuildTimeMultiplier(techs));
     if (await hasPlanetMegaBonus(client, userId, planetId, 'orbital_shipyard')) durationSeconds = applyMegaSpeedup(durationSeconds, 'orbital_shipyard', 30);
     await client.query(
       `UPDATE planets SET metal=metal-$2, nanite=nanite-$3, plasma=plasma-$4 WHERE id=$1`,
@@ -445,12 +455,13 @@ export async function startExpedition(userId, planetIdInput, missionType, destin
     const settled = (await settlePlanetEconomy(client, planet.rows[0])).planet;
     const inv = await client.query('SELECT quantity FROM ship_inventory WHERE empire_id=$1 AND planet_id=$2 AND ship_key=$3 FOR UPDATE', [planet.rows[0].empire_id, planetId, shipKey]);
     if (!inv.rowCount || Number(inv.rows[0].quantity) < shipCount) throw new HttpError(409, 'INSUFFICIENT_SHIPS', 'Not enough exploration ships.');
-    const fuel = expeditionFuel(missionType, shipCount);
+    const techs = await empireTechLevels(client, planet.rows[0].empire_id);
+    const fuel = expeditionFuel(missionType, shipCount, techs);
     if (Number(settled.plasma) < fuel) throw new HttpError(409, 'INSUFFICIENT_FUEL', 'Not enough plasma for this expedition.', { fuel });
     await client.query('UPDATE ship_inventory SET quantity=quantity-$4,updated_at=now() WHERE empire_id=$1 AND planet_id=$2 AND ship_key=$3', [planet.rows[0].empire_id, planetId, shipKey, shipCount]);
     await client.query('UPDATE planets SET plasma=plasma-$2 WHERE id=$1', [planetId, fuel]);
     const seed = randomInt(1, 2_000_000_000);
-    const durationSeconds = expeditionDuration(mission.seconds, shipKey, shipCount);
+    const durationSeconds = expeditionDuration(mission.seconds, shipKey, shipCount, techs);
     const expedition = await client.query(
       `INSERT INTO expeditions(empire_id,planet_id,mission_type,destination_code,ship_key,ship_count,seed,completes_at)
        VALUES($1,$2,$3,$4,$5,$6,$7,now()+($8 * interval '1 second')) RETURNING *`,

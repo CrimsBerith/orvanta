@@ -19,12 +19,15 @@ export const BUILDINGS = Object.freeze({
   orbital_ring: { name: 'Orbital Ring', base: { metal: 2400, nanite: 1400, plasma: 700 }, baseSeconds: 600, requirements: { slipway: 2 }, production: null }
 });
 
+// Plan item B6: every technology sits in one of five branches (see research-tree.js for its effect).
 export const TECHNOLOGIES = Object.freeze({
-  alloy_science: { name: 'Alloy Science', base: { metal: 800, nanite: 400, plasma: 0, data: 40 }, baseSeconds: 240, requirements: { codex: 1 } },
-  star_atlas: { name: 'Star Atlas', base: { metal: 500, nanite: 700, plasma: 100, data: 80 }, baseSeconds: 300, requirements: { codex: 1 } },
-  far_listening: { name: 'Far Listening', base: { metal: 900, nanite: 1100, plasma: 250, data: 120 }, baseSeconds: 420, requirements: { codex: 2, star_atlas: 1 } },
-  quantum_mind: { name: 'Quantum Mind', base: { metal: 1200, nanite: 1800, plasma: 500, data: 300 }, baseSeconds: 720, requirements: { codex: 3, alloy_science: 2 } },
-  plasma_containment: { name: 'Plasma Containment', base: { metal: 1000, nanite: 900, plasma: 400, data: 100 }, baseSeconds: 480, requirements: { codex: 2 } }
+  alloy_science: { name: 'Alloy Science', branch: 'industry', base: { metal: 800, nanite: 400, plasma: 0, data: 40 }, baseSeconds: 240, requirements: { codex: 1 } },
+  plasma_containment: { name: 'Plasma Containment', branch: 'industry', base: { metal: 1000, nanite: 900, plasma: 400, data: 100 }, baseSeconds: 480, requirements: { codex: 2 } },
+  quantum_mind: { name: 'Quantum Mind', branch: 'quantum', base: { metal: 1200, nanite: 1800, plasma: 500, data: 300 }, baseSeconds: 720, requirements: { codex: 3, alloy_science: 2 } },
+  drydock_doctrine: { name: 'Drydock Doctrine', branch: 'military', base: { metal: 1400, nanite: 1000, plasma: 300, data: 120 }, baseSeconds: 540, requirements: { codex: 2, slipway: 1 } },
+  star_atlas: { name: 'Star Atlas', branch: 'exploration', base: { metal: 500, nanite: 700, plasma: 100, data: 80 }, baseSeconds: 300, requirements: { codex: 1 } },
+  far_listening: { name: 'Far Listening', branch: 'exploration', base: { metal: 900, nanite: 1100, plasma: 250, data: 120 }, baseSeconds: 420, requirements: { codex: 2, star_atlas: 1 } },
+  overseer_ai: { name: 'Overseer AI', branch: 'ai', base: { metal: 2000, nanite: 2400, plasma: 800, data: 600 }, baseSeconds: 900, requirements: { codex: 4, quantum_mind: 2 } }
 });
 
 // What a new empire starts with. The resource numbers are the planets table defaults (migration 001).

@@ -19,7 +19,7 @@ test('catalogs use the Orvanta keys', () => {
   assert.deepEqual(Object.keys(BUILDINGS).sort(), ['codex', 'deep_bore', 'energy_core', 'memory_core', 'nanite_hive', 'orbital_ring', 'slipway', 'star_siphon', 'storage_sphere']);
   assert.deepEqual(Object.keys(SHIPS).sort(), ['bastion', 'falcon', 'lance', 'seed_ark', 'spark', 'wayfarer']);
   assert.deepEqual(Object.keys(DEFENSE_STRUCTURES).sort(), ['aegis_dome', 'sentinel', 'swarm_drones', 'thorn_battery']);
-  assert.deepEqual(Object.keys(TECHNOLOGIES).sort(), ['alloy_science', 'far_listening', 'plasma_containment', 'quantum_mind', 'star_atlas']);
+  assert.deepEqual(Object.keys(TECHNOLOGIES).sort(), ['alloy_science', 'drydock_doctrine', 'far_listening', 'overseer_ai', 'plasma_containment', 'quantum_mind', 'star_atlas']);
 });
 
 test('game code and client carry none of the old resource or structure names', async () => {

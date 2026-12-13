@@ -22,7 +22,7 @@ All JSON routes are same-origin. Authentication uses the `orvanta_session` HttpO
 - `POST /api/planets/:planetId/role` — body `{role}` (`mining`, `research`, `shipyard`, `trade`). The change lands after the wait in `changeSeconds`. Errors: `409 HOME_PLANET_HAS_NO_ROLE`, `409 ROLE_CHANGE_PENDING`, `400 ROLE_UNCHANGED`.
 - `POST /api/planets/:planetId/ship-jobs` — `{ shipKey, quantity }`.
 - `POST /api/planets/:planetId/energy-priority` — `{ order }`: the energy grid order, a list of grid buildings (deep_bore, nanite_hive, star_siphon, memory_core). Buildings left out follow in default order. When power is short, the lowest ones stop.
-- `POST /api/research` — `{ planetId, technologyKey }`.
+- `POST /api/research` — `{ planetId, technologyKey }`. Keys: `alloy_science`, `plasma_containment`, `quantum_mind`, `drydock_doctrine`, `star_atlas`, `far_listening`, `overseer_ai`; their branches and effects are in `src/research-tree.js`.
 - `POST /api/expeditions` — `{ planetId, missionType, destinationCode, shipKey?, shipCount? }`.
 - `GET /api/galaxy/nearby?radius=12` — visible player empires and the three starter NPC neighbors.
 - `GET /api/galaxy/players` — nearby public player empires; includes username and display name, never account credentials.

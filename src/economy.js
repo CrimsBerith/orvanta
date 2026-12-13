@@ -1,5 +1,6 @@
 import { PLANET_TYPES, STARTING_PLANET } from './catalog.js';
 import { roleProductionMultiplier } from './colony-rules.js';
+import { expeditionFuelMultiplier, expeditionTimeMultiplier, researchOutputMultipliers, researchTimeMultiplier, techEffect } from './research-tree.js';
 
 export const RESOURCE_KEYS = ['metal', 'nanite', 'plasma', 'data'];
 export const RESOURCE_CAPACITY_KEYS = Object.freeze({ metal: 'metal_capacity', nanite: 'nanite_capacity', plasma: 'plasma_capacity', data: 'data_capacity' });
@@ -49,12 +50,14 @@ export function researchCost(base, targetLevel) {
 
 // Build-time reduction from Alloy Science: 1% per level, at most 50%.
 export function buildingTimeReduction(techLevels = {}) {
-  return Math.min(0.50, (Number(techLevels.alloy_science) || 0) * 0.01);
+  return techEffect(techLevels, 'alloy_science', 'buildTime');
 }
 
-// Research time shrinks 10% per Codex level; it grows gently while early, then 40% per technology level.
-export function researchDuration(baseSeconds, currentLevel, codexLevel = 0) {
-  return Math.max(30, Math.ceil(twoStageTimer(baseSeconds, currentLevel, 1.4) / (1 + codexLevel * 0.10)));
+// Research time shrinks 10% per Codex level and with Quantum Mind (plan item B6); it grows gently while early,
+// then 40% per technology level.
+export function researchDuration(baseSeconds, currentLevel, codexLevel = 0, techLevels = {}) {
+  const seconds = twoStageTimer(baseSeconds, currentLevel, 1.4) / (1 + codexLevel * 0.10) * researchTimeMultiplier(techLevels);
+  return Math.max(30, Math.ceil(seconds));
 }
 
 // A requirement names a building or a technology and the level it needs.
@@ -66,14 +69,15 @@ export function missingRequirement(requirements, buildingLevels = {}, techLevels
   return null;
 }
 
-// Expedition fuel is paid in plasma: 40 per ship, doubled for anomaly research.
-export function expeditionFuel(missionType, shipCount) {
-  return 40 * shipCount * (missionType === 'anomaly_research' ? 2 : 1);
+// Expedition fuel is paid in plasma: 40 per ship, doubled for anomaly research; Plasma Containment saves some (B6).
+export function expeditionFuel(missionType, shipCount, techLevels = {}) {
+  return Math.ceil(40 * shipCount * (missionType === 'anomaly_research' ? 2 : 1) * expeditionFuelMultiplier(techLevels));
 }
 
 // Wayfarers fly 10% faster and a group of two or more ships 5% faster.
-export function expeditionDuration(missionSeconds, shipKey, shipCount) {
-  return Math.ceil(missionSeconds * (shipKey === 'wayfarer' ? 0.9 : 1) * (shipCount > 1 ? 0.95 : 1));
+// Star Atlas (plan item B6) shortens every expedition.
+export function expeditionDuration(missionSeconds, shipKey, shipCount, techLevels = {}) {
+  return Math.ceil(missionSeconds * (shipKey === 'wayfarer' ? 0.9 : 1) * (shipCount > 1 ? 0.95 : 1) * expeditionTimeMultiplier(techLevels));
 }
 
 // Picks one weighted outcome from a seed, the same way for expeditions everywhere.
@@ -216,7 +220,8 @@ export function calcProductionRates({ buildings, planetType, techLevels = {}, ac
   const plasmaLevel = running('star_siphon');
   const dataLevel = running('memory_core');
 
-  const techBonus = 1 + Math.min(0.30, (techLevels.alloy_science || 0) * 0.02);
+  // Plan item B6: the research tree raises output (Alloy Science, Plasma Containment, Quantum Mind, Overseer AI).
+  const research = researchOutputMultipliers(techLevels);
   const bonusPercent = activeBonuses.reduce((sum, bonus) => sum + Number(bonus.percent || 0), 0);
   const paidBonus = 1 + Math.min(0.50, bonusPercent);
   // A colony's role (plan item B4) steers its output; the home planet has none.
@@ -225,13 +230,13 @@ export function calcProductionRates({ buildings, planetType, techLevels = {}, ac
   // Plan item B5: oceanic and exotic planets give up 5% metal.
   const penalty = (resource) => (type.penalty === resource ? type.penaltyMultiplier : 1);
   const typeMultiplier = (resource) => (type.bonus === resource ? type.multiplier : 1) * penalty(resource)
-    * roleProductionMultiplier(colonyRole, resource) * workforce;
+    * roleProductionMultiplier(colonyRole, resource) * workforce * research[resource];
   const curve = (base, level, multiplier = 1) => (level > 0 ? base * level * Math.pow(1.09, level - 1) * multiplier : 0);
   const plasmaMultiplier = plasmaLocationMultiplier(planetSlot, starClass);
   const naniteBase = curve(PRODUCTION_BASE.nanite, naniteLevel, typeMultiplier('nanite'));
 
   const rates = {
-    metal: curve(PRODUCTION_BASE.metal, metalLevel, typeMultiplier('metal') * techBonus * outerOrbitMetalMultiplier(planetSlot)) * paidBonus,
+    metal: curve(PRODUCTION_BASE.metal, metalLevel, typeMultiplier('metal') * outerOrbitMetalMultiplier(planetSlot)) * paidBonus,
     nanite: naniteBase * paidBonus,
     plasma: curve(PRODUCTION_BASE.plasma, plasmaLevel, typeMultiplier('plasma') * plasmaMultiplier) * paidBonus,
     // The Memory Core gives only a small, linear base; battles, exploration and missions are the real data source.
