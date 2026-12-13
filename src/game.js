@@ -14,6 +14,7 @@ import { colonyRightsUsage, listColonyMissions } from './colonies.js';
 import { planQueueCancel, projectedLevels, refundOf, scheduleQueue } from './build-queue.js';
 import { buildLines, empireUnlocks, queueSlots } from './empire-level.js';
 import { empireProgressSummary, planetEmpireLevel } from './empire-progress.js';
+import { taskBoard } from './tasks.js';
 import { HttpError } from './errors.js';
 import { welcomeTransmission } from './npc-policy.js';
 import { withoutSecretFields } from './public-rows.js';
@@ -216,7 +217,8 @@ export async function getEmpireSnapshot(userId) {
     const colonyMissions = await listColonyMissions(client, empire.id);
     const colonyRights = await colonyRightsUsage(client, empire);
     const empireProgress = await empireProgressSummary(client, empire);
-    return { empire, empireProgress, planets, colonyMissions, colonyRights, technologies: technologies.rows, activeResearchJob: researchJob.rows[0] || null, expeditions: expeditions.rows, wallet: wallet.rows[0] || { balance: 0, mode: 'LIVE' } };
+    const tasks = empire.owner_type === 'player' ? await taskBoard(client, empire.id) : null;
+    return { empire, empireProgress, taskBoard: tasks, planets, colonyMissions, colonyRights, technologies: technologies.rows, activeResearchJob: researchJob.rows[0] || null, expeditions: expeditions.rows, wallet: wallet.rows[0] || { balance: 0, mode: 'LIVE' } };
   });
 }
 

@@ -17,6 +17,7 @@ import {
 } from './security.js';
 import { resolveClientIp } from './client-ip.js';
 import { launchColony, setColonyRole } from './colonies.js';
+import { claimTask, getTaskBoard } from './tasks.js';
 import { cancelBuildingJob, createEmpire, getEmpireSnapshot, setEnergyPriority, startBuilding, startResearch, startShipJob, startExpedition, listExpeditionRewardClaims, claimExpeditionReward, listStoreCatalog, getWallet } from './game.js';
 import { purchaseStoreProduct, simulateTopup, createCheckoutOrder } from './store.js';
 import { startWorker } from './worker.js';
@@ -599,6 +600,15 @@ async function handleApi(req, res, url) {
   if (method === 'POST' && cancelBuildMatch) {
     await rateLimit(req, 'building-cancel', 30, 60_000);
     return sendJson(res, 200, await cancelBuildingJob(user.id, cancelBuildMatch[1], cancelBuildMatch[2]));
+  }
+  if (method === 'GET' && path === '/api/tasks') {
+    return sendJson(res, 200, await getTaskBoard(user.id));
+  }
+  const taskClaimMatch = path.match(/^\/api\/tasks\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/claim$/i);
+  if (method === 'POST' && taskClaimMatch) {
+    await rateLimit(req, 'task-claim', 30, 60_000);
+    const body = await readJson(req);
+    return sendJson(res, 200, await claimTask(user.id, taskClaimMatch[1], body.planetId));
   }
   if (method === 'POST' && path === '/api/colonies') {
     await rateLimit(req, 'colony-launch', 10, 60_000);
