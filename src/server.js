@@ -16,6 +16,7 @@ import {
   isLoginLocked, recordFailedLogin, setSessionCookie, verifyPassword
 } from './security.js';
 import { resolveClientIp } from './client-ip.js';
+import { launchColony, setColonyRole } from './colonies.js';
 import { cancelBuildingJob, createEmpire, getEmpireSnapshot, setEnergyPriority, startBuilding, startResearch, startShipJob, startExpedition, listExpeditionRewardClaims, claimExpeditionReward, listStoreCatalog, getWallet } from './game.js';
 import { purchaseStoreProduct, simulateTopup, createCheckoutOrder } from './store.js';
 import { startWorker } from './worker.js';
@@ -598,6 +599,16 @@ async function handleApi(req, res, url) {
   if (method === 'POST' && cancelBuildMatch) {
     await rateLimit(req, 'building-cancel', 30, 60_000);
     return sendJson(res, 200, await cancelBuildingJob(user.id, cancelBuildMatch[1], cancelBuildMatch[2]));
+  }
+  if (method === 'POST' && path === '/api/colonies') {
+    await rateLimit(req, 'colony-launch', 10, 60_000);
+    return sendJson(res, 201, await launchColony(user.id, await readJson(req)));
+  }
+  const roleMatch = path.match(/^\/api\/planets\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/role$/i);
+  if (method === 'POST' && roleMatch) {
+    await rateLimit(req, 'colony-role', 20, 60_000);
+    const body = await readJson(req);
+    return sendJson(res, 200, await setColonyRole(user.id, roleMatch[1], body.role));
   }
   const energyPriorityMatch = path.match(/^\/api\/planets\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/energy-priority$/i);
   if (method === 'POST' && energyPriorityMatch) {

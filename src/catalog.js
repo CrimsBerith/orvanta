@@ -42,7 +42,9 @@ export const SHIPS = Object.freeze({
   falcon: Object.freeze({ name: 'Falcon', costs: Object.freeze({ metal: 500, nanite: 250, plasma: 120 }), buildSeconds: 75, speed: 160, cargo: 20, fuel: 3, hull: 180, shield: 60, attack: 58 }),
   lance: Object.freeze({ name: 'Lance', costs: Object.freeze({ metal: 650, nanite: 300, plasma: 100 }), buildSeconds: 90, speed: 120, cargo: 30, fuel: 4, hull: 250, shield: 90, attack: 78 }),
   bastion: Object.freeze({ name: 'Bastion', costs: Object.freeze({ metal: 1200, nanite: 600, plasma: 250 }), buildSeconds: 180, speed: 90, cargo: 100, fuel: 9, hull: 760, shield: 260, attack: 158 }),
-  wayfarer: Object.freeze({ name: 'Wayfarer', costs: Object.freeze({ metal: 900, nanite: 1000, plasma: 400 }), buildSeconds: 210, speed: 100, cargo: 200, fuel: 7, hull: 230, shield: 120, attack: 15 })
+  wayfarer: Object.freeze({ name: 'Wayfarer', costs: Object.freeze({ metal: 900, nanite: 1000, plasma: 400 }), buildSeconds: 210, speed: 100, cargo: 200, fuel: 7, hull: 230, shield: 120, attack: 15 }),
+  // Founds a colony and is used up when it lands (plan item B4).
+  seed_ark: Object.freeze({ name: 'Seed Ark', costs: Object.freeze({ metal: 8000, nanite: 6000, plasma: 2500 }), buildSeconds: 1500, speed: 80, cargo: 0, fuel: 20, hull: 400, shield: 100, attack: 0, civilian: true, requirements: Object.freeze({ slipway: 2 }) })
 });
 
 export const STORE_PRODUCTS = Object.freeze({

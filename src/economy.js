@@ -1,4 +1,5 @@
 import { PLANET_TYPES, STARTING_PLANET } from './catalog.js';
+import { roleProductionMultiplier } from './colony-rules.js';
 
 export const RESOURCE_KEYS = ['metal', 'nanite', 'plasma', 'data'];
 export const RESOURCE_CAPACITY_KEYS = Object.freeze({ metal: 'metal_capacity', nanite: 'nanite_capacity', plasma: 'plasma_capacity', data: 'data_capacity' });
@@ -166,7 +167,7 @@ export function allocateEnergy(levels, energyProduction, priority) {
 /** Hourly output of a level-1 producer before bonuses (plan item B1 raised these for a faster first week). */
 export const PRODUCTION_BASE = Object.freeze({ metal: 320, nanite: 320, plasma: 80 });
 
-export function calcProductionRates({ buildings, planetType, techLevels = {}, activeBonuses = [], planetSlot = 4, starClass = 'G', energyPriority = [] }) {
+export function calcProductionRates({ buildings, planetType, techLevels = {}, activeBonuses = [], planetSlot = 4, starClass = 'G', energyPriority = [], colonyRole = null }) {
   const type = PLANET_TYPES[planetType];
   if (!type) throw new Error('Unknown planet type');
   const levels = Object.fromEntries(buildings.map((b) => [b.building_key, Number(b.level)]));
@@ -182,7 +183,8 @@ export function calcProductionRates({ buildings, planetType, techLevels = {}, ac
   const techBonus = 1 + Math.min(0.30, (techLevels.alloy_science || 0) * 0.02);
   const bonusPercent = activeBonuses.reduce((sum, bonus) => sum + Number(bonus.percent || 0), 0);
   const paidBonus = 1 + Math.min(0.50, bonusPercent);
-  const typeMultiplier = (resource) => (type.bonus === resource ? type.multiplier : 1);
+  // A colony's role (plan item B4) steers its output; the home planet has none.
+  const typeMultiplier = (resource) => (type.bonus === resource ? type.multiplier : 1) * roleProductionMultiplier(colonyRole, resource);
   const curve = (base, level, multiplier = 1) => (level > 0 ? base * level * Math.pow(1.09, level - 1) * multiplier : 0);
   const plasmaMultiplier = plasmaLocationMultiplier(planetSlot, starClass);
   const naniteBase = curve(PRODUCTION_BASE.nanite, naniteLevel, typeMultiplier('nanite'));
