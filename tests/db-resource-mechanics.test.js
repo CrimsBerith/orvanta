@@ -22,7 +22,8 @@ if (!database) {
 
   test('a short grid stops only the lowest building, and the player order decides which', async () => {
     const player = await createPlayer(pool, { prefix: 'grid' });
-    // Energy core 2 gives 44; deep bore 5 and nanite hive 5 draw 20 + 25 = 45.
+    // Energy core 2 gives 44; with the starting Star Siphon removed, deep bore 5 and nanite hive 5 draw 20 + 25 = 45.
+    await pool.query("DELETE FROM buildings WHERE planet_id=$1 AND building_key='star_siphon'", [player.planetId]);
     await setLevel(player.planetId, 'deep_bore', 5);
     await setLevel(player.planetId, 'nanite_hive', 5);
 

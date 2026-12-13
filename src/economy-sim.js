@@ -6,7 +6,7 @@ import {
   calcProductionRates, canAfford, chooseWeightedOutcome, expeditionDuration, expeditionFuel, integrateNaniteStock, missingRequirement, researchCost,
   researchDuration
 } from './economy.js';
-import { NPC_CONTRACTS, evaluateNpcContract } from './npc-contract-catalog.js';
+import { MAX_PVE_FLEET, NPC_CONTRACTS, evaluateNpcContract } from './npc-contract-catalog.js';
 import { calculateFleetTravel } from './combat-engine.js';
 
 /** Resource equivalent (KE) weights from the plan: 1 metal = 1, nanite = 1.5, plasma = 2, data = 3. */
@@ -164,7 +164,7 @@ export const PROFILES = Object.freeze({
     // Trains the three Lances that contracts need first; after that only while a building is under way.
     nextShips: (state) => ((state.levels.slipway || 0) >= 1 && (ownedShips(state, 'lance') < 3 || state.building) ? { key: 'lance', quantity: 1 } : null),
     missions: (state) => (state.ships.lance || 0) >= 3
-      ? ['asterion_pirate_checkpoint', 'helion_raider_intercept'].map((contract) => ({ contract, ships: { lance: state.ships.lance } }))
+      ? ['asterion_pirate_checkpoint', 'helion_raider_intercept'].map((contract) => ({ contract, ships: { lance: Math.min(state.ships.lance, MAX_PVE_FLEET) } }))
       : []
   }),
   architect: Object.freeze({
@@ -224,6 +224,9 @@ function claimOverflow(state) {
   }
 }
 
+/** The waiting key when a bot has no building it can start at all. */
+const STUCK = '(nothing buildable)';
+
 const PRODUCER = Object.freeze({ metal: 'deep_bore', nanite: 'nanite_hive', plasma: 'star_siphon', data: 'memory_core' });
 
 /** Every bot builds the producer of a resource it needs but makes none of, instead of waiting forever. */
@@ -241,11 +244,12 @@ function withSupply(state, key) {
 function tryBuild(state, onlineStep) {
   if (state.building) return;
   const key = withSupply(state, state.profile.nextBuilding(state));
-  if (!key) return;
-  const costs = nextBuildingCost(state, key);
-  if (!canAfford(state.planet, costs)) {
-    if (!state.waiting || state.waiting.key !== key) {
-      state.waiting = { key, since: state.t, onlineSeconds: 0, estimate: estimateWaitSeconds(state.planet, production(state).ratesPerHour, costs) };
+  // With nothing it can build (every next level is locked or bigger than storage), the bot is stuck: that counts as waiting too.
+  const costs = key ? nextBuildingCost(state, key) : null;
+  if (!key || !canAfford(state.planet, costs)) {
+    const waitKey = key || STUCK;
+    if (!state.waiting || state.waiting.key !== waitKey) {
+      state.waiting = { key: waitKey, since: state.t, onlineSeconds: 0, estimate: key ? estimateWaitSeconds(state.planet, production(state).ratesPerHour, costs) : Infinity };
     }
     state.waiting.onlineSeconds += onlineStep;
     return;
@@ -258,6 +262,7 @@ function tryBuild(state, onlineStep) {
   state.totals.buildingValue += resourceValue(costs);
   const level = state.levels[key] || 0;
   const seconds = buildingDuration(BUILDINGS[key].baseSeconds, level, buildingTimeReduction(state.techs));
+  state.day.maxTimerSeconds = Math.max(state.day.maxTimerSeconds, seconds);
   state.building = { key, target: level + 1, completesAt: state.t + seconds };
   state.day.builds += 1;
 }
@@ -271,7 +276,9 @@ function tryResearch(state) {
   if (!canAfford(state.planet, costs)) return;
   spend(state, costs);
   state.totals.researchValue += resourceValue(costs);
-  state.research = { key, target: level + 1, completesAt: state.t + researchDuration(TECHNOLOGIES[key].baseSeconds, level, state.levels.codex || 0) };
+  const seconds = researchDuration(TECHNOLOGIES[key].baseSeconds, level, state.levels.codex || 0);
+  state.day.maxTimerSeconds = Math.max(state.day.maxTimerSeconds, seconds);
+  state.research = { key, target: level + 1, completesAt: state.t + seconds };
 }
 
 function tryShips(state) {
@@ -341,7 +348,7 @@ function act(state, onlineStep) {
 }
 
 function openDay(state, index) {
-  state.day = { day: index + 1, builds: 0, expeditions: 0, contracts: 0, maxWaitSeconds: 0, fullStorageMinutes: 0 };
+  state.day = { day: index + 1, builds: 0, expeditions: 0, contracts: 0, maxWaitSeconds: 0, maxTimerSeconds: 0, fullStorageMinutes: 0 };
 }
 
 function closeDay(state) {
@@ -396,8 +403,10 @@ export function runEconomySimulation({ days = 14, seed = 1 } = {}) {
   const passiveShare = finalScore.passive / activeAverage;
   const firstWeekMaxWait = Math.max(...results.filter((r) => r.schedule === 'active')
     .flatMap((r) => r.days.slice(0, 7).map((day) => day.maxWaitSeconds)));
+  const firstWeekMaxTimer = Math.max(...results.flatMap((r) => r.days.slice(0, 7).map((day) => day.maxTimerSeconds)));
   const checks = [
     { key: 'first_week_wait', label: 'First 7 days: no active wait over 30 min', value: firstWeekMaxWait, pass: firstWeekMaxWait <= TARGETS.firstWeekMaxWaitSeconds },
+    { key: 'first_week_timers', label: 'First 7 days: no build or research over 30 min', value: firstWeekMaxTimer, pass: firstWeekMaxTimer <= TARGETS.firstWeekMaxWaitSeconds },
     { key: 'active_spread', label: 'Warrior, architect and explorer within 15%', value: activeSpread, pass: activeSpread <= TARGETS.activeSpread },
     { key: 'passive_share', label: 'Passive player at 40–60% of active pace', value: passiveShare, pass: passiveShare >= TARGETS.passiveShare[0] && passiveShare <= TARGETS.passiveShare[1] },
     { key: 'invariants', label: 'Stock never negative or over storage', value: results.reduce((sum, r) => sum + r.invariantErrors.length, 0), pass: results.every((r) => r.invariantErrors.length === 0) }
@@ -451,7 +460,7 @@ export function formatSimulationReport(report) {
   }
   lines.push('', 'Plan targets (reported only; not a CI gate yet)');
   for (const check of report.checks) {
-    const value = check.key === 'first_week_wait' ? formatDuration(check.value) : check.key === 'invariants' ? `${check.value} errors` : check.key === 'nanite_growth_cap' ? `${formatNumber(check.value)} over` : `${(check.value * 100).toFixed(1)}%`;
+    const value = ['first_week_wait', 'first_week_timers'].includes(check.key) ? formatDuration(check.value) : check.key === 'invariants' ? `${check.value} errors` : check.key === 'nanite_growth_cap' ? `${formatNumber(check.value)} over` : `${(check.value * 100).toFixed(1)}%`;
     lines.push(`- ${check.pass ? 'PASS' : 'MISS'} ${check.label}: ${value}`);
   }
   return lines.join('\n');

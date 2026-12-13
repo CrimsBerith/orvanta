@@ -1,21 +1,33 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildingCost, buildingDuration, researchCost, calcProductionRates, accrueResources, accrueResourcesWithBonusWindows, canAfford, applyResourceGrant } from '../src/economy.js';
+import { buildingCost, buildingDuration, researchCost, researchDuration, calcProductionRates, accrueResources, accrueResourcesWithBonusWindows, canAfford, applyResourceGrant } from '../src/economy.js';
 
-test('building cost grows by the configured 1.48 factor', () => {
-  const first = buildingCost({ metal: 500, nanite: 200 }, 1);
-  const second = buildingCost({ metal: 500, nanite: 200 }, 2);
-  assert.deepEqual(first, { metal: 500, nanite: 200 });
-  assert.equal(second.metal, 740);
-  assert.equal(second.nanite, 296);
+test('building cost grows by 1.30 per level up to level 10, then by 1.48', () => {
+  const base = { metal: 500, nanite: 200 };
+  assert.deepEqual(buildingCost(base, 1), { metal: 500, nanite: 200 });
+  assert.deepEqual(buildingCost(base, 2), { metal: 650, nanite: 260 });
+  assert.equal(buildingCost(base, 10).metal, Math.ceil(500 * Math.pow(1.3, 9)));
+  assert.equal(buildingCost(base, 11).metal, Math.ceil(500 * Math.pow(1.3, 9) * 1.48));
+  assert.equal(buildingCost(base, 13).metal, Math.ceil(500 * Math.pow(1.3, 9) * Math.pow(1.48, 3)));
 });
 
-test('building and research duration are bounded and grow by level', () => {
+test('research cost grows by 1.35 per level up to level 10, then by 1.55', () => {
+  assert.equal(researchCost({ metal: 100, data: 20 }, 1).metal, 100);
+  assert.equal(researchCost({ metal: 100, data: 20 }, 2).metal, 135);
+  assert.equal(researchCost({ metal: 100 }, 11).metal, Math.ceil(100 * Math.pow(1.35, 9) * 1.55));
+});
+
+test('build and research timers grow gently and stay within 30 minutes below level 10', () => {
   assert.equal(buildingDuration(90, 0), 90);
+  assert.equal(buildingDuration(90, 1), Math.ceil(90 * 1.18));
   assert.ok(buildingDuration(90, 4) > buildingDuration(90, 1));
   assert.ok(buildingDuration(90, 0, 0.9) >= 15);
-  assert.equal(researchCost({ metal: 100, data: 20 }, 1).metal, 100);
-  assert.equal(researchCost({ metal: 100, data: 20 }, 2).metal, 155);
+  for (let level = 0; level < 10; level += 1) {
+    assert.ok(buildingDuration(600, level) <= 1800, `orbital ring from level ${level}`);
+    assert.ok(researchDuration(720, level, 0) <= 1800, `quantum mind from level ${level}`);
+  }
+  assert.ok(buildingDuration(600, 10) > 1800, 'from level 10 on, timers move into hours');
+  assert.equal(buildingDuration(600, 12), Math.ceil(1800 * Math.pow(1.3, 3)));
 });
 
 test('planet specialization changes the matching production rate', () => {

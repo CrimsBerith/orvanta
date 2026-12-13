@@ -87,6 +87,8 @@ npm run sim:economy -- --days 7 --seed 3 --json
 
 Four bots (warrior, architect, explorer and a passive player who logs in twice a day) play the real formulas from `src/economy.js`, the catalog, the NPC contract catalog and the combat engine, with no database. The report shows each bot's score curve, the longest online wait for its next upgrade, end-of-day stock and the plan's balance targets. The targets are reported only; they become a CI gate once the Empire Level exists. Runs are deterministic for a given seed, so a balance change shows up as a different report.
 
+A bot that has nothing it can build (every next level is locked or larger than storage) counts as waiting, so a storage wall shows up as a long wait instead of hiding as zero.
+
 ## Combat matrix
 
 ```bash
@@ -111,6 +113,7 @@ The server writes the events these metrics need to `game_events`: every sign-in 
 - **Nanite:** the hive gives base output, and stock grows 4% per hour on top of it, slowing to nothing at hive capacity (80 hours of the hive's base output). Growth never carries stock past hive capacity and stock never passes storage; base output keeps running at zero stock.
 - **Plasma:** yield scales with orbit (about 1.5x in slot 1 down to 0.6x in slot 8) and star class (O 1.4, B 1.3, A 1.2, F 1.1, G 1.0, K 0.85, M 0.7). Slots 6 to 8 get 5% more metal per slot past 5.
 - **Data:** the Memory Core gives only 2 per level per hour; battles, exploration and missions are the main source.
+- **Early curve:** level-1 producers make 600 metal, 300 nanite and 100 plasma per hour (before bonuses). Building costs grow 1.30 per level up to level 10 and 1.48 after; research 1.35, then 1.55. Build and research timers grow 18% per level and stay within 30 minutes below level 10, then grow 30% (research 40%) per level. Every new planet starts with a level-1 Star Siphon, so a player who spends all their plasma can always make more.
 
 `npm run sim:economy` also checks that nanite growth stays within hive capacity over the simulated days.
 

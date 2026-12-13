@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   accrueResources, allocateEnergy, calcProductionRates, DEFAULT_ENERGY_PRIORITY, HIVE_CAPACITY_HOURS, integrateNaniteStock,
-  normalizeEnergyPriority, outerOrbitMetalMultiplier, plasmaLocationMultiplier
+  normalizeEnergyPriority, outerOrbitMetalMultiplier, plasmaLocationMultiplier, PRODUCTION_BASE
 } from '../src/economy.js';
 
 const rows = (levels) => Object.entries(levels).map(([building_key, level]) => ({ building_key, level }));
@@ -77,7 +77,7 @@ test('the Memory Core gives only a small linear data base', () => {
 
 test('the hive sets nanite growth; a stopped or missing hive grows nothing', () => {
   const running = production({ energy_core: 2, nanite_hive: 1 });
-  assert.deepEqual(running.naniteGrowth, { ratePerHour: 0.04, hiveCapacity: 12 * HIVE_CAPACITY_HOURS });
+  assert.deepEqual(running.naniteGrowth, { ratePerHour: 0.04, hiveCapacity: PRODUCTION_BASE.nanite * HIVE_CAPACITY_HOURS });
   assert.equal(production({ energy_core: 2 }).naniteGrowth, null);
   assert.equal(production({ energy_core: 0, nanite_hive: 1 }).naniteGrowth, null);
 });

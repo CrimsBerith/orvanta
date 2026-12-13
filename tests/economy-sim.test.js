@@ -41,7 +41,7 @@ test('wait estimate uses the slowest missing resource and spots costs that can n
 
 test('shared rules keep the values the game used before they moved into economy.js', () => {
   assert.equal(researchDuration(240, 0, 1), Math.max(30, Math.ceil(240 / 1.1)));
-  assert.equal(researchDuration(720, 3, 4), Math.max(30, Math.ceil(720 * Math.pow(1.4, 3) / 1.4)));
+  assert.equal(researchDuration(720, 3, 4), Math.max(30, Math.ceil(720 * Math.pow(1.18, 3) / 1.4)));
   assert.equal(expeditionFuel('resource_survey', 2), 80);
   assert.equal(expeditionFuel('anomaly_research', 1), 80);
   assert.equal(expeditionDuration(90, 'spark', 1), 90);
