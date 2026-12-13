@@ -16,6 +16,8 @@ import { processDueSalvageMissions, expireWreckageFields } from './wreckage.js';
 import { processDueAllianceDefenseDeployments } from './alliance-defense.js';
 import { processDueColonyMissions, processDueRoleChanges } from './colonies.js';
 import { processDueChainLegs } from './discovery-chains-db.js';
+import { equippedArtifactBonuses } from './artifacts-db.js';
+import { increaseByBonus } from './artifacts.js';
 import { processDueSectorOperations, processDueMegaProjects, rotateSeasonsIfDue } from './sectors.js';
 import { createFailureCollector } from './savepoint.js';
 import { assertWorldInvariants, invariantChecksEnabled } from './invariants.js';
@@ -145,7 +147,9 @@ async function resolveExpedition(client, mission) {
   if (!definition) return;
   const picked = chooseWeightedOutcome(mission.seed, definition.outcomes);
   // Far Listening (plan item B6) brings back more from every expedition.
-  const outcome = { ...picked, reward: scaleExpeditionReward(picked.reward, await empireTechLevels(client, mission.empire_id)) };
+  // The Atlas Shard artifact (plan item D3) adds to that when it is equipped.
+  const scaled = scaleExpeditionReward(picked.reward, await empireTechLevels(client, mission.empire_id));
+  const outcome = { ...picked, reward: increaseByBonus(scaled, (await equippedArtifactBonuses(client, mission.empire_id)).expedition_reward) };
   // Settle production before adding the reward so storage caps are checked against current stock.
   const planet = (await lockAndSettlePlanetUntil(client, mission.planet_id))?.planet;
   if (!planet) return;

@@ -22,6 +22,8 @@ import { HttpError } from './errors.js';
 import { welcomeTransmission } from './npc-policy.js';
 import { withoutSecretFields } from './public-rows.js';
 import { uuidField } from './validation.js';
+import { equippedArtifactBonuses } from './artifacts-db.js';
+import { reduceByBonus } from './artifacts.js';
 
 const MAX_PLANETS_PER_SYSTEM = 8;
 const FALLBACK_SPAWN_ATTEMPTS = 20;
@@ -320,8 +322,12 @@ export async function startBuilding(userId, planetIdInput, buildingKey) {
     const costs = buildingCost(definition.base, targetLevel);
     if (!canAfford(planet, costs)) throw new HttpError(409, 'INSUFFICIENT_RESOURCES', 'Not enough resources.', { costs });
     const reduction = buildingTimeReduction(techs);
-    // The first-ten-minutes guide (plan item C3) shortens the one build it asks for.
-    const seconds = applyGuideCap(buildingDuration(definition.baseSeconds, currentLevel, reduction), await guideTimerCap(client, planet.empire_id, 'building', buildingKey));
+    const artifacts = await equippedArtifactBonuses(client, planet.empire_id);
+    // Artifacts (plan item D3) shorten it; the first-ten-minutes guide (plan item C3) caps the one build it asks for.
+    const seconds = applyGuideCap(
+      reduceByBonus(buildingDuration(definition.baseSeconds, currentLevel, reduction), artifacts.building_time),
+      await guideTimerCap(client, planet.empire_id, 'building', buildingKey)
+    );
     await client.query(
       `UPDATE planets SET metal=metal-$2, nanite=nanite-$3, plasma=plasma-$4, data=data-$5 WHERE id=$1`,
       [planetId, costs.metal || 0, costs.nanite || 0, costs.plasma || 0, costs.data || 0]
@@ -403,6 +409,7 @@ export async function startResearch(userId, planetIdInput, technologyKey) {
     const labLevel = levels.codex || 0;
     let durationSeconds = researchDuration(definition.baseSeconds, currentLevel, labLevel, techs);
     if (await hasPlanetMegaBonus(client, userId, planetId, 'research_array')) durationSeconds = applyMegaSpeedup(durationSeconds, 'research_array', 30);
+    durationSeconds = reduceByBonus(durationSeconds, (await equippedArtifactBonuses(client, empire.id)).research_time);
     durationSeconds = applyGuideCap(durationSeconds, await guideTimerCap(client, empire.id, 'research'));
     await client.query(
       `UPDATE planets SET metal=metal-$2, nanite=nanite-$3, plasma=plasma-$4, data=data-$5 WHERE id=$1`,
@@ -477,12 +484,16 @@ export async function startExpedition(userId, planetIdInput, missionType, destin
     const inv = await client.query('SELECT quantity FROM ship_inventory WHERE empire_id=$1 AND planet_id=$2 AND ship_key=$3 FOR UPDATE', [planet.rows[0].empire_id, planetId, shipKey]);
     if (!inv.rowCount || Number(inv.rows[0].quantity) < shipCount) throw new HttpError(409, 'INSUFFICIENT_SHIPS', 'Not enough exploration ships.');
     const techs = await empireTechLevels(client, planet.rows[0].empire_id);
-    const fuel = expeditionFuel(missionType, shipCount, techs);
+    const artifacts = await equippedArtifactBonuses(client, planet.rows[0].empire_id);
+    const fuel = reduceByBonus(expeditionFuel(missionType, shipCount, techs), artifacts.expedition_fuel);
     if (Number(settled.plasma) < fuel) throw new HttpError(409, 'INSUFFICIENT_FUEL', 'Not enough plasma for this expedition.', { fuel });
     await client.query('UPDATE ship_inventory SET quantity=quantity-$4,updated_at=now() WHERE empire_id=$1 AND planet_id=$2 AND ship_key=$3', [planet.rows[0].empire_id, planetId, shipKey, shipCount]);
     await client.query('UPDATE planets SET plasma=plasma-$2 WHERE id=$1', [planetId, fuel]);
     const seed = randomInt(1, 2_000_000_000);
-    const durationSeconds = applyGuideCap(expeditionDuration(mission.seconds, shipKey, shipCount, techs), await guideTimerCap(client, planet.rows[0].empire_id, 'expedition'));
+    const durationSeconds = applyGuideCap(
+      reduceByBonus(expeditionDuration(mission.seconds, shipKey, shipCount, techs), artifacts.expedition_time),
+      await guideTimerCap(client, planet.rows[0].empire_id, 'expedition')
+    );
     const expedition = await client.query(
       `INSERT INTO expeditions(empire_id,planet_id,mission_type,destination_code,ship_key,ship_count,seed,completes_at)
        VALUES($1,$2,$3,$4,$5,$6,$7,now()+($8 * interval '1 second')) RETURNING *`,

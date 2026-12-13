@@ -5,6 +5,7 @@ import { calculateEscrowRefund, npcPaymentCredit } from './npc-market-policy.js'
 import { NPC_PRESENTATION_LABEL } from './npc-roster.js';
 import { adjustNpcRelation, npcTier } from './npc-reputation-db.js';
 import { discountedAmount } from './npc-reputation.js';
+import { equippedArtifactBonuses } from './artifacts-db.js';
 
 async function writeNpcEvent(client, empireId, eventType, headline, narrative, metadata = {}) {
   await client.query(
@@ -215,9 +216,11 @@ export async function acceptNpcMarketOffer(userId, offerId, quantity, idempotenc
     const receiveAmount = Number(offer.give_amount) * quantity;
     // Plan item D2: the seller's reputation tier lowers the price; it is rounded up per lot, so the board's price is the
     // price paid and a lot never turns free.
+    // Plan item D3: an equipped Helion Ledger takes a little more off, on top of the tier discount.
     const standing = await npcTier(client, playerEmpireId, offer.npc_empire_id);
+    const discount = standing.marketDiscount + (await equippedArtifactBonuses(client, playerEmpireId)).market_price;
     const listPrice = Number(offer.want_amount) * quantity;
-    const payAmount = discountedAmount(offer.want_amount, standing.marketDiscount) * quantity;
+    const payAmount = discountedAmount(offer.want_amount, discount) * quantity;
     const giveKey = offer.give_resource;
     const payKey = offer.want_resource;
     if (Number(buyer[payKey]) < payAmount) {
@@ -252,7 +255,7 @@ export async function acceptNpcMarketOffer(userId, offerId, quantity, idempotenc
     await client.query(
       `INSERT INTO audit_events(user_id,event_type,entity_type,entity_id,metadata)
        VALUES($1,'market.npc_trade','market_offer',$2,$3::jsonb)`,
-      [userId, offer.id, JSON.stringify({ quantity, gaveResource: payKey, gaveAmount: payAmount, listPrice, reputationTier: standing.tier, receivedResource: giveKey, receivedAmount: receiveAmount })]
+      [userId, offer.id, JSON.stringify({ quantity, gaveResource: payKey, gaveAmount: payAmount, listPrice, reputationTier: standing.tier, discount, receivedResource: giveKey, receivedAmount: receiveAmount })]
     );
     return { replayed: false, receipt: receipt.rows[0], balance: { [payKey]: Number(buyer[payKey]) - payAmount, [giveKey]: Number(buyer[giveKey]) + receiveAmount } };
   });

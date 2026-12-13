@@ -31,6 +31,7 @@ async function renderChains(){
     document.querySelectorAll('[data-chain-dispatch]').forEach(b=>b.onclick=()=>chainAction(b.dataset.chainDispatch,'dispatch',{planetId:home().id,shipKey:'spark'}));
     document.querySelectorAll('[data-chain-choose]').forEach(b=>b.onclick=()=>chainAction(b.dataset.chainChoose,'choose',{planetId:home().id,choice:b.dataset.choice}));
   }catch(error){toast(error.message,true)}
+  await renderArtifacts();
 }
 async function chainAction(key,action,body){
   try{
@@ -39,5 +40,31 @@ async function chainAction(key,action,body){
     if(action==='dispatch')toast(`Scout sent · back in ${chainMinutes(result.seconds)}`);
     if(action==='choose')toast(result.result.finale?`Chain complete · ${result.result.artifact.name} found`:result.result.text);
     await refresh();await renderChains();
+  }catch(error){toast(error.message,true)}
+}
+
+// Artifacts (plan item D3): a finished chain's artifact can be equipped, three at most.
+function artifactCard(a,full){
+  const tag=a.equipped?'EQUIPPED':(a.found?'FOUND':'NOT FOUND');
+  let action=`<p class="small muted">Finish ${esc(a.chainTitle)} to find it.</p>`;
+  if(a.equipped)action=`<button data-artifact-unequip="${esc(a.key)}">Take off</button>`;
+  else if(a.found)action=full?'<p class="small muted">All slots are in use. Take one off first.</p>':`<button data-artifact-equip="${esc(a.key)}">Equip</button>`;
+  return `<article class="card" data-artifact-card="${esc(a.key)}"><div class="row"><h3>${esc(a.name)}</h3><span class="tag">${tag}</span></div><p class="small gold">${esc(a.effect)}</p>${action}</article>`;
+}
+async function renderArtifacts(){
+  try{
+    const result=await api('/api/artifacts');
+    const full=result.equippedCount>=result.maxEquipped;
+    $('artifactCount').textContent=`${result.equippedCount} / ${result.maxEquipped} equipped`;
+    $('artifactList').innerHTML=(result.artifacts||[]).map(a=>artifactCard(a,full)).join('');
+    document.querySelectorAll('[data-artifact-equip]').forEach(b=>b.onclick=()=>artifactAction(b.dataset.artifactEquip,'equip'));
+    document.querySelectorAll('[data-artifact-unequip]').forEach(b=>b.onclick=()=>artifactAction(b.dataset.artifactUnequip,'unequip'));
+  }catch(error){toast(error.message,true)}
+}
+async function artifactAction(key,action){
+  try{
+    await api(`/api/artifacts/${encodeURIComponent(key)}/${action}`,{method:'POST',body:'{}'});
+    toast(action==='equip'?'Artifact equipped.':'Artifact taken off.');
+    await renderArtifacts();
   }catch(error){toast(error.message,true)}
 }
