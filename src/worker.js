@@ -15,6 +15,7 @@ import { processDueDefenseJobs } from './defense.js';
 import { processDueSalvageMissions, expireWreckageFields } from './wreckage.js';
 import { processDueAllianceDefenseDeployments } from './alliance-defense.js';
 import { processDueColonyMissions, processDueRoleChanges } from './colonies.js';
+import { processDueChainLegs } from './discovery-chains-db.js';
 import { processDueSectorOperations, processDueMegaProjects, rotateSeasonsIfDue } from './sectors.js';
 import { createFailureCollector } from './savepoint.js';
 import { assertWorldInvariants, invariantChecksEnabled } from './invariants.js';
@@ -222,6 +223,7 @@ export async function runWorkerCycle(workerId = 'orvanta-worker', { logger = con
       ['ships', () => processShips(client, guard)],
       ['expeditions', () => processExpeditions(client, guard)],
       ['colonies', () => processDueColonyMissions(client, guard)],
+      ['chain_legs', () => processDueChainLegs(client, guard)],
       ['role_changes', () => processDueRoleChanges(client, guard)],
       ['planet_economy', () => accruePlanets(client, guard)],
       ['npc_market', () => processNpcMarketMaintenance(client)],

@@ -19,6 +19,7 @@ import { resolveClientIp } from './client-ip.js';
 import { launchColony, setColonyRole } from './colonies.js';
 import { claimTask, getTaskBoard } from './tasks.js';
 import { claimGuideStep, getGuide, skipGuide } from './guide-progress.js';
+import { chooseChainStep, dispatchChainLeg, listChains, startChain } from './discovery-chains-db.js';
 import { acknowledgeReturnReport } from './return-report-db.js';
 import { cancelBuildingJob, createEmpire, getEmpireSnapshot, setEnergyPriority, startBuilding, startResearch, startShipJob, startExpedition, listExpeditionRewardClaims, claimExpeditionReward, listStoreCatalog, getWallet } from './game.js';
 import { purchaseStoreProduct, simulateTopup, createCheckoutOrder } from './store.js';
@@ -609,6 +610,18 @@ async function handleApi(req, res, url) {
   if (method === 'POST' && path === '/api/return-report/seen') {
     await rateLimit(req, 'return-report-seen', 30, 60_000);
     return sendJson(res, 200, await acknowledgeReturnReport(user.id));
+  }
+  if (method === 'GET' && path === '/api/chains') {
+    return sendJson(res, 200, await listChains(user.id));
+  }
+  const chainMatch = path.match(/^\/api\/chains\/([a-z_]{2,40})\/(start|dispatch|choose)$/);
+  if (method === 'POST' && chainMatch) {
+    await rateLimit(req, 'chain-action', 30, 60_000);
+    const body = await readJson(req);
+    const [, chainKey, action] = chainMatch;
+    if (action === 'start') return sendJson(res, 201, await startChain(user.id, chainKey));
+    if (action === 'dispatch') return sendJson(res, 200, await dispatchChainLeg(user.id, chainKey, body.planetId, body.shipKey));
+    return sendJson(res, 200, await chooseChainStep(user.id, chainKey, body.choice, body.planetId));
   }
   if (method === 'GET' && path === '/api/guide') {
     return sendJson(res, 200, { guide: await getGuide(user.id) });
