@@ -14,6 +14,8 @@ if (!database) {
   const { runWorkerCycle } = await import('../src/worker.js');
   const { EXPEDITION_TYPES } = await import('../src/catalog.js');
   const { scaleExpeditionReward } = await import('../src/research-tree.js');
+  const { planetBaseRates } = await import('../src/game.js');
+  const { productionReward } = await import('../src/production-rewards.js');
   const { assertWorldInvariants } = await import('../src/invariants.js');
   const quiet = { error() {} };
 
@@ -35,8 +37,11 @@ if (!database) {
     await runWorkerCycle('tree-worker', { logger: quiet });
     const outcome = (await pool.query('SELECT status,outcome FROM expeditions WHERE id=$1', [started.expedition.id])).rows[0];
     assert.equal(outcome.status, 'completed');
-    const catalogReward = EXPEDITION_TYPES.resource_survey.outcomes.find((item) => item.key === outcome.outcome.key).reward;
-    assert.deepEqual(outcome.outcome.reward, scaleExpeditionReward(catalogReward, techs));
+    const definition = EXPEDITION_TYPES.resource_survey;
+    const picked = definition.outcomes.find((item) => item.key === outcome.outcome.key);
+    const planet = (await pool.query('SELECT * FROM planets WHERE id=$1', [player.planetId])).rows[0];
+    const base = productionReward(picked.reward, picked.hours, await planetBaseRates(pool, planet), definition.seconds);
+    assert.deepEqual(outcome.outcome.reward, scaleExpeditionReward(base, techs));
     await assertWorldInvariants(pool);
   });
 }

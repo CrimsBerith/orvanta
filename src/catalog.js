@@ -67,24 +67,26 @@ export const TOPUP_PACKAGES = Object.freeze({
   dominion: { name: 'Dominion Pack', orbits: 1250, priceLabel: '399.90 TRY (illustrative)', provider: 'SIMULATED' }
 });
 
+// Plan item D4: an outcome pays `hours` (1.5 to 3) times the planet's output over the mission's seconds; `reward` sets
+// the mix of resources and the least it pays (src/production-rewards.js).
 export const EXPEDITION_TYPES = Object.freeze({
   resource_survey: { label: 'Resource Survey', seconds: 90, outcomes: [
-    { key: 'nanite_cache', weight: 40, reward: { nanite: 320, data: 20 }, narrative: 'A mineral-rich asteroid cluster was mapped.' },
-    { key: 'plasma_pocket', weight: 25, reward: { plasma: 260, data: 15 }, narrative: 'A stable plasma pocket was identified.' },
-    { key: 'empty_scan', weight: 20, reward: { data: 45 }, narrative: 'No harvestable deposit, but useful sensor data was recovered.' },
-    { key: 'old_probe', weight: 15, reward: { metal: 180, data: 90 }, narrative: 'An old probe was recovered with intact survey logs.' }
+    { key: 'nanite_cache', weight: 40, hours: 2, reward: { nanite: 320, data: 20 }, narrative: 'A mineral-rich asteroid cluster was mapped.' },
+    { key: 'plasma_pocket', weight: 25, hours: 2, reward: { plasma: 260, data: 15 }, narrative: 'A stable plasma pocket was identified.' },
+    { key: 'empty_scan', weight: 20, hours: 1.5, reward: { data: 45 }, narrative: 'No harvestable deposit, but useful sensor data was recovered.' },
+    { key: 'old_probe', weight: 15, hours: 2.5, reward: { metal: 180, data: 90 }, narrative: 'An old probe was recovered with intact survey logs.' }
   ] },
   deep_space_exploration: { label: 'Deep Space Exploration', seconds: 180, outcomes: [
-    { key: 'unknown_signal', weight: 35, reward: { data: 180, nanite: 120 }, narrative: 'An unknown repeating signal was recorded. A discovery chain may be available.' },
-    { key: 'derelict', weight: 20, reward: { metal: 450, nanite: 180 }, narrative: 'A derelict transport was salvaged.' },
-    { key: 'ancient_trace', weight: 10, reward: { data: 320, plasma: 120 }, narrative: 'An ancient structure was found. The archive has been updated.' },
-    { key: 'hazard', weight: 15, reward: { data: 60 }, narrative: 'A radiation field forced an early return. Sensor data was preserved.' },
-    { key: 'quiet_region', weight: 20, reward: { data: 100 }, narrative: 'The region was charted and marked as navigable.' }
+    { key: 'unknown_signal', weight: 35, hours: 2.5, reward: { data: 180, nanite: 120 }, narrative: 'An unknown repeating signal was recorded. A discovery chain may be available.' },
+    { key: 'derelict', weight: 20, hours: 2.5, reward: { metal: 450, nanite: 180 }, narrative: 'A derelict transport was salvaged.' },
+    { key: 'ancient_trace', weight: 10, hours: 3, reward: { data: 320, plasma: 120 }, narrative: 'An ancient structure was found. The archive has been updated.' },
+    { key: 'hazard', weight: 15, hours: 1.5, reward: { data: 60 }, narrative: 'A radiation field forced an early return. Sensor data was preserved.' },
+    { key: 'quiet_region', weight: 20, hours: 1.5, reward: { data: 100 }, narrative: 'The region was charted and marked as navigable.' }
   ] },
   anomaly_research: { label: 'Anomaly Research', seconds: 240, outcomes: [
-    { key: 'stable_anomaly', weight: 20, reward: { data: 450, plasma: 180 }, narrative: 'A stable anomaly was measured. Quantum research data recovered.' },
-    { key: 'unstable_anomaly', weight: 25, reward: { data: 220 }, narrative: 'The anomaly destabilized; the fleet withdrew with partial readings.' },
-    { key: 'exotic_trace', weight: 10, reward: { data: 280, nanite: 100 }, narrative: 'An exotic matter trace was detected and recorded for later study.' },
-    { key: 'empty_anomaly', weight: 45, reward: { data: 130 }, narrative: 'No stable phenomenon was confirmed, but the survey improved local charts.' }
+    { key: 'stable_anomaly', weight: 20, hours: 3, reward: { data: 450, plasma: 180 }, narrative: 'A stable anomaly was measured. Quantum research data recovered.' },
+    { key: 'unstable_anomaly', weight: 25, hours: 2, reward: { data: 220 }, narrative: 'The anomaly destabilized; the fleet withdrew with partial readings.' },
+    { key: 'exotic_trace', weight: 10, hours: 3, reward: { data: 280, nanite: 100 }, narrative: 'An exotic matter trace was detected and recorded for later study.' },
+    { key: 'empty_anomaly', weight: 45, hours: 1.5, reward: { data: 130 }, narrative: 'No stable phenomenon was confirmed, but the survey improved local charts.' }
   ] }
 });

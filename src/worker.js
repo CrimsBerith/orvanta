@@ -18,6 +18,7 @@ import { processDueColonyMissions, processDueRoleChanges } from './colonies.js';
 import { processDueChainLegs } from './discovery-chains-db.js';
 import { equippedArtifactBonuses } from './artifacts-db.js';
 import { increaseByBonus } from './artifacts.js';
+import { productionReward } from './production-rewards.js';
 import { processDueSectorOperations, processDueMegaProjects, rotateSeasonsIfDue } from './sectors.js';
 import { createFailureCollector } from './savepoint.js';
 import { assertWorldInvariants, invariantChecksEnabled } from './invariants.js';
@@ -146,13 +147,15 @@ async function resolveExpedition(client, mission) {
   const definition = EXPEDITION_TYPES[mission.mission_type];
   if (!definition) return;
   const picked = chooseWeightedOutcome(mission.seed, definition.outcomes);
-  // Far Listening (plan item B6) brings back more from every expedition.
-  // The Atlas Shard artifact (plan item D3) adds to that when it is equipped.
-  const scaled = scaleExpeditionReward(picked.reward, await empireTechLevels(client, mission.empire_id));
-  const outcome = { ...picked, reward: increaseByBonus(scaled, (await equippedArtifactBonuses(client, mission.empire_id)).expedition_reward) };
   // Settle production before adding the reward so storage caps are checked against current stock.
-  const planet = (await lockAndSettlePlanetUntil(client, mission.planet_id))?.planet;
+  const settled = await lockAndSettlePlanetUntil(client, mission.planet_id);
+  const planet = settled?.planet;
   if (!planet) return;
+  // Plan item D4: the outcome pays a multiple of this planet's output (without paid boosts) over the mission's time.
+  // Far Listening (plan item B6) brings back more from every expedition, and an equipped Atlas Shard (D3) more again.
+  const base = productionReward(picked.reward, picked.hours, settled.baseProduction.ratesPerHour, definition.seconds);
+  const scaled = scaleExpeditionReward(base, await empireTechLevels(client, mission.empire_id));
+  const outcome = { ...picked, reward: increaseByBonus(scaled, (await equippedArtifactBonuses(client, mission.empire_id)).expedition_reward) };
   const applied = applyResourceGrant(planet, outcome.reward);
   const overflowTotal = Object.values(applied.overflow).reduce((sum, value) => sum + value, 0);
   await client.query(

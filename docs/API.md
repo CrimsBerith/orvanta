@@ -35,7 +35,7 @@ All JSON routes are same-origin. Authentication uses the `orvanta_session` HttpO
 - `POST /api/planets/:planetId/ship-jobs` — `{ shipKey, quantity }`.
 - `POST /api/planets/:planetId/energy-priority` — `{ order }`: the energy grid order, a list of grid buildings (deep_bore, nanite_hive, star_siphon, memory_core). Buildings left out follow in default order. When power is short, the lowest ones stop.
 - `POST /api/research` — `{ planetId, technologyKey }`. Keys: `alloy_science`, `plasma_containment`, `quantum_mind`, `drydock_doctrine`, `star_atlas`, `far_listening`, `overseer_ai`; their branches and effects are in `src/research-tree.js`.
-- `POST /api/expeditions` — `{ planetId, missionType, destinationCode, shipKey?, shipCount? }`.
+- `POST /api/expeditions` — `{ planetId, missionType, destinationCode, shipKey?, shipCount? }`. The outcome's reward is 1.5 to 3 times the planet's output over the flight time, never below the catalog reward.
 - `GET /api/galaxy/nearby?radius=12` — visible player empires and the three starter NPC neighbors.
 - `GET /api/galaxy/players` — nearby public player empires; includes username and display name, never account credentials.
 - `GET /api/galaxy/npcs` — the three visible fixed scripted NPC neighbors only.
@@ -201,7 +201,7 @@ A player can keep at most three active support deployments and send at most 100 
 
 NPC PvE contracts are authored, repeatable missions offered by exactly three starter NPCs: Asterion Compact, Helion Exchange and Veyra Survey Union. They are fixed scripts and server-side deterministic rules. No external AI, LLM or autonomous NPC planner is connected.
 
-- `GET /api/npc/contracts` — returns the nine contract definitions (each with `minTier`, `tierLocked` and `requiredTierName`), enabled NPC status, travel estimate, remaining daily launches, active count, recent missions and `reputation` (one entry per starter NPC).
+- `GET /api/npc/contracts` — returns the nine contract definitions (each with `minTier`, `tierLocked`, `requiredTierName`, `rewardHours`, and `rewards` estimated from the home planet's production), enabled NPC status, travel estimate, remaining daily launches, active count, recent missions and `reputation` (one entry per starter NPC).
 - `GET /api/npc/reputation` — `{ tiers, npcs }`: the five tiers and, per starter NPC, `score`, `tier`, `tierName`, `nextTier`, `progress` (0–1), `marketDiscount`, `extraDailyRuns` and `modulePlan` (`unlocked` once tier 5 was reached). A launch below the contract's tier fails with `403 NPC_TIER_LOCKED`; NPC market lots list `yourPrice` after the discount, which is what an accepted lot charges.
 - `POST /api/npc/contracts/:contractKey/launch` — requires `Idempotency-Key`; body:
 
@@ -212,7 +212,7 @@ NPC PvE contracts are authored, repeatable missions offered by exactly three sta
 }
 ```
 
-  The server validates the contract's minimum fleet and the 100-ship PvE cap, reserves ships from the origin planet, charges round-trip plasma fuel, stores a server seed and schedules the mission. A repeated idempotency key with the same payload returns the original mission; a different payload returns `409 IDEMPOTENCY_CONFLICT`.
+  The server validates the contract's minimum fleet and the 100-ship PvE cap, reserves ships from the origin planet, charges round-trip plasma fuel, stores a server seed and schedules the mission. The full-success reward is fixed at launch from the origin planet's production (`rewardHours` times its output over the contract's operation time, never below the catalog reward) and returned as `rewards`. A repeated idempotency key with the same payload returns the original mission; a different payload returns `409 IDEMPOTENCY_CONFLICT`.
 - `GET /api/npc/contracts/missions?limit=30` — active and recent missions belonging to the player.
 - `GET /api/npc/contracts/missions/:missionId` — one mission belonging to the current player.
 - `GET /api/npc/contracts/reward-claims` — reward overflow awaiting collection.

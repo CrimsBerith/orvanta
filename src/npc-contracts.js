@@ -2,11 +2,12 @@ import { createHash, randomInt } from 'node:crypto';
 import { pool, withTransaction } from './db.js';
 import { HttpError } from './errors.js';
 import { COMBAT_SHIPS, calculateFleetTravel } from './combat-engine.js';
-import { NPC_CONTRACTS, contractMinTier, evaluateNpcContract, getNpcContractDefinitions, validateContractFleet } from './npc-contract-catalog.js';
+import { NPC_CONTRACTS, contractMinTier, contractSeconds, evaluateNpcContract, getNpcContractDefinitions, validateContractFleet } from './npc-contract-catalog.js';
+import { productionReward } from './production-rewards.js';
 import { applyResourceGrant } from './economy.js';
 import { adjustNpcRelation, npcTier, reputationByHandle } from './npc-reputation-db.js';
 import { REPUTATION_TIERS } from './npc-reputation.js';
-import { claimResourceGrant, settlePlanetEconomy } from './game.js';
+import { claimResourceGrant, planetBaseRates, settlePlanetEconomy } from './game.js';
 import { withoutSecretFields } from './public-rows.js';
 import { calculateWreckageFromLosses } from './wreckage-engine.js';
 import { createWreckageField } from './wreckage.js';
@@ -61,6 +62,9 @@ export async function getNpcContractBoard(userId) {
   );
   const npcMap = new Map(npcs.rows.map((npc) => [npc.handle, npc]));
   const reputation = await reputationByHandle(pool, current.empire_id);
+  // Plan item D4: each contract shows what it would pay from the home planet now; the price is set at launch.
+  const homePlanet = await pool.query('SELECT * FROM planets WHERE id=$1', [current.planet_id]);
+  const homeRates = await planetBaseRates(pool, homePlanet.rows[0]);
   const usageMap = new Map(usage.rows.map((row) => [row.contract_key, Number(row.used)]));
   const activeCount = active.rows.filter((row) => row.status === 'active').length;
   const definitions = getNpcContractDefinitions().map((contract) => {
@@ -72,6 +76,7 @@ export async function getNpcContractBoard(userId) {
     const tierLocked = tier < contract.minTier;
     return {
       ...contract,
+      rewards: productionReward(contract.rewards, contract.rewardHours, homeRates, contractSeconds(contract)),
       estimatedDurationSeconds: (() => { const travel = calculateFleetTravel(contract.distance, contract.minimumShips); return travel.flightSeconds * 2 + contract.operationSeconds; })(),
       npcEmpireId: npc?.npc_empire_id || null,
       npcTagline: npc?.tagline || '',
@@ -153,6 +158,8 @@ export async function startNpcContract(userId, contractKey, input, idempotencyHe
     if (!planetResult.rowCount) throw new HttpError(404, 'PLANET_NOT_FOUND', 'Origin planet not found in your empire.');
     const settled = await settlePlanetEconomy(client, planetResult.rows[0]);
     const planet = settled.planet;
+    // Plan item D4: the reward is priced on this planet's output when the fleet leaves, and kept with the mission.
+    const rewards = productionReward(contract.rewards, contract.rewardHours, settled.baseProduction.ratesPerHour, contractSeconds(contract));
     const inventory = await client.query(
       `SELECT ship_key,quantity FROM ship_inventory
         WHERE empire_id=$1 AND planet_id=$2 AND ship_key=ANY($3::text[]) FOR UPDATE`,
@@ -176,7 +183,7 @@ export async function startNpcContract(userId, contractKey, input, idempotencyHe
       ) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,$10::jsonb,$11::jsonb,$12,$13,$14,$15,now()+($16 * interval '1 second'),$17,$18)
       RETURNING *`,
       [userId, empire.id, npcResult.rows[0].npc_empire_id, contract.npcHandle, planetId, contract.key, contract.title, contract.category,
-        JSON.stringify(validated.manifest), JSON.stringify(contract.enemyShips), JSON.stringify(contract.rewards), fuelCost,
+        JSON.stringify(validated.manifest), JSON.stringify(contract.enemyShips), JSON.stringify(rewards), fuelCost,
         contract.distance, travel.flightSeconds, seed, durationSeconds, idempotencyKey, requestHash]
     );
     await client.query(
@@ -184,7 +191,7 @@ export async function startNpcContract(userId, contractKey, input, idempotencyHe
        VALUES($1,'npc.contract.started','npc_pve_mission',$2,$3::jsonb)`,
       [userId, mission.rows[0].id, JSON.stringify({ contractKey, npcHandle: contract.npcHandle, ships: validated.manifest, fuelCost, durationSeconds })]
     );
-    return { replayed: false, mission: withoutSecretFields(mission.rows[0]), durationSeconds, fuelCost, shipsReserved: validated.manifest };
+    return { replayed: false, mission: withoutSecretFields(mission.rows[0]), durationSeconds, fuelCost, rewards, shipsReserved: validated.manifest };
   });
 }
 

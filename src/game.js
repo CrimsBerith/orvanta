@@ -39,6 +39,17 @@ async function planetStarClass(client, planet) {
   return result.rows[0]?.star_class || 'G';
 }
 
+/** What calcProductionRates needs to know about a planet, apart from paid boosts. */
+async function productionInputs(client, planet) {
+  const buildingRows = await client.query('SELECT building_key, level FROM buildings WHERE planet_id = $1', [planet.id]);
+  const techLevels = await empireTechLevels(client, planet.empire_id);
+  const starClass = await planetStarClass(client, planet);
+  return {
+    buildings: buildingRows.rows, planetType: planet.planet_type, techLevels,
+    planetSlot: planet.planet_slot, starClass, energyPriority: planet.energy_priority, colonyRole: planet.colony_role || null, population: Number(planet.population)
+  };
+}
+
 /**
  * Brings a planet's stored resources up to date. Call it, with the planet row locked, before anything that
  * spends, grants or changes production (building or technology levels); otherwise the next settlement would
@@ -46,17 +57,13 @@ async function planetStarClass(client, planet) {
  * past now), for example a construction job's completion time.
  */
 export async function settlePlanetEconomy(client, planet, { until } = {}) {
-  const buildingRows = await client.query('SELECT building_key, level FROM buildings WHERE planet_id = $1', [planet.id]);
-  const techRows = await client.query('SELECT technology_key, level FROM technologies WHERE empire_id = $1', [planet.empire_id]);
+  const inputs = await productionInputs(client, planet);
   const bonusRows = await client.query(`SELECT (metadata->>'percent')::numeric AS percent, starts_at, expires_at FROM entitlements
     WHERE user_id = (SELECT user_id FROM empires WHERE id = $1)
     AND entitlement_key IN ('industrial_overdrive','frontier_membership')
     AND starts_at < now() AND (expires_at IS NULL OR expires_at > $2)`, [planet.empire_id, planet.last_economy_at]);
-  const techLevels = Object.fromEntries(techRows.rows.map((row) => [row.technology_key, Number(row.level)]));
-  const starClass = await planetStarClass(client, planet);
-  const location = { planetSlot: planet.planet_slot, starClass, energyPriority: planet.energy_priority, colonyRole: planet.colony_role || null, population: Number(planet.population) };
   // Calculate base production once; bonus time windows are applied only to the intervals they cover.
-  const baseProduction = calcProductionRates({ buildings: buildingRows.rows, planetType: planet.planet_type, techLevels, activeBonuses: [], ...location });
+  const baseProduction = calcProductionRates({ ...inputs, activeBonuses: [] });
   const realNow = new Date();
   const untilMs = until ? new Date(until).getTime() : Number.NaN;
   const requested = Number.isFinite(untilMs) && untilMs < realNow.getTime() ? untilMs : realNow.getTime();
@@ -66,14 +73,20 @@ export async function settlePlanetEconomy(client, planet, { until } = {}) {
   const activeBonuses = bonusRows.rows
     .filter((row) => new Date(row.starts_at).getTime() <= now.getTime() && (!row.expires_at || new Date(row.expires_at).getTime() > now.getTime()))
     .map((row) => ({ percent: Number(row.percent || 0) }));
-  const production = calcProductionRates({ buildings: buildingRows.rows, planetType: planet.planet_type, techLevels, activeBonuses, ...location });
+  const production = calcProductionRates({ ...inputs, activeBonuses });
   const accrued = accrueResourcesWithBonusWindows(planet, baseProduction, bonusRows.rows, now);
   const updated = await client.query(
     `UPDATE planets SET metal=$2, nanite=$3, plasma=$4, data=$5, energy_balance=$6, last_economy_at=$7, production_remainders=$8, population=$9
       WHERE id=$1 RETURNING *`,
     [planet.id, accrued.metal, accrued.nanite, accrued.plasma, accrued.data, accrued.energy_balance, accrued.last_economy_at, JSON.stringify(accrued.production_remainders), accrued.population ?? planet.population]
   );
-  return { planet: updated.rows[0], production };
+  // baseProduction leaves paid boosts out; plan item D4 sizes rewards by it.
+  return { planet: updated.rows[0], production, baseProduction };
+}
+
+/** A planet's output per hour without paid boosts, read without settling it (plan item D4 reward estimates). */
+export async function planetBaseRates(client, planet) {
+  return calcProductionRates({ ...(await productionInputs(client, planet)), activeBonuses: [] }).ratesPerHour;
 }
 
 /** The empire's technology levels by key, for the research tree's effects (plan item B6). */
