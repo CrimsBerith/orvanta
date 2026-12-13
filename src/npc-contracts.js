@@ -11,6 +11,8 @@ import { calculateWreckageFromLosses } from './wreckage-engine.js';
 import { createWreckageField } from './wreckage.js';
 import { EVENT_HOURS, contractPath, empireXpForHours } from './empire-level.js';
 import { awardEmpireXp } from './empire-progress.js';
+import { guideTimerCap } from './guide-progress.js';
+import { applyGuideCap } from './guide.js';
 
 const NPC_HANDLES = Object.freeze(['asterion_compact', 'helion_exchange', 'veyra_survey_union']);
 const RESOURCE_KEYS = Object.freeze(['metal', 'nanite', 'plasma', 'data']);
@@ -96,7 +98,7 @@ export async function startNpcContract(userId, contractKey, input, idempotencyHe
   const requestHash = makeRequestHash(contractKey, planetId, validated.manifest);
   const travel = calculateFleetTravel(contract.distance, validated.manifest);
   const fuelCost = travel.fuelCost * 2;
-  const durationSeconds = travel.flightSeconds * 2 + contract.operationSeconds;
+  let durationSeconds = travel.flightSeconds * 2 + contract.operationSeconds;
 
   return withTransaction(async (client) => {
     const empireResult = await client.query(
@@ -104,6 +106,8 @@ export async function startNpcContract(userId, contractKey, input, idempotencyHe
     );
     if (!empireResult.rowCount) throw new HttpError(409, 'EMPIRE_REQUIRED', 'Create your empire first.');
     const empire = empireResult.rows[0];
+    // The first-ten-minutes guide (plan item C3) shortens the contracts its open step asks for.
+    durationSeconds = applyGuideCap(durationSeconds, await guideTimerCap(client, empire.id, 'contract', contract.category));
     const replay = await client.query('SELECT * FROM npc_pve_missions WHERE owner_user_id=$1 AND idempotency_key=$2', [userId, idempotencyKey]);
     if (replay.rowCount) {
       const row = replay.rows[0];
