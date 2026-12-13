@@ -167,7 +167,43 @@ export function allocateEnergy(levels, energyProduction, priority) {
 /** Hourly output of a level-1 producer before bonuses (plan item B1 raised these for a faster first week). */
 export const PRODUCTION_BASE = Object.freeze({ metal: 320, nanite: 320, plasma: 80 });
 
-export function calcProductionRates({ buildings, planetType, techLevels = {}, activeBonuses = [], planetSlot = 4, starClass = 'G', energyPriority = [], colonyRole = null }) {
+/**
+ * Plan item B5: population. It grows toward a cap set by the planet's buildings and type, and a planet near its cap
+ * works up to 6% faster. Terran planets house 8% more people; volcanic and glacial planets cost more to live on and
+ * house 8% fewer; arid planets grow 5% slower.
+ */
+export const POPULATION_BASE_CAP = 1000;
+export const POPULATION_PER_BUILDING_LEVEL = 150;
+export const POPULATION_GROWTH_PER_HOUR = 0.04;
+export const WORKFORCE_BONUS = 0.06;
+export const STARTING_POPULATION = 1000;
+
+export function populationCap(levels, planetType) {
+  const type = PLANET_TYPES[planetType] || {};
+  const totalLevels = Object.values(levels).reduce((sum, level) => sum + Math.max(0, Number(level) || 0), 0);
+  let multiplier = 1;
+  if (type.bonus === 'population') multiplier *= type.multiplier;
+  if (type.penalty === 'habitation_cost') multiplier *= 0.92;
+  return Math.floor((POPULATION_BASE_CAP + POPULATION_PER_BUILDING_LEVEL * totalLevels) * multiplier);
+}
+
+export function populationGrowthPerHour(planetType) {
+  const type = PLANET_TYPES[planetType] || {};
+  return POPULATION_GROWTH_PER_HOUR * (type.penalty === 'population_growth' ? type.penaltyMultiplier : 1);
+}
+
+/** Population after `hours`: it closes a fixed share of the gap to the cap each hour, up or down. */
+export function growPopulation(population, cap, growthPerHour, hours) {
+  if (!(hours > 0)) return Math.max(0, Math.round(population));
+  return Math.max(0, Math.round(cap - (cap - population) * Math.exp(-growthPerHour * hours)));
+}
+
+export function workforceMultiplier(population, cap) {
+  if (!(cap > 0) || !Number.isFinite(Number(population))) return 1;
+  return 1 + WORKFORCE_BONUS * Math.min(1, Math.max(0, Number(population)) / cap);
+}
+
+export function calcProductionRates({ buildings, planetType, techLevels = {}, activeBonuses = [], planetSlot = 4, starClass = 'G', energyPriority = [], colonyRole = null, population = null }) {
   const type = PLANET_TYPES[planetType];
   if (!type) throw new Error('Unknown planet type');
   const levels = Object.fromEntries(buildings.map((b) => [b.building_key, Number(b.level)]));
@@ -184,7 +220,12 @@ export function calcProductionRates({ buildings, planetType, techLevels = {}, ac
   const bonusPercent = activeBonuses.reduce((sum, bonus) => sum + Number(bonus.percent || 0), 0);
   const paidBonus = 1 + Math.min(0.50, bonusPercent);
   // A colony's role (plan item B4) steers its output; the home planet has none.
-  const typeMultiplier = (resource) => (type.bonus === resource ? type.multiplier : 1) * roleProductionMultiplier(colonyRole, resource);
+  const popCap = populationCap(levels, planetType);
+  const workforce = population === null || population === undefined ? 1 : workforceMultiplier(population, popCap);
+  // Plan item B5: oceanic and exotic planets give up 5% metal.
+  const penalty = (resource) => (type.penalty === resource ? type.penaltyMultiplier : 1);
+  const typeMultiplier = (resource) => (type.bonus === resource ? type.multiplier : 1) * penalty(resource)
+    * roleProductionMultiplier(colonyRole, resource) * workforce;
   const curve = (base, level, multiplier = 1) => (level > 0 ? base * level * Math.pow(1.09, level - 1) * multiplier : 0);
   const plasmaMultiplier = plasmaLocationMultiplier(planetSlot, starClass);
   const naniteBase = curve(PRODUCTION_BASE.nanite, naniteLevel, typeMultiplier('nanite'));
@@ -207,7 +248,8 @@ export function calcProductionRates({ buildings, planetType, techLevels = {}, ac
     energyUsed: grid.energyUsed,
     energyPriority: grid.energyPriority,
     stoppedBuildings: grid.stoppedBuildings,
-    plasmaMultiplier
+    plasmaMultiplier,
+    population: { cap: popCap, growthPerHour: populationGrowthPerHour(planetType), workforce: Number(workforce.toFixed(4)) }
   };
 }
 
@@ -252,6 +294,9 @@ export function accrueResources(planet, production, now = new Date()) {
     remainders[key] = next[key] >= capacity ? 0 : Math.max(0, exactAmount - wholeAmount);
   }
   next.production_remainders = remainders;
+  if (production.population && planet.population !== undefined && planet.population !== null) {
+    next.population = growPopulation(Number(planet.population), production.population.cap, production.population.growthPerHour, elapsedSeconds / 3600);
+  }
   next.energy_balance = production.energyProduction - production.energyDemand;
   next.last_economy_at = new Date(now).toISOString();
   return { ...planet, ...next };

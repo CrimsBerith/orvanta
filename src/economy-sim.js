@@ -2,7 +2,7 @@
 // NPC contract catalog and the combat engine, without a database. One minute is one step.
 import { BUILDINGS, EXPEDITION_TYPES, SHIPS, STARTING_BUILDINGS, STARTING_PLANET, STARTING_SHIPS, TECHNOLOGIES } from './catalog.js';
 import {
-  RESOURCE_CAPACITY_KEYS, RESOURCE_KEYS, accrueResources, applyResourceGrant, buildingCost, buildingDuration, buildingTimeReduction,
+  RESOURCE_CAPACITY_KEYS, RESOURCE_KEYS, STARTING_POPULATION, accrueResources, applyResourceGrant, buildingCost, buildingDuration, buildingTimeReduction,
   calcProductionRates, canAfford, chooseWeightedOutcome, expeditionDuration, expeditionFuel, integrateNaniteStock, missingRequirement, researchCost,
   researchDuration, STORAGE_TARGET_HOURS, storageCapacity, storageHours
 } from './economy.js';
@@ -57,6 +57,7 @@ function createState(profile, seed) {
     ...STARTING_PLANET.resources,
     ...Object.fromEntries(RESOURCE_KEYS.map((key) => [RESOURCE_CAPACITY_KEYS[key], STARTING_PLANET.capacity[key]])),
     production_remainders: {},
+    population: STARTING_POPULATION,
     last_economy_at: new Date(START_MS).toISOString()
   };
   return {
@@ -74,7 +75,7 @@ export const SIM_LOCATION = Object.freeze({ planetSlot: 4, starClass: 'G' });
 
 function production(state, levels = state.levels) {
   const buildings = Object.entries(levels).map(([building_key, level]) => ({ building_key, level }));
-  return calcProductionRates({ buildings, planetType: state.planet.planet_type, techLevels: state.techs, ...SIM_LOCATION });
+  return calcProductionRates({ buildings, planetType: state.planet.planet_type, techLevels: state.techs, population: state.planet.population, ...SIM_LOCATION });
 }
 
 function settle(state) {

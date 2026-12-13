@@ -45,7 +45,7 @@ export async function settlePlanetEconomy(client, planet, { until } = {}) {
     AND starts_at < now() AND (expires_at IS NULL OR expires_at > $2)`, [planet.empire_id, planet.last_economy_at]);
   const techLevels = Object.fromEntries(techRows.rows.map((row) => [row.technology_key, Number(row.level)]));
   const starClass = await planetStarClass(client, planet);
-  const location = { planetSlot: planet.planet_slot, starClass, energyPriority: planet.energy_priority, colonyRole: planet.colony_role || null };
+  const location = { planetSlot: planet.planet_slot, starClass, energyPriority: planet.energy_priority, colonyRole: planet.colony_role || null, population: Number(planet.population) };
   // Calculate base production once; bonus time windows are applied only to the intervals they cover.
   const baseProduction = calcProductionRates({ buildings: buildingRows.rows, planetType: planet.planet_type, techLevels, activeBonuses: [], ...location });
   const realNow = new Date();
@@ -60,9 +60,9 @@ export async function settlePlanetEconomy(client, planet, { until } = {}) {
   const production = calcProductionRates({ buildings: buildingRows.rows, planetType: planet.planet_type, techLevels, activeBonuses, ...location });
   const accrued = accrueResourcesWithBonusWindows(planet, baseProduction, bonusRows.rows, now);
   const updated = await client.query(
-    `UPDATE planets SET metal=$2, nanite=$3, plasma=$4, data=$5, energy_balance=$6, last_economy_at=$7, production_remainders=$8
+    `UPDATE planets SET metal=$2, nanite=$3, plasma=$4, data=$5, energy_balance=$6, last_economy_at=$7, production_remainders=$8, population=$9
       WHERE id=$1 RETURNING *`,
-    [planet.id, accrued.metal, accrued.nanite, accrued.plasma, accrued.data, accrued.energy_balance, accrued.last_economy_at, JSON.stringify(accrued.production_remainders)]
+    [planet.id, accrued.metal, accrued.nanite, accrued.plasma, accrued.data, accrued.energy_balance, accrued.last_economy_at, JSON.stringify(accrued.production_remainders), accrued.population ?? planet.population]
   );
   return { planet: updated.rows[0], production };
 }
