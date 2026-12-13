@@ -341,6 +341,6 @@ export function claimNpcReward(userId, claimId, planetId) {
     table: 'npc_pve_reward_claims',
     notFoundCode: 'NPC_REWARD_CLAIM_NOT_FOUND',
     notFoundMessage: 'NPC reward claim not found.',
-    fullMessage: 'No reward fits in this planet storage. Upgrade storage or choose another planet.'
+    fullMessage: 'No reward fits in this planet storage. Upgrade the Storage Sphere or choose another planet.'
   });
 }

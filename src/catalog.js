@@ -15,6 +15,7 @@ export const BUILDINGS = Object.freeze({
   codex: { name: 'Codex', base: { metal: 900, nanite: 600, plasma: 100 }, baseSeconds: 240, requirements: {}, production: null },
   slipway: { name: 'Slipway', base: { metal: 1500, nanite: 900, plasma: 300 }, baseSeconds: 360, requirements: { codex: 1 }, production: null },
   memory_core: { name: 'Memory Core', base: { metal: 700, nanite: 1000, plasma: 100 }, baseSeconds: 240, requirements: { codex: 1 }, production: 'data' },
+  storage_sphere: { name: 'Storage Sphere', base: { metal: 1000, nanite: 500, plasma: 0 }, baseSeconds: 120, requirements: {}, production: 'storage' },
   orbital_ring: { name: 'Orbital Ring', base: { metal: 2400, nanite: 1400, plasma: 700 }, baseSeconds: 600, requirements: { slipway: 2 }, production: null }
 });
 

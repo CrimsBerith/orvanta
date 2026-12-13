@@ -113,9 +113,10 @@ The server writes the events these metrics need to `game_events`: every sign-in 
 - **Nanite:** the hive gives base output, and stock grows 4% per hour on top of it, slowing to nothing at hive capacity (80 hours of the hive's base output). Growth never carries stock past hive capacity and stock never passes storage; base output keeps running at zero stock.
 - **Plasma:** yield scales with orbit (about 1.5x in slot 1 down to 0.6x in slot 8) and star class (O 1.4, B 1.3, A 1.2, F 1.1, G 1.0, K 0.85, M 0.7). Slots 6 to 8 get 5% more metal per slot past 5.
 - **Data:** the Memory Core gives only 2 per level per hour; battles, exploration and missions are the main source.
-- **Early curve:** level-1 producers make 600 metal, 300 nanite and 100 plasma per hour (before bonuses). Building costs grow 1.30 per level up to level 10 and 1.48 after; research 1.35, then 1.55. Build and research timers grow 18% per level and stay within 30 minutes below level 10, then grow 30% (research 40%) per level. Every new planet starts with a level-1 Star Siphon, so a player who spends all their plasma can always make more.
+- **Early curve:** level-1 producers make 320 metal, 320 nanite and 80 plasma per hour (before bonuses). Building costs grow 1.30 per level up to level 12 and 1.48 after; research 1.35, then 1.55. Build and research timers grow 35% per level and stay within 30 minutes below level 12, then grow 30% (research 40%) per level. Every new planet starts with a level-1 Star Siphon, so a player who spends all their plasma can always make more.
+- **Storage Sphere:** each level multiplies the storage of every resource by 1.6 (from 10,000 metal, 8,000 nanite, 6,000 plasma and 5,000 data). The worker raises storage when a level finishes and never lowers storage that is already larger. The aim is storage for 16 hours of production, so a night offline loses nothing; the client shows an upgrade button when storage fills in less than that. "Storage full" errors point to the Storage Sphere.
 
-`npm run sim:economy` also checks that nanite growth stays within hive capacity over the simulated days.
+`npm run sim:economy` also checks that nanite growth stays within hive capacity, and that storage holds 16 hours of output on average and never less than 12 at the end of a simulated day. Bots upgrade the Storage Sphere first whenever storage falls under 16 hours or a wanted building no longer fits.
 
 ## World invariants
 

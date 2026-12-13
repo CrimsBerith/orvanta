@@ -276,7 +276,7 @@ export async function claimSalvageRewards(userId, claimIdInput, planetIdInput) {
     const claim = claimResult.rows[0];
     const applied = applyResourceGrant(planet, { metal: claim.metal, nanite: claim.nanite, plasma: claim.plasma, data: 0 });
     const moved = { metal: Number(claim.metal) - Number(applied.overflow.metal), nanite: Number(claim.nanite) - Number(applied.overflow.nanite), plasma: Number(claim.plasma) - Number(applied.overflow.plasma) };
-    if (moved.metal + moved.nanite + moved.plasma <= 0) throw new HttpError(409, 'STORAGE_FULL', 'No salvage fits. Upgrade storage or choose another planet.');
+    if (moved.metal + moved.nanite + moved.plasma <= 0) throw new HttpError(409, 'STORAGE_FULL', 'No salvage fits. Upgrade the Storage Sphere or choose another planet.');
     await client.query('UPDATE planets SET metal=$2,nanite=$3,plasma=$4,data=$5 WHERE id=$1', [planet.id, applied.resources.metal, applied.resources.nanite, applied.resources.plasma, applied.resources.data]);
     const remaining = applied.overflow.metal + applied.overflow.nanite + applied.overflow.plasma;
     await client.query(
