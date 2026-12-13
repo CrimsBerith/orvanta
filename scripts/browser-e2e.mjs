@@ -370,7 +370,8 @@ try {
   if (process.env.E2E_DATABASE_URL) {
     // Science (Y3): a scan spends data, and the worker stores what it found once the scan is due.
     await openTab('science');
-    await waitFor(() => evaluate('Boolean(document.querySelector("#scienceScanBtn:not([disabled])"))'), 'scan button');
+    // The button is in the page from the start; its handler is set once the science board has loaded.
+    await waitFor(async () => (await fieldText('#scienceScanBtn')).includes('data,') && !(await evaluate('document.querySelector("#scienceScanBtn").disabled')), 'scan button with its cost');
     await click('#scienceScanBtn');
     await expectToast('Scan started', 'science scan');
     await sql(`UPDATE science_scans s SET completes_at=now() ${OWN_EMPIRE} AND s.empire_id=e.id AND s.status='active'`, [username]);
