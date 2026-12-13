@@ -8,7 +8,11 @@
     "artifact": {
       "key": "foundry_core",
       "name": "Foundry Core",
-      "effect": "Buildings finish 5% faster"
+      "effect": "Buildings finish 5% faster",
+      "bonus": {
+        "type": "building_time",
+        "value": 0.05
+      }
     },
     "steps": [
       {
@@ -127,7 +131,11 @@
     "artifact": {
       "key": "kessar_lattice",
       "name": "Kessar Lattice",
-      "effect": "Storage holds 5% more"
+      "effect": "Research finishes 5% faster",
+      "bonus": {
+        "type": "research_time",
+        "value": 0.05
+      }
     },
     "steps": [
       {
@@ -281,7 +289,11 @@
     "artifact": {
       "key": "helion_ledger",
       "name": "Helion Ledger",
-      "effect": "NPC trades give 3% more"
+      "effect": "NPC market prices 3% lower",
+      "bonus": {
+        "type": "market_price",
+        "value": 0.03
+      }
     },
     "steps": [
       {
@@ -400,7 +412,11 @@
     "artifact": {
       "key": "meridian_compass",
       "name": "Meridian Compass",
-      "effect": "Fleets burn 10% less fuel"
+      "effect": "Expeditions burn 10% less plasma",
+      "bonus": {
+        "type": "expedition_fuel",
+        "value": 0.1
+      }
     },
     "steps": [
       {
@@ -589,7 +605,11 @@
     "artifact": {
       "key": "echo_lens",
       "name": "Echo Lens",
-      "effect": "Expeditions return 5% sooner"
+      "effect": "Expeditions return 5% sooner",
+      "bonus": {
+        "type": "expedition_time",
+        "value": 0.05
+      }
     },
     "steps": [
       {
@@ -708,7 +728,11 @@
     "artifact": {
       "key": "atlas_shard",
       "name": "Atlas Shard",
-      "effect": "Expeditions bring back 5% more"
+      "effect": "Expeditions bring back 5% more",
+      "bonus": {
+        "type": "expedition_reward",
+        "value": 0.05
+      }
     },
     "steps": [
       {

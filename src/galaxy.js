@@ -1,5 +1,6 @@
 import { pool, withTransaction } from './db.js';
 import { discountedAmount, tierForScore } from './npc-reputation.js';
+import { equippedArtifactBonusesForUser } from './artifacts-db.js';
 import { NPC_PRESENTATION_LABEL } from './npc-roster.js';
 import { HttpError } from './errors.js';
 
@@ -129,13 +130,16 @@ export async function getNpcMarketOffers(userId) {
       ORDER BY CASE WHEN np.archetype='trader' THEN 0 ELSE 1 END,o.created_at`,
     [userId]
   );
-  // Plan item D2: each lot shows the price after the buyer's reputation discount with its seller.
+  // Plan item D2: each lot shows the price after the buyer's reputation discount with its seller,
+  // and plan item D3 adds an equipped Helion Ledger's discount on top.
+  const artifactDiscount = (await equippedArtifactBonusesForUser(pool, userId)).market_price;
   return result.rows.map(({ relation_score: score, ...row }) => {
     const tier = tierForScore(score);
+    const marketDiscount = tier.marketDiscount + artifactDiscount;
     return {
       ...row, isNpcOffer: true, ownerLabel: 'NPC MARKET LOT',
-      reputationTier: tier.tier, marketDiscount: tier.marketDiscount,
-      yourPrice: discountedAmount(row.want_amount, tier.marketDiscount)
+      reputationTier: tier.tier, marketDiscount,
+      yourPrice: discountedAmount(row.want_amount, marketDiscount)
     };
   });
 }

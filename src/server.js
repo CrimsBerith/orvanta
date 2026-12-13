@@ -20,6 +20,7 @@ import { launchColony, setColonyRole } from './colonies.js';
 import { claimTask, getTaskBoard } from './tasks.js';
 import { claimGuideStep, getGuide, skipGuide } from './guide-progress.js';
 import { chooseChainStep, dispatchChainLeg, listChains, startChain } from './discovery-chains-db.js';
+import { listArtifacts, setArtifactEquipped } from './artifacts-db.js';
 import { acknowledgeReturnReport } from './return-report-db.js';
 import { cancelBuildingJob, createEmpire, getEmpireSnapshot, setEnergyPriority, startBuilding, startResearch, startShipJob, startExpedition, listExpeditionRewardClaims, claimExpeditionReward, listStoreCatalog, getWallet } from './game.js';
 import { purchaseStoreProduct, simulateTopup, createCheckoutOrder } from './store.js';
@@ -626,6 +627,14 @@ async function handleApi(req, res, url) {
     if (action === 'start') return sendJson(res, 201, await startChain(user.id, chainKey));
     if (action === 'dispatch') return sendJson(res, 200, await dispatchChainLeg(user.id, chainKey, body.planetId, body.shipKey));
     return sendJson(res, 200, await chooseChainStep(user.id, chainKey, body.choice, body.planetId));
+  }
+  if (method === 'GET' && path === '/api/artifacts') {
+    return sendJson(res, 200, await listArtifacts(user.id));
+  }
+  const artifactMatch = path.match(/^\/api\/artifacts\/([a-z_]{2,40})\/(equip|unequip)$/);
+  if (method === 'POST' && artifactMatch) {
+    await rateLimit(req, 'artifact-equip', 30, 60_000);
+    return sendJson(res, 200, await setArtifactEquipped(user.id, artifactMatch[1], artifactMatch[2] === 'equip'));
   }
   if (method === 'GET' && path === '/api/guide') {
     return sendJson(res, 200, { guide: await getGuide(user.id) });

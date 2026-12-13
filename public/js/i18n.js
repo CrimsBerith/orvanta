@@ -51,7 +51,9 @@ const I18N={
     'chains.title':'Discovery chains',
     'reputation.title':'Standing with your neighbors',
     'reputation.intro':'Contracts, discovery chains and contact raise your standing. Each tier opens a market discount, harder contracts or a ship-module plan.',
-    'chains.intro':'Short stories from your three neighbors. Each step sends one scout; when it returns, choose a careful or a bold answer.'
+    'chains.intro':'Short stories from your three neighbors. Each step sends one scout; when it returns, choose a careful or a bold answer.',
+    'artifacts.title':'Artifacts',
+    'artifacts.intro':'Each finished chain finds an artifact with a small passive bonus. Up to three can be equipped at once.'
   },
   tr:{
     'lang.label':'Dil',
@@ -103,7 +105,9 @@ const I18N={
     'chains.title':'Keşif zincirleri',
     'reputation.title':'Komşularla itibarın',
     'reputation.intro':'Kontratlar, keşif zincirleri ve temaslar itibarını yükseltir. Her kademe pazar indirimi, daha zor kontratlar ya da bir gemi modülü planı açar.',
-    'chains.intro':'Üç komşundan kısa hikâyeler. Her adımda bir keşif gemisi gider; döndüğünde temkinli ya da cesur bir yanıt seç.'
+    'chains.intro':'Üç komşundan kısa hikâyeler. Her adımda bir keşif gemisi gider; döndüğünde temkinli ya da cesur bir yanıt seç.',
+    'artifacts.title':'Eserler',
+    'artifacts.intro':'Biten her zincir küçük pasif bonuslu bir eser bulur. Aynı anda en fazla üç eser takılabilir.'
   }
 };
 const LANGUAGES=Object.keys(I18N);

@@ -235,6 +235,11 @@ try {
   await expectToast('Scout sent', 'discovery chain leg');
   await waitFor(async () => (await fieldText('[data-chain-card="whispering_signal"]')).includes('The scout returns in'), 'chain leg shown as out');
   record('Desktop: a discovery chain starts and sends its first scout');
+  // Plan item D3: every chain's artifact is listed, none found yet, three slots free.
+  await waitFor(async () => (await evaluate('document.querySelectorAll("[data-artifact-card]").length')) === 6, 'artifact list');
+  await waitFor(async () => (await fieldText('#artifactCount')).includes('0 / 3 equipped'), 'three free artifact slots');
+  await waitFor(async () => (await fieldText('[data-artifact-card="echo_lens"]')).includes('NOT FOUND'), 'an artifact not found yet');
+  record('Desktop: the six artifacts are listed with three free slots');
   if (process.env.E2E_DATABASE_URL) {
     const { default: pg } = await import('pg');
     const db = new pg.Client({ connectionString: process.env.E2E_DATABASE_URL });
