@@ -104,6 +104,8 @@ if (!database) {
     const rivalAlliance = await allianceFor(rival, 'MAR');
     const sectorKey = await sectorOf(owner.planetId);
     const definition = MEGA_PROJECTS.research_array;
+    // Earlier tests may have built a research array in this same sector; one per sector is allowed.
+    await pool.query("DELETE FROM mega_projects WHERE sector_key=$1 AND project_type='research_array'", [sectorKey]);
     const project = await pool.query(
       `INSERT INTO mega_projects(sector_key,alliance_id,project_type,status,requirements,funded,build_seconds,created_by)
        VALUES($1,$2,'research_array','funding',$3,'{"metal":0,"nanite":0,"plasma":0,"data":0}'::jsonb,$4,$5) RETURNING id`,
