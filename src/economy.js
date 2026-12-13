@@ -1,7 +1,7 @@
 import { PLANET_TYPES } from './catalog.js';
 
-export const RESOURCE_KEYS = ['metal', 'crystal', 'isotope', 'data'];
-export const RESOURCE_CAPACITY_KEYS = Object.freeze({ metal: 'metal_capacity', crystal: 'crystal_capacity', isotope: 'isotope_capacity', data: 'data_capacity' });
+export const RESOURCE_KEYS = ['metal', 'nanite', 'plasma', 'data'];
+export const RESOURCE_CAPACITY_KEYS = Object.freeze({ metal: 'metal_capacity', nanite: 'nanite_capacity', plasma: 'plasma_capacity', data: 'data_capacity' });
 
 export function buildingCost(base, targetLevel) {
   if (!Number.isInteger(targetLevel) || targetLevel < 1 || targetLevel > 100) throw new Error('Invalid target level');
@@ -24,24 +24,24 @@ export function calcProductionRates({ buildings, planetType, techLevels = {}, ac
   const type = PLANET_TYPES[planetType];
   if (!type) throw new Error('Unknown planet type');
   const levels = Object.fromEntries(buildings.map((b) => [b.building_key, Number(b.level)]));
-  const metalLevel = levels.metal_extractor || 0;
-  const crystalLevel = levels.crystal_synthesizer || 0;
-  const isotopeLevel = levels.isotope_extractor || 0;
-  const solarLevel = levels.solar_array || 0;
-  const dataLevel = levels.data_archive || 0;
+  const metalLevel = levels.deep_bore || 0;
+  const naniteLevel = levels.nanite_hive || 0;
+  const plasmaLevel = levels.star_siphon || 0;
+  const energyCoreLevel = levels.energy_core || 0;
+  const dataLevel = levels.memory_core || 0;
 
-  const energyProduction = Math.floor(20 * solarLevel * Math.pow(1.12, Math.max(0, solarLevel - 1)));
-  const energyDemand = metalLevel * 4 + crystalLevel * 5 + isotopeLevel * 3 + dataLevel * 2;
+  const energyProduction = Math.floor(20 * energyCoreLevel * Math.pow(1.12, Math.max(0, energyCoreLevel - 1)));
+  const energyDemand = metalLevel * 4 + naniteLevel * 5 + plasmaLevel * 3 + dataLevel * 2;
   const energyEfficiency = energyDemand === 0 ? 1 : Math.max(0.25, Math.min(1, energyProduction / energyDemand));
-  const techBonus = 1 + Math.min(0.30, (techLevels.advanced_metallurgy || 0) * 0.02);
+  const techBonus = 1 + Math.min(0.30, (techLevels.alloy_science || 0) * 0.02);
   const bonusPercent = activeBonuses.reduce((sum, bonus) => sum + Number(bonus.percent || 0), 0);
   const paidBonus = 1 + Math.min(0.50, bonusPercent);
 
   const rate = (base, level, multiplier = 1) => level > 0 ? base * level * Math.pow(1.09, level - 1) * multiplier * energyEfficiency * paidBonus : 0;
   const rates = {
     metal: rate(20, metalLevel, (type.bonus === 'metal' ? type.multiplier : 1) * techBonus),
-    crystal: rate(12, crystalLevel, type.bonus === 'crystal' ? type.multiplier : 1),
-    isotope: rate(7, isotopeLevel, type.bonus === 'isotope' ? type.multiplier : 1),
+    nanite: rate(12, naniteLevel, type.bonus === 'nanite' ? type.multiplier : 1),
+    plasma: rate(7, plasmaLevel, type.bonus === 'plasma' ? type.multiplier : 1),
     data: rate(3, dataLevel, type.bonus === 'data' ? type.multiplier : 1) + (type.bonus === 'research' ? dataLevel * 0.3 : 0)
   };
   return { ratesPerHour: Object.fromEntries(Object.entries(rates).map(([k, v]) => [k, Number(v.toFixed(4))])), energyProduction, energyDemand, energyEfficiency };

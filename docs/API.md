@@ -63,7 +63,7 @@ A player can belong to one alliance at a time. Starter member limit is 30. Allia
 ## Player-to-player market
 
 - `GET /api/market/player-offers?limit=50` — open offers from other players.
-- `POST /api/market/player-offers` — `{ planetId, giveResource, giveAmount, wantResource, wantAmount, expiresHours }`; requires `Idempotency-Key`. Allowed resources: `metal`, `crystal`, `isotope`, `data`. Offered resources are removed from the seller's planet and held in escrow.
+- `POST /api/market/player-offers` — `{ planetId, giveResource, giveAmount, wantResource, wantAmount, expiresHours }`; requires `Idempotency-Key`. Allowed resources: `metal`, `nanite`, `plasma`, `data`. Offered resources are removed from the seller's planet and held in escrow.
 - `POST /api/market/player-offers/:offerId/accept` — `{ planetId }`; requires `Idempotency-Key`. The selected planet must belong to the buyer. Both sides' resources and storage capacity are checked in one database transaction.
 - `POST /api/market/player-offers/:offerId/cancel` — seller only; creates a refund claim.
 - `GET /api/market/player-refunds` — pending refund claims.
@@ -100,7 +100,7 @@ All combat state is server-authoritative. Ship counts, fuel, target eligibility,
 {
   "originPlanetId": "<owned-planet-uuid>",
   "targetPlanetId": "<public-player-planet-uuid>",
-  "ships": { "scout": 2, "interceptor": 0, "fighter": 3, "frigate": 0, "explorer": 0 },
+  "ships": { "spark": 2, "falcon": 0, "lance": 3, "bastion": 0, "wayfarer": 0 },
   "useCombatBoost": false
 }
 ```
@@ -139,7 +139,7 @@ Exactly three visible starter NPCs remain enabled: Asterion Compact, Helion Exch
 
 - `GET /api/defense/catalog` — static defense structure definitions, costs, build times and per-planet limits.
 - `GET /api/defense/planet?planetId=<uuid>` — the authenticated player's structure inventory and active construction job for one owned planet.
-- `POST /api/defense/build` — `{ "planetId": "<owned-planet-uuid>", "defenseKey": "missile_battery|orbital_turret|shield_generator|drone_swarm", "quantity": 1 }`; costs are charged server-side and one defense construction job may run per planet.
+- `POST /api/defense/build` — `{ "planetId": "<owned-planet-uuid>", "defenseKey": "thorn_battery|sentinel|aegis_dome|swarm_drones", "quantity": 1 }`; costs are charged server-side and one defense construction job may run per planet.
 
 Static defense structures are not mobile ships. They join the defender side during PvP combat and are resolved by the same deterministic combat engine. Shield generators absorb damage but have no attack value. Destroyed structures contribute to wreckage.
 
@@ -147,11 +147,11 @@ Static defense structures are not mobile ships. They join the defender side duri
 
 - `GET /api/wreckage?radius=20` — nearby active debris fields, up to a 40-coordinate-step radius.
 - `GET /api/wreckage/missions?limit=30` — the current player's active and recent salvage missions.
-- `POST /api/wreckage/salvage` — requires `Idempotency-Key`; body `{ "wreckageId": "<field-uuid>", "originPlanetId": "<owned-planet-uuid>", "ships": { "explorer": 1, "frigate": 1 } }`.
+- `POST /api/wreckage/salvage` — requires `Idempotency-Key`; body `{ "wreckageId": "<field-uuid>", "originPlanetId": "<owned-planet-uuid>", "ships": { "wayfarer": 1, "bastion": 1 } }`.
 - `GET /api/wreckage/claims` — unclaimed resource overflow from completed salvage operations.
 - `POST /api/wreckage/claims/:claimId/claim` — `{ "planetId": "<owned-planet-uuid>" }`; claims as much as fits and retains the remainder.
 
-Only an Explorer-enabled fleet may salvage. A maximum of 100 ships can join one salvage mission, and an empire can maintain two active salvage missions. Resources are reserved from the field at launch, ships and round-trip isotope are reserved transactionally, and the server worker returns surviving ships and awards recovered materials. Excess rewards enter a partial-claim escrow rather than disappearing. Fields expire after 30 days only when no salvage reservation is active.
+Only a Wayfarer-enabled fleet may salvage. A maximum of 100 ships can join one salvage mission, and an empire can maintain two active salvage missions. Resources are reserved from the field at launch, ships and round-trip plasma are reserved transactionally, and the server worker returns surviving ships and awards recovered materials. Excess rewards enter a partial-claim escrow rather than disappearing. Fields expire after 30 days only when no salvage reservation is active.
 
 Wreckage is created after PvP battles and selected scripted PvE encounters. It is stored at the battle/encounter coordinates and may be discovered by other players. The field is shared; reservations prevent two players from collecting the same material.
 
@@ -161,7 +161,7 @@ Alliance defense deployments let alliance members temporarily station their own 
 
 - `GET /api/alliances/defense-eligible-planets` — planets owned by other members of the current player's alliance.
 - `GET /api/alliances/defense-deployments` — deployments where the current player is donor or host.
-- `POST /api/alliances/defense-deployments` — requires `Idempotency-Key`; body `{ "originPlanetId": "<owned-planet-uuid>", "hostPlanetId": "<ally-planet-uuid>", "ships": { "fighter": 5, "frigate": 1 } }`.
+- `POST /api/alliances/defense-deployments` — requires `Idempotency-Key`; body `{ "originPlanetId": "<owned-planet-uuid>", "hostPlanetId": "<ally-planet-uuid>", "ships": { "lance": 5, "bastion": 1 } }`.
 - `POST /api/alliances/defense-deployments/:deploymentId/recall` — donor only; an arrived active fleet begins its return trip.
 
 A player can keep at most three active support deployments and send at most 100 ships per deployment. The support fleet remains owned by the donor, but while stationed it contributes to the host planet's combat defense and power score. Both players must remain in the same alliance. If either leaves or changes alliance, the worker automatically recalls the support fleet. Battle survivors and losses are split between the locally defending fleet and allied support sources without duplicating ships.
@@ -191,11 +191,11 @@ NPC PvE contracts are authored, repeatable missions offered by exactly three sta
 ```json
 {
   "originPlanetId": "<owned-planet-uuid>",
-  "ships": { "scout": 1, "fighter": 2 }
+  "ships": { "spark": 1, "lance": 2 }
 }
 ```
 
-  The server validates the contract's minimum fleet and the 100-ship PvE cap, reserves ships from the origin planet, charges round-trip isotope fuel, stores a server seed and schedules the mission. A repeated idempotency key with the same payload returns the original mission; a different payload returns `409 IDEMPOTENCY_CONFLICT`.
+  The server validates the contract's minimum fleet and the 100-ship PvE cap, reserves ships from the origin planet, charges round-trip plasma fuel, stores a server seed and schedules the mission. A repeated idempotency key with the same payload returns the original mission; a different payload returns `409 IDEMPOTENCY_CONFLICT`.
 - `GET /api/npc/contracts/missions?limit=30` — active and recent missions belonging to the player.
 - `GET /api/npc/contracts/missions/:missionId` — one mission belonging to the current player.
 - `GET /api/npc/contracts/reward-claims` — reward overflow awaiting collection.
@@ -221,11 +221,11 @@ All routes below require an authenticated player session.
   "originPlanetId": "<owned-planet-uuid>",
   "sectorKey": "haven-core",
   "operationType": "survey",
-  "ships": { "scout": 2, "explorer": 1 }
+  "ships": { "spark": 2, "wayfarer": 1 }
 }
 ```
 
-`patrol` requires at least one Interceptor, Fighter or Frigate. `survey` requires at least one Scout or Explorer. A player may have at most two active sector operations per empire. Maximum distance is 40 Manhattan steps to the selected sector center. The server reserves ships, charges round-trip isotope and schedules the operation. Ships return when the operation resolves.
+`patrol` requires at least one Falcon, Lance or Bastion. `survey` requires at least one Spark or Wayfarer. A player may have at most two active sector operations per empire. Maximum distance is 40 Manhattan steps to the selected sector center. The server reserves ships, charges round-trip plasma and schedules the operation. Ships return when the operation resolves.
 
 ### Megastructures
 
@@ -236,7 +236,7 @@ All routes below require an authenticated player session.
 ```json
 {
   "planetId": "<owned-planet-uuid>",
-  "resources": { "metal": 10000, "crystal": 5000, "isotope": 1000, "data": 100 }
+  "resources": { "metal": 10000, "nanite": 5000, "plasma": 1000, "data": 100 }
 }
 ```
 

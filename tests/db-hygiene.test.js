@@ -66,8 +66,8 @@ if (!database) {
   test('NPC contract responses do not reveal the mission seed', async () => {
     const { userId, tag } = await createUser();
     const { planet } = await createEmpire(userId, { name: `Pve${tag}`, planetType: 'terran' });
-    await pool.query('UPDATE planets SET isotope=1000 WHERE id=$1', [planet.id]);
-    const started = await startNpcContract(userId, 'asterion_convoy_escort', { originPlanetId: planet.id, ships: { scout: 1 } }, `pve-${tag}`);
+    await pool.query('UPDATE planets SET plasma=1000 WHERE id=$1', [planet.id]);
+    const started = await startNpcContract(userId, 'asterion_convoy_escort', { originPlanetId: planet.id, ships: { spark: 1 } }, `pve-${tag}`);
     assert.equal('seed' in started.mission, false);
     assert.equal('request_hash' in started.mission, false);
     const [listed] = await listNpcContractMissions(userId);

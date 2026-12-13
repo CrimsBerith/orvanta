@@ -11,7 +11,7 @@ import { calculateWreckageFromLosses } from './wreckage-engine.js';
 import { createWreckageField } from './wreckage.js';
 
 const NPC_HANDLES = Object.freeze(['asterion_compact', 'helion_exchange', 'veyra_survey_union']);
-const RESOURCE_KEYS = Object.freeze(['metal', 'crystal', 'isotope', 'data']);
+const RESOURCE_KEYS = Object.freeze(['metal', 'nanite', 'plasma', 'data']);
 const MAX_ACTIVE_CONTRACTS = 2;
 const DAILY_CONTRACT_LIMIT = 3;
 const IDEMPOTENCY_RE = /^[a-zA-Z0-9._:-]{8,120}$/;
@@ -140,12 +140,12 @@ export async function startNpcContract(userId, contractKey, input, idempotencyHe
     for (const [shipKey, quantity] of Object.entries(validated.manifest)) {
       if ((counts[shipKey] || 0) < quantity) throw new HttpError(409, 'INSUFFICIENT_SHIPS', `Not enough ${COMBAT_SHIPS[shipKey].name} ships at this planet.`, { shipKey, available: counts[shipKey] || 0, requested: quantity });
     }
-    if (Number(planet.isotope) < fuelCost) throw new HttpError(409, 'INSUFFICIENT_FUEL', 'Not enough isotope for the outbound and return journey.', { fuelCost });
+    if (Number(planet.plasma) < fuelCost) throw new HttpError(409, 'INSUFFICIENT_FUEL', 'Not enough plasma for the outbound and return journey.', { fuelCost });
 
     for (const [shipKey, quantity] of Object.entries(validated.manifest)) {
       await client.query('UPDATE ship_inventory SET quantity=quantity-$4,updated_at=now() WHERE empire_id=$1 AND planet_id=$2 AND ship_key=$3', [empire.id, planetId, shipKey, quantity]);
     }
-    await client.query('UPDATE planets SET isotope=isotope-$2 WHERE id=$1', [planetId, fuelCost]);
+    await client.query('UPDATE planets SET plasma=plasma-$2 WHERE id=$1', [planetId, fuelCost]);
     const seed = randomInt(1, 2_000_000_000);
     const mission = await client.query(
       `INSERT INTO npc_pve_missions(
@@ -240,16 +240,16 @@ export async function processDueNpcPveMissions(client, batchSize = 25) {
     const granted = applyResourceGrant(planet, reward);
     const overflowTotal = Object.values(granted.overflow).reduce((sum, value) => sum + Number(value), 0);
     await client.query(
-      `UPDATE planets SET metal=$2,crystal=$3,isotope=$4,data=$5 WHERE id=$1`,
-      [planet.id, granted.resources.metal, granted.resources.crystal, granted.resources.isotope, granted.resources.data]
+      `UPDATE planets SET metal=$2,nanite=$3,plasma=$4,data=$5 WHERE id=$1`,
+      [planet.id, granted.resources.metal, granted.resources.nanite, granted.resources.plasma, granted.resources.data]
     );
     let rewardClaimId = null;
     if (overflowTotal > 0) {
       const claim = await client.query(
-        `INSERT INTO npc_pve_reward_claims(mission_id,user_id,preferred_planet_id,metal,crystal,isotope,data)
+        `INSERT INTO npc_pve_reward_claims(mission_id,user_id,preferred_planet_id,metal,nanite,plasma,data)
          VALUES($1,$2,$3,$4,$5,$6,$7)
          ON CONFLICT(mission_id) DO NOTHING RETURNING id`,
-        [mission.id, mission.owner_user_id, planet.id, granted.overflow.metal, granted.overflow.crystal, granted.overflow.isotope, granted.overflow.data]
+        [mission.id, mission.owner_user_id, planet.id, granted.overflow.metal, granted.overflow.nanite, granted.overflow.plasma, granted.overflow.data]
       );
       rewardClaimId = claim.rows[0]?.id || null;
     }
@@ -259,7 +259,7 @@ export async function processDueNpcPveMissions(client, batchSize = 25) {
     for (const [key, value] of Object.entries(evaluation.enemyLosses || {})) combinedLosses[key] = (combinedLosses[key] || 0) + Number(value || 0);
     const wreckage = calculateWreckageFromLosses({ shipLosses: combinedLosses });
     let wreckageFieldId = null;
-    if (wreckage.metal + wreckage.crystal > 0) {
+    if (wreckage.metal + wreckage.nanite > 0) {
       const offset = Math.max(1, Number(mission.distance) || 1);
       const direction = Number(mission.seed) % 4;
       const targetX = Number(planet.system_x) + (direction === 0 ? offset : direction === 1 ? -offset : 0);
@@ -274,7 +274,7 @@ export async function processDueNpcPveMissions(client, batchSize = 25) {
       const destinationY = nearest.rowCount ? Number(nearest.rows[0].system_y) : Number(planet.system_y);
       const field = await createWreckageField(client, {
         sourceType: 'npc_pve', sourceId: mission.id, planetId: null,
-        systemX: destinationX, systemY: destinationY, metal: wreckage.metal, crystal: wreckage.crystal
+        systemX: destinationX, systemY: destinationY, metal: wreckage.metal, nanite: wreckage.nanite
       });
       wreckageFieldId = field?.id || null;
     }
@@ -330,7 +330,7 @@ export async function processDueNpcPveMissions(client, batchSize = 25) {
 
 export async function listNpcRewardClaims(userId) {
   const result = await pool.query(
-    `SELECT id,mission_id,preferred_planet_id,metal,crystal,isotope,data,created_at
+    `SELECT id,mission_id,preferred_planet_id,metal,nanite,plasma,data,created_at
        FROM npc_pve_reward_claims WHERE user_id=$1 AND claimed_at IS NULL ORDER BY created_at`, [userId]
   );
   return result.rows;

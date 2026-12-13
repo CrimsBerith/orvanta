@@ -173,11 +173,11 @@ export async function startSectorOperation(userId, input, idempotencyHeader) {
   if (!['patrol', 'survey'].includes(operationType)) throw new HttpError(400, 'INVALID_OPERATION', 'Operation must be patrol or survey.');
   const key = assertIdempotency(idempotencyHeader);
   const validated = validateFleetManifest(input?.ships);
-  if (operationType === 'patrol' && !((validated.manifest.fighter || 0) + (validated.manifest.frigate || 0) + (validated.manifest.interceptor || 0))) {
-    throw new HttpError(400, 'PATROL_FLEET_REQUIRED', 'A patrol requires at least one Fighter, Frigate or Interceptor.');
+  if (operationType === 'patrol' && !((validated.manifest.lance || 0) + (validated.manifest.bastion || 0) + (validated.manifest.falcon || 0))) {
+    throw new HttpError(400, 'PATROL_FLEET_REQUIRED', 'A patrol requires at least one Lance, Bastion or Falcon.');
   }
-  if (operationType === 'survey' && !((validated.manifest.explorer || 0) + (validated.manifest.scout || 0))) {
-    throw new HttpError(400, 'SURVEY_SHIP_REQUIRED', 'A survey requires at least one Scout or Explorer.');
+  if (operationType === 'survey' && !((validated.manifest.wayfarer || 0) + (validated.manifest.spark || 0))) {
+    throw new HttpError(400, 'SURVEY_SHIP_REQUIRED', 'A survey requires at least one Spark or Wayfarer.');
   }
   const manifest = Object.fromEntries(Object.entries(validated.manifest).sort(([a],[b]) => a.localeCompare(b)));
   const requestHash = hashRequest(originPlanetId, sectorKey, operationType, manifest);
@@ -216,13 +216,13 @@ export async function startSectorOperation(userId, input, idempotencyHeader) {
     let flightSeconds = travel.flightSeconds;
     if (await hasSectorMegaBonus(client, sectorKey, allianceId, 'galactic_gate')) flightSeconds = applyMegaSpeedup(flightSeconds, 'galactic_gate', 60);
     const fuelCost = travel.fuelCost * 2;
-    if (Number(planet.isotope) < fuelCost) throw new HttpError(409, 'INSUFFICIENT_FUEL', 'Not enough isotope for the round trip.', { fuelCost });
+    if (Number(planet.plasma) < fuelCost) throw new HttpError(409, 'INSUFFICIENT_FUEL', 'Not enough plasma for the round trip.', { fuelCost });
     const operationSeconds = operationType === 'patrol' ? 300 : 420;
     const durationSeconds = flightSeconds * 2 + operationSeconds;
     for (const [shipKey, quantity] of Object.entries(manifest)) {
       await client.query('UPDATE ship_inventory SET quantity=quantity-$4,updated_at=now() WHERE empire_id=$1 AND planet_id=$2 AND ship_key=$3', [empireId, originPlanetId, shipKey, quantity]);
     }
-    await client.query('UPDATE planets SET isotope=isotope-$2 WHERE id=$1', [originPlanetId, fuelCost]);
+    await client.query('UPDATE planets SET plasma=plasma-$2 WHERE id=$1', [originPlanetId, fuelCost]);
     const created = await client.query(
       `INSERT INTO sector_operations(owner_user_id,owner_empire_id,alliance_id,origin_planet_id,sector_key,operation_type,
           ship_manifest,fuel_cost,distance,flight_seconds,completes_at,idempotency_key,request_hash)
@@ -332,7 +332,7 @@ export async function createMegaProject(userId, input) {
     if (existing.rowCount) throw new HttpError(409, 'PROJECT_ALREADY_EXISTS', 'This megastructure project already exists in the sector.');
     const created = await client.query(
       `INSERT INTO mega_projects(sector_key,alliance_id,project_type,requirements,funded,build_seconds,created_by)
-       VALUES($1,$2,$3,$4::jsonb,'{"metal":0,"crystal":0,"isotope":0,"data":0}'::jsonb,$5,$6) RETURNING *`,
+       VALUES($1,$2,$3,$4::jsonb,'{"metal":0,"nanite":0,"plasma":0,"data":0}'::jsonb,$5,$6) RETURNING *`,
       [sectorKey, allianceId, projectType, JSON.stringify(definition.requirements), definition.buildSeconds, userId]
     );
     await client.query(
@@ -382,13 +382,13 @@ export async function contributeToMegaProject(userId, projectId, input, idempote
        WHERE id=$1 RETURNING *`, [projectId,JSON.stringify(funded),ready]
     );
     await client.query(
-      `UPDATE planets SET metal=metal-$2,crystal=crystal-$3,isotope=isotope-$4,data=data-$5 WHERE id=$1`,
-      [planetId,capped.resources.metal,capped.resources.crystal,capped.resources.isotope,capped.resources.data]
+      `UPDATE planets SET metal=metal-$2,nanite=nanite-$3,plasma=plasma-$4,data=data-$5 WHERE id=$1`,
+      [planetId,capped.resources.metal,capped.resources.nanite,capped.resources.plasma,capped.resources.data]
     );
     const season = await getActiveSeason(client);
     const priorContribution = season ? await client.query(
-      `SELECT COALESCE(sum((resources->>'metal')::bigint + (resources->>'crystal')::bigint +
-                           (resources->>'isotope')::bigint + (resources->>'data')::bigint),0)::bigint AS total
+      `SELECT COALESCE(sum((resources->>'metal')::bigint + (resources->>'nanite')::bigint +
+                           (resources->>'plasma')::bigint + (resources->>'data')::bigint),0)::bigint AS total
          FROM mega_project_contributions WHERE user_id=$1 AND created_at >= $2`, [userId, season.starts_at]
     ) : { rows: [{ total: 0 }] };
     const previousTotal = Number(priorContribution.rows[0].total || 0);

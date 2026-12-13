@@ -4,7 +4,7 @@ import { settlePlanetEconomy } from './game.js';
 import { DEFENSE_STRUCTURES, defenseBuildCost, defenseBuildDuration } from './defense-catalog.js';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const RESOURCE_KEYS = ['metal', 'crystal', 'isotope'];
+const RESOURCE_KEYS = ['metal', 'nanite', 'plasma'];
 
 function validatePlanetId(value) {
   if (typeof value !== 'string' || !UUID_RE.test(value)) throw new HttpError(400, 'INVALID_PLANET', 'A valid planetId is required.');
@@ -73,8 +73,8 @@ export async function startDefenseBuild(userId, input) {
     if (!canAfford(planet, costs)) throw new HttpError(409, 'INSUFFICIENT_RESOURCES', 'Not enough resources to build this defense.', { costs });
     const durationSeconds = defenseBuildDuration(defenseKey, quantity);
     await client.query(
-      `UPDATE planets SET metal=metal-$2,crystal=crystal-$3,isotope=isotope-$4 WHERE id=$1`,
-      [planetId, costs.metal, costs.crystal, costs.isotope]
+      `UPDATE planets SET metal=metal-$2,nanite=nanite-$3,plasma=plasma-$4 WHERE id=$1`,
+      [planetId, costs.metal, costs.nanite, costs.plasma]
     );
     const job = await client.query(
       `INSERT INTO planetary_defense_jobs(owner_user_id,empire_id,planet_id,defense_key,quantity,costs,completes_at)

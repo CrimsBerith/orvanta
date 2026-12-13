@@ -99,12 +99,12 @@ try {
   assert.equal(contracts.payload.contracts?.length, 6, 'six fixed PvE contracts should be available');
   const npcMission = await request('/api/npc/contracts/asterion_convoy_escort/launch', {
     user: userA, method: 'POST', expected: 201, headers: { 'idempotency-key': `smoke-${suffix}-npc-pve-1` },
-    body: { originPlanetId: userA.planetId, ships: { scout: 1 } }
+    body: { originPlanetId: userA.planetId, ships: { spark: 1 } }
   });
   assert.ok(npcMission.payload.mission?.id, 'NPC PvE launch must reserve a fleet and create a mission');
   const npcMissionReplay = await request('/api/npc/contracts/asterion_convoy_escort/launch', {
     user: userA, method: 'POST', expected: 200, headers: { 'idempotency-key': `smoke-${suffix}-npc-pve-1` },
-    body: { originPlanetId: userA.planetId, ships: { scout: 1 } }
+    body: { originPlanetId: userA.planetId, ships: { spark: 1 } }
   });
   assert.equal(npcMissionReplay.payload.mission?.id, npcMission.payload.mission.id);
   assert.equal(npcMissionReplay.payload.replayed, true);
@@ -146,7 +146,7 @@ try {
   const offersBefore = await request('/api/market/player-offers', { user: userB });
   const trade = await request('/api/market/player-offers', {
     user: userA, method: 'POST', expected: 201, headers: { 'idempotency-key': `smoke-${suffix}-offer-1` },
-    body: { planetId: userA.planetId, giveResource: 'metal', giveAmount: 100, wantResource: 'crystal', wantAmount: 100, expiresHours: 24 }
+    body: { planetId: userA.planetId, giveResource: 'metal', giveAmount: 100, wantResource: 'nanite', wantAmount: 100, expiresHours: 24 }
   });
   const offerId = trade.payload.offer?.id;
   assert.ok(offerId);
@@ -164,7 +164,7 @@ try {
 
   const raceOffer = await request('/api/market/player-offers', {
     user: userA, method: 'POST', expected: 201, headers: { 'idempotency-key': `smoke-${suffix}-offer-race` },
-    body: { planetId: userA.planetId, giveResource: 'metal', giveAmount: 50, wantResource: 'crystal', wantAmount: 50, expiresHours: 24 }
+    body: { planetId: userA.planetId, giveResource: 'metal', giveAmount: 50, wantResource: 'nanite', wantAmount: 50, expiresHours: 24 }
   });
   const raceOfferId = raceOffer.payload.offer?.id;
   assert.ok(raceOfferId);

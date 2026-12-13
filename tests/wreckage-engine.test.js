@@ -4,17 +4,17 @@ import { calculateWreckageFromLosses, distributeInteger, planSalvageReservation,
 
 test('wreckage returns twenty percent of destroyed ship and defense material value', () => {
   const result = calculateWreckageFromLosses({
-    shipLosses: { scout: 2, fighter: 1 },
-    defenseLosses: { missile_battery: 1 }
+    shipLosses: { spark: 2, lance: 1 },
+    defenseLosses: { thorn_battery: 1 }
   });
   assert.equal(result.metal, Math.floor((300 * 2 + 650 + 720) * 0.2));
-  assert.equal(result.crystal, Math.floor((180 * 2 + 300 + 280) * 0.2));
+  assert.equal(result.nanite, Math.floor((180 * 2 + 300 + 280) * 0.2));
 });
 
 test('salvage reservation prefers metal and never exceeds ship cargo capacity', () => {
-  const result = planSalvageReservation({ availableMetal: 500, availableCrystal: 400, cargoCapacity: 650 });
-  assert.deepEqual(result, { metal: 500, crystal: 150, total: 650 });
-  assert.equal(planSalvageReservation({ availableMetal: 0, availableCrystal: 10, cargoCapacity: 0 }).total, 0);
+  const result = planSalvageReservation({ availableMetal: 500, availableNanite: 400, cargoCapacity: 650 });
+  assert.deepEqual(result, { metal: 500, nanite: 150, total: 650 });
+  assert.equal(planSalvageReservation({ availableMetal: 0, availableNanite: 10, cargoCapacity: 0 }).total, 0);
 });
 
 test('integer distribution is deterministic and conserves all survivors', () => {
@@ -27,13 +27,13 @@ test('integer distribution is deterministic and conserves all survivors', () => 
 test('allied support survivors are split among contributing owners without loss or duplication', () => {
   const split = splitSurvivorsAcrossSources({
     sourceManifests: [
-      { id: 'local', ships: { fighter: 30, scout: 10 } },
-      { id: 'ally-a', ships: { fighter: 20 } },
-      { id: 'ally-b', ships: { fighter: 50, scout: 10 } }
+      { id: 'local', ships: { lance: 30, spark: 10 } },
+      { id: 'ally-a', ships: { lance: 20 } },
+      { id: 'ally-b', ships: { lance: 50, spark: 10 } }
     ],
-    survivors: { fighter: 61, scout: 15 }
+    survivors: { lance: 61, spark: 15 }
   });
-  assert.equal(split.local.fighter + split['ally-a'].fighter + split['ally-b'].fighter, 61);
-  assert.equal(split.local.scout + split['ally-b'].scout, 15);
-  assert.equal(split['ally-a'].scout || 0, 0);
+  assert.equal(split.local.lance + split['ally-a'].lance + split['ally-b'].lance, 61);
+  assert.equal(split.local.spark + split['ally-b'].spark, 15);
+  assert.equal(split['ally-a'].spark || 0, 0);
 });

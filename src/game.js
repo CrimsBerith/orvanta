@@ -44,9 +44,9 @@ export async function settlePlanetEconomy(client, planet, { until } = {}) {
   const production = calcProductionRates({ buildings: buildingRows.rows, planetType: planet.planet_type, techLevels, activeBonuses });
   const accrued = accrueResourcesWithBonusWindows(planet, baseProduction, bonusRows.rows, now);
   const updated = await client.query(
-    `UPDATE planets SET metal=$2, crystal=$3, isotope=$4, data=$5, energy_balance=$6, last_economy_at=$7, production_remainders=$8
+    `UPDATE planets SET metal=$2, nanite=$3, plasma=$4, data=$5, energy_balance=$6, last_economy_at=$7, production_remainders=$8
       WHERE id=$1 RETURNING *`,
-    [planet.id, accrued.metal, accrued.crystal, accrued.isotope, accrued.data, accrued.energy_balance, accrued.last_economy_at, JSON.stringify(accrued.production_remainders)]
+    [planet.id, accrued.metal, accrued.nanite, accrued.plasma, accrued.data, accrued.energy_balance, accrued.last_economy_at, JSON.stringify(accrued.production_remainders)]
   );
   return { planet: updated.rows[0], production };
 }
@@ -133,14 +133,14 @@ export async function createEmpire(userId, input) {
       );
     }
     const initialBuildings = [
-      ['metal_extractor', 1], ['crystal_synthesizer', 1], ['solar_array', 2], ['research_lab', 1], ['data_archive', 0]
+      ['deep_bore', 1], ['nanite_hive', 1], ['energy_core', 2], ['codex', 1], ['memory_core', 0]
     ];
     for (const [key, level] of initialBuildings) {
       await client.query('INSERT INTO buildings(planet_id,building_key,level) VALUES($1,$2,$3)', [planet.id, key, level]);
     }
     await client.query(
       'INSERT INTO ship_inventory(empire_id,planet_id,ship_key,quantity) VALUES($1,$2,$3,$4)',
-      [empire.id, planet.id, 'scout', 2]
+      [empire.id, planet.id, 'spark', 2]
     );
     const walletMode = config.simulatedPayments ? 'DEMO' : 'LIVE';
     const initialOrbits = walletMode === 'DEMO' ? 400 : 0;
@@ -210,11 +210,11 @@ export async function startBuilding(userId, planetIdInput, buildingKey) {
     const targetLevel = currentLevel + 1;
     const costs = buildingCost(definition.base, targetLevel);
     if (!canAfford(planet, costs)) throw new HttpError(409, 'INSUFFICIENT_RESOURCES', 'Not enough resources.', { costs });
-    const reduction = Math.min(0.50, (techs.advanced_metallurgy || 0) * 0.01);
+    const reduction = Math.min(0.50, (techs.alloy_science || 0) * 0.01);
     const seconds = buildingDuration(definition.baseSeconds, currentLevel, reduction);
     await client.query(
-      `UPDATE planets SET metal=metal-$2, crystal=crystal-$3, isotope=isotope-$4, data=data-$5 WHERE id=$1`,
-      [planetId, costs.metal || 0, costs.crystal || 0, costs.isotope || 0, costs.data || 0]
+      `UPDATE planets SET metal=metal-$2, nanite=nanite-$3, plasma=plasma-$4, data=data-$5 WHERE id=$1`,
+      [planetId, costs.metal || 0, costs.nanite || 0, costs.plasma || 0, costs.data || 0]
     );
     const job = await client.query(
       `INSERT INTO building_jobs(planet_id,building_key,target_level,costs,completes_at)
@@ -250,12 +250,12 @@ export async function startResearch(userId, planetIdInput, technologyKey) {
     const targetLevel = currentLevel + 1;
     const costs = researchCost(definition.base, targetLevel);
     if (!canAfford(planet, costs)) throw new HttpError(409, 'INSUFFICIENT_RESOURCES', 'Not enough resources.', { costs });
-    const labLevel = levels.research_lab || 0;
+    const labLevel = levels.codex || 0;
     let durationSeconds = Math.max(30, Math.ceil(definition.baseSeconds * Math.pow(1.4, currentLevel) / (1 + labLevel * 0.10)));
     if (await hasPlanetMegaBonus(client, userId, planetId, 'research_array')) durationSeconds = applyMegaSpeedup(durationSeconds, 'research_array', 30);
     await client.query(
-      `UPDATE planets SET metal=metal-$2, crystal=crystal-$3, isotope=isotope-$4, data=data-$5 WHERE id=$1`,
-      [planetId, costs.metal || 0, costs.crystal || 0, costs.isotope || 0, costs.data || 0]
+      `UPDATE planets SET metal=metal-$2, nanite=nanite-$3, plasma=plasma-$4, data=data-$5 WHERE id=$1`,
+      [planetId, costs.metal || 0, costs.nanite || 0, costs.plasma || 0, costs.data || 0]
     );
     const job = await client.query(
       `INSERT INTO research_jobs(empire_id,planet_id,technology_key,target_level,costs,completes_at)
@@ -278,18 +278,18 @@ export async function startShipJob(userId, planetIdInput, shipKey, quantity) {
     );
     if (!planetResult.rowCount) throw new HttpError(404, 'PLANET_NOT_FOUND', 'Planet not found.');
     const planet = (await settlePlanetEconomy(client, planetResult.rows[0])).planet;
-    const shipyard = await client.query("SELECT level FROM buildings WHERE planet_id=$1 AND building_key='shipyard'", [planetId]);
-    if (!shipyard.rowCount || Number(shipyard.rows[0].level) < 1) throw new HttpError(409, 'SHIPYARD_REQUIRED', 'Build a Shipyard first.');
+    const slipway = await client.query("SELECT level FROM buildings WHERE planet_id=$1 AND building_key='slipway'", [planetId]);
+    if (!slipway.rowCount || Number(slipway.rows[0].level) < 1) throw new HttpError(409, 'SLIPWAY_REQUIRED', 'Build a Slipway first.');
     const costs = Object.fromEntries(Object.entries(definition.costs).map(([key, value]) => [key, value * quantity]));
     if (!canAfford(planet, costs)) throw new HttpError(409, 'INSUFFICIENT_RESOURCES', 'Not enough resources.', { costs });
     const jobCount = await client.query("SELECT count(*)::int AS count FROM ship_jobs WHERE planet_id=$1 AND status='active'", [planetId]);
     const empire = await client.query('SELECT id FROM empires WHERE user_id=$1', [userId]);
-    if (jobCount.rows[0].count >= Math.max(1, Number(shipyard.rows[0].level))) throw new HttpError(409, 'SHIP_QUEUE_FULL', 'Shipyard production lanes are full.');
+    if (jobCount.rows[0].count >= Math.max(1, Number(slipway.rows[0].level))) throw new HttpError(409, 'SHIP_QUEUE_FULL', 'Slipway production lanes are full.');
     let durationSeconds = definition.buildSeconds * quantity;
     if (await hasPlanetMegaBonus(client, userId, planetId, 'orbital_shipyard')) durationSeconds = applyMegaSpeedup(durationSeconds, 'orbital_shipyard', 30);
     await client.query(
-      `UPDATE planets SET metal=metal-$2, crystal=crystal-$3, isotope=isotope-$4 WHERE id=$1`,
-      [planetId, costs.metal || 0, costs.crystal || 0, costs.isotope || 0]
+      `UPDATE planets SET metal=metal-$2, nanite=nanite-$3, plasma=plasma-$4 WHERE id=$1`,
+      [planetId, costs.metal || 0, costs.nanite || 0, costs.plasma || 0]
     );
     const job = await client.query(
       `INSERT INTO ship_jobs(empire_id,planet_id,ship_key,quantity,costs,completes_at)
@@ -300,11 +300,11 @@ export async function startShipJob(userId, planetIdInput, shipKey, quantity) {
   });
 }
 
-export async function startExpedition(userId, planetIdInput, missionType, destinationCode, shipKey = 'scout', shipCount = 1) {
+export async function startExpedition(userId, planetIdInput, missionType, destinationCode, shipKey = 'spark', shipCount = 1) {
   const planetId = uuidField(planetIdInput, 'planetId');
   const mission = EXPEDITION_TYPES[missionType];
   if (!mission) throw new HttpError(400, 'INVALID_MISSION', 'Unknown expedition mission.');
-  if (!['scout', 'explorer'].includes(shipKey)) throw new HttpError(400, 'INVALID_EXPEDITION_SHIP', 'This ship cannot perform exploration missions.');
+  if (!['spark', 'wayfarer'].includes(shipKey)) throw new HttpError(400, 'INVALID_EXPEDITION_SHIP', 'This ship cannot perform exploration missions.');
   if (!Number.isInteger(shipCount) || shipCount < 1 || shipCount > 5) throw new HttpError(400, 'INVALID_SHIP_COUNT', 'Ship count must be 1–5.');
   const destination = String(destinationCode || '').trim();
   if (!/^[A-Z0-9-]{2,20}$/i.test(destination)) throw new HttpError(400, 'INVALID_DESTINATION', 'Destination code must be 2–20 letters, numbers or hyphens.');
@@ -318,11 +318,11 @@ export async function startExpedition(userId, planetIdInput, missionType, destin
     const inv = await client.query('SELECT quantity FROM ship_inventory WHERE empire_id=$1 AND planet_id=$2 AND ship_key=$3 FOR UPDATE', [planet.rows[0].empire_id, planetId, shipKey]);
     if (!inv.rowCount || Number(inv.rows[0].quantity) < shipCount) throw new HttpError(409, 'INSUFFICIENT_SHIPS', 'Not enough exploration ships.');
     const fuel = 40 * shipCount * (missionType === 'anomaly_research' ? 2 : 1);
-    if (Number(settled.isotope) < fuel) throw new HttpError(409, 'INSUFFICIENT_FUEL', 'Not enough isotope for this expedition.', { fuel });
+    if (Number(settled.plasma) < fuel) throw new HttpError(409, 'INSUFFICIENT_FUEL', 'Not enough plasma for this expedition.', { fuel });
     await client.query('UPDATE ship_inventory SET quantity=quantity-$4,updated_at=now() WHERE empire_id=$1 AND planet_id=$2 AND ship_key=$3', [planet.rows[0].empire_id, planetId, shipKey, shipCount]);
-    await client.query('UPDATE planets SET isotope=isotope-$2 WHERE id=$1', [planetId, fuel]);
+    await client.query('UPDATE planets SET plasma=plasma-$2 WHERE id=$1', [planetId, fuel]);
     const seed = randomInt(1, 2_000_000_000);
-    const durationSeconds = mission.seconds * (shipKey === 'explorer' ? 0.9 : 1) * (shipCount > 1 ? 0.95 : 1);
+    const durationSeconds = mission.seconds * (shipKey === 'wayfarer' ? 0.9 : 1) * (shipCount > 1 ? 0.95 : 1);
     const expedition = await client.query(
       `INSERT INTO expeditions(empire_id,planet_id,mission_type,destination_code,ship_key,ship_count,seed,completes_at)
        VALUES($1,$2,$3,$4,$5,$6,$7,now()+($8 * interval '1 second')) RETURNING *`,
@@ -336,7 +336,7 @@ const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{
 
 export async function listExpeditionRewardClaims(userId) {
   const result = await pool.query(
-    `SELECT id,expedition_id,preferred_planet_id,metal,crystal,isotope,data,created_at
+    `SELECT id,expedition_id,preferred_planet_id,metal,nanite,plasma,data,created_at
        FROM expedition_reward_claims WHERE user_id=$1 AND claimed_at IS NULL ORDER BY created_at`, [userId]
   );
   return result.rows;
@@ -368,15 +368,15 @@ export async function claimResourceGrant(userId, claimId, planetId, { table, not
     const moved = Object.fromEntries(RESOURCE_KEYS.map((key) => [key, Number(claim[key]) - Number(applied.overflow[key])]));
     if (Object.values(moved).every((value) => value <= 0)) throw new HttpError(409, 'STORAGE_FULL', fullMessage);
     await client.query(
-      'UPDATE planets SET metal=$2,crystal=$3,isotope=$4,data=$5 WHERE id=$1',
-      [planet.id, applied.resources.metal, applied.resources.crystal, applied.resources.isotope, applied.resources.data]
+      'UPDATE planets SET metal=$2,nanite=$3,plasma=$4,data=$5 WHERE id=$1',
+      [planet.id, applied.resources.metal, applied.resources.nanite, applied.resources.plasma, applied.resources.data]
     );
     const remainingTotal = Object.values(applied.overflow).reduce((sum, value) => sum + Number(value), 0);
     await client.query(
-      `UPDATE ${table} SET preferred_planet_id=$2,metal=$3,crystal=$4,isotope=$5,data=$6,
+      `UPDATE ${table} SET preferred_planet_id=$2,metal=$3,nanite=$4,plasma=$5,data=$6,
               claimed_at=CASE WHEN $7=0 THEN now() ELSE NULL END
         WHERE id=$1`,
-      [claimId, planet.id, applied.overflow.metal, applied.overflow.crystal, applied.overflow.isotope, applied.overflow.data, remainingTotal]
+      [claimId, planet.id, applied.overflow.metal, applied.overflow.nanite, applied.overflow.plasma, applied.overflow.data, remainingTotal]
     );
     return { claimId, moved, remaining: applied.overflow, completed: remainingTotal === 0 };
   });

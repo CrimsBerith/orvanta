@@ -110,8 +110,8 @@ async function resolveExpedition(client, mission) {
   const applied = applyResourceGrant(planet, outcome.reward);
   const overflowTotal = Object.values(applied.overflow).reduce((sum, value) => sum + value, 0);
   await client.query(
-    `UPDATE planets SET metal=$2,crystal=$3,isotope=$4,data=$5 WHERE id=$1`,
-    [planet.id, applied.resources.metal, applied.resources.crystal, applied.resources.isotope, applied.resources.data]
+    `UPDATE planets SET metal=$2,nanite=$3,plasma=$4,data=$5 WHERE id=$1`,
+    [planet.id, applied.resources.metal, applied.resources.nanite, applied.resources.plasma, applied.resources.data]
   );
   await client.query(
     `INSERT INTO ship_inventory(empire_id,planet_id,ship_key,quantity) VALUES($1,$2,$3,$4)
@@ -122,9 +122,9 @@ async function resolveExpedition(client, mission) {
   let rewardClaimId = null;
   if (overflowTotal > 0 && mission.owner_type === 'player' && mission.user_id) {
     const claim = await client.query(
-      `INSERT INTO expedition_reward_claims(expedition_id,user_id,preferred_planet_id,metal,crystal,isotope,data)
+      `INSERT INTO expedition_reward_claims(expedition_id,user_id,preferred_planet_id,metal,nanite,plasma,data)
        VALUES($1,$2,$3,$4,$5,$6,$7) ON CONFLICT(expedition_id) DO NOTHING RETURNING id`,
-      [mission.id, mission.user_id, planet.id, applied.overflow.metal, applied.overflow.crystal, applied.overflow.isotope, applied.overflow.data]
+      [mission.id, mission.user_id, planet.id, applied.overflow.metal, applied.overflow.nanite, applied.overflow.plasma, applied.overflow.data]
     );
     rewardClaimId = claim.rows[0]?.id || null;
   }

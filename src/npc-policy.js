@@ -1,8 +1,8 @@
 const DIALOGUE = Object.freeze({
   industrialist: Object.freeze({
-    greeting: 'Welcome to Haven Reach. Start with metal, crystal and energy production; keep your energy balance positive before upgrading more factories.',
+    greeting: 'Welcome to Haven Reach. Start with metal, nanite and energy production; keep your energy balance positive before upgrading more factories.',
     trade_inquiry: 'I can share basic resource planning advice. For actual exchange lots, visit Helion Exchange in the Galactic Market.',
-    research_inquiry: 'A level-one research lab is enough to begin. Prioritize navigation and production technologies that support your chosen play style.',
+    research_inquiry: 'A level-one Codex is enough to begin. Prioritize navigation and production technologies that support your chosen play style.',
     non_aggression: 'Asterion is a peaceful starter neighbor. Our local patrols will not initiate combat against your colony.'
   }),
   trader: Object.freeze({
@@ -22,7 +22,7 @@ const DIALOGUE = Object.freeze({
 const WELCOME = Object.freeze({
   industrialist: [
     'A neighbor in Haven Reach',
-    'Welcome, {empire}. We are {npc}, a scripted starter neighbor. Begin with a steady metal and crystal supply, then expand energy before adding more production buildings. You can contact us for basic guidance.'
+    'Welcome, {empire}. We are {npc}, a scripted starter neighbor. Begin with a steady metal and nanite supply, then expand energy before adding more production buildings. You can contact us for basic guidance.'
   ],
   trader: [
     'Your first trade contact',

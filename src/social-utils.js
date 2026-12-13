@@ -2,8 +2,8 @@ import { HttpError } from './errors.js';
 
 export const RESOURCE_COLUMNS = Object.freeze({
   metal: { balance: 'metal', capacity: 'metal_capacity' },
-  crystal: { balance: 'crystal', capacity: 'crystal_capacity' },
-  isotope: { balance: 'isotope', capacity: 'isotope_capacity' },
+  nanite: { balance: 'nanite', capacity: 'nanite_capacity' },
+  plasma: { balance: 'plasma', capacity: 'plasma_capacity' },
   data: { balance: 'data', capacity: 'data_capacity' }
 });
 

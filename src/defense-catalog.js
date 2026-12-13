@@ -1,19 +1,19 @@
 export const DEFENSE_STRUCTURES = Object.freeze({
-  missile_battery: Object.freeze({
-    key: 'missile_battery', name: 'Missile Battery', hull: 620, shield: 90, attack: 115,
-    costs: Object.freeze({ metal: 720, crystal: 280, isotope: 50 }), buildSeconds: 180, maxPerPlanet: 250
+  thorn_battery: Object.freeze({
+    key: 'thorn_battery', name: 'Thorn Battery', hull: 620, shield: 90, attack: 115,
+    costs: Object.freeze({ metal: 720, nanite: 280, plasma: 50 }), buildSeconds: 180, maxPerPlanet: 250
   }),
-  orbital_turret: Object.freeze({
-    key: 'orbital_turret', name: 'Orbital Turret', hull: 1450, shield: 360, attack: 235,
-    costs: Object.freeze({ metal: 1550, crystal: 680, isotope: 160 }), buildSeconds: 420, maxPerPlanet: 100
+  sentinel: Object.freeze({
+    key: 'sentinel', name: 'Sentinel', hull: 1450, shield: 360, attack: 235,
+    costs: Object.freeze({ metal: 1550, nanite: 680, plasma: 160 }), buildSeconds: 420, maxPerPlanet: 100
   }),
-  shield_generator: Object.freeze({
-    key: 'shield_generator', name: 'Planetary Shield Generator', hull: 2500, shield: 3400, attack: 0,
-    costs: Object.freeze({ metal: 2100, crystal: 1450, isotope: 520 }), buildSeconds: 600, maxPerPlanet: 20
+  aegis_dome: Object.freeze({
+    key: 'aegis_dome', name: 'Aegis Dome', hull: 2500, shield: 3400, attack: 0,
+    costs: Object.freeze({ metal: 2100, nanite: 1450, plasma: 520 }), buildSeconds: 600, maxPerPlanet: 20
   }),
-  drone_swarm: Object.freeze({
-    key: 'drone_swarm', name: 'Automated Defense Drones', hull: 240, shield: 70, attack: 58,
-    costs: Object.freeze({ metal: 460, crystal: 230, isotope: 45 }), buildSeconds: 135, maxPerPlanet: 500
+  swarm_drones: Object.freeze({
+    key: 'swarm_drones', name: 'Swarm Drones', hull: 240, shield: 70, attack: 58,
+    costs: Object.freeze({ metal: 460, nanite: 230, plasma: 45 }), buildSeconds: 135, maxPerPlanet: 500
   })
 });
 

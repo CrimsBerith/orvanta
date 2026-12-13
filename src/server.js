@@ -613,7 +613,7 @@ async function handleApi(req, res, url) {
       uuidField(body.planetId, 'planetId'),
       stringField(body.missionType, 'missionType', { max: 60 }),
       stringField(body.destinationCode, 'destinationCode', { max: 20 }),
-      body.shipKey ? stringField(body.shipKey, 'shipKey', { max: 40 }) : 'scout',
+      body.shipKey ? stringField(body.shipKey, 'shipKey', { max: 40 }) : 'spark',
       body.shipCount === undefined ? 1 : Number(body.shipCount)
     ));
   }
