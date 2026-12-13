@@ -85,7 +85,9 @@ test('raids are wired in as PvE: worker, claims, power score, and no protection 
   assert.match(worker, /await processDuePirateRaids\(client\)/);
   assert.match(server, /\/api\/pirates/);
   assert.doesNotMatch(raids, /pvp_protection_until/, 'a raid neither checks nor ends PvP protection');
-  assert.equal((combat.match(/FROM pirate_raids pr/g) || []).length, 3, 'ships on raids count toward power');
+  const powerScore = await read('migrations/034_power_score.sql');
+  assert.match(powerScore, /FROM pirate_raids pr[\s\S]*?pr\.owner_empire_id=e\.id AND pr\.status='active'/, 'ships on raids count toward power');
+  assert.doesNotMatch(combat, /FROM pirate_raids pr/, 'combat.js reads the one shared score');
   assert.match(game, /'pirate_raid_reward_claims'/);
   assert.match(invariants, /'pirate_raid_reward_claims'/);
   assert.match(wreckage, /'pirate_raid'/);

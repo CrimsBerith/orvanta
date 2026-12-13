@@ -11,7 +11,7 @@ if (process.env.ORVANTA_STAGING_LOAD_CONFIRM !== 'YES') throw new Error('Set ORV
 const parsed = new URL(baseUrl);
 if (parsed.protocol === 'http:' && !['localhost', '127.0.0.1'].includes(parsed.hostname)) throw new Error('Remote load tests require HTTPS.');
 const scenario = process.env.SCENARIO === 'mixed' ? 'mixed' : 'read';
-const vus = Math.max(1, Math.min(100, Number(process.env.VUS || 10)));
+const vus = Math.max(1, Math.min(250, Number(process.env.VUS || 10)));
 const durationSeconds = Math.max(5, Math.min(3600, Number(process.env.DURATION_SECONDS || 30)));
 const maxErrorRate = Number(process.env.MAX_ERROR_RATE || 0.01);
 const maxP95Ms = Number(process.env.MAX_P95_MS || 1500);
@@ -19,7 +19,16 @@ const maxReadP95Ms = Number(process.env.MAX_READ_P95_MS || 750);
 const maxWriteP95Ms = Number(process.env.MAX_WRITE_P95_MS || 1500);
 const maxJobLagSeconds = Number(process.env.MAX_JOB_LAG_SECONDS || 30);
 const accountCount = scenario === 'mixed' ? Math.max(2, Math.min(vus, Number(process.env.ACCOUNTS || 5))) : 1;
+const benchmarkAddress = (index) => `198.18.${Math.floor(index / 250)}.${(index % 250) + 1}`;
 const writeShare = Math.max(0, Math.min(1, Number(process.env.WRITE_SHARE || 0.2)));
+// Pause between one virtual user's requests, like a player reading the screen. 0 means back to back.
+const thinkMs = Math.max(0, Math.min(30_000, Number(process.env.THINK_MS || 0)));
+// Sign-up is limited per address. For a large local run, each account can come from its own address in the
+// 198.18.0.0/15 benchmark range. The API only honours that header when TRUSTED_PROXY_IPS lists the loopback
+// address, so this is refused for any remote target.
+const spreadClientIps = process.env.LOAD_SPREAD_CLIENT_IPS === 'YES';
+if (spreadClientIps && !['localhost', '127.0.0.1'].includes(parsed.hostname)) throw new Error('LOAD_SPREAD_CLIENT_IPS is only for a local API.');
+const setupConcurrency = spreadClientIps ? Math.max(1, Math.min(16, Number(process.env.SETUP_CONCURRENCY || 8))) : 1;
 const runId = randomBytes(5).toString('hex');
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -49,7 +58,9 @@ async function createAccount(index) {
   };
   for (let attempt = 0; attempt < 20; attempt += 1) {
     const response = await fetch(`${baseUrl}/api/auth/register`, {
-      method: 'POST', headers: { 'content-type': 'application/json', origin: baseUrl }, body: JSON.stringify(user), signal: AbortSignal.timeout(15_000)
+      method: 'POST',
+      headers: { 'content-type': 'application/json', origin: baseUrl, ...(spreadClientIps ? { 'x-forwarded-for': benchmarkAddress(index) } : {}) },
+      body: JSON.stringify(user), signal: AbortSignal.timeout(15_000)
     });
     if (response.status === 429) {
       await response.arrayBuffer();
@@ -98,8 +109,16 @@ function dueJobLagSeconds(snapshot) {
   return jobs.reduce((worst, job) => Math.max(worst, (now - Date.parse(job.completes_at)) / 1000), 0);
 }
 
-const accounts = [];
-for (let index = 0; index < accountCount; index += 1) accounts.push(await createAccount(index));
+const accounts = new Array(accountCount);
+let nextAccount = 0;
+const setupStarted = performance.now();
+await Promise.all(Array.from({ length: setupConcurrency }, async () => {
+  while (nextAccount < accountCount) {
+    const index = nextAccount++;
+    accounts[index] = await createAccount(index);
+  }
+}));
+const setupSeconds = Number(((performance.now() - setupStarted) / 1000).toFixed(1));
 
 const results = [];
 let worstJobLagSeconds = 0;
@@ -119,6 +138,7 @@ await Promise.all(Array.from({ length: vus }, async (_, vu) => {
     } catch (error) {
       results.push({ kind: isWrite ? 'write' : 'read', status: 0, elapsed: 10_000, path, error: error.message });
     }
+    if (thinkMs) await sleep(thinkMs / 2 + randomInt(Math.max(1, thinkMs)));
   }
 }));
 
@@ -184,7 +204,9 @@ const summary = {
   status: 'MEASURED',
   scenario,
   baseUrl,
-  accounts: accounts.map((account) => account.username),
+  accounts: accounts.length > 10 ? accounts.length : accounts.map((account) => account.username),
+  setupSeconds,
+  thinkMs,
   virtualUsers: vus,
   durationSeconds,
   totalRequests: results.length,
@@ -196,6 +218,8 @@ const summary = {
   latencyMs: latency(results),
   readLatencyMs: latency(reads),
   writeLatencyMs: latency(writes),
+  routeP95Ms: Object.fromEntries([...new Set(results.map((item) => item.path))].sort()
+    .map((path) => [path, latency(results.filter((item) => item.path === path)).p95])),
   worstJobLagSeconds: Number(worstJobLagSeconds.toFixed(1)),
   drainSeconds,
   invariantFailures,

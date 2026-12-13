@@ -52,8 +52,12 @@ test('megaproject effects are checked by the core build and research flows', asy
 });
 
 test('sector-operation fleets remain included in PvP power accounting', async () => {
+  // Plan item F3: the power score lives in one database function that combat.js calls everywhere.
+  const score = await readFile(new URL('../migrations/034_power_score.sql', import.meta.url), 'utf8');
+  assert.match(score, /FROM sector_operations so[\s\S]*?so\.owner_empire_id=e\.id AND so\.status='active'/);
   const combat = await readFile(new URL('../src/combat.js', import.meta.url), 'utf8');
-  assert.ok((combat.match(/FROM sector_operations so/g) || []).length >= 3);
+  assert.match(combat, /empire_power_score\(/);
+  assert.doesNotMatch(combat, /FROM sector_operations so/);
 });
 
 test('project contributions use request hashes and resource-ledger source data', () => {

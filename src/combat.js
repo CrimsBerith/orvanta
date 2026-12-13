@@ -45,38 +45,9 @@ function totalManifestShips(manifest) {
   return Object.values(manifest || {}).reduce((sum, value) => sum + Math.max(0, Number(value) || 0), 0);
 }
 
+/** An empire's power score from the database function of migration 034 (plan item F3, O7). */
 export async function empirePowerScore(client, empireId) {
-  const result = await client.query(
-    `SELECT GREATEST(1,
-       e.prestige_points
-       + COALESCE((SELECT sum(b.level) * 100 FROM buildings b JOIN planets p ON p.id=b.planet_id WHERE p.empire_id=e.id),0)
-       + COALESCE((SELECT sum(t.level) * 150 FROM technologies t WHERE t.empire_id=e.id),0)
-       + COALESCE((SELECT sum(si.quantity) * 5 FROM ship_inventory si WHERE si.empire_id=e.id),0)
-       + COALESCE((SELECT sum(mission_ship.quantity_text::bigint) * 5
-                     FROM fleet_missions fm
-                     CROSS JOIN LATERAL jsonb_each_text(CASE WHEN fm.status='outbound' THEN fm.ship_manifest ELSE fm.survivor_manifest END) AS mission_ship(ship_key,quantity_text)
-                    WHERE fm.owner_empire_id=e.id AND fm.status IN ('outbound','returning')),0)
-       + COALESCE((SELECT sum(mission_ship.quantity_text::bigint) * 5
-                     FROM npc_pve_missions pm
-                     CROSS JOIN LATERAL jsonb_each_text(pm.ship_manifest) AS mission_ship(ship_key,quantity_text)
-                    WHERE pm.owner_empire_id=e.id AND pm.status='active'),0)
-       + COALESCE((SELECT sum(mission_ship.quantity_text::bigint) * 5
-                     FROM pirate_raids pr
-                     CROSS JOIN LATERAL jsonb_each_text(pr.ship_manifest) AS mission_ship(ship_key,quantity_text)
-                    WHERE pr.owner_empire_id=e.id AND pr.status='active'),0)
-       + COALESCE((SELECT sum(x.ship_count) * 5 FROM expeditions x WHERE x.empire_id=e.id AND x.status='active'),0)
-       + COALESCE((SELECT sum(s.quantity_text::bigint) * 5 FROM sector_operations so
-                     CROSS JOIN LATERAL jsonb_each_text(so.ship_manifest) AS s(ship_key,quantity_text)
-                    WHERE so.owner_empire_id=e.id AND so.status='active'),0)
-       + COALESCE((SELECT sum(s.quantity::bigint) * 5 FROM alliance_defense_deployments d CROSS JOIN LATERAL jsonb_each_text(d.ships_remaining) AS s(ship_key,quantity) WHERE d.donor_empire_id=e.id AND d.status IN ('outbound','returning')),0)
-       + COALESCE((SELECT sum(s.quantity::bigint) * 5 FROM alliance_defense_deployments d
-                     CROSS JOIN LATERAL jsonb_each_text(d.ships_remaining) AS s(ship_key,quantity)
-                    WHERE d.host_empire_id=e.id AND d.status='active'
-                      AND EXISTS (SELECT 1 FROM alliance_members hm WHERE hm.alliance_id=d.alliance_id AND hm.user_id=d.host_user_id)
-                      AND EXISTS (SELECT 1 FROM alliance_members dm WHERE dm.alliance_id=d.alliance_id AND dm.user_id=d.donor_user_id)),0)
-     )::bigint AS score
-       FROM empires e WHERE e.id=$1`, [empireId]
-  );
+  const result = await client.query('SELECT empire_power_score($1) AS score', [empireId]);
   return Number(result.rows[0]?.score || 1);
 }
 
@@ -130,81 +101,30 @@ export async function getCombatTargets(userId, limit = 60) {
   );
   if (!home.rowCount) throw new HttpError(409, 'EMPIRE_REQUIRED', 'Create your empire before viewing PvP targets.');
   const center = home.rows[0];
+  // Plan item F3 (O7): pick the nearest planets first (a box on the planet coordinates keeps that to the
+  // unique index), then score only those empires instead of every empire in range.
   const result = await pool.query(
-    `SELECT p.id AS planet_id,p.name AS planet_name,p.planet_type,p.system_x,p.system_y,p.planet_slot,
-            e.id AS empire_id,e.name AS empire_name,e.created_at,e.pvp_protection_until,e.prestige_points,e.peace_since,
-            u.username,COALESCE(pp.display_name,u.username) AS display_name,
-            GREATEST(1,e.prestige_points
-              + COALESCE((SELECT sum(b.level)*100 FROM buildings b JOIN planets p2 ON p2.id=b.planet_id WHERE p2.empire_id=e.id),0)
-              + COALESCE((SELECT sum(t.level)*150 FROM technologies t WHERE t.empire_id=e.id),0)
-              + COALESCE((SELECT sum(si.quantity)*5 FROM ship_inventory si WHERE si.empire_id=e.id),0)
-              + COALESCE((SELECT sum(mission_ship.quantity_text::bigint)*5
-                            FROM fleet_missions fm
-                            CROSS JOIN LATERAL jsonb_each_text(CASE WHEN fm.status='outbound' THEN fm.ship_manifest ELSE fm.survivor_manifest END) AS mission_ship(ship_key,quantity_text)
-                           WHERE fm.owner_empire_id=e.id AND fm.status IN ('outbound','returning')),0)
-              + COALESCE((SELECT sum(mission_ship.quantity_text::bigint)*5
-                            FROM npc_pve_missions pm
-                            CROSS JOIN LATERAL jsonb_each_text(pm.ship_manifest) AS mission_ship(ship_key,quantity_text)
-                           WHERE pm.owner_empire_id=e.id AND pm.status='active'),0)
-              + COALESCE((SELECT sum(mission_ship.quantity_text::bigint)*5
-                            FROM pirate_raids pr
-                            CROSS JOIN LATERAL jsonb_each_text(pr.ship_manifest) AS mission_ship(ship_key,quantity_text)
-                           WHERE pr.owner_empire_id=e.id AND pr.status='active'),0)
-              + COALESCE((SELECT sum(x.ship_count)*5 FROM expeditions x WHERE x.empire_id=e.id AND x.status='active'),0)
-              + COALESCE((SELECT sum(s.quantity_text::bigint) * 5 FROM sector_operations so
-                            CROSS JOIN LATERAL jsonb_each_text(so.ship_manifest) AS s(ship_key,quantity_text)
-                           WHERE so.owner_empire_id=e.id AND so.status='active'),0)
-              + COALESCE((SELECT sum(s.quantity_text::bigint)*5 FROM alliance_defense_deployments d
-                            CROSS JOIN LATERAL jsonb_each_text(d.ships_remaining) AS s(ship_key,quantity_text)
-                           WHERE d.donor_empire_id=e.id AND d.status IN ('outbound','returning')),0)
-              + COALESCE((SELECT sum(s.quantity_text::bigint)*5 FROM alliance_defense_deployments d
-                            CROSS JOIN LATERAL jsonb_each_text(d.ships_remaining) AS s(ship_key,quantity_text)
-                           WHERE d.host_empire_id=e.id AND d.status='active'
-                             AND EXISTS (SELECT 1 FROM alliance_members hm WHERE hm.alliance_id=d.alliance_id AND hm.user_id=d.host_user_id)
-                             AND EXISTS (SELECT 1 FROM alliance_members dm WHERE dm.alliance_id=d.alliance_id AND dm.user_id=d.donor_user_id)),0))::bigint AS power_score,
+    `WITH nearby AS (
+       SELECT p.id AS planet_id,p.name AS planet_name,p.planet_type,p.system_x,p.system_y,p.planet_slot,
+              e.id AS empire_id,e.name AS empire_name,e.created_at,e.pvp_protection_until,e.prestige_points,e.peace_since,
+              e.user_id,u.username,COALESCE(pp.display_name,u.username) AS display_name
+         FROM planets p JOIN empires e ON e.id=p.empire_id
+         JOIN users u ON u.id=e.user_id AND u.status='active'
+         LEFT JOIN player_profiles pp ON pp.user_id=u.id
+        WHERE e.owner_type='player' AND e.public_visibility=TRUE AND COALESCE(pp.is_public,TRUE)=TRUE
+          AND e.id<>$2 AND p.system_x BETWEEN $3-40 AND $3+40 AND p.system_y BETWEEN $4-40 AND $4+40
+          AND abs(p.system_x-$3)+abs(p.system_y-$4)<=40
+        ORDER BY abs(p.system_x-$3)+abs(p.system_y-$4),e.prestige_points DESC
+        LIMIT $5
+     )
+     SELECT n.*,empire_power_score(n.empire_id) AS power_score,
             EXISTS(SELECT 1 FROM alliance_members am
-              WHERE am.user_id=e.user_id AND am.alliance_id IN
+              WHERE am.user_id=n.user_id AND am.alliance_id IN
                 (SELECT alliance_id FROM alliance_members WHERE user_id=$1)) AS is_allied
-       FROM planets p JOIN empires e ON e.id=p.empire_id
-       JOIN users u ON u.id=e.user_id AND u.status='active'
-       LEFT JOIN player_profiles pp ON pp.user_id=u.id
-      WHERE e.owner_type='player' AND e.public_visibility=TRUE AND COALESCE(pp.is_public,TRUE)=TRUE
-        AND e.id<>$2 AND abs(p.system_x-$3)+abs(p.system_y-$4)<=40
-      ORDER BY abs(p.system_x-$3)+abs(p.system_y-$4),e.prestige_points DESC
-      LIMIT $5`, [userId, center.empire_id, center.system_x, center.system_y, safeLimit]
+       FROM nearby n
+      ORDER BY abs(n.system_x-$3)+abs(n.system_y-$4),n.prestige_points DESC`, [userId, center.empire_id, center.system_x, center.system_y, safeLimit]
   );
-  const attackerScore = await pool.query(
-    `SELECT GREATEST(1,e.prestige_points
-      + COALESCE((SELECT sum(b.level)*100 FROM buildings b JOIN planets p2 ON p2.id=b.planet_id WHERE p2.empire_id=e.id),0)
-      + COALESCE((SELECT sum(t.level)*150 FROM technologies t WHERE t.empire_id=e.id),0)
-      + COALESCE((SELECT sum(si.quantity)*5 FROM ship_inventory si WHERE si.empire_id=e.id),0)
-      + COALESCE((SELECT sum(mission_ship.quantity_text::bigint)*5
-                    FROM fleet_missions fm
-                    CROSS JOIN LATERAL jsonb_each_text(CASE WHEN fm.status='outbound' THEN fm.ship_manifest ELSE fm.survivor_manifest END) AS mission_ship(ship_key,quantity_text)
-                   WHERE fm.owner_empire_id=e.id AND fm.status IN ('outbound','returning')),0)
-      + COALESCE((SELECT sum(mission_ship.quantity_text::bigint)*5
-                    FROM npc_pve_missions pm
-                    CROSS JOIN LATERAL jsonb_each_text(pm.ship_manifest) AS mission_ship(ship_key,quantity_text)
-                   WHERE pm.owner_empire_id=e.id AND pm.status='active'),0)
-      + COALESCE((SELECT sum(mission_ship.quantity_text::bigint)*5
-                    FROM pirate_raids pr
-                    CROSS JOIN LATERAL jsonb_each_text(pr.ship_manifest) AS mission_ship(ship_key,quantity_text)
-                   WHERE pr.owner_empire_id=e.id AND pr.status='active'),0)
-      + COALESCE((SELECT sum(x.ship_count)*5 FROM expeditions x WHERE x.empire_id=e.id AND x.status='active'),0)
-      + COALESCE((SELECT sum(s.quantity_text::bigint)*5 FROM sector_operations so
-                    CROSS JOIN LATERAL jsonb_each_text(so.ship_manifest) AS s(ship_key,quantity_text)
-                   WHERE so.owner_empire_id=e.id AND so.status='active'),0)
-      + COALESCE((SELECT sum(s.quantity_text::bigint)*5 FROM alliance_defense_deployments d
-                    CROSS JOIN LATERAL jsonb_each_text(d.ships_remaining) AS s(ship_key,quantity_text)
-                   WHERE d.donor_empire_id=e.id AND d.status IN ('outbound','returning')),0)
-      + COALESCE((SELECT sum(s.quantity_text::bigint)*5 FROM alliance_defense_deployments d
-                    CROSS JOIN LATERAL jsonb_each_text(d.ships_remaining) AS s(ship_key,quantity_text)
-                   WHERE d.host_empire_id=e.id AND d.status='active'
-                     AND EXISTS (SELECT 1 FROM alliance_members hm WHERE hm.alliance_id=d.alliance_id AND hm.user_id=d.host_user_id)
-                     AND EXISTS (SELECT 1 FROM alliance_members dm WHERE dm.alliance_id=d.alliance_id AND dm.user_id=d.donor_user_id)),0))::bigint AS score
-       FROM empires e WHERE e.id=$1`, [center.empire_id]
-  );
-  const score = Number(attackerScore.rows[0]?.score || 1);
+  const score = await empirePowerScore(pool, center.empire_id);
   return result.rows.map((row) => {
     const distance = Math.max(1, Math.abs(Number(row.system_x) - Number(center.system_x)) + Math.abs(Number(row.system_y) - Number(center.system_y)));
     const attackerProtected = isProtected({ protectionUntil: center.pvp_protection_until, powerScore: score });

@@ -1,7 +1,6 @@
 // Balance metrics from the in-game event log (plan step A5). Each metric answers one row of the
 // plan's metrics table; a metric with no data yet comes back as null rather than as zero.
 import { getEmpireSnapshot } from './game.js';
-import { empirePowerScore } from './combat.js';
 import { recordGameEvent } from './game-events.js';
 import { isIdleSnapshot } from './metrics-core.js';
 
@@ -80,13 +79,11 @@ export async function getBalanceMetrics(client, { since, until = new Date() } = 
     [start, end]
   )).rows[0];
 
-  const empires = (await client.query(
-    `SELECT e.id FROM empires e JOIN users u ON u.id=e.user_id
-      WHERE e.owner_type='player' AND u.status='active'`
-  )).rows;
-  const scores = [];
-  for (const empire of empires) scores.push(await empirePowerScore(client, empire.id));
-  scores.sort((a, b) => b - a);
+  // One round trip for every player's score (plan item F3), largest first.
+  const scores = (await client.query(
+    `SELECT empire_power_score(e.id) AS score FROM empires e JOIN users u ON u.id=e.user_id
+      WHERE e.owner_type='player' AND u.status='active' ORDER BY 1 DESC`
+  )).rows.map((row) => Number(row.score));
   const total = scores.reduce((sum, score) => sum + score, 0);
   const topCount = Math.max(1, Math.ceil(scores.length * 0.1));
   const top = scores.slice(0, topCount).reduce((sum, score) => sum + score, 0);

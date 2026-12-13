@@ -666,13 +666,23 @@ export async function getRankings(category = 'empire', limit = 50) {
     research: 'research_levels DESC,score DESC', industry: 'building_levels DESC,score DESC'
   }[safeCategory];
   const result = await pool.query(
-    `WITH player_stats AS (
+    `WITH colony_counts AS (
+       SELECT empire_id, count(*)::int AS colony_count FROM planets GROUP BY empire_id
+     ), building_sums AS (
+       SELECT p.empire_id, sum(b.level)::int AS building_levels
+         FROM buildings b JOIN planets p ON p.id=b.planet_id GROUP BY p.empire_id
+     ), research_sums AS (
+       SELECT empire_id, sum(level)::int AS research_levels FROM technologies GROUP BY empire_id
+     ), player_stats AS (
        SELECT e.id,e.name,e.prestige_points,u.username,pf.display_name,pf.avatar_key,
-              (SELECT count(*)::int FROM planets p WHERE p.empire_id=e.id) AS colony_count,
-              (SELECT COALESCE(sum(b.level),0)::int FROM buildings b JOIN planets p ON p.id=b.planet_id WHERE p.empire_id=e.id) AS building_levels,
-              (SELECT COALESCE(sum(t.level),0)::int FROM technologies t WHERE t.empire_id=e.id) AS research_levels
+              COALESCE(cc.colony_count,0) AS colony_count,
+              COALESCE(bs.building_levels,0) AS building_levels,
+              COALESCE(rs.research_levels,0) AS research_levels
          FROM empires e JOIN users u ON u.id=e.user_id
          LEFT JOIN player_profiles pf ON pf.user_id=u.id
+         LEFT JOIN colony_counts cc ON cc.empire_id=e.id
+         LEFT JOIN building_sums bs ON bs.empire_id=e.id
+         LEFT JOIN research_sums rs ON rs.empire_id=e.id
         WHERE e.owner_type='player' AND e.public_visibility=TRUE AND COALESCE(pf.is_public,TRUE)=TRUE
      ), scored AS (
        SELECT *, (prestige_points + colony_count*250 + building_levels*20 + research_levels*50)::bigint AS score FROM player_stats
