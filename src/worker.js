@@ -13,6 +13,7 @@ import { processDueSalvageMissions, expireWreckageFields } from './wreckage.js';
 import { processDueAllianceDefenseDeployments } from './alliance-defense.js';
 import { processDueSectorOperations, processDueMegaProjects, rotateSeasonsIfDue } from './sectors.js';
 import { createFailureCollector } from './savepoint.js';
+import { assertWorldInvariants, invariantChecksEnabled } from './invariants.js';
 
 const WORKER_LOCK_NAMESPACE = 1329749590;
 const WORKER_LOCK_ID = 1;
@@ -148,7 +149,7 @@ async function accruePlanets(client, guard) {
   }
 }
 
-export async function runWorkerCycle(workerId = 'orvanta-worker', { logger = console } = {}) {
+export async function runWorkerCycle(workerId = 'orvanta-worker', { logger = console, checkInvariants = invariantChecksEnabled() } = {}) {
   return withTransaction(async (client) => {
     // A transaction-scoped advisory lock prevents two API/worker processes from
     // resolving the same global event loop at the same time.
@@ -178,6 +179,8 @@ export async function runWorkerCycle(workerId = 'orvanta-worker', { logger = con
       ['seasons', () => rotateSeasonsIfDue(client)]
     ];
     for (const [name, run] of stages) await guard.run(client, `stage ${name}`, run);
+    // Test mode: a cycle that leaves the world broken fails and rolls back, so the test that caused it fails.
+    if (checkInvariants) await assertWorldInvariants(client);
 
     const lastError = guard.failures.length
       ? `${guard.failures.length} item(s) failed: ${guard.failures.slice(0, 5).map((f) => `${f.scope}: ${f.message}`).join(' | ')}`.slice(0, 1000)
