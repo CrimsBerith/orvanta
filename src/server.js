@@ -48,6 +48,7 @@ import { getDefenseCatalog, getPlanetDefense, startDefenseBuild } from './defens
 import { listNearbyWreckage, listMySalvageMissions, startSalvageMission, listSalvageClaims, claimSalvageRewards } from './wreckage.js';
 import { deployAllianceDefense, listEligibleAllianceDefensePlanets, listAllianceDefenseDeployments, recallAllianceDefense } from './alliance-defense.js';
 import { recordSessionStart } from './metrics.js';
+import { deleteFleetTemplate, listFleetTemplates, saveFleetTemplate } from './fleet-templates.js';
 import { listSectors, getSectorDetail, listSectorOperations, startSectorOperation, listMegaProjects, createMegaProject, contributeToMegaProject, getCurrentSeason, getSeasonLeaderboard } from './sectors.js';
 
 const root = resolve(fileURLToPath(new URL('..', import.meta.url)));
@@ -213,6 +214,19 @@ async function handleApi(req, res, url) {
     const body = await readJson(req);
     const result = await launchAttack(user.id, body, req.headers['idempotency-key']);
     return sendJson(res, result.replayed ? 200 : 201, result);
+  }
+  // Fleet templates and the commander rank (plan item E5).
+  if (method === 'GET' && path === '/api/combat/fleet-templates') {
+    return sendJson(res, 200, await listFleetTemplates(user.id));
+  }
+  if (method === 'POST' && path === '/api/combat/fleet-templates') {
+    await rateLimit(req, 'fleet-template', 20, 60_000);
+    return sendJson(res, 200, await saveFleetTemplate(user.id, await readJson(req)));
+  }
+  const fleetTemplateMatch = path.match(/^\/api\/combat\/fleet-templates\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i);
+  if (method === 'DELETE' && fleetTemplateMatch) {
+    await rateLimit(req, 'fleet-template', 20, 60_000);
+    return sendJson(res, 200, await deleteFleetTemplate(user.id, fleetTemplateMatch[1]));
   }
   const recallFleetMatch = path.match(/^\/api\/combat\/fleets\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/recall$/i);
   if (method === 'POST' && recallFleetMatch) {

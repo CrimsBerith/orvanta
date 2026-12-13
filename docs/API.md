@@ -122,6 +122,9 @@ All combat state is server-authoritative. Ship counts, fuel, target eligibility,
 ```
 
   A valid `useCombatBoost: true` consumes one unexpired `combat_protocol_charge` and adds at most +5% attack for that one battle. If the fleet is recalled or the target becomes unavailable before battle because of protection, alliance, visibility or account-status changes, the charge is refunded while the entitlement remains valid. Reusing the same idempotency key with a different payload returns `409 IDEMPOTENCY_CONFLICT`.
+- `GET /api/combat/fleet-templates` — the commander rank (`{ key, title, templateSlots, points, next }`) and the saved fleet templates.
+- `POST /api/combat/fleet-templates` — body `{ "name": "Raiders", "ships": { "falcon": 4 } }`; saves a template, replacing one with the same name. Ships are checked like an attack fleet. Returns `409 TEMPLATE_SLOTS_FULL` when the rank's slots are used: Ensign 1, Lieutenant 2, Commander 3, Captain 4, Commodore 5, Admiral 6. The rank comes from combat points and adds no combat strength.
+- `DELETE /api/combat/fleet-templates/:templateId` — deletes one of your templates.
 - `POST /api/combat/fleets/:missionId/recall` — recalls an outbound fleet before arrival; fuel is not refunded.
 - `GET /api/combat/reports?limit=30` — list battle reports in which the current player participated.
 - `GET /api/combat/reports/:reportId` — view a report accessible to the attacker or defender. `summary.defenderShare` is the wreckage the defender kept (30% of what was not salvaged, up to free storage); `summary.defeat` is `null` after a draw or mutual destruction, otherwise `{ side, lostUnits, lostValue, strengthRatio, cause, yourShip, theirShip, advice }`, plus `plunderLost` and `wreckageKept` when the defender lost.

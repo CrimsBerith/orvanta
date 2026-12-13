@@ -3,9 +3,10 @@
 function targetTag(t){if(!t.canAttack)return t.reason||'PROTECTED';return t.softPeriod?'SOFT PERIOD':'ELIGIBLE'}
 async function renderCombat(){
   try{
-    const [targets, fleets, reports, claims, notifications] = await Promise.all([
-      api('/api/combat/targets?limit=60'),api('/api/combat/fleets?limit=30'),api('/api/combat/reports?limit=30'),api('/api/combat/cargo-claims'),api('/api/combat/notifications?limit=30')
+    const [targets, fleets, reports, claims, notifications, templates] = await Promise.all([
+      api('/api/combat/targets?limit=60'),api('/api/combat/fleets?limit=30'),api('/api/combat/reports?limit=30'),api('/api/combat/cargo-claims'),api('/api/combat/notifications?limit=30'),api('/api/combat/fleet-templates')
     ]);
+    renderFleetTemplates(templates);
     const list=targets.targets||[];state.combatTargets=list;
     $('combatTarget').innerHTML='<option value="">Choose an eligible target…</option>'+list.filter(t=>t.canAttack).map(t=>`<option value="${esc(t.planetId)}">${esc(t.displayName)} · ${esc(t.empireName)} — ${esc(t.planetName)} (${t.x}:${t.y}:${t.slot}) · distance ${t.distance}</option>`).join('');
     $('combatTargetInfo').textContent=list.length?`${list.filter(t=>t.canAttack).length} eligible of ${list.length} nearby player planets. Protected, allied or out-of-range targets cannot be selected.${list.some(t=>t.endsYourProtection)?' Attacking now ends your own newcomer protection.':''}`:'No nearby player targets are available yet.';
@@ -20,10 +21,16 @@ async function renderCombat(){
     document.querySelectorAll('[data-claim-fleet-cargo]').forEach(b=>b.onclick=()=>claimCombatCargo(b.dataset.claimFleetCargo));
   }catch(e){toast(e.message,true)}
 }
+const ATTACK_SHIP_INPUTS={spark:'attackSpark',falcon:'attackFalcon',lance:'attackLance',bastion:'attackBastion',wayfarer:'attackWayfarer'};
+function attackFormShips(){return Object.fromEntries(Object.entries(ATTACK_SHIP_INPUTS).map(([key,id])=>[key,Number($(id).value||0)]))}
+function renderFleetTemplates(data){state.fleetTemplates=data.templates||[];const r=data.rank||{};const next=r.next?` · ${r.next.title} at ${fmt(r.next.points)} combat points`:'';$('commanderRankInfo').textContent=`Commander rank: ${r.title||'Ensign'} · ${fmt(r.points||0)} combat points${next} · ${state.fleetTemplates.length}/${r.templateSlots||1} fleet templates. Rank is a title only and adds no combat strength.`;$('fleetTemplateSelect').innerHTML='<option value="">No template</option>'+state.fleetTemplates.map(t=>`<option value="${esc(t.id)}">${esc(t.name)}</option>`).join('')}
+function applyFleetTemplate(){const t=(state.fleetTemplates||[]).find(x=>x.id===$('fleetTemplateSelect').value);if(!t)return;for(const [key,id] of Object.entries(ATTACK_SHIP_INPUTS))$(id).value=Number(t.ships?.[key]||0);$('fleetTemplateName').value=t.name}
+async function saveFleetTemplate(){try{const name=$('fleetTemplateName').value.trim();if(!name)throw new Error('Name the template first.');const ships=Object.fromEntries(Object.entries(attackFormShips()).filter(([,n])=>n>0));if(!Object.keys(ships).length)throw new Error('Select at least one ship.');renderFleetTemplates(await api('/api/combat/fleet-templates',{method:'POST',body:JSON.stringify({name,ships})}));toast(`Template "${name}" saved.`)}catch(e){toast(e.message,true)}}
+async function deleteFleetTemplate(){try{const id=$('fleetTemplateSelect').value;if(!id)throw new Error('Choose a template to delete.');renderFleetTemplates(await api(`/api/combat/fleet-templates/${id}`,{method:'DELETE'}));$('fleetTemplateName').value='';toast('Template deleted.')}catch(e){toast(e.message,true)}}
 async function launchPvpAttack(){
   try{
     const p=home();const targetPlanetId=$('combatTarget').value;if(!targetPlanetId)throw new Error('Choose an eligible player planet.');
-    const ships={spark:Number($('attackSpark').value||0),falcon:Number($('attackFalcon').value||0),lance:Number($('attackLance').value||0),bastion:Number($('attackBastion').value||0),wayfarer:Number($('attackWayfarer').value||0)};
+    const ships=attackFormShips();
     if(!Object.values(ships).some(n=>n>0))throw new Error('Select at least one ship.');
     const endsProtection=Boolean(state.combatTargets?.find(t=>t.planetId===targetPlanetId)?.endsYourProtection);
     if(endsProtection&&!confirm('This attack ends your newcomer protection. Other players can then attack you, at half the usual rate and plunder for 7 days. Attack anyway?'))return;
