@@ -48,3 +48,20 @@ Capture p50/p95/p99 latency, 4xx/5xx rate, pool wait time, query duration, DB CP
 - Due jobs have less than 30 seconds resolution lag at 50 concurrent users.
 - Worker heartbeat remains fresh and no duplicate resolution occurs.
 - Soak test shows no monotonic memory growth or unbounded table/index growth.
+
+## Running the alpha profile
+
+`scripts/staging-load.mjs` with `SCENARIO=mixed` spreads virtual users over `ACCOUNTS` disposable players,
+sends `WRITE_SHARE` (default 20%) of requests as real writes (building, research, trade offer then cancel),
+samples how long due jobs stay unresolved, waits for them to drain after the run, and, when
+`INVARIANT_DATABASE_URL` is set, checks negative stock or ships, wallet-versus-ledger totals and overdue jobs.
+409 and 429 answers are the game refusing a move (busy queue, short on resources, rate limit) and are counted
+as `refusedCount`, not as errors. Any 5xx fails the run.
+
+```
+BASE_URL=https://staging.example ORVANTA_STAGING_LOAD_CONFIRM=YES SCENARIO=mixed VUS=50 ACCOUNTS=10 \
+DURATION_SECONDS=1800 MAX_READ_P95_MS=750 MAX_WRITE_P95_MS=1500 MAX_JOB_LAG_SECONDS=30 \
+INVARIANT_DATABASE_URL=postgres://... REPORT_PATH=artifacts/load-alpha.json npm run test:load
+```
+
+CI runs the same scenario for 20 seconds with 5 users on every push.

@@ -56,3 +56,22 @@ test('container build is lockfile-driven and non-root', () => {
   assert.ok(dockerfile.includes('npm ci --omit=dev'));
   assert.ok(dockerfile.includes('USER node'));
 });
+
+test('mixed load scenario gates server errors, read/write p95, due-job lag and invariants', () => {
+  const load = read('scripts/staging-load.mjs');
+  for (const marker of ["SCENARIO === 'mixed'", 'MAX_READ_P95_MS', 'MAX_WRITE_P95_MS', 'MAX_JOB_LAG_SECONDS', 'INVARIANT_DATABASE_URL', 'wallet_ledger_mismatch', 'serverErrors']) {
+    assert.ok(load.includes(marker), `${marker} missing`);
+  }
+  const ci = read('.github/workflows/ci.yml');
+  assert.ok(ci.includes('SCENARIO: mixed'));
+});
+
+test('CI signs in as a canary player on an API started against the restored database', () => {
+  const restore = read('scripts/restore-smoke.mjs');
+  assert.ok(restore.includes("ORVANTA_RESTORE_SMOKE_CONFIRM !== 'YES'"));
+  assert.ok(restore.includes("'/api/auth/login'"));
+  const ci = read('.github/workflows/ci.yml');
+  assert.ok(ci.includes('node scripts/restore-smoke.mjs seed'));
+  assert.ok(ci.includes('node scripts/restore-smoke.mjs verify'));
+  assert.ok(ci.indexOf('restore-smoke.mjs seed') < ci.indexOf('npm run test:backup-restore'));
+});
