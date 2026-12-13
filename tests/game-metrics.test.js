@@ -45,7 +45,7 @@ test('locked buildings do not count as something to do', () => {
 });
 
 test('metrics are judged against the plan targets', () => {
-  assert.deepEqual(Object.keys(METRIC_TARGETS).sort(), [
+  assert.deepEqual(Object.keys(METRIC_TARGETS).sort((a, b) => a.localeCompare(b)), [
     'day1Retention', 'day7Retention', 'firstWeekAttacksPerDay', 'idleShare', 'powerTop10Share', 'tutorialCompletion'
   ]);
   assert.equal(judgeMetric('day1Retention', 0.5), 'PASS');

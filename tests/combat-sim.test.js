@@ -8,7 +8,7 @@ import {
 import { counterMultiplier } from '../src/combat-engine.js';
 
 test('matrix covers every combat ship in the catalog', () => {
-  assert.deepEqual([...MATRIX_SHIPS].sort(), Object.keys(SHIPS).filter((key) => !SHIPS[key].civilian).sort());
+  assert.deepEqual([...MATRIX_SHIPS].sort((a, b) => a.localeCompare(b)), Object.keys(SHIPS).filter((key) => !SHIPS[key].civilian).sort((a, b) => a.localeCompare(b)));
   for (const [stronger, weaker] of ROLE_TRIANGLE) {
     assert.ok(MATRIX_SHIPS.includes(stronger));
     assert.ok(MATRIX_SHIPS.includes(weaker));

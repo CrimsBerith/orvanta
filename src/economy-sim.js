@@ -212,7 +212,7 @@ function growthBuilding(state, extra = []) {
   if (needsStorage(state, wanted) && canBuildNext(state, 'storage_sphere')) return 'storage_sphere';
   const options = wanted.filter((key) => canBuildNext(state, key));
   if (!options.length) return null;
-  const cheapest = options.sort((a, b) => resourceValue(nextBuildingCost(state, a)) - resourceValue(nextBuildingCost(state, b)))[0];
+  const cheapest = options.toSorted((a, b) => resourceValue(nextBuildingCost(state, a)) - resourceValue(nextBuildingCost(state, b)))[0];
   const now = production(state);
   const after = production(state, { ...state.levels, [cheapest]: (state.levels[cheapest] || 0) + 1 });
   if (after.energyDemand > now.energyProduction && canBuildNext(state, 'energy_core')) return 'energy_core';

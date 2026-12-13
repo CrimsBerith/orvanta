@@ -1,6 +1,6 @@
 // ORVANTA client · Combat fleets, battle reports and the NPC inbox.
 // Classic script: shares globals with the other client scripts, loaded in index.html order (plan item C5).
-function targetTag(t){if(t.inPeace)return 'PEACE MODE';if(!t.canAttack)return t.reason||'PROTECTED';return t.softPeriod?'SOFT PERIOD':'ELIGIBLE'}
+function targetTag(t){if(t.inPeace){return 'PEACE MODE';}if(!t.canAttack){return t.reason||'PROTECTED';}return t.softPeriod?'SOFT PERIOD':'ELIGIBLE'}
 async function renderCombat(){
   try{
     const [targets, fleets, reports, claims, notifications, templates, peace] = await Promise.all([
@@ -24,20 +24,20 @@ async function renderCombat(){
 const ATTACK_SHIP_INPUTS={spark:'attackSpark',falcon:'attackFalcon',lance:'attackLance',bastion:'attackBastion',wayfarer:'attackWayfarer'};
 function attackFormShips(){return Object.fromEntries(Object.entries(ATTACK_SHIP_INPUTS).map(([key,id])=>[key,Number($(id).value||0)]))}
 function renderFleetTemplates(data){state.fleetTemplates=data.templates||[];const r=data.rank||{};const next=r.next?` · ${r.next.title} at ${fmt(r.next.points)} combat points`:'';$('commanderRankInfo').textContent=`Commander rank: ${r.title||'Ensign'} · ${fmt(r.points||0)} combat points${next} · ${state.fleetTemplates.length}/${r.templateSlots||1} fleet templates. Rank is a title only and adds no combat strength.`;$('fleetTemplateSelect').innerHTML='<option value="">No template</option>'+state.fleetTemplates.map(t=>`<option value="${esc(t.id)}">${esc(t.name)}</option>`).join('')}
-function applyFleetTemplate(){const t=(state.fleetTemplates||[]).find(x=>x.id===$('fleetTemplateSelect').value);if(!t)return;for(const [key,id] of Object.entries(ATTACK_SHIP_INPUTS))$(id).value=Number(t.ships?.[key]||0);$('fleetTemplateName').value=t.name}
-async function saveFleetTemplate(){try{const name=$('fleetTemplateName').value.trim();if(!name)throw new Error('Name the template first.');const ships=Object.fromEntries(Object.entries(attackFormShips()).filter(([,n])=>n>0));if(!Object.keys(ships).length)throw new Error('Select at least one ship.');renderFleetTemplates(await api('/api/combat/fleet-templates',{method:'POST',body:JSON.stringify({name,ships})}));toast(`Template "${name}" saved.`)}catch(e){toast(e.message,true)}}
-async function deleteFleetTemplate(){try{const id=$('fleetTemplateSelect').value;if(!id)throw new Error('Choose a template to delete.');renderFleetTemplates(await api(`/api/combat/fleet-templates/${id}`,{method:'DELETE'}));$('fleetTemplateName').value='';toast('Template deleted.')}catch(e){toast(e.message,true)}}
+function applyFleetTemplate(){const t=(state.fleetTemplates||[]).find(x=>x.id===$('fleetTemplateSelect').value);if(!t){return;}for(const [key,id] of Object.entries(ATTACK_SHIP_INPUTS)){$(id).value=Number(t.ships?.[key]||0);}$('fleetTemplateName').value=t.name}
+async function saveFleetTemplate(){try{const name=$('fleetTemplateName').value.trim();if(!name){throw new Error('Name the template first.');}const ships=Object.fromEntries(Object.entries(attackFormShips()).filter(([,n])=>n>0));if(!Object.keys(ships).length){throw new Error('Select at least one ship.');}renderFleetTemplates(await api('/api/combat/fleet-templates',{method:'POST',body:JSON.stringify({name,ships})}));toast(`Template "${name}" saved.`)}catch(e){toast(e.message,true)}}
+async function deleteFleetTemplate(){try{const id=$('fleetTemplateSelect').value;if(!id){throw new Error('Choose a template to delete.');}renderFleetTemplates(await api(`/api/combat/fleet-templates/${id}`,{method:'DELETE'}));$('fleetTemplateName').value='';toast('Template deleted.')}catch(e){toast(e.message,true)}}
 const PEACE_BLOCKS={STILL_PROTECTED:'Peace mode opens once newcomer protection has ended.',PEACE_COOLDOWN:'You can enter peace mode again 24 hours after leaving it.'};
 function renderPeace(p){state.peace=p||{};const b=$('peaceToggleBtn');if(state.peace.inPeace){$('peaceStatus').textContent=`Your empire is in peace mode since ${new Date(state.peace.peaceSince).toLocaleString()}.`;b.textContent='Leave peace mode';b.disabled=false;return}const why=PEACE_BLOCKS[state.peace.blockedReason];$('peaceStatus').textContent=state.peace.canEnter?'Your empire takes part in PvP.':`${why||'Peace mode is not available now.'}${state.peace.availableAt?' Available from '+new Date(state.peace.availableAt).toLocaleString()+'.':''}`;b.textContent='Enter peace mode';b.disabled=!state.peace.canEnter}
-async function togglePeaceMode(){try{const leaving=Boolean(state.peace?.inPeace);if(!leaving&&!confirm('Enter peace mode? You cannot attack or be attacked, and sector operations and the season ranking close for you. After leaving, you must wait 24 hours to enter again.'))return;const r=await api(`/api/combat/peace/${leaving?'leave':'enter'}`,{method:'POST',body:'{}'});renderPeace(r.peace);toast(leaving?'You left peace mode.':'Peace mode is on.');await renderCombat()}catch(e){toast(e.message,true)}}
+async function togglePeaceMode(){try{const leaving=Boolean(state.peace?.inPeace);if(!leaving&&!confirm('Enter peace mode? You cannot attack or be attacked, and sector operations and the season ranking close for you. After leaving, you must wait 24 hours to enter again.')){return;}const r=await api(`/api/combat/peace/${leaving?'leave':'enter'}`,{method:'POST',body:'{}'});renderPeace(r.peace);toast(leaving?'You left peace mode.':'Peace mode is on.');await renderCombat()}catch(e){toast(e.message,true)}}
 async function launchPvpAttack(){
   try{
-    const p=home();const targetPlanetId=$('combatTarget').value;if(!targetPlanetId)throw new Error('Choose an eligible player planet.');
+    const p=home();const targetPlanetId=$('combatTarget').value;if(!targetPlanetId){throw new Error('Choose an eligible player planet.');}
     const ships=attackFormShips();
-    if(!Object.values(ships).some(n=>n>0))throw new Error('Select at least one ship.');
+    if(!Object.values(ships).some(n=>n>0)){throw new Error('Select at least one ship.');}
     const endsProtection=Boolean(state.combatTargets?.find(t=>t.planetId===targetPlanetId)?.endsYourProtection);
-    if(endsProtection&&!confirm('This attack ends your newcomer protection. Other players can then attack you, at half the usual rate and plunder for 7 days. Attack anyway?'))return;
-    const body={originPlanetId:p.id,targetPlanetId,ships,useCombatBoost:$('useCombatBoost').checked};if(endsProtection)body.endProtection=true;
+    if(endsProtection&&!confirm('This attack ends your newcomer protection. Other players can then attack you, at half the usual rate and plunder for 7 days. Attack anyway?')){return;}
+    const body={originPlanetId:p.id,targetPlanetId,ships,useCombatBoost:$('useCombatBoost').checked};if(endsProtection){body.endProtection=true;}
     const result=await api('/api/combat/attacks',{method:'POST',headers:{'Idempotency-Key':idempotency()},body:JSON.stringify(body)});
     toast(`Fleet dispatched · ${result.flightSeconds}s · fuel ${fmt(result.fuelCost)}`);log(`PvP fleet dispatched toward ${targetPlanetId}`);$('useCombatBoost').checked=false;await refresh();await renderCombat();
   }catch(e){toast(e.message,true)}

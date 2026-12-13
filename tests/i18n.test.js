@@ -22,7 +22,7 @@ function load({ language = 'en-US', saved = null } = {}) {
 
 test('English and Turkish carry the same keys, with text for each', () => {
   const { I18N } = load();
-  assert.deepEqual(Object.keys(I18N.tr).sort(), Object.keys(I18N.en).sort());
+  assert.deepEqual(Object.keys(I18N.tr).sort((a, b) => a.localeCompare(b)), Object.keys(I18N.en).sort((a, b) => a.localeCompare(b)));
   for (const lang of ['en', 'tr']) {
     for (const [key, text] of Object.entries(I18N[lang])) assert.ok(String(text).trim(), `${lang}.${key} is empty`);
   }

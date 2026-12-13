@@ -1,8 +1,9 @@
-import { spawn, spawnSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
+import { accessSync, constants as fsConstants, statSync } from 'node:fs';
 import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
+import { basename, delimiter, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 
 const base = new URL(process.env.BASE_URL || 'http://127.0.0.1:3000');
 if (process.env.ORVANTA_BROWSER_E2E_CONFIRM !== 'YES') throw new Error('Set ORVANTA_BROWSER_E2E_CONFIRM=YES to run disposable browser tests.');
@@ -19,20 +20,60 @@ async function waitFor(check, label, timeout = 12_000) {
   }
   throw new Error('Timed out waiting for ' + label);
 }
+const CHROME_NAMES = ['google-chrome', 'google-chrome-stable', 'chromium', 'chromium-browser', 'chrome'];
+function isExecutableFile(path) {
+  try {
+    accessSync(path, fsConstants.X_OK);
+    return statSync(path).isFile();
+  } catch {
+    return false;
+  }
+}
+// Finds the browser without running another program, and only ever starts a binary with a known Chrome/Chromium name.
 function chromePath() {
-  for (const name of [process.env.CHROME_BIN, 'google-chrome', 'google-chrome-stable', 'chromium', 'chromium-browser'].filter(Boolean)) {
-    if (name.includes('/')) return name;
-    const result = spawnSync('which', [name], { encoding: 'utf8' });
-    if (result.status === 0 && result.stdout.trim()) return result.stdout.trim();
+  const configured = process.env.CHROME_BIN;
+  if (configured) {
+    const name = basename(configured);
+    if (!isAbsolute(configured) || !CHROME_NAMES.includes(name)) {
+      throw new Error('CHROME_BIN must be an absolute path to a binary named ' + CHROME_NAMES.join(', ') + '.');
+    }
+    const path = join(resolve(dirname(configured)), CHROME_NAMES[CHROME_NAMES.indexOf(name)]);
+    if (!isExecutableFile(path)) throw new Error('CHROME_BIN is not an executable file.');
+    return path;
+  }
+  for (const dir of String(process.env.PATH || '').split(delimiter).filter((entry) => isAbsolute(entry))) {
+    for (const name of CHROME_NAMES) {
+      const path = join(dir, name);
+      if (isExecutableFile(path)) return path;
+    }
   }
   throw new Error('Chrome/Chromium not found. Set CHROME_BIN.');
+}
+// Report and screenshot files stay inside the directory the script runs from (CI uses artifacts/).
+function outputPath(value, label) {
+  const root = resolve('.');
+  const path = resolve(root, String(value));
+  const inside = relative(root, path);
+  if (!inside || inside.startsWith('..') || isAbsolute(inside)) {
+    throw new Error(label + ' must be a file path inside ' + root + '.');
+  }
+  return path;
+}
+const DEVTOOLS_PORT = 9222;
+// Only the DevTools endpoint of the browser this script started, on loopback.
+function devtoolsSocketUrl(value) {
+  const url = new URL(String(value));
+  if (url.protocol !== 'ws:' || url.hostname !== '127.0.0.1' || url.port !== String(DEVTOOLS_PORT) || !url.pathname.startsWith('/devtools/') || url.username || url.password || url.search || url.hash) {
+    throw new Error('Unexpected DevTools WebSocket address.');
+  }
+  return url.href;
 }
 
 const profile = await mkdtemp(join(tmpdir(), 'orvanta-e2e-'));
 const browser = spawn(chromePath(), [
   '--headless=new', '--disable-gpu', '--disable-dev-shm-usage',
   '--no-first-run', '--no-default-browser-check', '--no-proxy-server', '--proxy-bypass-list=*',
-  '--remote-debugging-port=9222', '--remote-debugging-address=127.0.0.1', '--user-data-dir=' + profile, 'about:blank'
+  '--remote-debugging-port=' + DEVTOOLS_PORT, '--remote-debugging-address=127.0.0.1', '--user-data-dir=' + profile, 'about:blank'
 ], { stdio: ['ignore', 'pipe', 'pipe'] });
 let output = '';
 let socket;
@@ -41,7 +82,7 @@ let screenshotSaved = false;
 const errors = [];
 const steps = [];
 const startedAt = Date.now();
-const runId = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+const runId = Date.now().toString(36) + randomBytes(2).toString('hex');
 const username = ('browser_e2e_' + runId).slice(0, 24);
 const email = username + '@example.test';
 const record = (name, extra = {}) => steps.push({ name, status: 'PASS', ...extra });
@@ -54,7 +95,7 @@ try {
     stream.setEncoding('utf8');
     stream.on('data', (chunk) => { output += chunk; });
   }
-  const port = 9222;
+  const port = DEVTOOLS_PORT;
   try {
     await waitFor(async () => {
       if (browser.exitCode !== null) throw new Error('Chrome exited before DevTools was ready: ' + output.slice(-3000));
@@ -69,7 +110,7 @@ try {
   const targetResponse = await fetch('http://127.0.0.1:' + port + '/json/new?about:blank', { method: 'PUT' });
   if (!targetResponse.ok) throw new Error('Unable to create Chromium tab (HTTP ' + targetResponse.status + ').');
   const target = await targetResponse.json();
-  socket = new WebSocket(target.webSocketDebuggerUrl);
+  socket = new WebSocket(devtoolsSocketUrl(target.webSocketDebuggerUrl));
   const pending = new Map();
   const listeners = new Map();
   let commandId = 0;
@@ -132,7 +173,7 @@ try {
   captureScreenshot = async () => {
     if (!process.env.SCREENSHOT_PATH) return;
     const shot = await command('Page.captureScreenshot', { format: 'png', fromSurface: true });
-    const path = resolve(process.env.SCREENSHOT_PATH);
+    const path = outputPath(process.env.SCREENSHOT_PATH, 'SCREENSHOT_PATH');
     await mkdir(dirname(path), { recursive: true });
     await writeFile(path, Buffer.from(shot.data, 'base64'), { mode: 0o600 });
     screenshotSaved = true;
@@ -479,7 +520,7 @@ try {
   errors.push(error.stack || error.message);
 } finally {
   if (process.env.SCREENSHOT_PATH && captureScreenshot && !screenshotSaved && socket?.readyState === WebSocket.OPEN) {
-    try { await captureScreenshot(); } catch (error) { console.error('Optional screenshot could not be saved: ' + error.message); }
+    try { await captureScreenshot(); } catch (error) { console.error('Optional screenshot could not be saved: ' + JSON.stringify(error.message)); }
   }
   const report = {
     status: failure ? 'FAIL' : 'PASS',
@@ -493,7 +534,7 @@ try {
     note: 'Creates one disposable browser-E2E account and empire. Use only an isolated test/staging database.'
   };
   if (process.env.REPORT_PATH) {
-    const path = resolve(process.env.REPORT_PATH);
+    const path = outputPath(process.env.REPORT_PATH, 'REPORT_PATH');
     await mkdir(dirname(path), { recursive: true });
     await writeFile(path, JSON.stringify(report, null, 2) + '\n', { mode: 0o600 });
   }
@@ -511,7 +552,7 @@ try {
   try {
     await rm(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
   } catch (error) {
-    console.error('Temporary Chrome profile could not be removed: ' + error.message);
+    console.error('Temporary Chrome profile could not be removed: ' + JSON.stringify(error.message));
   }
   console.log('\nORVANTA BROWSER E2E RESULT\n' + JSON.stringify(report, null, 2));
 }

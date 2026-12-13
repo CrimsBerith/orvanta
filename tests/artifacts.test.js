@@ -21,7 +21,7 @@ test('every discovery chain finds one artifact with a known, small bonus', () =>
 
 test('bonuses add up by type, ignore unknown or repeated keys and never pass the cap', () => {
   const none = artifactBonuses([]);
-  assert.deepEqual(Object.keys(none).sort(), [...ARTIFACT_BONUS_TYPES].sort());
+  assert.deepEqual(Object.keys(none).sort((a, b) => a.localeCompare(b)), [...ARTIFACT_BONUS_TYPES].sort((a, b) => a.localeCompare(b)));
   assert.ok(Object.values(none).every((value) => value === 0));
   const some = artifactBonuses(['foundry_core', 'echo_lens', 'echo_lens', 'not_an_artifact']);
   assert.equal(some.building_time, 0.05);

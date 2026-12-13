@@ -2,7 +2,7 @@
 // Classic script: shares globals with the other client scripts, loaded in index.html order (plan item C5).
 async function renderDefense(){
   try{
-    const p=home();if(!p)return;
+    const p=home();if(!p){return;}
     const [catalog,planet,eligible,deployments]=await Promise.all([
       api('/api/defense/catalog'),api(`/api/defense/planet?planetId=${encodeURIComponent(p.id)}`),
       api('/api/alliances/defense-eligible-planets'),api('/api/alliances/defense-deployments')
@@ -24,7 +24,7 @@ async function buildDefense(defenseKey){
   try{const p=home();const input=document.querySelector(`[data-defense-qty="${CSS.escape(defenseKey)}"]`);const quantity=Number(input?.value||1);const result=await api('/api/defense/build',{method:'POST',body:JSON.stringify({planetId:p.id,defenseKey,quantity})});toast(`Defense construction started · ${result.durationSeconds}s`);await refresh();await renderDefense()}catch(e){toast(e.message,true)}
 }
 async function deployAllianceSupport(){
-  try{const p=home();const hostPlanetId=$('supportHostPlanet').value;if(!hostPlanetId)throw new Error('Choose an ally planet.');const ships={spark:Number($('supportSpark').value||0),falcon:Number($('supportFalcon').value||0),lance:Number($('supportLance').value||0),bastion:Number($('supportBastion').value||0),wayfarer:Number($('supportWayfarer').value||0)};if(!Object.values(ships).some(n=>n>0))throw new Error('Choose at least one ship.');if(Object.values(ships).reduce((a,b)=>a+b,0)>100)throw new Error('Alliance support is limited to 100 ships.');const r=await api('/api/alliances/defense-deployments',{method:'POST',headers:{'Idempotency-Key':idempotency()},body:JSON.stringify({hostPlanetId,originPlanetId:p.id,ships})});toast(`Defense support dispatched · ${r.arrivalSeconds}s`);await refresh();await renderDefense()}catch(e){toast(e.message,true)}
+  try{const p=home();const hostPlanetId=$('supportHostPlanet').value;if(!hostPlanetId){throw new Error('Choose an ally planet.');}const ships={spark:Number($('supportSpark').value||0),falcon:Number($('supportFalcon').value||0),lance:Number($('supportLance').value||0),bastion:Number($('supportBastion').value||0),wayfarer:Number($('supportWayfarer').value||0)};if(!Object.values(ships).some(n=>n>0)){throw new Error('Choose at least one ship.');}if(Object.values(ships).reduce((a,b)=>a+b,0)>100){throw new Error('Alliance support is limited to 100 ships.');}const r=await api('/api/alliances/defense-deployments',{method:'POST',headers:{'Idempotency-Key':idempotency()},body:JSON.stringify({hostPlanetId,originPlanetId:p.id,ships})});toast(`Defense support dispatched · ${r.arrivalSeconds}s`);await refresh();await renderDefense()}catch(e){toast(e.message,true)}
 }
 async function recallAllianceSupport(id){try{const r=await api(`/api/alliances/defense-deployments/${id}/recall`,{method:'POST',body:'{}'});toast(`Support fleet returning · ${r.returnSeconds}s`);await renderDefense()}catch(e){toast(e.message,true)}}
 async function renderWreckage(){
@@ -38,6 +38,6 @@ async function renderWreckage(){
   }catch(e){toast(e.message,true)}
 }
 async function launchSalvage(wreckageId){
-  try{const p=home();const ships={spark:Number($('salvageSpark').value||0),lance:Number($('salvageLance').value||0),bastion:Number($('salvageBastion').value||0),wayfarer:Number($('salvageWayfarer').value||0)};if(ships.wayfarer<1)throw new Error('At least one Wayfarer is required.');if(Object.values(ships).reduce((a,b)=>a+b,0)>100)throw new Error('A salvage fleet is limited to 100 ships.');const r=await api('/api/wreckage/salvage',{method:'POST',headers:{'Idempotency-Key':idempotency()},body:JSON.stringify({wreckageId,originPlanetId:p.id,ships})});toast(`Salvage fleet dispatched · ${r.durationSeconds}s`);await refresh();await renderWreckage()}catch(e){toast(e.message,true)}
+  try{const p=home();const ships={spark:Number($('salvageSpark').value||0),lance:Number($('salvageLance').value||0),bastion:Number($('salvageBastion').value||0),wayfarer:Number($('salvageWayfarer').value||0)};if(ships.wayfarer<1){throw new Error('At least one Wayfarer is required.');}if(Object.values(ships).reduce((a,b)=>a+b,0)>100){throw new Error('A salvage fleet is limited to 100 ships.');}const r=await api('/api/wreckage/salvage',{method:'POST',headers:{'Idempotency-Key':idempotency()},body:JSON.stringify({wreckageId,originPlanetId:p.id,ships})});toast(`Salvage fleet dispatched · ${r.durationSeconds}s`);await refresh();await renderWreckage()}catch(e){toast(e.message,true)}
 }
 async function claimSalvage(claimId){try{const p=home();const r=await api(`/api/wreckage/claims/${claimId}/claim`,{method:'POST',body:JSON.stringify({planetId:p.id})});toast(r.completed?'Salvage claimed.':'Storage was reached; remaining salvage is still claimable.');await refresh();await renderWreckage()}catch(e){toast(e.message,true)}}

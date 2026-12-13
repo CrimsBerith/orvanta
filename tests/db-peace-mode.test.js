@@ -36,7 +36,9 @@ if (!database) {
     const status = await enterPeace(defender.userId);
     assert.equal(status.inPeace, true);
     assert.equal(await code(attack(attacker, defender)), 'TARGET_IN_PEACE');
-    assert.equal(await code(attack(defender, attacker)), 'ATTACKER_IN_PEACE');
+    // The empire in peace mode tries to attack the other one.
+    const [peacefulSide, otherSide] = [defender, attacker];
+    assert.equal(await code(attack(peacefulSide, otherSide)), 'ATTACKER_IN_PEACE');
     const row = (await getCombatTargets(attacker.userId)).find((target) => target.planetId === defender.planetId);
     if (row) {
       assert.equal(row.inPeace, true);

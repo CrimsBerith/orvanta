@@ -53,7 +53,7 @@ if (!database) {
     const second = await startBuilding(player.userId, player.planetId, 'nanite_hive');
     const third = await startBuilding(player.userId, player.planetId, 'deep_bore');
     const result = await cancelBuildingJob(player.userId, player.planetId, first.job.id);
-    assert.deepEqual(result.cancelled.sort(), [first.job.id, third.job.id].sort(), 'the later deep bore level goes with it');
+    assert.deepEqual(result.cancelled.sort((a, b) => a.localeCompare(b)), [first.job.id, third.job.id].sort((a, b) => a.localeCompare(b)), 'the later deep bore level goes with it');
     assert.equal(result.queue.length, 1);
     assert.equal(result.queue[0].id, second.job.id);
     assert.equal(result.queue[0].status, 'active', 'the nanite hive starts at once');
