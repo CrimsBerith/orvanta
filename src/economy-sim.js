@@ -4,7 +4,7 @@ import { BUILDINGS, EXPEDITION_TYPES, SHIPS, STARTING_BUILDINGS, STARTING_PLANET
 import {
   RESOURCE_CAPACITY_KEYS, RESOURCE_KEYS, accrueResources, applyResourceGrant, buildingCost, buildingDuration, buildingTimeReduction,
   calcProductionRates, canAfford, chooseWeightedOutcome, expeditionDuration, expeditionFuel, integrateNaniteStock, missingRequirement, researchCost,
-  researchDuration
+  researchDuration, STORAGE_TARGET_HOURS, storageCapacity, storageHours
 } from './economy.js';
 import { MAX_PVE_FLEET, NPC_CONTRACTS, evaluateNpcContract } from './npc-contract-catalog.js';
 import { calculateFleetTravel } from './combat-engine.js';
@@ -24,6 +24,9 @@ export const SCHEDULES = Object.freeze({
 
 /** Targets from the plan. The report checks them; nothing fails the build on them yet. */
 export const TARGETS = Object.freeze({ firstWeekMaxWaitSeconds: 30 * 60, activeSpread: 0.15, passiveShare: [0.40, 0.60] });
+
+/** A day can end just before a Storage Sphere upgrade finishes, so the lowest day-end value only has to cover a night. */
+const STORAGE_FLOOR_HOURS = 12;
 
 const PRODUCTION_BUILDINGS = ['deep_bore', 'nanite_hive', 'star_siphon', 'memory_core'];
 
@@ -133,9 +136,21 @@ function canBuildNext(state, key) {
   return !missingRequirement(BUILDINGS[key].requirements, state.levels, state.techs) && fitsStorage(state, nextBuildingCost(state, key));
 }
 
-/** Upgrades the energy core first when the next production upgrade would leave the grid short. */
+/** True when storage holds less than 16 hours of some resource's output, or a wanted level no longer fits. */
+function needsStorage(state, wanted) {
+  const hours = storageHours(state.planet, production(state).ratesPerHour);
+  if (Object.values(hours).some((value) => value < STORAGE_TARGET_HOURS)) return true;
+  return wanted.some((key) => !missingRequirement(BUILDINGS[key].requirements, state.levels, state.techs) && !fitsStorage(state, nextBuildingCost(state, key)));
+}
+
+/**
+ * Upgrades the Storage Sphere when storage runs short, and the energy core first when the next production
+ * upgrade would leave the grid short; otherwise picks the cheapest next level.
+ */
 function growthBuilding(state, extra = []) {
-  const options = [...PRODUCTION_BUILDINGS, ...extra].filter((key) => canBuildNext(state, key));
+  const wanted = [...PRODUCTION_BUILDINGS, ...extra];
+  if (needsStorage(state, wanted) && canBuildNext(state, 'storage_sphere')) return 'storage_sphere';
+  const options = wanted.filter((key) => canBuildNext(state, key));
   if (!options.length) return null;
   const cheapest = options.sort((a, b) => resourceValue(nextBuildingCost(state, a)) - resourceValue(nextBuildingCost(state, b)))[0];
   const now = production(state);
@@ -159,7 +174,7 @@ function firstResearch(state, keys) {
 export const PROFILES = Object.freeze({
   warrior: Object.freeze({
     key: 'warrior', label: 'Warrior', schedule: 'active',
-    nextBuilding: (state) => ((state.levels.star_siphon || 0) >= 1 && (state.levels.slipway || 0) < 2 && canBuildNext(state, 'slipway') ? 'slipway' : growthBuilding(state)),
+    nextBuilding: (state) => ((state.levels.deep_bore || 0) >= 4 && (state.levels.slipway || 0) < 2 && canBuildNext(state, 'slipway') ? 'slipway' : growthBuilding(state)),
     nextResearch: (state) => firstResearch(state, ['alloy_science']),
     // Trains the three Lances that contracts need first; after that only while a building is under way.
     nextShips: (state) => ((state.levels.slipway || 0) >= 1 && (ownedShips(state, 'lance') < 3 || state.building) ? { key: 'lance', quantity: 1 } : null),
@@ -196,6 +211,7 @@ export const PROFILES = Object.freeze({
 function completeJobs(state) {
   if (state.building && state.building.completesAt <= state.t) {
     state.levels[state.building.key] = state.building.target;
+    if (state.building.key === 'storage_sphere') Object.assign(state.planet, storageCapacity(state.building.target));
     state.building = null;
   }
   if (state.research && state.research.completesAt <= state.t) {
@@ -354,8 +370,10 @@ function openDay(state, index) {
 function closeDay(state) {
   if (state.waiting) state.day.maxWaitSeconds = Math.max(state.day.maxWaitSeconds, state.waiting.onlineSeconds);
   const rates = production(state).ratesPerHour;
+  const hours = storageHours(state.planet, rates);
   state.days.push({
     ...state.day,
+    storageHours: Math.min(hours.metal, hours.nanite, hours.plasma),
     score: score(state),
     buildingLevels: Object.values(state.levels).reduce((sum, level) => sum + level, 0),
     levels: { ...state.levels },
@@ -411,6 +429,9 @@ export function runEconomySimulation({ days = 14, seed = 1 } = {}) {
     { key: 'passive_share', label: 'Passive player at 40–60% of active pace', value: passiveShare, pass: passiveShare >= TARGETS.passiveShare[0] && passiveShare <= TARGETS.passiveShare[1] },
     { key: 'invariants', label: 'Stock never negative or over storage', value: results.reduce((sum, r) => sum + r.invariantErrors.length, 0), pass: results.every((r) => r.invariantErrors.length === 0) }
   ];
+  const dayEndHours = results.flatMap((r) => r.days.map((day) => day.storageHours));
+  const storage = { average: dayEndHours.reduce((sum, value) => sum + value, 0) / dayEndHours.length, lowest: Math.min(...dayEndHours) };
+  checks.push({ key: 'storage_hours', label: `Storage holds ${STORAGE_TARGET_HOURS} h of output on average, never under ${STORAGE_FLOOR_HOURS} h`, value: storage, pass: storage.average >= STORAGE_TARGET_HOURS && storage.lowest >= STORAGE_FLOOR_HOURS });
   checks.push({ key: 'nanite_growth_cap', label: `Nanite growth never past hive capacity over ${days} days`, value: naniteGrowthOvershoot(results, days), pass: naniteGrowthOvershoot(results, days) === 0 });
   return { days, seed, results, checks };
 }
@@ -460,7 +481,7 @@ export function formatSimulationReport(report) {
   }
   lines.push('', 'Plan targets (reported only; not a CI gate yet)');
   for (const check of report.checks) {
-    const value = ['first_week_wait', 'first_week_timers'].includes(check.key) ? formatDuration(check.value) : check.key === 'invariants' ? `${check.value} errors` : check.key === 'nanite_growth_cap' ? `${formatNumber(check.value)} over` : `${(check.value * 100).toFixed(1)}%`;
+    const value = ['first_week_wait', 'first_week_timers'].includes(check.key) ? formatDuration(check.value) : check.key === 'invariants' ? `${check.value} errors` : check.key === 'nanite_growth_cap' ? `${formatNumber(check.value)} over` : check.key === 'storage_hours' ? `${check.value.average.toFixed(1)} h on average, lowest ${check.value.lowest.toFixed(1)} h` : `${(check.value * 100).toFixed(1)}%`;
     lines.push(`- ${check.pass ? 'PASS' : 'MISS'} ${check.label}: ${value}`);
   }
   return lines.join('\n');

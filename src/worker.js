@@ -3,7 +3,7 @@ import { hostname } from 'node:os';
 import { pool, withTransaction } from './db.js';
 import { EXPEDITION_TYPES } from './catalog.js';
 import { settlePlanetEconomy } from './game.js';
-import { applyResourceGrant, chooseWeightedOutcome } from './economy.js';
+import { applyResourceGrant, chooseWeightedOutcome, storageCapacity } from './economy.js';
 import { processNpcMarketMaintenance } from './npc-engine.js';
 import { expirePlayerTradeOffers } from './social.js';
 import { processDueFleetMissions } from './combat.js';
@@ -38,6 +38,15 @@ async function processConstruction(client, guard) {
          ON CONFLICT(planet_id,building_key) DO UPDATE SET level=EXCLUDED.level,updated_at=now()`,
         [job.planet_id, job.building_key, job.target_level]
       );
+      if (job.building_key === 'storage_sphere') {
+        // Storage only ever grows; GREATEST keeps any capacity a planet already has above the formula.
+        const capacity = storageCapacity(job.target_level);
+        await client.query(
+          `UPDATE planets SET metal_capacity=GREATEST(metal_capacity,$2), nanite_capacity=GREATEST(nanite_capacity,$3),
+             plasma_capacity=GREATEST(plasma_capacity,$4), data_capacity=GREATEST(data_capacity,$5) WHERE id=$1`,
+          [job.planet_id, capacity.metal_capacity, capacity.nanite_capacity, capacity.plasma_capacity, capacity.data_capacity]
+        );
+      }
       await client.query("UPDATE building_jobs SET status='completed' WHERE id=$1", [job.id]);
     });
   }

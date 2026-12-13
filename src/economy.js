@@ -1,4 +1,4 @@
-import { PLANET_TYPES } from './catalog.js';
+import { PLANET_TYPES, STARTING_PLANET } from './catalog.js';
 
 export const RESOURCE_KEYS = ['metal', 'nanite', 'plasma', 'data'];
 export const RESOURCE_CAPACITY_KEYS = Object.freeze({ metal: 'metal_capacity', nanite: 'nanite_capacity', plasma: 'plasma_capacity', data: 'data_capacity' });
@@ -7,12 +7,12 @@ export const RESOURCE_CAPACITY_KEYS = Object.freeze({ metal: 'metal_capacity', n
  * The early-game curve (plan item B1). Costs grow by EARLY_COST_GROWTH per level up to EARLY_LEVELS, then by
  * the old steep factor; timers grow gently and stay at or under EARLY_TIMER_CAP_SECONDS until EARLY_LEVELS.
  */
-export const EARLY_LEVELS = 10;
+export const EARLY_LEVELS = 12;
 export const EARLY_COST_GROWTH = 1.30;
 export const BUILDING_COST_GROWTH = 1.48;
 export const RESEARCH_EARLY_COST_GROWTH = 1.35;
 export const RESEARCH_COST_GROWTH = 1.55;
-export const EARLY_TIMER_GROWTH = 1.18;
+export const EARLY_TIMER_GROWTH = 1.35;
 export const EARLY_TIMER_CAP_SECONDS = 30 * 60;
 
 function twoStageScale(level, earlyGrowth, lateGrowth) {
@@ -86,6 +86,25 @@ export function chooseWeightedOutcome(seed, outcomes) {
   return outcomes[outcomes.length - 1];
 }
 
+/** Each Storage Sphere level multiplies every resource's storage by this factor (plan item B2). */
+export const STORAGE_GROWTH = 1.6;
+/** Storage should hold at least this many hours of production, so a night offline loses nothing. */
+export const STORAGE_TARGET_HOURS = 16;
+
+/** Storage capacity of each resource at a Storage Sphere level; level 0 is the starting planet's storage. */
+export function storageCapacity(level) {
+  const scale = Math.pow(STORAGE_GROWTH, Math.max(0, Math.floor(Number(level) || 0)));
+  return Object.fromEntries(RESOURCE_KEYS.map((key) => [RESOURCE_CAPACITY_KEYS[key], Math.floor(STARTING_PLANET.capacity[key] * scale)]));
+}
+
+/** Hours until each produced resource fills its storage from empty; Infinity for a resource with no output. */
+export function storageHours(planet, ratesPerHour) {
+  return Object.fromEntries(RESOURCE_KEYS.map((key) => {
+    const rate = Number(ratesPerHour?.[key] || 0);
+    return [key, rate > 0 ? Number(planet[RESOURCE_CAPACITY_KEYS[key]]) / rate : Infinity];
+  }));
+}
+
 /** Buildings that draw from the energy grid, with their draw per level. The Energy Core feeds it. */
 export const ENERGY_CONSUMERS = Object.freeze({ deep_bore: 4, nanite_hive: 5, star_siphon: 3, memory_core: 2 });
 /** Grid order when the player has set none: the first building is powered first and stopped last. */
@@ -145,7 +164,7 @@ export function allocateEnergy(levels, energyProduction, priority) {
 }
 
 /** Hourly output of a level-1 producer before bonuses (plan item B1 raised these for a faster first week). */
-export const PRODUCTION_BASE = Object.freeze({ metal: 600, nanite: 300, plasma: 100 });
+export const PRODUCTION_BASE = Object.freeze({ metal: 320, nanite: 320, plasma: 80 });
 
 export function calcProductionRates({ buildings, planetType, techLevels = {}, activeBonuses = [], planetSlot = 4, starClass = 'G', energyPriority = [] }) {
   const type = PLANET_TYPES[planetType];

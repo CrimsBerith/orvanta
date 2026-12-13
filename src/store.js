@@ -43,7 +43,7 @@ export async function purchaseStoreProduct(userId, input) {
       const planet = (await settlePlanetEconomy(client, planetResult.rows[0])).planet;
       const applied = applyResourceGrant(planet, effect);
       const overflowTotal = Object.values(applied.overflow).reduce((sum, value) => sum + value, 0);
-      if (overflowTotal > 0) throw new HttpError(409, 'STORAGE_CAPACITY', 'The resource package does not fit in this planet storage. Upgrade storage or choose another planet.', { overflow: applied.overflow });
+      if (overflowTotal > 0) throw new HttpError(409, 'STORAGE_CAPACITY', 'The resource package does not fit in this planet storage. Upgrade the Storage Sphere or choose another planet.', { overflow: applied.overflow });
       await client.query(
         `UPDATE planets SET metal=$2,nanite=$3,plasma=$4,data=$5 WHERE id=$1`,
         [planetId, applied.resources.metal, applied.resources.nanite, applied.resources.plasma, applied.resources.data]
