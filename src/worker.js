@@ -118,7 +118,17 @@ async function resolveExpedition(client, mission) {
      ON CONFLICT(empire_id,planet_id,ship_key) DO UPDATE SET quantity=ship_inventory.quantity+EXCLUDED.quantity,updated_at=now()`,
     [mission.empire_id, mission.planet_id, mission.ship_key, mission.ship_count]
   );
-  const finalOutcome = { key: outcome.key, narrative: outcome.narrative, reward: outcome.reward, overflow: applied.overflow, overflowTotal };
+  // Reward that does not fit in storage stays claimable for players instead of being discarded.
+  let rewardClaimId = null;
+  if (overflowTotal > 0 && mission.owner_type === 'player' && mission.user_id) {
+    const claim = await client.query(
+      `INSERT INTO expedition_reward_claims(expedition_id,user_id,preferred_planet_id,metal,crystal,isotope,data)
+       VALUES($1,$2,$3,$4,$5,$6,$7) ON CONFLICT(expedition_id) DO NOTHING RETURNING id`,
+      [mission.id, mission.user_id, planet.id, applied.overflow.metal, applied.overflow.crystal, applied.overflow.isotope, applied.overflow.data]
+    );
+    rewardClaimId = claim.rows[0]?.id || null;
+  }
+  const finalOutcome = { key: outcome.key, narrative: outcome.narrative, reward: outcome.reward, overflow: applied.overflow, overflowTotal, rewardClaimId };
   await client.query(
     `UPDATE expeditions SET status='completed',outcome=$2,resolved_at=now() WHERE id=$1`,
     [mission.id, JSON.stringify(finalOutcome)]

@@ -9,7 +9,8 @@ let lastStatus = 'not contacted';
 
 while (Date.now() < deadline) {
   try {
-    const response = await fetch(stagingTarget.apiUrl('/api/health/ready'), { signal: AbortSignal.timeout(4_000) });
+    const headers = process.env.HEALTH_DETAILS_TOKEN ? { 'x-health-token': process.env.HEALTH_DETAILS_TOKEN } : {};
+    const response = await fetch(stagingTarget.apiUrl('/api/health/ready'), { headers, signal: AbortSignal.timeout(4_000) });
     const payload = await response.json().catch(() => ({}));
     lastStatus = JSON.stringify({ status: response.status, readiness: payload.status || '', reason: payload.reason || '' });
     if (response.ok && payload.status === 'ready') {
