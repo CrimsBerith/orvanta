@@ -14,6 +14,8 @@ import { processDueNpcPveMissions } from './npc-contracts.js';
 import { processDuePirateRaids } from './pirate-raids.js';
 import { processDueTradeConvoys } from './trade.js';
 import { processDueDiplomacy } from './diplomacy.js';
+import { addAnomaly, processDueScience } from './science.js';
+import { EXPEDITION_ANOMALIES } from './science-engine.js';
 import { processDueDefenseJobs } from './defense.js';
 import { processDueSalvageMissions, expireWreckageFields } from './wreckage.js';
 import { processDueAllianceDefenseDeployments } from './alliance-defense.js';
@@ -146,6 +148,17 @@ async function processExpeditions(client, guard) {
   }
 }
 
+/**
+ * Plan item Y3: an anomaly-research find comes home to the science station if it has room. The outcome says which
+ * class came home, or null when the station was full; outcomes that find no anomaly say nothing.
+ */
+async function stationFind(client, mission, outcomeKey) {
+  const anomalyClass = mission.owner_type === 'player' ? EXPEDITION_ANOMALIES[outcomeKey] : null;
+  if (!anomalyClass) return {};
+  const anomaly = await addAnomaly(client, { empireId: mission.empire_id, anomalyClass, source: 'expedition', sourceId: mission.id });
+  return { anomaly: anomaly ? anomalyClass : null };
+}
+
 async function resolveExpedition(client, mission) {
   const definition = EXPEDITION_TYPES[mission.mission_type];
   if (!definition) return;
@@ -180,7 +193,10 @@ async function resolveExpedition(client, mission) {
     );
     rewardClaimId = claim.rows[0]?.id || null;
   }
-  const finalOutcome = { key: outcome.key, narrative: outcome.narrative, reward: outcome.reward, overflow: applied.overflow, overflowTotal, rewardClaimId };
+  const finalOutcome = {
+    key: outcome.key, narrative: outcome.narrative, reward: outcome.reward, overflow: applied.overflow, overflowTotal, rewardClaimId,
+    ...(await stationFind(client, mission, outcome.key))
+  };
   await client.query(
     `UPDATE expeditions SET status='completed',outcome=$2,resolved_at=now() WHERE id=$1`,
     [mission.id, JSON.stringify(finalOutcome)]
@@ -243,6 +259,7 @@ export async function runWorkerCycle(workerId = 'orvanta-worker', { logger = con
       ['pirate_raids', async () => { await processDuePirateRaids(client); }],
       ['trade_convoys', async () => { await processDueTradeConvoys(client); }],
       ['diplomacy', async () => { await processDueDiplomacy(client); }],
+      ['science', async () => { await processDueScience(client); }],
       ['defense_jobs', () => processDueDefenseJobs(client)],
       ['salvage_missions', () => processDueSalvageMissions(client)],
       ['wreckage_expiry', () => expireWreckageFields(client)],

@@ -38,7 +38,8 @@ if (!database) {
     const key = 'whispering_signal';
     const definition = CHAIN_BY_KEY[key];
     const listed = await listChains(player.userId);
-    assert.equal(listed.chains.length, 6);
+    assert.equal(listed.chains.length, 7);
+    assert.equal(listed.chains.find((item) => item.key === 'hollow_star').unlocked, false, 'the science chain waits for an atlas finding');
     assert.equal(listed.chains.find((item) => item.key === key).status, 'available');
     assert.doesNotMatch(JSON.stringify(listed), /seed/i);
 

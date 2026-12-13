@@ -16,6 +16,7 @@ import {
   ACTIVE_CHAIN_LIMIT, CHAIN_BY_KEY, CHAIN_SHIPS, CHAIN_TIERS, DISCOVERY_CHAINS, FINALE_QUEST_HOURS, STEP_QUEST_HOURS,
   chainEvent, chainUnlocked, publicChain, stepOutcome
 } from './discovery-chains.js';
+import { scienceChainOpen } from './science-effects.js';
 
 async function playerEmpire(client, userId) {
   const empire = await client.query("SELECT id,empire_level FROM empires WHERE user_id=$1 AND owner_type='player'", [userId]);
@@ -78,7 +79,10 @@ export async function chainsState(client, empire, now = new Date()) {
   );
   const byKey = {};
   for (const row of rows.rows) byKey[row.chain_key] = await returnChainLeg(client, row, now);
-  const chains = DISCOVERY_CHAINS.map((definition) => publicChain(definition, byKey[definition.key], { empireLevel: empire.empire_level, now }));
+  const scienceOpen = await scienceChainOpen(client, empire.id);
+  const chains = DISCOVERY_CHAINS.map((definition) => publicChain(definition, byKey[definition.key], {
+    empireLevel: empire.empire_level, now, scienceChainOpen: scienceOpen
+  }));
   return { chains, active: chains.filter((item) => item.status === 'active').length, activeLimit: ACTIVE_CHAIN_LIMIT };
 }
 
@@ -91,8 +95,9 @@ export async function startChain(userId, key) {
   const definition = chainDefinition(key);
   return withTransaction(async (client) => {
     const empire = await playerEmpire(client, userId);
-    if (!chainUnlocked(definition, empire.empire_level)) {
-      throw new HttpError(409, 'CHAIN_LOCKED', `This chain opens at Empire level ${CHAIN_TIERS[definition.tier].level}.`);
+    if (!chainUnlocked(definition, empire.empire_level, { scienceChainOpen: await scienceChainOpen(client, empire.id) })) {
+      const reason = definition.requires === 'science' ? 'a finding in the galaxy atlas' : `Empire level ${CHAIN_TIERS[definition.tier].level}`;
+      throw new HttpError(409, 'CHAIN_LOCKED', `This chain opens with ${reason}.`);
     }
     // Serialize starts for one empire so two at once cannot pass the limit.
     await client.query('SELECT id FROM empires WHERE id=$1 FOR UPDATE', [empire.id]);

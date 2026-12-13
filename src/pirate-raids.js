@@ -16,8 +16,10 @@ import { withoutSecretFields } from './public-rows.js';
 import { UUID_PATTERN } from './validation.js';
 import {
   MAX_ACTIVE_RAIDS, PIRATE_NEST_TIERS, evaluateRaid, fleetStrength, nestPosition, nestTier,
-  raidWinChance, riskLabel, scaleRewardShape, spawnNest
+  raidWinChance, riskLabel, scaleManifest, scaleRewardShape, spawnNest
 } from './pirate-nests.js';
+import { useNestWeakness } from './science-effects.js';
+import { NEST_WEAKNESS_FACTOR } from './science-engine.js';
 
 async function empireFleet(client, empireId, planetId = null) {
   const result = await client.query(
@@ -84,13 +86,16 @@ export async function getPirateBoard(userId) {
     const rates = await planetBaseRates(client, home.rows[0]);
     const homeFleet = await empireFleet(client, empire.id, empire.home_planet_id);
     const raids = await client.query(
-      `SELECT id,nest_id,tier,ship_manifest,enemy_manifest,reward_manifest,fuel_cost,status,started_at,completes_at,resolved_at,outcome
+      `SELECT id,nest_id,tier,ship_manifest,enemy_manifest,reward_manifest,fuel_cost,status,started_at,completes_at,resolved_at,outcome,weakened
          FROM pirate_raids WHERE owner_user_id=$1 ORDER BY created_at DESC LIMIT 20`, [userId]
     );
     const level = Number(empire.empire_level) || 1;
     const travelFleet = Object.keys(homeFleet).length ? homeFleet : { spark: 1 };
+    const science = await client.query('SELECT weakness_charges FROM empire_science WHERE empire_id=$1', [empire.id]);
     return {
       maxActiveRaids: MAX_ACTIVE_RAIDS,
+      weaknessCharges: Number(science.rows[0]?.weakness_charges || 0),
+      nestWeaknessFactor: NEST_WEAKNESS_FACTOR,
       activeRaids: raids.rows.filter((raid) => raid.status === 'active').length,
       nests: nests.rows.map((nest) => {
         const definition = nestTier(nest.tier);
@@ -117,7 +122,10 @@ export async function startPirateRaid(userId, tier, input, idempotencyHeader) {
   const planetId = String(input?.originPlanetId || '');
   if (!UUID_PATTERN.test(planetId)) throw new HttpError(400, 'INVALID_PLANET', 'A valid originPlanetId is required.');
   const { manifest } = validateFleetManifest(input?.ships);
-  const requestHash = createHash('sha256').update(JSON.stringify({ tier: definition.tier, planetId, ships: Object.entries(manifest).sort(([a], [b]) => a.localeCompare(b)) })).digest('hex');
+  const useWeakness = input?.useWeakness === true;
+  const requestHash = createHash('sha256').update(JSON.stringify({
+    tier: definition.tier, planetId, ships: Object.entries(manifest).sort(([a], [b]) => a.localeCompare(b)), ...(useWeakness ? { useWeakness } : {})
+  })).digest('hex');
   const { travel, durationSeconds, fuelCost } = raidDuration(definition, manifest);
 
   return withTransaction(async (client) => {
@@ -141,20 +149,25 @@ export async function startPirateRaid(userId, tier, input, idempotencyHeader) {
     if (!planetResult.rowCount) throw new HttpError(404, 'PLANET_NOT_FOUND', 'Origin planet not found in your empire.');
     const settled = await settlePlanetEconomy(client, planetResult.rows[0]);
     await reserveFleet(client, { empireId: empire.id, planet: settled.planet, manifest, fuelCost });
+    // Plan item Y3: a weakness charted by the science path shrinks the nest's fleet for this raid only.
+    if (useWeakness && !(await useNestWeakness(client, empire.id))) {
+      throw new HttpError(409, 'NO_NEST_WEAKNESS', 'Chart a pirate weakness in the atlas first.');
+    }
+    const enemyShips = useWeakness ? scaleManifest(nest.enemy_manifest, NEST_WEAKNESS_FACTOR) : nest.enemy_manifest;
     // The loot is priced on the origin planet's output when the fleet leaves, as contracts are (plan item D4).
     const rewards = nestRewards(definition, nest, settled.baseProduction.ratesPerHour);
     const raid = await client.query(
       `INSERT INTO pirate_raids(owner_user_id,owner_empire_id,nest_id,tier,nest_generation,origin_planet_id,ship_manifest,enemy_manifest,
-         reward_manifest,fuel_cost,distance,flight_seconds,seed,completes_at,idempotency_key,request_hash)
-       VALUES($1,$2,$3,$4,$5,$6,$7::jsonb,$8::jsonb,$9::jsonb,$10,$11,$12,$13,now()+($14 * interval '1 second'),$15,$16)
+         reward_manifest,fuel_cost,distance,flight_seconds,seed,completes_at,idempotency_key,request_hash,weakened)
+       VALUES($1,$2,$3,$4,$5,$6,$7::jsonb,$8::jsonb,$9::jsonb,$10,$11,$12,$13,now()+($14 * interval '1 second'),$15,$16,$17)
        RETURNING *`,
-      [userId, empire.id, nest.id, definition.tier, nest.generation, planetId, JSON.stringify(manifest), JSON.stringify(nest.enemy_manifest),
-        JSON.stringify(rewards), fuelCost, definition.distance, travel.flightSeconds, randomInt(1, 2_000_000_000), durationSeconds, idempotencyKey, requestHash]
+      [userId, empire.id, nest.id, definition.tier, nest.generation, planetId, JSON.stringify(manifest), JSON.stringify(enemyShips),
+        JSON.stringify(rewards), fuelCost, definition.distance, travel.flightSeconds, randomInt(1, 2_000_000_000), durationSeconds, idempotencyKey, requestHash, useWeakness]
     );
     await client.query("UPDATE pirate_nests SET status='engaged',updated_at=now() WHERE id=$1", [nest.id]);
     await client.query(
       `INSERT INTO audit_events(user_id,event_type,entity_type,entity_id,metadata) VALUES($1,'pirate.raid.started','pirate_raid',$2,$3::jsonb)`,
-      [userId, raid.rows[0].id, JSON.stringify({ tier: definition.tier, ships: manifest, fuelCost, durationSeconds })]
+      [userId, raid.rows[0].id, JSON.stringify({ tier: definition.tier, ships: manifest, fuelCost, durationSeconds, weakened: useWeakness })]
     );
     return { replayed: false, raid: withoutSecretFields(raid.rows[0]), durationSeconds, fuelCost, rewards };
   });

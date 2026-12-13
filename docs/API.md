@@ -263,6 +263,31 @@ Signing pays the tribute from one planet, adds 2 standing and earns diplomacy po
 
 Each duty matches one Empire path (commander: combat, merchant: trade, architect: build, explorer: quest). Points a member earns on that path also count toward the alliance charter, which raises four banners at 400, 1,200, 3,000 and 6,000 points and tells every member. The member's own points do not change. NPC treaties need no alliance.
 
+## Science
+
+The anomaly station (plan item Y3). Every station starts with one faint signal. Anomalies also come from scans and
+from exploration missions (an unstable anomaly, a stable anomaly or an exotic trace). The station stores three.
+
+- `GET /api/science` — stored anomalies, running scans, the last ten experiments, the galaxy atlas (twelve
+  phenomena; a name stays hidden until someone charts it, and the first finder's empire is shown), the science title,
+  nest weakness charges and the three side technologies. Experiment seeds never leave the server.
+- `POST /api/science/scans` — needs `Idempotency-Key`; body `{ originPlanetId }`. Costs 60 data and takes 15 minutes.
+  Errors: `SCAN_RUNNING`, `STATION_FULL`, `INSUFFICIENT_DATA`, `IDEMPOTENCY_CONFLICT`.
+- `POST /api/science/experiments` — needs `Idempotency-Key`; body `{ originPlanetId, anomalyId }`. Costs 80, 160 or
+  240 data by class. Calibrates for one stage (10 to 20 minutes), then waits in `deciding`. Errors:
+  `EXPERIMENT_RUNNING`, `ANOMALY_NOT_FOUND`, `ANOMALY_NOT_STORED`, `INSUFFICIENT_DATA`, `IDEMPOTENCY_CONFLICT`.
+- `POST /api/science/experiments/:id/protocol` — body `{ protocol: "steady" | "push" }`. Steady never fails; push
+  fails one time in four but finds breakthroughs four times as often. The result comes from the hidden seed after one
+  more stage. Errors: `PROTOCOL_NOT_FOUND`, `EXPERIMENT_NOT_FOUND`, `EXPERIMENT_NOT_DECIDING`.
+- `POST /api/science/side-techs/:key` — body `{ active: true | false }`. Side technologies trade one stat for another
+  (Ember Drive: expeditions burn 20% less plasma, take 25% longer; Patient Foundry: buildings cost 10% less, take 12%
+  longer; Ballast Holds: convoys draw 20% less risk, fly 25% longer). Errors: `SIDE_TECH_NOT_FOUND`,
+  `SIDE_TECH_LOCKED`, `INVALID_SIDE_TECH_STATE`.
+
+A finding opens the Hollow Star discovery chain, gives a pirate nest weakness charge (at most three; a raid sent with
+`useWeakness: true` fights the nest at 80% strength, or fails with `NO_NEST_WEAKNESS`) or gives a side technology
+plan. Experiments and scans add Empire points on the science path.
+
 ## Pirate nests
 
 Five pirate nests sit near each player's home system, one per tier, from Scrap Den (tier 1) to Dread Citadel (tier 5). Tiers 1–2 open at Empire level 1, tier 3 at 3, tier 4 at 5 and tier 5 at 8. A nest's pirates and loot grow with the player's fleet when it spawns, between 1 and 2.5 times its base. A raid is PvE: it works while the player has newcomer protection and does not end it.

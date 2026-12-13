@@ -10,7 +10,7 @@ function chainCard(c){
   const lastLine=last?`<p class="small">${esc(last.text)} <span class="green">+${esc(chainRewardText(last.reward))}</span></p>`:'';
   let body='';
   if(c.status==='available'){
-    body=`<p class="small muted">${esc(c.intro)}</p>`+(c.unlocked?`<button data-chain-start="${esc(c.key)}">Start chain</button>`:`<p class="small muted">Opens at Empire level ${c.unlockLevel}.</p>`);
+    body=`<p class="small muted">${esc(c.intro)}</p>`+(c.unlocked?`<button data-chain-start="${esc(c.key)}">Start chain</button>`:(c.requires==='science'?`<p class="small muted">Opens when a finding in your galaxy atlas points to it.</p>`:`<p class="small muted">Opens at Empire level ${c.unlockLevel}.</p>`));
   }else if(c.status==='done'){
     body=`${lastLine}<p class="small gold">Artifact found: ${esc(c.artifact.name)} · ${esc(c.artifact.effect)}</p>`;
   }else{
