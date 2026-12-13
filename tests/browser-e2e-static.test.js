@@ -4,9 +4,20 @@ import { readFileSync } from 'node:fs';
 
 test('browser E2E covers building, exploration, trade and attack on desktop and mobile', () => {
   const e2e = readFileSync(new URL('../scripts/browser-e2e.mjs', import.meta.url), 'utf8');
-  for (const marker of ['[data-build="deep_bore"]', '#sendExpeditionBtn', '#createTradeBtn', '#launchAttackBtn', 'E2E_DATABASE_URL', "['explore', 'community', 'combat']"]) {
+  for (const marker of ['[data-build="deep_bore"]', '#sendExpeditionBtn', '#createTradeBtn', '#launchAttackBtn', 'E2E_DATABASE_URL', "['explore', 'community', 'combat', 'trade', 'diplomacy', 'science', 'fleet', 'pirates']"]) {
     assert.ok(e2e.includes(marker), `${marker} missing`);
   }
   const ci = readFileSync(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8');
   assert.ok(ci.includes('E2E_DATABASE_URL:'));
+});
+
+test('plan item F2: the journey covers the guide, the six paths, a colony and the return report', () => {
+  const e2e = readFileSync(new URL('../scripts/browser-e2e.mjs', import.meta.url), 'utf8');
+  for (const marker of [
+    '#guideClaimBtn', "claimGuideStep(2)", "claimGuideStep(3)", 'NEW PATH', '#scienceScanBtn', 'data-diplo-goodwill',
+    '#tradeLaunchBtn', '#launchColonyBtn', '#returnReportSeenBtn', 'Mobile: the guide card fits 390px', 'Mobile: the return report fits 390px'
+  ]) {
+    assert.ok(e2e.includes(marker), `${marker} missing`);
+  }
+  assert.equal((e2e.match(/import\('pg'\)/g) || []).length, 1, 'database writes share one helper');
 });

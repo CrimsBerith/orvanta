@@ -244,7 +244,7 @@ Season length is 90 days. Player and alliance score tables rotate; sector influe
 - `scripts/wait-for-ready.mjs` — waits for database, migration and worker readiness.
 - `scripts/staging-smoke.mjs` — creates two disposable accounts and exercises social, alliance and trade flows.
 - `scripts/staging-load.mjs` — authenticated API read-load baseline; not a substitute for full browser/soak tests.
-- `scripts/browser-e2e.mjs` — Chromium browser smoke for registration, empire creation, key navigation, session refresh/logout and a 390px mobile overflow check; it emits a JSON report and screenshot.
+- `scripts/browser-e2e.mjs` — Chromium journey on desktop and a 390px phone (plan item F2): registration, empire creation, the first-ten-minutes guide with its rewards, a build, an expedition, a discovery chain, a NEW PATH task, a science scan, a goodwill envoy, a trade convoy, a Seed Ark colony, an attack, the return report and session refresh/logout. With `E2E_DATABASE_URL` set it skips timers and places test ships in the disposable database; it emits a JSON report and screenshot.
 
 The smoke/load scripts create disposable accounts and do not delete them. Use only an isolated staging database.
 
