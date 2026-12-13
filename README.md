@@ -105,6 +105,10 @@ npm run metrics -- --days 30 --json
 
 The server writes the events these metrics need to `game_events`: every sign-in (with whether the player had nothing to do: no construction, research or fleet running and no unlocked building affordable), every attack a player receives (with when their protection ended) and guide steps. The report shows next-day and day-7 return, sign-ins with nothing to do, attacks per player-day in the first week after protection, the share of power held by the top 10% and guide completion, each against the plan's target. A metric with no data shows a dash. Recording a sign-in never blocks the sign-in itself.
 
+## World invariants
+
+`src/invariants.js` lists the facts every worker cycle must leave true: no negative or over-capacity stock, no negative ship counts, a returning fleet never larger than what it sent, battle losses plus survivors equal to the ships sent, wallets equal to their ledger and never negative, closed reward claims fully paid out (so nothing is paid twice) and no negative wreckage. With `ORVANTA_CHECK_INVARIANTS=true` the worker checks them after each cycle and fails the cycle, rolling it back, when one breaks. The PostgreSQL test suites turn this on, so a bug that breaks the world fails the test that caused it. Production leaves it off.
+
 ## Strategic API routes
 
 ### Sectors
