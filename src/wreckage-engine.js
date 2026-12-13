@@ -1,33 +1,37 @@
-import { COMBAT_SHIPS } from './combat-engine.js';
+import { SHIPS } from './catalog.js';
 import { DEFENSE_STRUCTURES } from './defense-catalog.js';
 
+const WRECKAGE_RESOURCES = Object.freeze(['metal', 'nanite', 'plasma']);
+const WRECKAGE_SHARE = 0.20;
+
+// A fifth of what the lost ships and defenses cost stays in the field: metal, nanite and plasma.
 export function calculateWreckageFromLosses({ shipLosses = {}, defenseLosses = {} } = {}) {
-  let metalValue = 0;
-  let naniteValue = 0;
-  for (const [key, raw] of Object.entries(shipLosses)) {
-    const quantity = Math.max(0, Math.floor(Number(raw) || 0));
-    const costs = COMBAT_SHIPS[key]?.costs;
-    if (!costs) continue;
-    metalValue += costs.metal * quantity;
-    naniteValue += costs.nanite * quantity;
-  }
-  for (const [key, raw] of Object.entries(defenseLosses)) {
-    const quantity = Math.max(0, Math.floor(Number(raw) || 0));
-    const costs = DEFENSE_STRUCTURES[key]?.costs;
-    if (!costs) continue;
-    metalValue += costs.metal * quantity;
-    naniteValue += costs.nanite * quantity;
-  }
-  return { metal: Math.floor(metalValue * 0.20), nanite: Math.floor(naniteValue * 0.20) };
+  const value = { metal: 0, nanite: 0, plasma: 0 };
+  const add = (catalog, losses) => {
+    for (const [key, raw] of Object.entries(losses)) {
+      const quantity = Math.max(0, Math.floor(Number(raw) || 0));
+      const costs = catalog[key]?.costs;
+      if (!costs) continue;
+      for (const resource of WRECKAGE_RESOURCES) value[resource] += (costs[resource] || 0) * quantity;
+    }
+  };
+  add(SHIPS, shipLosses);
+  add(DEFENSE_STRUCTURES, defenseLosses);
+  return Object.fromEntries(WRECKAGE_RESOURCES.map((resource) => [resource, Math.floor(value[resource] * WRECKAGE_SHARE)]));
 }
 
-export function planSalvageReservation({ availableMetal, availableNanite, cargoCapacity }) {
-  const capacity = Math.max(0, Math.floor(Number(cargoCapacity) || 0));
-  let left = capacity;
-  const metal = Math.min(Math.max(0, Math.floor(Number(availableMetal) || 0)), left);
-  left -= metal;
-  const nanite = Math.min(Math.max(0, Math.floor(Number(availableNanite) || 0)), left);
-  return { metal, nanite, total: metal + nanite };
+// Cargo fills with metal first, then nanite, then plasma.
+export function planSalvageReservation({ availableMetal, availableNanite, availablePlasma = 0, cargoCapacity }) {
+  let left = Math.max(0, Math.floor(Number(cargoCapacity) || 0));
+  const take = (available) => {
+    const amount = Math.min(Math.max(0, Math.floor(Number(available) || 0)), left);
+    left -= amount;
+    return amount;
+  };
+  const metal = take(availableMetal);
+  const nanite = take(availableNanite);
+  const plasma = take(availablePlasma);
+  return { metal, nanite, plasma, total: metal + nanite + plasma };
 }
 
 export function distributeInteger(total, weightedBuckets) {
