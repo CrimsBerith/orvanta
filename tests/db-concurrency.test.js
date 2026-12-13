@@ -181,4 +181,16 @@ if (!database) {
       trade.release();
     }
   });
+
+  test('thirty sign-ups at once all get a home planet, each in its own slot', async () => {
+    const results = await Promise.allSettled(Array.from({ length: 30 }, (_, index) => createPlayer(pool, { prefix: `spawn${index}` })));
+    const failures = results.filter((result) => result.status === 'rejected').map((result) => String(result.reason?.message || result.reason));
+    assert.deepEqual(failures, []);
+    const planetIds = results.map((result) => result.value.planetId);
+    const rows = await pool.query('SELECT system_x,system_y,planet_slot FROM planets WHERE id = ANY($1::uuid[])', [planetIds]);
+    assert.equal(rows.rowCount, 30);
+    const places = new Set(rows.rows.map((row) => `${row.system_x}:${row.system_y}:${row.planet_slot}`));
+    assert.equal(places.size, 30);
+    for (const row of rows.rows) assert.ok(row.planet_slot >= 1 && row.planet_slot <= 8);
+  });
 }
