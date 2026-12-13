@@ -27,7 +27,7 @@ export const TECHNOLOGIES = Object.freeze({
 });
 
 // What a new empire starts with. The resource numbers are the planets table defaults (migration 001).
-export const STARTING_BUILDINGS = Object.freeze({ deep_bore: 1, nanite_hive: 1, energy_core: 2, codex: 1, memory_core: 0 });
+export const STARTING_BUILDINGS = Object.freeze({ deep_bore: 1, nanite_hive: 1, star_siphon: 1, energy_core: 2, codex: 1, memory_core: 0 });
 export const STARTING_SHIPS = Object.freeze({ spark: 2 });
 export const STARTING_PLANET = Object.freeze({
   resources: Object.freeze({ metal: 1200, nanite: 700, plasma: 400, data: 100 }),

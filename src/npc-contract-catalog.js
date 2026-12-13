@@ -1,7 +1,7 @@
 import { HttpError } from './errors.js';
 import { COMBAT_SHIPS, simulateBattle, validateFleetManifest } from './combat-engine.js';
 
-const MAX_PVE_FLEET = 100;
+export const MAX_PVE_FLEET = 100;
 
 export const NPC_CONTRACTS = Object.freeze({
   asterion_convoy_escort: Object.freeze({
