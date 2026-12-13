@@ -96,7 +96,8 @@ try {
   const npcInbox = await request('/api/npcs/inbox', { user: userA });
   assert.ok(npcInbox.payload.messages?.length >= 1, 'new player should receive scripted welcome messages');
   const contracts = await request('/api/npc/contracts', { user: userA });
-  assert.equal(contracts.payload.contracts?.length, 6, 'six fixed PvE contracts should be available');
+  assert.equal(contracts.payload.contracts?.length, 9, 'nine fixed PvE contracts should be listed');
+  assert.equal(contracts.payload.contracts.filter((contract) => !contract.tierLocked).length, 6, 'six contracts are open to a new player, three wait for Partner standing');
   const npcMission = await request('/api/npc/contracts/asterion_convoy_escort/launch', {
     user: userA, method: 'POST', expected: 201, headers: { 'idempotency-key': `smoke-${suffix}-npc-pve-1` },
     body: { originPlanetId: userA.planetId, ships: { spark: 1 } }
@@ -110,7 +111,7 @@ try {
   assert.equal(npcMissionReplay.payload.replayed, true);
   const npcMissions = await request('/api/npc/contracts/missions', { user: userA });
   assert.ok(npcMissions.payload.missions?.some((mission) => mission.id === npcMission.payload.mission.id && mission.status === 'active'));
-  record('Three NPC neighbors, onboarding inbox, six PvE contracts and idempotent fleet launch');
+  record('Three NPC neighbors, onboarding inbox, nine PvE contracts (six open) and idempotent fleet launch');
 
   await request('/api/social/friends/requests', { user: userA, method: 'POST', body: { username: userB.username }, expected: 201 });
   await request('/api/social/friends/respond', { user: userB, method: 'POST', body: { username: userA.username, action: 'accept' }, expected: 200 });
