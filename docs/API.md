@@ -124,7 +124,7 @@ All combat state is server-authoritative. Ship counts, fuel, target eligibility,
   A valid `useCombatBoost: true` consumes one unexpired `combat_protocol_charge` and adds at most +5% attack for that one battle. If the fleet is recalled or the target becomes unavailable before battle because of protection, alliance, visibility or account-status changes, the charge is refunded while the entitlement remains valid. Reusing the same idempotency key with a different payload returns `409 IDEMPOTENCY_CONFLICT`.
 - `POST /api/combat/fleets/:missionId/recall` — recalls an outbound fleet before arrival; fuel is not refunded.
 - `GET /api/combat/reports?limit=30` — list battle reports in which the current player participated.
-- `GET /api/combat/reports/:reportId` — view a report accessible to the attacker or defender.
+- `GET /api/combat/reports/:reportId` — view a report accessible to the attacker or defender. `summary.defenderShare` is the wreckage the defender kept (30% of what was not salvaged, up to free storage); `summary.defeat` is `null` after a draw or mutual destruction, otherwise `{ side, lostUnits, lostValue, strengthRatio, cause, yourShip, theirShip, advice }`, plus `plunderLost` and `wreckageKept` when the defender lost.
 - `GET /api/combat/cargo-claims` — list unclaimed fleet cargo overflow.
 - `POST /api/combat/cargo-claims/:claimId/claim` — body `{ "planetId": "<owned-planet-uuid>" }`; claims what fits and preserves the remainder.
 - `GET /api/combat/notifications?limit=30` — incoming attack, battle and fleet-return notifications.

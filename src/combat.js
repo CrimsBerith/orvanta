@@ -1,7 +1,7 @@
 import { createHash, randomInt } from 'node:crypto';
 import { pool, withTransaction } from './db.js';
 import { HttpError } from './errors.js';
-import { applyResourceGrant } from './economy.js';
+import { applyResourceGrant, RESOURCE_CAPACITY_KEYS } from './economy.js';
 import { settlePlanetEconomy } from './game.js';
 import {
   calculateBattleCargo, calculateFleetTravel, calculatePvpEligibility,
@@ -15,6 +15,7 @@ import { withSavepoint } from './savepoint.js';
 import { recordGameEvent } from './game-events.js';
 import { attackFleetSlots } from './empire-level.js';
 import { awardBattleXp } from './empire-progress.js';
+import { defeatLine, defeatSummary, splitDefenderShare } from './battle-aftermath.js';
 import { dailyIncomingLimit, hasOutgrownProtection, isProtected, plunderRate, protectionPhase } from './protection.js';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -585,6 +586,25 @@ async function resolveOutboundMission(client, mission) {
   const defenseWreckage = calculateWreckageFromLosses({ defenseLosses: battle.defenderStructureLosses });
   for (const resource of ['metal', 'nanite', 'plasma']) cargoResult.wreckage[resource] += defenseWreckage[resource];
 
+  // The defender keeps part of the wreckage nobody salvaged; storage overflow stays in the field (plan item E4).
+  const unclaimedWreckage = Object.fromEntries(['metal', 'nanite', 'plasma'].map((resource) => [
+    resource, Math.max(0, Number(cargoResult.wreckage[resource]) - Number(cargoResult.salvaged[resource] || 0))
+  ]));
+  const { defenderShare, field: wreckageField } = splitDefenderShare(unclaimedWreckage);
+  const keptWreckage = await creditDefenderShare(client, target.id, defenderShare);
+  for (const resource of ['metal', 'nanite', 'plasma']) wreckageField[resource] += defenderShare[resource] - keptWreckage[resource];
+  const defeat = defeatSummary({
+    outcome: battle.outcome,
+    attackerShips: normalizeManifest(mission.ship_manifest),
+    defenderShips: defenderFleet.engaged,
+    defenderStructures: defenseManifest,
+    attackerLosses: battle.attackerLosses,
+    defenderLosses: battle.defenderLosses,
+    defenderStructureLosses: battle.defenderStructureLosses,
+    plunder: cargoResult.plunder,
+    defenderShare: keptWreckage
+  });
+
   const reportResult = await client.query(
     `INSERT INTO battle_reports(mission_id,attacker_empire_id,defender_empire_id,target_planet_id,outcome,rounds,
        attacker_losses,defender_losses,attacker_survivors,defender_survivors,plunder,wreckage,salvaged,seed,summary)
@@ -594,22 +614,20 @@ async function resolveOutboundMission(client, mission) {
       JSON.stringify(battle.attackerLosses), JSON.stringify(battle.defenderLosses), JSON.stringify(battle.attackerSurvivors),
       JSON.stringify(battle.defenderSurvivors), JSON.stringify(cargoResult.plunder), JSON.stringify(cargoResult.wreckage),
       JSON.stringify(cargoResult.salvaged), mission.seed,
-      JSON.stringify({ attackerStrengthRemaining: battle.attackerStrengthRemaining, defenderStrengthRemaining: battle.defenderStrengthRemaining, attackerBonus: battle.attackerBonus, defenderStructureLosses: battle.defenderStructureLosses, supportLosses })]
+      JSON.stringify({ attackerStrengthRemaining: battle.attackerStrengthRemaining, defenderStrengthRemaining: battle.defenderStrengthRemaining, attackerBonus: battle.attackerBonus, defenderStructureLosses: battle.defenderStructureLosses, supportLosses, defenderShare: keptWreckage, defeat })]
   );
   const report = reportResult.rows[0];
-  // Combat points for the side that won, attacker or defender; a draw pays nobody.
+  // Combat points: the attacker for a win; the defender for a win or for any attacking ship it destroyed.
   if (battle.outcome === 'attacker_won') await awardBattleXp(client, { empireId: mission.owner_empire_id, sourceId: report.id });
-  if (battle.outcome === 'defender_won') await awardBattleXp(client, { empireId: target.defender_empire_id, sourceId: report.id });
-  const unclaimedWreckage = Object.fromEntries(['metal', 'nanite', 'plasma'].map((resource) => [
-    resource, Math.max(0, Number(cargoResult.wreckage[resource]) - Number(cargoResult.salvaged[resource] || 0))
-  ]));
-  await createWreckageField(client, { sourceType: 'pvp_battle', sourceId: report.id, planetId: target.id, systemX: target.system_x, systemY: target.system_y, ...unclaimedWreckage });
+  const attackerShipsLost = Object.values(battle.attackerLosses).some((count) => Number(count) > 0);
+  if (battle.outcome === 'defender_won' || attackerShipsLost) await awardBattleXp(client, { empireId: target.defender_empire_id, sourceId: report.id });
+  await createWreckageField(client, { sourceType: 'pvp_battle', sourceId: report.id, planetId: target.id, systemX: target.system_x, systemY: target.system_y, ...wreckageField });
   await client.query(
     `INSERT INTO player_notifications(user_id,notification_type,title,body,metadata)
      VALUES($1,'battle_report','Battle concluded',$2,$3::jsonb),
            ($4,'battle_report','Your planet was attacked',$5,$3::jsonb)`,
-    [mission.owner_user_id, `Battle at ${target.name}: ${battle.outcome.replaceAll('_',' ')}.`, JSON.stringify({ reportId: report.id, missionId: mission.id }),
-      target.defender_user_id, `${target.defender_empire_name} was attacked. Result: ${battle.outcome.replaceAll('_',' ')}.`]
+    [mission.owner_user_id, attackerNotice(target, battle.outcome, defeat), JSON.stringify({ reportId: report.id, missionId: mission.id }),
+      target.defender_user_id, defenderNotice(target, battle.outcome, defeat, keptWreckage)]
   );
   await client.query(
     `INSERT INTO audit_events(user_id,event_type,entity_type,entity_id,metadata)
@@ -623,6 +641,35 @@ async function resolveOutboundMission(client, mission) {
   });
   await client.query('UPDATE fleet_missions SET battle_report_id=$2 WHERE id=$1', [mission.id, report.id]);
   await returnMission(client, mission, battle.attackerSurvivors, cargoResult.cargo);
+}
+
+/** Adds the defender's wreckage share to the defended planet; returns what fit in storage. */
+async function creditDefenderShare(client, planetId, share) {
+  const kept = { metal: 0, nanite: 0, plasma: 0 };
+  if (share.metal + share.nanite + share.plasma <= 0) return kept;
+  const locked = await client.query('SELECT * FROM planets WHERE id=$1 FOR UPDATE', [planetId]);
+  if (!locked.rowCount) return kept;
+  const planet = (await settlePlanetEconomy(client, locked.rows[0])).planet;
+  // Only free storage is filled; stock already above the cap is left as it is.
+  for (const resource of Object.keys(kept)) {
+    const room = Math.max(0, Number(planet[RESOURCE_CAPACITY_KEYS[resource]]) - Number(planet[resource] || 0));
+    kept[resource] = Math.min(share[resource], Math.floor(room));
+  }
+  await client.query('UPDATE planets SET metal=metal+$2,nanite=nanite+$3,plasma=plasma+$4 WHERE id=$1', [planet.id, kept.metal, kept.nanite, kept.plasma]);
+  return kept;
+}
+
+function attackerNotice(target, outcome, defeat) {
+  const line = `Battle at ${target.name}: ${outcome.replaceAll('_', ' ')}.`;
+  return defeat?.side === 'attacker' ? `${line} ${defeatLine(defeat)}` : line;
+}
+
+function defenderNotice(target, outcome, defeat, kept) {
+  const parts = [`${target.defender_empire_name} was attacked. Result: ${outcome.replaceAll('_', ' ')}.`];
+  const keptTotal = kept.metal + kept.nanite + kept.plasma;
+  if (keptTotal > 0) parts.push(`Your crews salvaged ${keptTotal} resources from the wreckage.`);
+  if (defeat?.side === 'defender') parts.push(defeatLine(defeat));
+  return parts.join(' ');
 }
 
 async function resolveReturningMission(client, mission) {
