@@ -5,6 +5,7 @@ import { calculateEscrowRefund, npcPaymentCredit } from './npc-market-policy.js'
 import { NPC_PRESENTATION_LABEL } from './npc-roster.js';
 import { adjustNpcRelation, npcTier } from './npc-reputation-db.js';
 import { discountedAmount } from './npc-reputation.js';
+import { activeTreaties, treatyMarketDiscount } from './treaties.js';
 import { equippedArtifactBonuses } from './artifacts-db.js';
 
 async function writeNpcEvent(client, empireId, eventType, headline, narrative, metadata = {}) {
@@ -218,7 +219,10 @@ export async function acceptNpcMarketOffer(userId, offerId, quantity, idempotenc
     // price paid and a lot never turns free.
     // Plan item D3: an equipped Helion Ledger takes a little more off, on top of the tier discount.
     const standing = await npcTier(client, playerEmpireId, offer.npc_empire_id);
-    const discount = standing.marketDiscount + (await equippedArtifactBonuses(client, playerEmpireId)).market_price;
+    // Plan item Y2: a Tariff Concord with the seller takes 5% more off.
+    const sellerProfile = await client.query('SELECT handle FROM npc_profiles WHERE empire_id=$1', [offer.npc_empire_id]);
+    const treatyDiscount = treatyMarketDiscount(await activeTreaties(client, playerEmpireId), sellerProfile.rows[0]?.handle);
+    const discount = standing.marketDiscount + (await equippedArtifactBonuses(client, playerEmpireId)).market_price + treatyDiscount;
     const listPrice = Number(offer.want_amount) * quantity;
     const payAmount = discountedAmount(offer.want_amount, discount) * quantity;
     const giveKey = offer.give_resource;

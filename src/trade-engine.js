@@ -73,6 +73,7 @@ export const REPUTATION_RELIEF_PER_TIER = 0.08;
 export const REPUTATION_RELIEF_MAX = 0.4;
 /** Pirates who catch a convoy take this share of its cargo; the ships get away. */
 export const RAID_CARGO_LOSS = 0.4;
+export const SAFE_LANE_FACTOR = 0.5;
 
 /** Trade contracts: three new ones every CONTRACT_WINDOW_HOURS, each open for two windows. */
 export const CONTRACT_WINDOW_HOURS = 8;
@@ -206,12 +207,14 @@ export function escortAttack(manifest) {
 }
 
 /** The chance that pirates catch a convoy: higher for long and profitable runs, lower with an escort or standing. */
-export function convoyRisk({ distance, margin = 0, escort = 0, cargoValue = 0, reputationTier = 0 }) {
+/** safeLane: a Quiet Lanes Accord (plan item Y2) with an NPC whose market is on the route halves the risk. */
+export function convoyRisk({ distance, margin = 0, escort = 0, cargoValue = 0, reputationTier = 0, safeLane = false }) {
   const raw = RISK_BASE + RISK_PER_DISTANCE * Math.max(0, Number(distance) || 0) + RISK_PER_MARGIN * Math.max(0, Number(margin) || 0);
   const value = Math.max(0, Number(cargoValue) || 0);
   const cover = value > 0 ? Math.min(1, Math.max(0, Number(escort) || 0) * ESCORT_KE_PER_ATTACK / value) : 1;
   const standing = Math.min(REPUTATION_RELIEF_MAX, REPUTATION_RELIEF_PER_TIER * Math.max(0, Number(reputationTier) || 0));
-  return Math.round(clamp(raw * (1 - ESCORT_RELIEF * cover) * (1 - standing), 0, RISK_MAX) * 1000) / 1000;
+  const lane = safeLane ? SAFE_LANE_FACTOR : 1;
+  return Math.round(clamp(raw * (1 - ESCORT_RELIEF * cover) * (1 - standing) * lane, 0, RISK_MAX) * 1000) / 1000;
 }
 
 export function riskLabel(risk) {

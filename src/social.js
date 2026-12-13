@@ -436,6 +436,7 @@ export async function leaveAlliance(userId) {
     const { alliance_id: allianceId, role } = membership.rows[0];
     const alliance = await client.query('SELECT founder_user_id FROM alliances WHERE id=$1 FOR UPDATE', [allianceId]);
     await client.query('DELETE FROM alliance_members WHERE alliance_id=$1 AND user_id=$2', [allianceId, userId]);
+    await client.query('DELETE FROM alliance_duties WHERE user_id=$1', [userId]);
     if (role === 'founder' || alliance.rows[0]?.founder_user_id === userId) {
       const successor = await client.query(
         `SELECT user_id FROM alliance_members WHERE alliance_id=$1

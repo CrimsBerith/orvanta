@@ -13,6 +13,8 @@ import { addShips, grantLoot, reserveFleet } from './battle-spoils.js';
 import { EVENT_HOURS, empireXpForHours } from './empire-level.js';
 import { awardEmpireXp } from './empire-progress.js';
 import { adjustNpcRelation, reputationByHandle } from './npc-reputation-db.js';
+import { discountedAmount } from './npc-reputation.js';
+import { activeTreaties, treatyMarketDiscount, treatySafeLane } from './treaties.js';
 import { validateIdempotencyKey } from './social-utils.js';
 import { withoutSecretFields } from './public-rows.js';
 import { UUID_PATTERN } from './validation.js';
@@ -109,16 +111,21 @@ function parseRoute(input, empireLevel) {
 async function planConvoy(client, empire, route, nowMs, { lock = false } = {}) {
   const multipliers = await currentMultipliers(client, nowMs);
   const buyMultiplier = lock ? await lockedMultiplier(client, route.from.key, route.good.key, nowMs) : multipliers[`${route.from.key}:${route.good.key}`];
-  const buy = tradeQuote(route.from, route.good.key, buyMultiplier, 'buy', route.quantity);
+  const treaties = await activeTreaties(client, empire.id);
+  // Plan item Y2: a Tariff Concord with the buying market's NPC takes a little off the cargo.
+  const tariffDiscount = treatyMarketDiscount(treaties, route.from.npcHandle);
+  const listed = tradeQuote(route.from, route.good.key, buyMultiplier, 'buy', route.quantity);
+  const buy = tariffDiscount ? { ...listed, total: discountedAmount(listed.total, tariffDiscount) } : listed;
   const sell = tradeQuote(route.to, route.good.key, multipliers[`${route.to.key}:${route.good.key}`], 'sell', route.quantity);
   const distance = routeDistance(route.from, route.to);
   const travel = calculateFleetTravel(distance, route.manifest);
   const standing = route.to.npcHandle ? (await reputationByHandle(client, empire.id)).get(route.to.npcHandle) : null;
   const reputationTier = Math.max(0, (standing?.tier || 1) - 1);
   const margin = (sell.total - buy.total) / Math.max(1, buy.total);
-  const risk = convoyRisk({ distance, margin, escort: escortAttack(route.manifest), cargoValue: buy.total, reputationTier });
+  const safeLane = treatySafeLane(treaties, route.from.npcHandle, route.to.npcHandle);
+  const risk = convoyRisk({ distance, margin, escort: escortAttack(route.manifest), cargoValue: buy.total, reputationTier, safeLane });
   return {
-    buy, sell, distance, risk, reputationTier, margin,
+    buy, sell, distance, risk, reputationTier, margin, tariffDiscount, safeLane,
     durationSeconds: travel.flightSeconds + 2 * DOCK_SECONDS,
     fuelCost: travel.fuelCost,
     payment: keBundle(buy.total, { roundUp: true })
@@ -203,7 +210,8 @@ export async function quoteTradeConvoy(userId, input) {
       fromMarket: route.from.key, toMarket: route.to.key, goodKey: route.good.key, quantity: route.quantity, capacity: route.capacity,
       buyUnitPrice: plan.buy.unitPrice, buyCost: plan.buy.total, payment: plan.payment,
       sellUnitPrice: plan.sell.unitPrice, sellEstimate: plan.sell.total, profitEstimate: plan.sell.total - plan.buy.total,
-      risk: plan.risk, riskLabel: riskLabel(plan.risk), distance: plan.distance, durationSeconds: plan.durationSeconds, fuelCost: plan.fuelCost
+      risk: plan.risk, riskLabel: riskLabel(plan.risk), distance: plan.distance, durationSeconds: plan.durationSeconds, fuelCost: plan.fuelCost,
+      tariffDiscount: plan.tariffDiscount, safeLane: plan.safeLane
     };
   });
 }

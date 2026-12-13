@@ -8,7 +8,7 @@ import { PROFILES, estimateWaitSeconds, formatSimulationReport, runEconomySimula
 
 test('a 14-day run covers every bot, keeps stock inside storage and prints the report', () => {
   const report = runEconomySimulation({ days: 14, seed: 1 });
-  assert.deepEqual(report.results.map((r) => r.profile), ['warrior', 'architect', 'explorer', 'trader', 'passive']);
+  assert.deepEqual(report.results.map((r) => r.profile), ['warrior', 'architect', 'explorer', 'trader', 'diplomat', 'passive']);
   for (const result of report.results) {
     assert.equal(result.days.length, 14, `${result.profile} has one row per day`);
     assert.deepEqual(result.invariantErrors, [], `${result.profile} never goes negative or over storage`);

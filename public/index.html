@@ -47,7 +47,7 @@
     </section>
 
     <div id="gameView" class="layout hidden">
-      <aside class="side"><nav class="nav" id="nav"><button class="active" data-tab="overview">◈ <span data-i18n="nav.overview">Overview</span></button><button data-tab="buildings">▦ <span data-i18n="nav.buildings">Buildings</span></button><button data-tab="research">⌘ <span data-i18n="nav.research">Research</span></button><button data-tab="fleet">➤ <span data-i18n="nav.fleet">Fleet</span></button><button data-tab="combat">⚔ <span data-i18n="nav.combat">Combat</span></button><button data-tab="explore">✧ <span data-i18n="nav.explore">Explore</span></button><button data-tab="npc-contracts">☷ <span data-i18n="nav.npcContracts">NPC Missions</span></button><button data-tab="pirates">☠ <span data-i18n="nav.pirates">Pirate Nests</span></button><button data-tab="trade">⇄ <span data-i18n="nav.trade">Trade Routes</span></button><button data-tab="defense">▤ <span data-i18n="nav.defense">Defenses</span></button><button data-tab="wreckage">☄ <span data-i18n="nav.wreckage">Wreckage</span></button><button data-tab="galaxy">◎ <span data-i18n="nav.galaxy">Galaxy</span></button><button data-tab="sectors">◇ <span data-i18n="nav.sectors">Sector Control</span></button><button data-tab="community">♙ <span data-i18n="nav.community">Community</span></button><button data-tab="store">◉ <span data-i18n="nav.store">ORBIT Store</span></button></nav><div class="divider"></div><div class="small muted">SERVER AUTHORITY</div><p class="small">Economy, queues, wallet and expedition results are validated by the API and PostgreSQL.</p></aside>
+      <aside class="side"><nav class="nav" id="nav"><button class="active" data-tab="overview">◈ <span data-i18n="nav.overview">Overview</span></button><button data-tab="buildings">▦ <span data-i18n="nav.buildings">Buildings</span></button><button data-tab="research">⌘ <span data-i18n="nav.research">Research</span></button><button data-tab="fleet">➤ <span data-i18n="nav.fleet">Fleet</span></button><button data-tab="combat">⚔ <span data-i18n="nav.combat">Combat</span></button><button data-tab="explore">✧ <span data-i18n="nav.explore">Explore</span></button><button data-tab="npc-contracts">☷ <span data-i18n="nav.npcContracts">NPC Missions</span></button><button data-tab="pirates">☠ <span data-i18n="nav.pirates">Pirate Nests</span></button><button data-tab="trade">⇄ <span data-i18n="nav.trade">Trade Routes</span></button><button data-tab="diplomacy">⚑ <span data-i18n="nav.diplomacy">Diplomacy</span></button><button data-tab="defense">▤ <span data-i18n="nav.defense">Defenses</span></button><button data-tab="wreckage">☄ <span data-i18n="nav.wreckage">Wreckage</span></button><button data-tab="galaxy">◎ <span data-i18n="nav.galaxy">Galaxy</span></button><button data-tab="sectors">◇ <span data-i18n="nav.sectors">Sector Control</span></button><button data-tab="community">♙ <span data-i18n="nav.community">Community</span></button><button data-tab="store">◉ <span data-i18n="nav.store">ORBIT Store</span></button></nav><div class="divider"></div><div class="small muted">SERVER AUTHORITY</div><p class="small">Economy, queues, wallet and expedition results are validated by the API and PostgreSQL.</p></aside>
       <main class="content">
         <section class="panel" data-panel="overview">
           <div class="planet-hero"><div class="row"><div><div class="sub">HOMEWORLD</div><h2 id="planetName" style="font-size:23px;margin:4px 0"><span class="planet-dot"></span>—</h2><div id="planetMeta" class="muted small">—</div></div><span class="tag" id="planetTypeBadge">—</span></div></div>
@@ -101,6 +101,13 @@
           <div class="divider"></div><h3>Trade contracts</h3><div id="tradeContracts" class="stack"><p class="muted small">No contracts right now.</p></div>
           <div class="divider"></div><h3>Convoys</h3><div id="tradeConvoys" class="stack"><p class="muted small">No convoys yet.</p></div>
           <div class="divider"></div><h3>Unclaimed proceeds</h3><div id="tradeRewardClaims" class="stack"><p class="muted small">No unclaimed proceeds.</p></div>
+        </section>
+        <section class="panel hidden" data-panel="diplomacy">
+          <div class="row"><div><h2 data-i18n="panel.diplomacy">Diplomacy</h2><p class="muted small" data-i18n="diplomacy.intro">Send envoys to the three neighbors. A goodwill envoy brings back standing; a treaty envoy brings back an offer you can sign, bargain over or let lapse. Treaties keep convoy lanes safe, lower market prices or share surveys. No alliance needed.</p></div><span class="tag" id="diploEnvoyCount">0/2 envoys out</span></div>
+          <p class="small" id="diploTitle"></p>
+          <div id="diploNpcs" class="cards"><p class="muted small">Reading the courts…</p></div>
+          <div class="divider"></div><h3>Envoys and offers</h3><div id="diploEnvoys" class="stack"><p class="muted small">No envoys yet.</p></div>
+          <div class="divider"></div><h3>Alliance duty and charter</h3><div id="diploAlliance" class="stack"></div>
         </section>
         <section class="panel hidden" data-panel="pirates">
           <div class="row"><div><h2 data-i18n="panel.pirates">Pirate Nests</h2><p class="muted small" data-i18n="pirates.intro">Five nests near your home system grow with your fleet. Clear one for loot; it comes back after a while. Raids are PvE and keep your newcomer protection.</p></div><span class="tag" id="pirateRaidCount">0/3 raids under way</span></div>
@@ -200,6 +207,7 @@
 <script src="/js/npc-contracts.js"></script>
 <script src="/js/pirates.js"></script>
 <script src="/js/trade.js"></script>
+<script src="/js/diplomacy.js"></script>
 <script src="/js/defense.js"></script>
 <script src="/js/combat.js"></script>
 <script src="/js/galaxy-store.js"></script>

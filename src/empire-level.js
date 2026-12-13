@@ -12,17 +12,17 @@ export function resourceValue(resources) {
   return Object.entries(RESOURCE_VALUE).reduce((sum, [key, weight]) => sum + Math.max(0, Number(resources?.[key] || 0)) * weight, 0);
 }
 
-export const EMPIRE_PATHS = Object.freeze(['combat', 'build', 'quest', 'trade']);
+export const EMPIRE_PATHS = Object.freeze(['combat', 'build', 'quest', 'trade', 'diplomacy']);
 
 /**
  * Empire points are measured in hours of the empire's own output, so they mean the same early and late:
  * a building that cost three hours of output and a contract that brought back three hours of output are worth
  * the same. POINTS_PER_HOUR points per hour, times the path's rate; the rates make the bot profiles level at the
- * same pace. Plan item Y1 adds the trade path. A floor on output keeps the first minutes from paying out absurd amounts.
+ * same pace. Plan item Y1 adds the trade path, Y2 the diplomacy path. A floor on output keeps the first minutes from paying out absurd amounts.
  */
 export const POINTS_PER_HOUR = 10;
 export const OUTPUT_FLOOR_KE_PER_HOUR = 1500;
-export const XP_RATE = Object.freeze({ combat: 1, build: 1.1, quest: 1, trade: 1 });
+export const XP_RATE = Object.freeze({ combat: 1, build: 1.1, quest: 1, trade: 1, diplomacy: 1 });
 
 /** Hours of output a resource bundle is worth, given the empire's output per hour. */
 export function outputHours(resources, outputPerHour) {
@@ -45,7 +45,7 @@ export function empireXpFor(path, resources, outputPerHour) {
  * paths level on their own (plan item D4 later ties the rewards themselves to output). An expedition is worth the
  * hours it was out, so sending many short ones is worth no more than one long one. A colony is a large step.
  */
-export const EVENT_HOURS = Object.freeze({ contract: 2.2, battle: 2.2, colony: 8 });
+export const EVENT_HOURS = Object.freeze({ contract: 2.2, battle: 2.2, colony: 8, treaty: 2.2 });
 
 export function expeditionHours(durationSeconds) {
   return Math.max(0, Number(durationSeconds) || 0) / 3600;

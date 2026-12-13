@@ -242,6 +242,27 @@ Four NPC markets sit around each home system: Helion Bazaar and Asterion Foundry
 
 The risk of a pirate raid grows with the route's length and expected profit, up to 35%; an escort's attack and each standing tier above Stranger with the buying NPC lower it. Pirates who catch a convoy take 40% of its cargo; the ships always come home. The worker sells what arrives at the market's price on arrival and pays trade points for the hours out. A contract delivered in full before it closes pays 30% on top of the sale, 3 standing with its NPC and Empire points; each contract is delivered once. Three contracts arrive every eight hours and stay open for sixteen.
 
+## Diplomacy and the alliance charter
+
+Envoys go to the three starter NPCs (Helion Exchange, Asterion Compact, Veyra Survey Union); a round trip takes 20 to 30 minutes and at most two envoys are out at once. A goodwill envoy carries a 600 KE gift and brings back 2 standing. A treaty envoy brings back a counter-offer: the tribute the NPC asks for the treaty. The player can bargain twice (each round may take 15% off or, if it fails, add 5% and cost 1 standing), accept, decline, or let it lapse after 24 hours. Three treaties run for 3 or 7 days:
+
+- **Quiet Lanes Accord** (non-aggression, standing tier 1): convoys to or from that NPC's market carry half the pirate risk.
+- **Tariff Concord** (trade, tier 2): 5% off what that NPC's market and NPC shop charge.
+- **Shared Survey Compact** (research, tier 2): 1 standing a day while it runs.
+
+Signing pays the tribute from one planet, adds 2 standing and earns diplomacy points; only one treaty per NPC runs at a time. Envoy titles grow with treaties signed (Attaché 0, Envoy 3, Ambassador 8, Plenipotentiary 15) and give 1, 2 or 3 treaty slots. Breaking a treaty always costs 8 standing, refunds nothing and blocks a new treaty with that NPC for 24 hours.
+
+- `GET /api/diplomacy` — `{ maxActiveEnvoys, activeEnvoys, goodwillGift, goodwillReputation, treatyTypes, treatyDays, penalty, title, treatySlots, activeTreaties, npcs, envoys, treaties, alliance }`. Each NPC lists its standing, `envoySeconds`, `activeTreaty`, `cooldownUntil` and each treaty type with `open` and a tribute range per length. An envoy with an offer shows `tribute`, `bargain_rounds` and `nextBargainChance`.
+- `POST /api/diplomacy/envoys` — requires `Idempotency-Key`; body `{ "originPlanetId": "<owned-planet-uuid>", "npcHandle": "helion_exchange", "kind": "goodwill" | "treaty", "treatyType": "quiet_lanes", "days": 3 }`. Returns `201 { envoy, gift, durationSeconds }`. Errors: `400 ENVOY_TARGET_NOT_FOUND`, `400 INVALID_ENVOY_KIND`, `400 TREATY_TYPE_NOT_FOUND`, `400 INVALID_TREATY_DAYS`, `403 TREATY_TIER_LOCKED`, `409 ENVOY_LIMIT`, `409 TREATY_ALREADY_ACTIVE`, `409 TREATY_COOLDOWN`, `409 TREATY_TALKS_OPEN`, `409 TREATY_SLOTS_FULL`, `409 INSUFFICIENT_RESOURCES`.
+- `POST /api/diplomacy/offers/:envoyId/bargain` — one bargaining round; `409 BARGAIN_EXHAUSTED` after two, `409 OFFER_CLOSED` when no offer is open.
+- `POST /api/diplomacy/offers/:envoyId/accept` — body `{ "planetId": "<owned-planet-uuid>" }`; pays the tribute and returns `{ treaty, payment, empirePoints, title }`.
+- `POST /api/diplomacy/offers/:envoyId/decline`
+- `POST /api/diplomacy/treaties/:treatyId/break` — returns the penalty; `409 TREATY_NOT_ACTIVE` for a treaty that already ended.
+- `GET /api/alliances/charter` — the member's duty, contribution, the alliance's duty roster and charter progress.
+- `POST /api/alliances/duty` — body `{ "duty": "commander" | "merchant" | "architect" | "explorer" }`; a duty can change once every 24 hours (`409 ALLIANCE_DUTY_COOLDOWN`).
+
+Each duty matches one Empire path (commander: combat, merchant: trade, architect: build, explorer: quest). Points a member earns on that path also count toward the alliance charter, which raises four banners at 400, 1,200, 3,000 and 6,000 points and tells every member. The member's own points do not change. NPC treaties need no alliance.
+
 ## Pirate nests
 
 Five pirate nests sit near each player's home system, one per tier, from Scrap Den (tier 1) to Dread Citadel (tier 5). Tiers 1–2 open at Empire level 1, tier 3 at 3, tier 4 at 5 and tier 5 at 8. A nest's pirates and loot grow with the player's fleet when it spawns, between 1 and 2.5 times its base. A raid is PvE: it works while the player has newcomer protection and does not end it.
