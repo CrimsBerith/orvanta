@@ -5,6 +5,7 @@ import {
   normalizeAllianceTag, validateIdempotencyKey, validateProfileInput, validateResource
 } from './social-utils.js';
 import { settlePlanetEconomy } from './game.js';
+import { merchantListingBonus } from './trade.js';
 import { uuidField } from './validation.js';
 
 const MAX_ALLIANCE_MEMBERS = 30;
@@ -481,7 +482,9 @@ export async function createPlayerTradeOffer(userId, input, idempotencyHeader) {
     const open = await client.query(
       "SELECT count(*)::int AS count FROM player_trade_offers WHERE seller_user_id=$1 AND status='open' AND expires_at>now()", [userId]
     );
-    if (open.rows[0].count >= MAX_OPEN_TRADE_OFFERS) throw new HttpError(409, 'TRADE_OFFER_LIMIT', `You can have at most ${MAX_OPEN_TRADE_OFFERS} open trade offers.`, { limit: MAX_OPEN_TRADE_OFFERS });
+    // Plan item Y1: a Guild Factor or higher lists more offers.
+    const offerLimit = MAX_OPEN_TRADE_OFFERS + await merchantListingBonus(client, userId);
+    if (open.rows[0].count >= offerLimit) throw new HttpError(409, 'TRADE_OFFER_LIMIT', `You can have at most ${offerLimit} open trade offers.`, { limit: offerLimit });
     const planetResult = await client.query(
       `SELECT p.*,e.id AS owner_empire_id FROM planets p JOIN empires e ON e.id=p.empire_id
         WHERE p.id=$1 AND e.user_id=$2 AND e.owner_type='player' FOR UPDATE OF p`, [planetId, userId]

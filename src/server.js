@@ -30,6 +30,7 @@ import { interactWithNpc, acceptNpcMarketOffer } from './npc-engine.js';
 import { getNpcContractBoard, startNpcContract, listNpcContractMissions, getNpcContractMission, listNpcRewardClaims, claimNpcReward } from './npc-contracts.js';
 import { NPC_CONTRACTS } from './npc-contract-catalog.js';
 import { claimPirateReward, getPirateBoard, listPirateRewardClaims, startPirateRaid } from './pirate-raids.js';
+import { claimTradeReward, getTradeBoard, listTradeRewardClaims, quoteTradeConvoy, startTradeConvoy } from './trade.js';
 import { getNpcReputation } from './npc-reputation-db.js';
 import {
   getCombatTargets, launchAttack, recallFleet, listMyFleets, listBattleReports, getBattleReport,
@@ -590,6 +591,29 @@ async function handleApi(req, res, url) {
     const body = await readJson(req);
     const result = await startPirateRaid(user.id, Number(pirateRaidMatch[1]), body, req.headers['idempotency-key']);
     return sendJson(res, result.replayed ? 200 : 201, result);
+  }
+  // Plan item Y1: trade routes between NPC markets.
+  if (method === 'GET' && path === '/api/trade') {
+    return sendJson(res, 200, await getTradeBoard(user.id));
+  }
+  if (method === 'POST' && path === '/api/trade/quote') {
+    await rateLimit(req, 'trade-quote', 60, 60_000);
+    return sendJson(res, 200, await quoteTradeConvoy(user.id, await readJson(req)));
+  }
+  if (method === 'POST' && path === '/api/trade/convoys') {
+    await rateLimit(req, 'trade-convoy-launch', 8, 60_000);
+    const body = await readJson(req);
+    const result = await startTradeConvoy(user.id, body, req.headers['idempotency-key']);
+    return sendJson(res, result.replayed ? 200 : 201, result);
+  }
+  if (method === 'GET' && path === '/api/trade/reward-claims') {
+    return sendJson(res, 200, { claims: await listTradeRewardClaims(user.id) });
+  }
+  const tradeClaimMatch = path.match(/^\/api\/trade\/reward-claims\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/claim$/i);
+  if (method === 'POST' && tradeClaimMatch) {
+    await rateLimit(req, 'trade-reward-claim', 30, 60_000);
+    const body = await readJson(req);
+    return sendJson(res, 200, await claimTradeReward(user.id, tradeClaimMatch[1], body.planetId));
   }
   if (method === 'GET' && path === '/api/npcs/inbox') {
     return sendJson(res, 200, { messages: await getNpcInbox(user.id) });

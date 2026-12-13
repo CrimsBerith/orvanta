@@ -21,7 +21,10 @@ export const TASK_CATALOG = Object.freeze({
   combat_contract: Object.freeze({ kind: 'fleet', target: 1, hours: 2.5, title: 'Win an NPC combat contract' }),
   return_expedition: Object.freeze({ kind: 'explore', target: 1, hours: 2, title: 'Bring an expedition home' }),
   npc_mission: Object.freeze({ kind: 'explore', target: 1, hours: 2.5, title: 'Complete an escort, recovery or survey contract' }),
-  make_trade: Object.freeze({ kind: 'trade', target: 1, hours: 1.5, title: 'Make a trade on the market' })
+  make_trade: Object.freeze({ kind: 'trade', target: 1, hours: 1.5, title: 'Make a trade on the market' }),
+  // Plan item Y1: trade runs and trade contracts appear on the board.
+  trade_run: Object.freeze({ kind: 'trade', target: 1, hours: 2, title: 'Bring a trade convoy home' }),
+  trade_contract: Object.freeze({ kind: 'trade', target: 1, hours: 2.5, title: 'Deliver a trade contract' })
 });
 
 export const TASK_KINDS = Object.freeze(['build', 'fleet', 'explore', 'trade']);

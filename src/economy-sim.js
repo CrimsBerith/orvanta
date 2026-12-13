@@ -12,6 +12,10 @@ import { MAX_PVE_FLEET, NPC_CONTRACTS, contractSeconds, evaluateNpcContract } fr
 import { productionReward } from './production-rewards.js';
 import { scheduleQueue } from './build-queue.js';
 import { calculateFleetTravel } from './combat-engine.js';
+import {
+  CONTRACT_BONUS, DOCK_SECONDS, MAX_ACTIVE_CONVOYS, TRADE_GOODS, cargoCapacity, convoyRisk, escortAttack, keBundle, openMarkets, openTradeContracts,
+  resolveConvoy, routeDistance, tradeQuote
+} from './trade-engine.js';
 
 /** Resource equivalent (KE) weights from the plan: 1 metal = 1, nanite = 1.5, plasma = 2, data = 3. */
 export { RESOURCE_VALUE } from './empire-level.js';
@@ -68,8 +72,8 @@ function createState(profile, seed) {
     levels: { ...STARTING_BUILDINGS }, techs: {}, ships: { ...STARTING_SHIPS },
     buildQueue: [], research: null, shipJobs: [], missions: [], contractStarts: {}, claims: [],
     waiting: null,
-    xp: { combat: 0, build: 0, quest: 0 },
-    totals: { buildingValue: 0, researchValue: 0, expeditions: 0, contracts: 0, contractWins: 0, shipsLost: 0, rewardValue: 0, overflowValue: 0 },
+    xp: { combat: 0, build: 0, quest: 0, trade: 0 }, deliveredContracts: new Set(),
+    totals: { buildingValue: 0, researchValue: 0, expeditions: 0, contracts: 0, contractWins: 0, convoys: 0, tradeContracts: 0, shipsLost: 0, rewardValue: 0, overflowValue: 0 },
     day: null, days: []
   };
 }
@@ -104,7 +108,7 @@ function addXp(state, path, resources) {
 }
 
 function empireXp(state) {
-  return state.xp.combat + state.xp.build + state.xp.quest;
+  return state.xp.combat + state.xp.build + state.xp.quest + state.xp.trade;
 }
 
 function empireLevel(state) {
@@ -218,6 +222,19 @@ export const PROFILES = Object.freeze({
       ...Array.from({ length: state.ships.spark || 0 }, () => ({ expedition: 'resource_survey', shipKey: 'spark', shipCount: 1 }))
     ]
   }),
+  // Plan item Y1: buys cheap at one NPC market and sells dear at another, filling trade contracts when it can.
+  trader: Object.freeze({
+    key: 'trader', label: 'Trader', schedule: 'active',
+    nextBuilding: (state) => ((state.levels.slipway || 0) < 1 && canBuildNext(state, 'slipway') ? 'slipway' : growthBuilding(state)),
+    nextResearch: (state) => firstResearch(state, ['alloy_science', 'star_atlas']),
+    // The first Wayfarer at once; two more only with spare resources, while the build queue is full.
+    nextShips: (state) => {
+      const wayfarers = ownedShips(state, 'wayfarer');
+      const spare = state.buildQueue.length >= queueSlots(empireLevel(state));
+      return (state.levels.slipway || 0) >= 1 && (wayfarers < 1 || (wayfarers < 3 && spare)) ? { key: 'wayfarer', quantity: 1 } : null;
+    },
+    missions: (state) => (state.ships.wayfarer || 0) >= 1 ? [{ trade: true }] : []
+  }),
   passive: Object.freeze({
     key: 'passive', label: 'Passive', schedule: 'passive',
     nextBuilding: (state) => growthBuilding(state),
@@ -250,8 +267,9 @@ function completeJobs(state) {
     if (mission.completesAt > state.t) return true;
     addShips(state, mission.returning);
     grant(state, mission.reward);
-    // A contract is worth a set number of output hours; an expedition its reward or its flight time.
-    state.xp[mission.path] += mission.contract
+    // A contract is worth a set number of output hours; an expedition its reward or its flight time; a convoy its
+    // time out plus any contract it delivered.
+    state.xp[mission.path] += mission.points ?? mission.contract
       ? empireXpForHours(mission.path, EVENT_HOURS.contract)
       : empireXpForHours(mission.path, expeditionHours(mission.seconds));
     return false;
@@ -401,13 +419,71 @@ function startExpedition(state, request) {
   state.day.expeditions += 1;
 }
 
+/** The trade route that pays most per unit right now, and the contract it fills if any (plan item Y1). */
+function bestTradeRoute(state) {
+  const level = empireLevel(state);
+  const markets = openMarkets(level);
+  const nowMs = START_MS + state.t * 1000;
+  const contracts = openTradeContracts('sim', nowMs, level).filter((contract) => !state.deliveredContracts.has(contract.key));
+  let best = null;
+  for (const from of markets) {
+    for (const to of markets) {
+      if (from.key === to.key) continue;
+      for (const goodKey of Object.keys(TRADE_GOODS)) {
+        const margin = tradeQuote(to, goodKey, 1, 'sell', 1).unitPrice - tradeQuote(from, goodKey, 1, 'buy', 1).unitPrice;
+        const contract = contracts.find((candidate) => candidate.marketKey === to.key && candidate.goodKey === goodKey) || null;
+        const value = margin + (contract ? 1000 : 0);
+        if (margin > 0 && (!best || value > best.value)) best = { from, to, goodKey, contract, value };
+      }
+    }
+  }
+  return best;
+}
+
+function startConvoy(state) {
+  // A bot saving for its next building does not spend those savings on cargo.
+  if (state.waiting || state.missions.filter((mission) => mission.path === 'trade').length >= MAX_ACTIVE_CONVOYS) return;
+  const route = bestTradeRoute(state);
+  if (!route) return;
+  const ships = Object.fromEntries(['wayfarer', 'spark'].filter((key) => (state.ships[key] || 0) > 0).map((key) => [key, state.ships[key]]));
+  const distance = routeDistance(route.from, route.to);
+  const travel = calculateFleetTravel(distance, ships);
+  const price = tradeQuote(route.from, route.goodKey, 1, 'buy', 1).unitPrice;
+  // Spends at most half of what it holds, keeping the rest for buildings.
+  const budget = Math.min(state.planet.metal / 0.5, state.planet.nanite * 1.5 / 0.3, Math.max(0, state.planet.plasma - travel.fuelCost) * 2 / 0.2) * 0.5;
+  const quantity = Math.min(cargoCapacity(ships), Math.floor(budget / price));
+  if (quantity < 10) return;
+  const buy = tradeQuote(route.from, route.goodKey, 1, 'buy', quantity);
+  const payment = keBundle(buy.total, { roundUp: true });
+  if (!canAfford(state.planet, { ...payment, plasma: payment.plasma + travel.fuelCost })) return;
+  spend(state, { ...payment, plasma: payment.plasma + travel.fuelCost });
+  for (const key of Object.keys(ships)) state.ships[key] = 0;
+  const sellEstimate = tradeQuote(route.to, route.goodKey, 1, 'sell', quantity).total;
+  const risk = convoyRisk({ distance, margin: (sellEstimate - buy.total) / Math.max(1, buy.total), escort: escortAttack(ships), cargoValue: buy.total });
+  const result = resolveConvoy({ quantity, risk, seed: Math.floor(state.random() * 2_000_000_000) + 1 });
+  const seconds = travel.flightSeconds + 2 * DOCK_SECONDS;
+  const sale = tradeQuote(route.to, route.goodKey, 1, 'sell', result.delivered).total;
+  const delivers = route.contract && result.delivered >= route.contract.quantity && START_MS + (state.t + seconds) * 1000 <= new Date(route.contract.expiresAt).getTime();
+  if (delivers) {
+    state.deliveredContracts.add(route.contract.key);
+    state.totals.tradeContracts += 1;
+  }
+  state.missions.push({
+    path: 'trade', ships, returning: ships, reward: keBundle(sale + (delivers ? Math.floor(sale * CONTRACT_BONUS) : 0)),
+    points: empireXpForHours('trade', seconds / 3600) + (delivers ? empireXpForHours('trade', EVENT_HOURS.contract) : 0),
+    completesAt: state.t + seconds
+  });
+  state.totals.convoys += 1;
+}
+
 function act(state, onlineStep) {
   claimOverflow(state);
   tryBuild(state, onlineStep);
   tryResearch(state);
   tryShips(state);
   for (const request of state.profile.missions(state)) {
-    if (request.contract) startContract(state, request);
+    if (request.trade) startConvoy(state);
+    else if (request.contract) startContract(state, request);
     else startExpedition(state, request);
   }
 }
@@ -474,7 +550,7 @@ export function runEconomySimulation({ days = 14, seed = 1 } = {}) {
   const finalLevel = ['warrior', 'architect', 'explorer'].map((key) => results.find((r) => r.profile === key).days.at(-1).empireLevel);
   const levelSpread = (Math.max(...finalLevel) - Math.min(...finalLevel)) / Math.max(...finalLevel);
   // The day each play style first stands at the last unlock's level (null when it never gets there).
-  const unlockDays = Object.fromEntries(['warrior', 'architect', 'explorer'].map((key) => [
+  const unlockDays = Object.fromEntries(['warrior', 'architect', 'explorer', 'trader'].map((key) => [
     key, results.find((r) => r.profile === key).days.find((day) => day.empireLevel >= LAST_UNLOCK_LEVEL)?.day ?? null
   ]));
   const firstWeekMaxWait = Math.max(...results.filter((r) => r.schedule === 'active')

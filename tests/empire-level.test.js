@@ -45,7 +45,8 @@ test('points are hours of the empire’s own output, so the same share of output
   assert.equal(empireXpForHours('quest', 2), 20);
   assert.equal(empireXpForHours('build', 2), 22);
   assert.equal(empireXpForHours('combat', -4), 0);
-  assert.throws(() => empireXpForHours('trade', 1));
+  assert.equal(empireXpForHours('trade', 1), 10);
+  assert.throws(() => empireXpForHours('diplomacy', 1));
   assert.equal(expeditionHours(5400), 1.5);
   assert.ok(EVENT_HOURS.contract > 0 && EVENT_HOURS.battle > 0 && EVENT_HOURS.colony > EVENT_HOURS.contract);
 });
@@ -53,7 +54,7 @@ test('points are hours of the empire’s own output, so the same share of output
 test('combat contracts count for the combat path and every other contract for the quest path', () => {
   assert.equal(contractPath('combat'), 'combat');
   for (const category of ['escort', 'recovery', 'survey', undefined]) assert.equal(contractPath(category), 'quest');
-  assert.deepEqual(EMPIRE_PATHS, ['combat', 'build', 'quest']);
+  assert.deepEqual(EMPIRE_PATHS, ['combat', 'build', 'quest', 'trade']);
 });
 
 test('in the bot simulation each play style reaches every unlock alone and the three stay within 15%', () => {
