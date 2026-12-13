@@ -58,14 +58,14 @@ if (!database) {
     const players = [];
     for (let index = 0; index < count; index += 1) {
       const player = await createPlayer(pool, { prefix: `${prefix}${index}` });
-      await setResources(pool, player.planetId, { metal: 5000, crystal: 5000, isotope: 1000, data: 500 });
-      const { job } = await startBuilding(player.userId, player.planetId, 'metal_extractor');
+      await setResources(pool, player.planetId, { metal: 5000, nanite: 5000, plasma: 1000, data: 500 });
+      const { job } = await startBuilding(player.userId, player.planetId, 'deep_bore');
       await pool.query("UPDATE building_jobs SET completes_at=now()-interval '1 minute' WHERE id=$1", [job.id]);
       await pool.query(
         `INSERT INTO ship_jobs(empire_id,planet_id,ship_key,quantity,costs,completes_at)
-         VALUES($1,$2,'fighter',3,'{}'::jsonb,now()-interval '1 minute')`, [player.empireId, player.planetId]
+         VALUES($1,$2,'lance',3,'{}'::jsonb,now()-interval '1 minute')`, [player.empireId, player.planetId]
       );
-      players.push({ ...player, buildingJobId: job.id, targetLevel: Number(job.target_level), fightersBefore: (await shipInventory(pool, player)).fighter || 0 });
+      players.push({ ...player, buildingJobId: job.id, targetLevel: Number(job.target_level), fightersBefore: (await shipInventory(pool, player)).lance || 0 });
     }
     return players;
   }
@@ -82,9 +82,9 @@ if (!database) {
   async function assertCompletedExactlyOnce(players) {
     assert.deepEqual(await jobStatuses(players), { building: { completed: players.length }, ships: { completed: players.length } });
     for (const player of players) {
-      const level = await pool.query("SELECT level FROM buildings WHERE planet_id=$1 AND building_key='metal_extractor'", [player.planetId]);
+      const level = await pool.query("SELECT level FROM buildings WHERE planet_id=$1 AND building_key='deep_bore'", [player.planetId]);
       assert.equal(Number(level.rows[0].level), player.targetLevel, 'the building is raised once');
-      assert.equal((await shipInventory(pool, player)).fighter || 0, player.fightersBefore + 3, 'the fighters are delivered once');
+      assert.equal((await shipInventory(pool, player)).lance || 0, player.fightersBefore + 3, 'the fighters are delivered once');
     }
   }
 
@@ -114,7 +114,7 @@ if (!database) {
 
     assert.deepEqual(await jobStatuses(players), { building: { active: players.length }, ships: { active: players.length } }, victim.output());
     for (const player of players) {
-      assert.equal((await shipInventory(pool, player)).fighter || 0, player.fightersBefore, 'no fighters from the killed cycle');
+      assert.equal((await shipInventory(pool, player)).lance || 0, player.fightersBefore, 'no fighters from the killed cycle');
     }
     const finished = await pool.query("SELECT count(*)::int AS n FROM service_heartbeats WHERE service_name='game-worker' AND last_completed_at IS NOT NULL");
     assert.equal(finished.rows[0].n, 0, 'the killed cycle never reported success');

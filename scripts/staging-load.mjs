@@ -76,12 +76,12 @@ const readRoutes = [
 ];
 
 const writeActions = [
-  (account) => request(`/api/planets/${account.planetId}/buildings`, { method: 'POST', cookie: account.cookie, body: { buildingKey: 'metal_extractor' } }),
-  (account) => request('/api/research', { method: 'POST', cookie: account.cookie, body: { planetId: account.planetId, technologyKey: 'advanced_metallurgy' } }),
+  (account) => request(`/api/planets/${account.planetId}/buildings`, { method: 'POST', cookie: account.cookie, body: { buildingKey: 'deep_bore' } }),
+  (account) => request('/api/research', { method: 'POST', cookie: account.cookie, body: { planetId: account.planetId, technologyKey: 'alloy_science' } }),
   async (account) => {
     const offer = await request('/api/market/player-offers', {
       method: 'POST', cookie: account.cookie, headers: { 'idempotency-key': `load-${randomUUID()}` },
-      body: { planetId: account.planetId, giveResource: 'metal', giveAmount: 10, wantResource: 'crystal', wantAmount: 10, expiresHours: 1 }
+      body: { planetId: account.planetId, giveResource: 'metal', giveAmount: 10, wantResource: 'nanite', wantAmount: 10, expiresHours: 1 }
     });
     const offerId = offer.json?.offer?.id;
     if (offer.status >= 300 || !offerId) return offer;
@@ -143,7 +143,7 @@ async function checkInvariants(connectionString) {
   await client.connect();
   try {
     const checks = {
-      negative_resources: 'SELECT count(*)::int AS n FROM planets WHERE LEAST(metal,crystal,isotope,data)<0',
+      negative_resources: 'SELECT count(*)::int AS n FROM planets WHERE LEAST(metal,nanite,plasma,data)<0',
       negative_ships: 'SELECT count(*)::int AS n FROM ship_inventory WHERE quantity<0',
       wallet_ledger_mismatch: `SELECT count(*)::int AS n FROM wallets w
          LEFT JOIN (SELECT user_id,sum(delta)::bigint AS total FROM wallet_ledger GROUP BY user_id) l ON l.user_id=w.user_id

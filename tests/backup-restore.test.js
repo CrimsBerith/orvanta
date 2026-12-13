@@ -25,7 +25,7 @@ test('restore drill runs post-restore invariants and writes a restricted backup'
   assert.match(script, /chmod 600/);
   assert.match(script, /restore-invariants\.sql/);
   assert.match(sql, /011_runtime_readiness/);
-  assert.match(sql, /metal < 0 OR crystal < 0 OR isotope < 0 OR data < 0/);
+  assert.match(sql, /metal < 0 OR nanite < 0 OR plasma < 0 OR data < 0/);
   assert.match(sql, /wallets with negative balances/);
   assert.match(script, /for table in schema_migrations users empires planets wallets wallet_ledger/);
   assert.match(script, /source_count.*restored_count/s);

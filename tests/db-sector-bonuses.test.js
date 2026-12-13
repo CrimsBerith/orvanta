@@ -48,8 +48,8 @@ if (!database) {
 
   async function researchSeconds(player) {
     await pool.query("UPDATE research_jobs SET status='cancelled' WHERE empire_id=$1 AND status='active'", [player.empireId]);
-    await setResources(pool, player.planetId, { metal: 5000, crystal: 5000, isotope: 1000, data: 500 });
-    const { durationSeconds } = await startResearch(player.userId, player.planetId, 'advanced_metallurgy');
+    await setResources(pool, player.planetId, { metal: 5000, nanite: 5000, plasma: 1000, data: 500 });
+    const { durationSeconds } = await startResearch(player.userId, player.planetId, 'alloy_science');
     return durationSeconds;
   }
 
@@ -57,7 +57,7 @@ if (!database) {
     const owner = await createPlayer(pool, { prefix: 'ra' });
     const rival = await createPlayer(pool, { prefix: 'rb' });
     await pool.query(
-      "INSERT INTO buildings(planet_id,building_key,level) VALUES($1,'research_lab',1) ON CONFLICT(planet_id,building_key) DO UPDATE SET level=1",
+      "INSERT INTO buildings(planet_id,building_key,level) VALUES($1,'codex',1) ON CONFLICT(planet_id,building_key) DO UPDATE SET level=1",
       [owner.planetId]
     );
     const ownerAlliance = await allianceFor(owner, 'RAO');
@@ -76,7 +76,7 @@ if (!database) {
     assert.equal(lost, uncontrolled, 'the bonus ends when another alliance takes the sector');
   });
 
-  test('shipyard and gate checks follow sector control too', async () => {
+  test('slipway and gate checks follow sector control too', async () => {
     const owner = await createPlayer(pool, { prefix: 'sa' });
     const rival = await createPlayer(pool, { prefix: 'sb' });
     const ownerAlliance = await allianceFor(owner, 'SAO');

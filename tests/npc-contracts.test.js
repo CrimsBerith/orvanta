@@ -47,16 +47,16 @@ test('all contract rewards use only supported stored resources and valid distanc
   for (const contract of Object.values(NPC_CONTRACTS)) {
     assert.ok(contract.distance >= 1 && contract.distance <= 10);
     assert.ok(contract.operationSeconds >= 60);
-    for (const key of Object.keys(contract.rewards)) assert.ok(['metal', 'crystal', 'isotope', 'data'].includes(key));
-    for (const key of Object.keys(contract.minimumShips)) assert.ok(['scout', 'interceptor', 'fighter', 'frigate', 'explorer'].includes(key));
+    for (const key of Object.keys(contract.rewards)) assert.ok(['metal', 'nanite', 'plasma', 'data'].includes(key));
+    for (const key of Object.keys(contract.minimumShips)) assert.ok(['spark', 'falcon', 'lance', 'bastion', 'wayfarer'].includes(key));
   }
 });
 
 test('contract fleet validator enforces minimum ships and the PvE fleet cap', () => {
-  assert.deepEqual(validateContractFleet(NPC_CONTRACTS.asterion_convoy_escort, { scout: 1 }).manifest, { scout: 1 });
-  assert.throws(() => validateContractFleet(NPC_CONTRACTS.asterion_convoy_escort, { scout: 0, fighter: 1 }), /at least 1 Scout/);
-  assert.throws(() => validateContractFleet(NPC_CONTRACTS.asterion_convoy_escort, { scout: 101 }), /at most 100 ships/);
-  assert.throws(() => validateContractFleet(NPC_CONTRACTS.veyra_ancient_ruins, { scout: 1 }), /at least 1 Explorer/);
+  assert.deepEqual(validateContractFleet(NPC_CONTRACTS.asterion_convoy_escort, { spark: 1 }).manifest, { spark: 1 });
+  assert.throws(() => validateContractFleet(NPC_CONTRACTS.asterion_convoy_escort, { spark: 0, lance: 1 }), /at least 1 Spark/);
+  assert.throws(() => validateContractFleet(NPC_CONTRACTS.asterion_convoy_escort, { spark: 101 }), /at most 100 ships/);
+  assert.throws(() => validateContractFleet(NPC_CONTRACTS.veyra_ancient_ruins, { spark: 1 }), /at least 1 Wayfarer/);
 });
 
 test('authored non-combat outcomes are deterministic for a stable seed', () => {
@@ -65,8 +65,8 @@ test('authored non-combat outcomes are deterministic for a stable seed', () => {
   const second = evaluateNpcContract('asterion_convoy_escort', input);
   assert.deepEqual(first, second);
   assert.ok(first.rewardFactor >= 0 && first.rewardFactor <= 1);
-  assert.deepEqual(first.survivors, { scout: 1 });
-  assert.deepEqual(first.losses, { scout: 0 });
+  assert.deepEqual(first.survivors, { spark: 1 });
+  assert.deepEqual(first.losses, { spark: 0 });
 });
 
 test('scripted combat contracts use the deterministic shared combat simulator', () => {

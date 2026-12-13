@@ -186,8 +186,8 @@ export async function acceptNpcMarketOffer(userId, offerId, quantity, idempotenc
   if (typeof idempotencyKey !== 'string' || idempotencyKey.length < 8 || idempotencyKey.length > 120) {
     throw new HttpError(400, 'IDEMPOTENCY_KEY_REQUIRED', 'Idempotency-Key header is required.');
   }
-  const columns = new Set(['metal', 'crystal', 'isotope', 'data']);
-  const capacities = { metal: 'metal_capacity', crystal: 'crystal_capacity', isotope: 'isotope_capacity', data: 'data_capacity' };
+  const columns = new Set(['metal', 'nanite', 'plasma', 'data']);
+  const capacities = { metal: 'metal_capacity', nanite: 'nanite_capacity', plasma: 'plasma_capacity', data: 'data_capacity' };
   return withTransaction(async (client) => {
     const player = await client.query(`SELECT id,home_planet_id FROM empires WHERE user_id=$1 AND owner_type='player' FOR NO KEY UPDATE`, [userId]);
     if (!player.rowCount || !player.rows[0].home_planet_id) {

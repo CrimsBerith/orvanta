@@ -8,7 +8,7 @@ ORVANTA is a web-based, 2D-first persistent space strategy game prototype. The r
 
 - Haven Reach is divided into nine persistent strategic sectors covering the 27×27 starter-system grid.
 - Players can launch two scripted strategic operation types: Patrol and Survey.
-- Sector operations reserve ships, charge round-trip isotope fuel, use server-calculated travel time and resolve through the background worker.
+- Sector operations reserve ships, charge round-trip plasma fuel, use server-calculated travel time and resolve through the background worker.
 - Alliance influence is awarded only if the launching player is still a member of the original alliance when the operation resolves. Solo operations still grant personal seasonal score but do not create alliance territory influence.
 - Sector control requires at least 1,000 influence and a 20% lead over the next alliance. A new controller receives a 12-hour control lock.
 - Alliances controlling a sector can start one project of each megastructure type in that sector: Galactic Gate, Orbital Shipyard or Research Array.
@@ -92,11 +92,11 @@ The run used an ephemeral CI environment. A persistent deployed staging environm
   "originPlanetId": "<owned-planet-uuid>",
   "sectorKey": "haven-core",
   "operationType": "patrol",
-  "ships": { "fighter": 4, "frigate": 1 }
+  "ships": { "lance": 4, "bastion": 1 }
 }
 ```
 
-`operationType` is `patrol` or `survey`. Patrol requires at least one Fighter, Frigate or Interceptor. Survey requires at least one Scout or Explorer. The empire can maintain at most two active sector operations. The destination must be within 40 Manhattan coordinate steps of the sector center. Round-trip fuel is charged at launch; ships return when the worker resolves the operation. Patrol and Survey use fixed server-side operation durations of 300 and 420 seconds respectively, in addition to outbound and return travel.
+`operationType` is `patrol` or `survey`. Patrol requires at least one Lance, Bastion or Falcon. Survey requires at least one Spark or Wayfarer. The empire can maintain at most two active sector operations. The destination must be within 40 Manhattan coordinate steps of the sector center. Round-trip fuel is charged at launch; ships return when the worker resolves the operation. Patrol and Survey use fixed server-side operation durations of 300 and 420 seconds respectively, in addition to outbound and return travel.
 
 ### Sector influence and control
 
@@ -115,7 +115,7 @@ The run used an ephemeral CI environment. A persistent deployed staging environm
 ```json
 {
   "planetId": "<owned-planet-uuid>",
-  "resources": { "metal": 10000, "crystal": 5000, "isotope": 1000, "data": 100 }
+  "resources": { "metal": 10000, "nanite": 5000, "plasma": 1000, "data": 100 }
 }
 ```
 
@@ -123,7 +123,7 @@ Only members of the project's alliance can contribute. Resource requests must be
 
 Project catalog:
 
-| Project | Requirements (Metal / Crystal / Isotope / Data) | Build time | Effect |
+| Project | Requirements (Metal / Nanite / Plasma / Data) | Build time | Effect |
 |---|---:|---:|---|
 | Galactic Gate | 250,000 / 180,000 / 90,000 / 4,000 | 48 h | 20% faster allied sector-operation travel |
 | Orbital Shipyard | 180,000 / 100,000 / 60,000 / 2,500 | 24 h | 10% faster allied ship construction in the sector |

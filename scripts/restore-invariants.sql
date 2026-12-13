@@ -11,7 +11,7 @@ BEGIN
   END IF;
   IF to_regclass('public.planets') IS NOT NULL THEN
     SELECT count(*) INTO bad_count FROM planets
-      WHERE metal < 0 OR crystal < 0 OR isotope < 0 OR data < 0;
+      WHERE metal < 0 OR nanite < 0 OR plasma < 0 OR data < 0;
     IF bad_count > 0 THEN RAISE EXCEPTION 'Found % planets with negative resources', bad_count; END IF;
   END IF;
   IF to_regclass('public.wallets') IS NOT NULL AND to_regclass('public.wallet_ledger') IS NOT NULL THEN

@@ -3,31 +3,31 @@ import { DEFENSE_STRUCTURES } from './defense-catalog.js';
 
 export function calculateWreckageFromLosses({ shipLosses = {}, defenseLosses = {} } = {}) {
   let metalValue = 0;
-  let crystalValue = 0;
+  let naniteValue = 0;
   for (const [key, raw] of Object.entries(shipLosses)) {
     const quantity = Math.max(0, Math.floor(Number(raw) || 0));
     const costs = COMBAT_SHIPS[key]?.costs;
     if (!costs) continue;
     metalValue += costs.metal * quantity;
-    crystalValue += costs.crystal * quantity;
+    naniteValue += costs.nanite * quantity;
   }
   for (const [key, raw] of Object.entries(defenseLosses)) {
     const quantity = Math.max(0, Math.floor(Number(raw) || 0));
     const costs = DEFENSE_STRUCTURES[key]?.costs;
     if (!costs) continue;
     metalValue += costs.metal * quantity;
-    crystalValue += costs.crystal * quantity;
+    naniteValue += costs.nanite * quantity;
   }
-  return { metal: Math.floor(metalValue * 0.20), crystal: Math.floor(crystalValue * 0.20) };
+  return { metal: Math.floor(metalValue * 0.20), nanite: Math.floor(naniteValue * 0.20) };
 }
 
-export function planSalvageReservation({ availableMetal, availableCrystal, cargoCapacity }) {
+export function planSalvageReservation({ availableMetal, availableNanite, cargoCapacity }) {
   const capacity = Math.max(0, Math.floor(Number(cargoCapacity) || 0));
   let left = capacity;
   const metal = Math.min(Math.max(0, Math.floor(Number(availableMetal) || 0)), left);
   left -= metal;
-  const crystal = Math.min(Math.max(0, Math.floor(Number(availableCrystal) || 0)), left);
-  return { metal, crystal, total: metal + crystal };
+  const nanite = Math.min(Math.max(0, Math.floor(Number(availableNanite) || 0)), left);
+  return { metal, nanite, total: metal + nanite };
 }
 
 export function distributeInteger(total, weightedBuckets) {

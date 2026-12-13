@@ -45,8 +45,8 @@ export async function purchaseStoreProduct(userId, input) {
       const overflowTotal = Object.values(applied.overflow).reduce((sum, value) => sum + value, 0);
       if (overflowTotal > 0) throw new HttpError(409, 'STORAGE_CAPACITY', 'The resource package does not fit in this planet storage. Upgrade storage or choose another planet.', { overflow: applied.overflow });
       await client.query(
-        `UPDATE planets SET metal=$2,crystal=$3,isotope=$4,data=$5 WHERE id=$1`,
-        [planetId, applied.resources.metal, applied.resources.crystal, applied.resources.isotope, applied.resources.data]
+        `UPDATE planets SET metal=$2,nanite=$3,plasma=$4,data=$5 WHERE id=$1`,
+        [planetId, applied.resources.metal, applied.resources.nanite, applied.resources.plasma, applied.resources.data]
       );
       result = { ...result, planetId, granted: effect };
     } else if (effect.type === 'build_reduction') {

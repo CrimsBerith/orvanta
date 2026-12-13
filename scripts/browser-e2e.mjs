@@ -177,26 +177,26 @@ try {
   const fieldText = (selector) => evaluate('document.querySelector(' + JSON.stringify(selector) + ')?.textContent || ""');
 
   await openTab('buildings');
-  await waitFor(() => evaluate('Boolean(document.querySelector("[data-build=\\"metal_extractor\\"]:not([disabled])"))'), 'metal extractor upgrade button');
-  await click('[data-build="metal_extractor"]');
+  await waitFor(() => evaluate('Boolean(document.querySelector("[data-build=\\"deep_bore\\"]:not([disabled])"))'), 'metal extractor upgrade button');
+  await click('[data-build="deep_bore"]');
   await expectToast('Construction started', 'building upgrade');
-  await waitFor(() => evaluate('Boolean(document.querySelector("[data-build=\\"metal_extractor\\"][disabled]"))'), 'construction queue shown as busy');
+  await waitFor(() => evaluate('Boolean(document.querySelector("[data-build=\\"deep_bore\\"][disabled]"))'), 'construction queue shown as busy');
   record('Desktop: a building upgrade starts and the queue shows it');
 
   await openTab('explore');
   await fill('#missionType', 'resource_survey');
-  await fill('#expeditionShip', 'scout');
+  await fill('#expeditionShip', 'spark');
   await fill('#shipCount', '1');
   await click('#sendExpeditionBtn');
   await expectToast('Expedition launched', 'expedition launch');
   // The overview's expedition list is the one the client fills after a refresh.
   await waitFor(async () => (await fieldText('#expeditionList')).includes('resource_survey'), 'expedition listed');
-  record('Desktop: a scout expedition launches and is listed');
+  record('Desktop: a spark expedition launches and is listed');
 
   await openTab('community');
   await fill('#tradeGiveResource', 'metal');
   await fill('#tradeGiveAmount', '100');
-  await fill('#tradeWantResource', 'crystal');
+  await fill('#tradeWantResource', 'nanite');
   await fill('#tradeWantAmount', '50');
   await click('#createTradeBtn');
   await expectToast('Trade offer published', 'trade offer');
@@ -233,7 +233,7 @@ try {
     await openTab('combat');
     await waitFor(() => evaluate('[...document.querySelectorAll("#combatTarget option")].some((o) => o.value && o.textContent.includes(' + JSON.stringify(defenderName) + '))'), 'defender listed as an eligible target');
     await evaluate('(() => { const select=document.querySelector("#combatTarget"); const option=[...select.options].find((o) => o.textContent.includes(' + JSON.stringify(defenderName) + ')); select.value=option.value; select.dispatchEvent(new Event("change",{bubbles:true})); return true; })()');
-    await fill('#attackScout', '1');
+    await fill('#attackSpark', '1');
     await click('#launchAttackBtn');
     await expectToast('Fleet dispatched', 'attack launch');
     await waitFor(async () => (await fieldText('#combatFleets')).includes('outbound'), 'outbound fleet listed');

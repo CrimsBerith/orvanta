@@ -1,24 +1,24 @@
-export const RESOURCE_KEYS = Object.freeze(['metal', 'crystal', 'isotope', 'data']);
+export const RESOURCE_KEYS = Object.freeze(['metal', 'nanite', 'plasma', 'data']);
 
 export const MEGA_PROJECTS = Object.freeze({
   galactic_gate: {
     name: 'Galactic Gate',
     description: 'A stabilized transit corridor that accelerates allied sector operations.',
-    requirements: { metal: 250000, crystal: 180000, isotope: 90000, data: 4000 },
+    requirements: { metal: 250000, nanite: 180000, plasma: 90000, data: 4000 },
     buildSeconds: 48 * 60 * 60,
     effect: { key: 'sector_travel_speed', label: '20% faster sector operations', value: 0.20 }
   },
   orbital_shipyard: {
     name: 'Orbital Shipyard',
     description: 'An alliance shipbuilding complex that improves production in the controlled sector.',
-    requirements: { metal: 180000, crystal: 100000, isotope: 60000, data: 2500 },
+    requirements: { metal: 180000, nanite: 100000, plasma: 60000, data: 2500 },
     buildSeconds: 24 * 60 * 60,
     effect: { key: 'ship_build_speed', label: '10% faster ship production in sector', value: 0.10 }
   },
   research_array: {
     name: 'Research Array',
     description: 'A distributed science network that accelerates allied research in the sector.',
-    requirements: { metal: 120000, crystal: 180000, isotope: 35000, data: 6000 },
+    requirements: { metal: 120000, nanite: 180000, plasma: 35000, data: 6000 },
     buildSeconds: 36 * 60 * 60,
     effect: { key: 'research_speed', label: '10% faster research in sector', value: 0.10 }
   }
@@ -36,8 +36,8 @@ export function calculateSectorInfluence(operationType, manifest, shipDefinition
   const entries = Object.entries(manifest || {}).filter(([, count]) => Number(count) > 0);
   const shipCount = entries.reduce((sum, [, count]) => sum + Number(count), 0);
   const totalAttack = entries.reduce((sum, [key, count]) => sum + Number(shipDefinitions[key]?.attack || 0) * Number(count), 0);
-  const explorers = Number(manifest?.explorer || 0);
-  const scouts = Number(manifest?.scout || 0);
+  const explorers = Number(manifest?.wayfarer || 0);
+  const scouts = Number(manifest?.spark || 0);
   if (operationType === 'patrol') return Math.min(240, 45 + Math.floor(totalAttack / 12) + shipCount * 2);
   if (operationType === 'survey') return Math.min(180, 55 + explorers * 24 + scouts * 8 + Math.floor(shipCount / 2));
   return 0;

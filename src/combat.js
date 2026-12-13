@@ -14,7 +14,7 @@ import { withoutSecretFields } from './public-rows.js';
 import { withSavepoint } from './savepoint.js';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const RESOURCE_KEYS = ['metal', 'crystal', 'isotope', 'data'];
+const RESOURCE_KEYS = ['metal', 'nanite', 'plasma', 'data'];
 const ATTACK_PAIR_COOLDOWN_MINUTES = 30;
 const DEFENDER_DAILY_ATTACK_LIMIT = 12;
 const MAX_ACTIVE_ATTACK_FLEETS = 5;
@@ -290,7 +290,7 @@ export async function launchAttack(userId, input, idempotencyHeader) {
     for (const [shipKey, quantity] of Object.entries(manifest)) {
       if ((inventory[shipKey] || 0) < quantity) throw new HttpError(409, 'INSUFFICIENT_SHIPS', `Not enough ${shipKey} ships at the origin planet.`, { shipKey, available: inventory[shipKey] || 0, requested: quantity });
     }
-    if (Number(origin.isotope) < travel.fuelCost) throw new HttpError(409, 'INSUFFICIENT_FUEL', 'Not enough isotope to fuel this fleet.', { required: travel.fuelCost, available: Number(origin.isotope) });
+    if (Number(origin.plasma) < travel.fuelCost) throw new HttpError(409, 'INSUFFICIENT_FUEL', 'Not enough plasma to fuel this fleet.', { required: travel.fuelCost, available: Number(origin.plasma) });
 
     const boost = await consumeCombatCharge(client, userId, useCombatBoost);
     for (const [shipKey, quantity] of Object.entries(manifest)) {
@@ -299,7 +299,7 @@ export async function launchAttack(userId, input, idempotencyHeader) {
         [attackerEmpire.id, originPlanetId, shipKey, quantity]
       );
     }
-    await client.query('UPDATE planets SET isotope=isotope-$2 WHERE id=$1', [originPlanetId, travel.fuelCost]);
+    await client.query('UPDATE planets SET plasma=plasma-$2 WHERE id=$1', [originPlanetId, travel.fuelCost]);
     const seed = randomInt(1, 2_147_483_647);
     const missionResult = await client.query(
       `INSERT INTO fleet_missions(owner_empire_id,owner_user_id,origin_planet_id,target_planet_id,mission_type,status,
@@ -514,7 +514,7 @@ async function resolveOutboundMission(client, mission) {
       await client.query('UPDATE planetary_defense_inventory SET quantity=0,updated_at=now() WHERE empire_id=$1 AND planet_id=$2 AND defense_key=$3', [target.defender_empire_id, target.id, key]);
     }
   }
-  let cargoResult = { cargo: { metal: 0, crystal: 0, isotope: 0, data: 0 }, plunder: { metal: 0, crystal: 0, isotope: 0, data: 0 }, wreckage: { metal: 0, crystal: 0 }, salvaged: { metal: 0, crystal: 0 } };
+  let cargoResult = { cargo: { metal: 0, nanite: 0, plasma: 0, data: 0 }, plunder: { metal: 0, nanite: 0, plasma: 0, data: 0 }, wreckage: { metal: 0, nanite: 0 }, salvaged: { metal: 0, nanite: 0 } };
   if (battle.outcome === 'attacker_won') {
     cargoResult = calculateBattleCargo({
       defenderResources: target,
@@ -523,9 +523,9 @@ async function resolveOutboundMission(client, mission) {
       defenderLosses: battle.defenderLosses
     });
     await client.query(
-      `UPDATE planets SET metal=GREATEST(0,metal-$2),crystal=GREATEST(0,crystal-$3),
-          isotope=GREATEST(0,isotope-$4),data=GREATEST(0,data-$5) WHERE id=$1`,
-      [target.id, cargoResult.plunder.metal, cargoResult.plunder.crystal, cargoResult.plunder.isotope, cargoResult.plunder.data]
+      `UPDATE planets SET metal=GREATEST(0,metal-$2),nanite=GREATEST(0,nanite-$3),
+          plasma=GREATEST(0,plasma-$4),data=GREATEST(0,data-$5) WHERE id=$1`,
+      [target.id, cargoResult.plunder.metal, cargoResult.plunder.nanite, cargoResult.plunder.plasma, cargoResult.plunder.data]
     );
   } else {
     // Wreckage remains at the planet; no attacker cargo is awarded on a draw or defeat.
@@ -534,7 +534,7 @@ async function resolveOutboundMission(client, mission) {
 
   const defenseWreckage = calculateWreckageFromLosses({ defenseLosses: battle.defenderStructureLosses });
   cargoResult.wreckage.metal += defenseWreckage.metal;
-  cargoResult.wreckage.crystal += defenseWreckage.crystal;
+  cargoResult.wreckage.nanite += defenseWreckage.nanite;
 
   const reportResult = await client.query(
     `INSERT INTO battle_reports(mission_id,attacker_empire_id,defender_empire_id,target_planet_id,outcome,rounds,
@@ -550,7 +550,7 @@ async function resolveOutboundMission(client, mission) {
   const report = reportResult.rows[0];
   const unclaimedWreckage = {
     metal: Math.max(0, Number(cargoResult.wreckage.metal) - Number(cargoResult.salvaged.metal || 0)),
-    crystal: Math.max(0, Number(cargoResult.wreckage.crystal) - Number(cargoResult.salvaged.crystal || 0))
+    nanite: Math.max(0, Number(cargoResult.wreckage.nanite) - Number(cargoResult.salvaged.nanite || 0))
   };
   await createWreckageField(client, { sourceType: 'pvp_battle', sourceId: report.id, planetId: target.id, systemX: target.system_x, systemY: target.system_y, ...unclaimedWreckage });
   await client.query(
@@ -582,16 +582,16 @@ async function resolveReturningMission(client, mission) {
   const cargo = Object.fromEntries(RESOURCE_KEYS.map((key) => [key, Math.max(0, Number(mission.cargo?.[key] || 0))]));
   const applied = applyResourceGrant(origin, cargo);
   await client.query(
-    'UPDATE planets SET metal=$2,crystal=$3,isotope=$4,data=$5 WHERE id=$1',
-    [origin.id, applied.resources.metal, applied.resources.crystal, applied.resources.isotope, applied.resources.data]
+    'UPDATE planets SET metal=$2,nanite=$3,plasma=$4,data=$5 WHERE id=$1',
+    [origin.id, applied.resources.metal, applied.resources.nanite, applied.resources.plasma, applied.resources.data]
   );
   const overflowTotal = Object.values(applied.overflow).reduce((sum, value) => sum + Number(value), 0);
   if (overflowTotal > 0) {
     await client.query(
-      `INSERT INTO fleet_cargo_claims(mission_id,user_id,preferred_planet_id,metal,crystal,isotope,data)
+      `INSERT INTO fleet_cargo_claims(mission_id,user_id,preferred_planet_id,metal,nanite,plasma,data)
        VALUES($1,$2,$3,$4,$5,$6,$7)
        ON CONFLICT(mission_id) DO NOTHING`,
-      [mission.id, mission.owner_user_id, origin.id, applied.overflow.metal, applied.overflow.crystal, applied.overflow.isotope, applied.overflow.data]
+      [mission.id, mission.owner_user_id, origin.id, applied.overflow.metal, applied.overflow.nanite, applied.overflow.plasma, applied.overflow.data]
     );
   }
   await client.query("UPDATE fleet_missions SET status='completed',resolved_at=now(),updated_at=now() WHERE id=$1", [mission.id]);
@@ -685,7 +685,7 @@ export async function getBattleReport(userId, reportId) {
 
 export async function listCargoClaims(userId) {
   const result = await pool.query(
-    `SELECT id,mission_id,preferred_planet_id,metal,crystal,isotope,data,created_at
+    `SELECT id,mission_id,preferred_planet_id,metal,nanite,plasma,data,created_at
        FROM fleet_cargo_claims WHERE user_id=$1 AND claimed_at IS NULL ORDER BY created_at`, [userId]
   );
   return result.rows;
@@ -706,11 +706,11 @@ export async function claimFleetCargo(userId, claimId, planetId) {
     const applied = applyResourceGrant(planet, claim);
     const moved = Object.fromEntries(RESOURCE_KEYS.map((key) => [key, Number(claim[key]) - Number(applied.overflow[key])]));
     if (Object.values(moved).every((value) => value <= 0)) throw new HttpError(409, 'STORAGE_FULL', 'No cargo fits in this planet storage.');
-    await client.query('UPDATE planets SET metal=$2,crystal=$3,isotope=$4,data=$5 WHERE id=$1', [planetId, applied.resources.metal, applied.resources.crystal, applied.resources.isotope, applied.resources.data]);
+    await client.query('UPDATE planets SET metal=$2,nanite=$3,plasma=$4,data=$5 WHERE id=$1', [planetId, applied.resources.metal, applied.resources.nanite, applied.resources.plasma, applied.resources.data]);
     const remainingTotal = Object.values(applied.overflow).reduce((sum, value) => sum + Number(value), 0);
     await client.query(
-      `UPDATE fleet_cargo_claims SET preferred_planet_id=$2,metal=$3,crystal=$4,isotope=$5,data=$6,claimed_at=CASE WHEN $7=0 THEN now() ELSE NULL END WHERE id=$1`,
-      [claimId, planetId, applied.overflow.metal, applied.overflow.crystal, applied.overflow.isotope, applied.overflow.data, remainingTotal]
+      `UPDATE fleet_cargo_claims SET preferred_planet_id=$2,metal=$3,nanite=$4,plasma=$5,data=$6,claimed_at=CASE WHEN $7=0 THEN now() ELSE NULL END WHERE id=$1`,
+      [claimId, planetId, applied.overflow.metal, applied.overflow.nanite, applied.overflow.plasma, applied.overflow.data, remainingTotal]
     );
     return { claimId, moved, remaining: applied.overflow, completed: remainingTotal === 0 };
   });

@@ -34,9 +34,9 @@ if (!database) {
     process.on('warning', onWarning);
     try {
       const player = await createPlayer(pool, { prefix: 'q' });
-      await setResources(pool, player.planetId, { metal: 5000, crystal: 5000, isotope: 5000, data: 500 });
+      await setResources(pool, player.planetId, { metal: 5000, nanite: 5000, plasma: 5000, data: 500 });
       await getEmpireSnapshot(player.userId);
-      await startBuilding(player.userId, player.planetId, 'metal_extractor');
+      await startBuilding(player.userId, player.planetId, 'deep_bore');
       await new Promise((resolve) => setImmediate(resolve));
     } finally {
       process.off('warning', onWarning);
@@ -50,7 +50,7 @@ if (!database) {
     await pool.query(
       `INSERT INTO fleet_missions(owner_empire_id,owner_user_id,origin_planet_id,target_planet_id,mission_type,status,ship_manifest,
          distance,flight_seconds,fuel_cost,seed,idempotency_key,request_hash,next_event_at)
-       VALUES($1,$2,$3,$4,'attack','outbound','{"fighter":1}'::jsonb,5,60,0,7,'conc-lock-order',repeat('b',64),now()-interval '1 second')`,
+       VALUES($1,$2,$3,$4,'attack','outbound','{"lance":1}'::jsonb,5,60,0,7,'conc-lock-order',repeat('b',64),now()-interval '1 second')`,
       [attacker.empireId, attacker.userId, attacker.planetId, defender.planetId]
     );
     // The defender's transaction, in the order launchAttack uses: empire, then its own planet.
@@ -89,7 +89,7 @@ if (!database) {
     const offers = await openNpcOffers();
     assert.ok(offers.length >= 2, 'the seeded NPC market should have at least two open offers');
     const player = await createPlayer(pool, { prefix: 'nm' });
-    await setResources(pool, player.planetId, { metal: 5000, crystal: 5000, isotope: 5000, data: 2000 });
+    await setResources(pool, player.planetId, { metal: 5000, nanite: 5000, plasma: 5000, data: 2000 });
     const key = idemKey('npc');
     const first = await acceptNpcMarketOffer(player.userId, offers[0].id, 1, key);
     assert.notEqual(first.replayed, true);
@@ -118,25 +118,25 @@ if (!database) {
     const seller = await createPlayer(pool, { prefix: 'rs' });
     await setResources(pool, seller.planetId, { metal: 1000 });
     const { offer } = await social.createPlayerTradeOffer(seller.userId,
-      { planetId: seller.planetId, giveResource: 'metal', giveAmount: 300, wantResource: 'crystal', wantAmount: 200 }, idemKey('race'));
+      { planetId: seller.planetId, giveResource: 'metal', giveAmount: 300, wantResource: 'nanite', wantAmount: 200 }, idemKey('race'));
     const buyers = [];
     for (let index = 0; index < 5; index += 1) {
       const buyer = await createPlayer(pool, { prefix: `rb${index}` });
-      await setResources(pool, buyer.planetId, { crystal: 1000 });
+      await setResources(pool, buyer.planetId, { nanite: 1000 });
       buyers.push(buyer);
     }
     const results = await Promise.allSettled(buyers.map((buyer) => social.acceptPlayerTradeOffer(buyer.userId, offer.id, buyer.planetId, idemKey('acc'))));
     const winners = results.filter((result) => result.status === 'fulfilled');
     assert.equal(winners.length, 1);
     for (const result of results.filter((item) => item.status === 'rejected')) assert.equal(result.reason.code, 'TRADE_NOT_OPEN');
-    let crystal = 0;
+    let nanite = 0;
     let metal = 0;
     for (const player of [seller, ...buyers]) {
       const row = await planetRow(pool, player.planetId);
-      crystal += Number(row.crystal);
+      nanite += Number(row.nanite);
       metal += Number(row.metal);
     }
-    assert.equal(crystal, 5 * 1000);
+    assert.equal(nanite, 5 * 1000);
     assert.equal(metal, 1000);
   });
 
@@ -147,7 +147,7 @@ if (!database) {
     const players = [];
     for (let index = 0; index < 10; index += 1) {
       const player = await createPlayer(pool, { prefix: `nr${index}` });
-      await setResources(pool, player.planetId, { metal: 5000, crystal: 5000, isotope: 5000, data: 2000 });
+      await setResources(pool, player.planetId, { metal: 5000, nanite: 5000, plasma: 5000, data: 2000 });
       players.push(player);
     }
     const results = await Promise.allSettled(players.map((player) => acceptNpcMarketOffer(player.userId, offer.id, 1, idemKey('lot'))));
@@ -163,19 +163,19 @@ if (!database) {
     // Found by the mixed load test: research took the empire row FOR UPDATE and then waited for the planet,
     // while a trade offer held the planet and its insert needed a key-share lock on the same empire row.
     const player = await createPlayer(pool, { prefix: 'dl' });
-    await setResources(pool, player.planetId, { metal: 5000, crystal: 5000, isotope: 1000, data: 500 });
+    await setResources(pool, player.planetId, { metal: 5000, nanite: 5000, plasma: 1000, data: 500 });
     const trade = await pool.connect();
     try {
       await trade.query('BEGIN');
       await trade.query("SET LOCAL lock_timeout='5s'");
       await trade.query('SELECT id FROM planets WHERE id=$1 FOR UPDATE', [player.planetId]);
-      const research = startResearch(player.userId, player.planetId, 'advanced_metallurgy');
+      const research = startResearch(player.userId, player.planetId, 'alloy_science');
       await waitForLockWaiters(1);
       // The foreign-key check of an offer insert takes exactly this lock on the seller's empire.
       await trade.query('SELECT id FROM empires WHERE id=$1 FOR KEY SHARE', [player.empireId]);
       await trade.query('COMMIT');
       const { job } = await research;
-      assert.equal(job.technology_key, 'advanced_metallurgy');
+      assert.equal(job.technology_key, 'alloy_science');
     } finally {
       await trade.query('ROLLBACK').catch(() => {});
       trade.release();
