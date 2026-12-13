@@ -10,6 +10,7 @@ const worker = await read('../src/worker.js');
 const html = await clientSource();
 const catalog = await read('../src/catalog.js');
 const combat = await read('../src/combat.js');
+const powerScore = await read('../migrations/034_power_score.sql');
 const apiDocs = await read('../docs/API.md');
 
 test('PvP migration defines protection, fleet missions, battle reports and anti-abuse history', () => {
@@ -52,7 +53,8 @@ test('P2W Combat Protocol is catalogued and the service refunds unused charges b
   assert.match(combat, /attack_bonus/);
   assert.match(combat, /defender_profile_public/);
   assert.match(combat, /TARGET_UNAVAILABLE/);
-  assert.match(combat, /mission_ship.quantity_text::bigint/);
+  assert.match(powerScore, /fm\.ship_manifest ELSE fm\.survivor_manifest[\s\S]*?fm\.status IN \('outbound','returning'\)/);
+  assert.match(combat, /empire_power_score\(\$1\)/);
   assert.match(combat, /WHERE defender_empire_id=\$1 AND created_at>now\(\)-interval '24 hours'/);
 });
 

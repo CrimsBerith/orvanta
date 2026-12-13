@@ -65,3 +65,24 @@ INVARIANT_DATABASE_URL=postgres://... REPORT_PATH=artifacts/load-alpha.json npm 
 ```
 
 CI runs the same scenario for 20 seconds with 5 users on every push.
+
+## The 200-player profile in CI (plan item F3)
+
+CI also runs the mixed scenario with 200 players for 60 seconds on every push, with the staging targets
+as hard limits: read p95 under 750 ms, write p95 under 1.5 s, under 1% errors, no 5xx, due jobs resolved
+within 30 seconds and every invariant clean. Each virtual user waits `THINK_MS` (1.5 s, randomised
+between half and one and a half times that) between requests, the way a player reads the screen, so the
+run sends roughly 130 requests a second rather than an unrealistic back-to-back stream. The report adds
+`routeP95Ms`, the p95 of each route, so a slow screen is named directly.
+
+Sign-up allows 6 accounts a minute per address. For this local run only, `LOAD_SPREAD_CLIENT_IPS=YES`
+gives each account its own `X-Forwarded-For` address in the 198.18.0.0/15 benchmark range, and the CI API
+is started with `TRUSTED_PROXY_IPS=127.0.0.1` so it honours that header from the loopback peer. The script
+refuses the option for any target other than `localhost` or `127.0.0.1`; against real staging, register
+the accounts ahead of time or raise the limit there instead.
+
+The queries that grew with the player count were reworked for this profile: one `empire_power_score()`
+SQL function (migration 034) replaces three copies of the score query, the target list scores only the
+nearest planets it returns, and the rankings aggregate each table once instead of running three
+subqueries per empire. On a local database with 3,000 seeded empires the rankings query went from 68 ms
+to 18 ms and the target list takes about 10 ms.
