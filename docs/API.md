@@ -199,7 +199,8 @@ A player can keep at most three active support deployments and send at most 100 
 
 NPC PvE contracts are authored, repeatable missions offered by exactly three starter NPCs: Asterion Compact, Helion Exchange and Veyra Survey Union. They are fixed scripts and server-side deterministic rules. No external AI, LLM or autonomous NPC planner is connected.
 
-- `GET /api/npc/contracts` — returns six available contract definitions, enabled NPC status, travel estimate, remaining daily launches, active count and recent missions.
+- `GET /api/npc/contracts` — returns the nine contract definitions (each with `minTier`, `tierLocked` and `requiredTierName`), enabled NPC status, travel estimate, remaining daily launches, active count, recent missions and `reputation` (one entry per starter NPC).
+- `GET /api/npc/reputation` — `{ tiers, npcs }`: the five tiers and, per starter NPC, `score`, `tier`, `tierName`, `nextTier`, `progress` (0–1), `marketDiscount`, `extraDailyRuns` and `modulePlan` (`unlocked` once tier 5 was reached). A launch below the contract's tier fails with `403 NPC_TIER_LOCKED`; NPC market lots list `yourPrice` after the discount, which is what an accepted lot charges.
 - `POST /api/npc/contracts/:contractKey/launch` — requires `Idempotency-Key`; body:
 
 ```json

@@ -1,4 +1,5 @@
 import { pool, withTransaction } from './db.js';
+import { discountedAmount, tierForScore } from './npc-reputation.js';
 import { NPC_PRESENTATION_LABEL } from './npc-roster.js';
 import { HttpError } from './errors.js';
 
@@ -118,14 +119,25 @@ export async function getGalaxyFeed(userId, limit = 25) {
 export async function getNpcMarketOffers(userId) {
   const result = await pool.query(
     `SELECT o.id,o.give_resource,o.want_resource,o.give_amount,o.want_amount,o.stock_remaining,
-            o.stock_initial,o.expires_at,e.name AS npc_name,np.handle,np.archetype,p.system_x,p.system_y
+            o.stock_initial,o.expires_at,e.name AS npc_name,np.handle,np.archetype,p.system_x,p.system_y,
+            COALESCE(er.relation_score,0) AS relation_score
        FROM npc_market_offers o JOIN empires e ON e.id=o.npc_empire_id
        JOIN npc_profiles np ON np.empire_id=e.id JOIN planets p ON p.id=o.planet_id
+       LEFT JOIN empire_relations er ON er.target_empire_id=e.id
+            AND er.source_empire_id=(SELECT id FROM empires WHERE user_id=$1 AND owner_type='player')
       WHERE o.active=TRUE AND o.stock_remaining>0 AND o.expires_at>now() AND np.enabled=TRUE AND np.is_starter_npc=TRUE
       ORDER BY CASE WHEN np.archetype='trader' THEN 0 ELSE 1 END,o.created_at`,
-    []
+    [userId]
   );
-  return result.rows.map((row) => ({ ...row, isNpcOffer: true, ownerLabel: 'NPC MARKET LOT' }));
+  // Plan item D2: each lot shows the price after the buyer's reputation discount with its seller.
+  return result.rows.map(({ relation_score: score, ...row }) => {
+    const tier = tierForScore(score);
+    return {
+      ...row, isNpcOffer: true, ownerLabel: 'NPC MARKET LOT',
+      reputationTier: tier.tier, marketDiscount: tier.marketDiscount,
+      yourPrice: discountedAmount(row.want_amount, tier.marketDiscount)
+    };
+  });
 }
 
 export async function getPlayerDirectory(userId) {

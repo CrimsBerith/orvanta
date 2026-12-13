@@ -49,6 +49,8 @@ const I18N={
     'panel.community':'Galactic Community',
     'panel.store':'ORBIT Commerce',
     'chains.title':'Discovery chains',
+    'reputation.title':'Standing with your neighbors',
+    'reputation.intro':'Contracts, discovery chains and contact raise your standing. Each tier opens a market discount, harder contracts or a ship-module plan.',
     'chains.intro':'Short stories from your three neighbors. Each step sends one scout; when it returns, choose a careful or a bold answer.'
   },
   tr:{
@@ -99,6 +101,8 @@ const I18N={
     'panel.community':'Galaktik Topluluk',
     'panel.store':'ORBIT Ticareti',
     'chains.title':'Keşif zincirleri',
+    'reputation.title':'Komşularla itibarın',
+    'reputation.intro':'Kontratlar, keşif zincirleri ve temaslar itibarını yükseltir. Her kademe pazar indirimi, daha zor kontratlar ya da bir gemi modülü planı açar.',
     'chains.intro':'Üç komşundan kısa hikâyeler. Her adımda bir keşif gemisi gider; döndüğünde temkinli ya da cesur bir yanıt seç.'
   }
 };

@@ -50,6 +50,8 @@ test('compose migrates before the API and worker start, and containers run node 
 test('small review fixes stay in place', async () => {
   assert.doesNotMatch(await read('src/galaxy.js'), /new Error\(/);
   assert.doesNotMatch(await read('src/npc-contracts.js'), /function relationStatus/);
-  assert.match(await read('src/npc-contracts.js'), /import \{ relationStatus \} from '\.\/npc-policy\.js'/);
+  // Plan item D2: relation writes moved to src/npc-reputation-db.js, which still takes the shared rule.
+  assert.match(await read('src/npc-reputation-db.js'), /import \{ relationStatus \} from '\.\/npc-policy\.js'/);
+  assert.doesNotMatch(await read('src/npc-reputation-db.js'), /function relationStatus/);
   assert.doesNotMatch(await read('src/social.js'), /ensureNotBlocked/);
 });

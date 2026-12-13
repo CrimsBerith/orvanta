@@ -9,6 +9,8 @@ import { applyResourceGrant } from './economy.js';
 import { settlePlanetEconomy } from './game.js';
 import { awardEmpireXp } from './empire-progress.js';
 import { empireXpForHours } from './empire-level.js';
+import { adjustNpcRelation } from './npc-reputation-db.js';
+import { CHAIN_FINALE_REPUTATION, CHAIN_STEP_REPUTATION } from './npc-reputation.js';
 import { uuidField } from './validation.js';
 import {
   ACTIVE_CHAIN_LIMIT, CHAIN_BY_KEY, CHAIN_SHIPS, CHAIN_TIERS, DISCOVERY_CHAINS, FINALE_QUEST_HOURS, STEP_QUEST_HOURS,
@@ -194,9 +196,20 @@ export async function chooseChainStep(userId, key, choiceInput, planetIdInput) {
         points: empireXpForHours('quest', FINALE_QUEST_HOURS)
       });
     }
+    // Plan item D2: a chain belongs to one NPC, and each step it sees through raises the player's standing there.
+    const npc = await client.query(
+      `SELECT e.id,e.name FROM empires e JOIN npc_profiles np ON np.empire_id=e.id
+        WHERE e.owner_type='npc' AND np.enabled=TRUE AND np.handle=$1`, [definition.npc]
+    );
+    let reputation = null;
+    if (npc.rowCount) {
+      const delta = CHAIN_STEP_REPUTATION + (outcome.finale ? CHAIN_FINALE_REPUTATION : 0);
+      const moved = await adjustNpcRelation(client, { playerEmpireId: empire.id, npcEmpireId: npc.rows[0].id, delta, npcName: npc.rows[0].name });
+      reputation = { delta, score: moved.score, tier: moved.tier, tiersReached: moved.tiersReached };
+    }
     const refreshed = await client.query('SELECT empire_level FROM empires WHERE id=$1', [empire.id]);
     return {
-      result: { choice, success: outcome.success, text: outcome.text, reward: outcome.reward, finale: outcome.finale, artifact: outcome.artifact },
+      result: { choice, success: outcome.success, text: outcome.text, reward: outcome.reward, finale: outcome.finale, artifact: outcome.artifact, reputation },
       ...(await chainsState(client, { id: empire.id, empire_level: refreshed.rows[0].empire_level }))
     };
   });

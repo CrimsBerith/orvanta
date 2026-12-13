@@ -3,6 +3,8 @@ import { HttpError } from './errors.js';
 import { settlePlanetEconomy } from './game.js';
 import { calculateEscrowRefund, npcPaymentCredit } from './npc-market-policy.js';
 import { NPC_PRESENTATION_LABEL } from './npc-roster.js';
+import { adjustNpcRelation, npcTier } from './npc-reputation-db.js';
+import { discountedAmount } from './npc-reputation.js';
 
 async function writeNpcEvent(client, empireId, eventType, headline, narrative, metadata = {}) {
   await client.query(
@@ -134,27 +136,17 @@ export async function interactWithNpc(userId, npcEmpireId, input, idempotencyKey
     if (recent.rowCount) {
       throw new HttpError(429, 'NPC_CONTACT_COOLDOWN', 'Please wait before contacting this NPC again.');
     }
-    const { scoreNpcInteraction, relationStatus, npcReply } = await import('./npc-policy.js');
-    const score = await client.query(
-      `SELECT relation_score FROM empire_relations WHERE source_empire_id=$1 AND target_empire_id=$2 FOR UPDATE`,
-      [playerEmpireId, npcEmpireId]
-    );
-    const before = score.rowCount ? Number(score.rows[0].relation_score) : 0;
+    const { scoreNpcInteraction, npcReply } = await import('./npc-policy.js');
     const recentType = await client.query(
       `SELECT id FROM npc_interactions WHERE player_empire_id=$1 AND npc_empire_id=$2
         AND interaction_type=$3 AND created_at>now()-interval '24 hours' LIMIT 1`,
       [playerEmpireId, npcEmpireId, interactionType]
     );
     const delta = recentType.rowCount ? 0 : scoreNpcInteraction(npc.rows[0].archetype, interactionType);
-    const after = Math.max(-100, Math.min(100, before + delta));
-    const status = relationStatus(after);
-    await client.query(
-      `INSERT INTO empire_relations(source_empire_id,target_empire_id,relation_score,relation_status)
-       VALUES($1,$2,$3,$4)
-       ON CONFLICT(source_empire_id,target_empire_id) DO UPDATE
-       SET relation_score=EXCLUDED.relation_score,relation_status=EXCLUDED.relation_status,updated_at=now()`,
-      [playerEmpireId, npcEmpireId, after, status]
-    );
+    // Plan item D2: every relation change goes through one place, so a new tier pays and notifies once.
+    const relation = await adjustNpcRelation(client, { playerEmpireId, npcEmpireId, delta, npcName: npc.rows[0].name });
+    const after = relation.score;
+    const status = relation.status;
     const responseText = npcReply(npc.rows[0].archetype, interactionType, npc.rows[0].name);
     const interaction = await client.query(
       `INSERT INTO npc_interactions(player_empire_id,npc_empire_id,interaction_type,response_text,disposition_delta,idempotency_key)
@@ -173,7 +165,7 @@ export async function interactWithNpc(userId, npcEmpireId, input, idempotencyKey
       behaviorMode: 'scripted',
       ownerLabel: NPC_PRESENTATION_LABEL,
       npc: { id: npc.rows[0].id, name: npc.rows[0].name, handle: npc.rows[0].handle, archetype: npc.rows[0].archetype },
-      relation: { score: after, status, delta },
+      relation: { score: after, status, delta, tier: relation.tier, tiersReached: relation.tiersReached },
       interaction: interaction.rows[0]
     };
   });
@@ -221,7 +213,11 @@ export async function acceptNpcMarketOffer(userId, offerId, quantity, idempotenc
     const seller = settledSeller.planet;
     const buyer = settledBuyer.planet;
     const receiveAmount = Number(offer.give_amount) * quantity;
-    const payAmount = Number(offer.want_amount) * quantity;
+    // Plan item D2: the seller's reputation tier lowers the price; it is rounded up per lot, so the board's price is the
+    // price paid and a lot never turns free.
+    const standing = await npcTier(client, playerEmpireId, offer.npc_empire_id);
+    const listPrice = Number(offer.want_amount) * quantity;
+    const payAmount = discountedAmount(offer.want_amount, standing.marketDiscount) * quantity;
     const giveKey = offer.give_resource;
     const payKey = offer.want_resource;
     if (Number(buyer[payKey]) < payAmount) {
@@ -256,7 +252,7 @@ export async function acceptNpcMarketOffer(userId, offerId, quantity, idempotenc
     await client.query(
       `INSERT INTO audit_events(user_id,event_type,entity_type,entity_id,metadata)
        VALUES($1,'market.npc_trade','market_offer',$2,$3::jsonb)`,
-      [userId, offer.id, JSON.stringify({ quantity, gaveResource: payKey, gaveAmount: payAmount, receivedResource: giveKey, receivedAmount: receiveAmount })]
+      [userId, offer.id, JSON.stringify({ quantity, gaveResource: payKey, gaveAmount: payAmount, listPrice, reputationTier: standing.tier, receivedResource: giveKey, receivedAmount: receiveAmount })]
     );
     return { replayed: false, receipt: receipt.rows[0], balance: { [payKey]: Number(buyer[payKey]) - payAmount, [giveKey]: Number(buyer[giveKey]) + receiveAmount } };
   });
