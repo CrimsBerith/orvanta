@@ -59,6 +59,7 @@ test('P2W Combat Protocol is catalogued and the service refunds unused charges b
 test('API documentation describes combat payload and protections', () => {
   assert.match(apiDocs, /POST \/api\/combat\/attacks/);
   assert.match(apiDocs, /originPlanetId/);
-  assert.match(apiDocs, /72-hour new-empire protection/);
+  assert.match(apiDocs, /Newcomer protection lasts 7 days/);
+  assert.match(apiDocs, /endProtection/);
   assert.match(apiDocs, /combat_protocol_charge/);
 });

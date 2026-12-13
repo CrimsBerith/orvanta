@@ -133,11 +133,13 @@ All combat state is server-authoritative. Ship counts, fuel, target eligibility,
 ### Combat eligibility and limits
 
 - Only public real player empires are valid targets; NPCs cannot be attacked.
-- Both the attacker and target must be outside the 72-hour new-empire protection window.
+- Newcomer protection lasts 7 days, or until the empire's power score reaches 12,000, whichever comes first. A protected target cannot be attacked (`NEW_PLAYER_PROTECTION`).
+- A protected player may attack, but launching ends their own protection. Without `"endProtection": true` in the body the launch returns `409 ATTACKER_PROTECTED`; target rows carry `endsYourProtection` so the client can ask first. The player gets a `protection_ended` notification.
+- For 7 days after protection ends (the soft period, `softPeriod: true` on target rows) the empire can receive 6 attack launches per 24 hours instead of 12, and a won battle plunders 5% of each stored resource instead of 10%.
 - Empire power scores must be within a 3:1 ratio.
 - Members of the same alliance cannot attack each other.
 - Same attacker/defender pair cooldown is 30 minutes.
-- A defender can receive up to 12 incoming attack launches in a rolling 24-hour window, including fleets still in transit. A target-scoped PostgreSQL advisory transaction lock serializes this limit.
+- A defender can receive up to 12 incoming attack launches in a rolling 24-hour window (6 in the soft period), including fleets still in transit. A target-scoped PostgreSQL advisory transaction lock serializes this limit.
 - Empire power score includes ships in outbound/returning combat missions, so a dispatched fleet does not temporarily lower the owner's power score.
 - Public empire/profile visibility, active account status, new-player protection, alliance status and the current power band are checked again when the fleet arrives. If the target is no longer eligible, surviving ships return without battle and an unexpired Combat Protocol charge is refunded.
 - An attacker can have five active combat fleets, six from Empire Level 8 (`409 ACTIVE_FLEET_LIMIT` with `details.slots`).
