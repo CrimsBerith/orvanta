@@ -31,7 +31,7 @@ if (!database) {
     originPlanetId: attacker.planetId, targetPlanetId: defender.planetId, ships: { lance: 2 }, ...extra
   }, idemKey('pvp'));
   const notificationsOf = async (player, type) => (await pool.query(
-    'SELECT metadata FROM player_notifications WHERE user_id=$1 AND notification_type=$2', [player.userId, type]
+    "SELECT metadata->>'reason' AS reason FROM player_notifications WHERE user_id=$1 AND notification_type=$2", [player.userId, type]
   )).rows;
 
   test('a new empire is protected for 7 days', async () => {
