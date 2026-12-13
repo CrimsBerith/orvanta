@@ -25,9 +25,23 @@ const html = readFileSync(htmlPath, 'utf8');
 const scriptBlocks = [...html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/gi)]
   .map((match) => match[1])
   .filter((body) => body.trim().length > 0);
-if (scriptBlocks.length === 0) failures.push('No inline browser application script found.');
-
 const tempDir = mkdtempSync(join(tmpdir(), 'orvanta-static-'));
+const clientScripts = [...html.matchAll(/<script\b[^>]*\bsrc\s*=\s*["']\/js\/([^"']+\.js)["'][^>]*><\/script>/gi)].map((match) => match[1]);
+if (scriptBlocks.length === 0 && clientScripts.length === 0) failures.push('No browser application script found.');
+const jsDir = resolve(root, 'public/js');
+const jsFiles = readdirSync(jsDir).filter((name) => name.endsWith('.js')).sort();
+for (const name of clientScripts) if (!jsFiles.includes(name)) failures.push(`index.html loads a missing script: /js/${name}`);
+for (const name of jsFiles) {
+  if (!clientScripts.includes(name)) failures.push(`public/js/${name} is not loaded by index.html`);
+  // Client files are classic browser scripts, so check them as scripts, not as ES modules.
+  const copy = join(tempDir, name.replace(/\.js$/, '.cjs'));
+  writeFileSync(copy, readFileSync(join(jsDir, name), 'utf8'));
+  const result = spawnSync(process.execPath, ['--check', copy], { encoding: 'utf8' });
+  if (result.status !== 0) failures.push(`Browser script syntax error (public/js/${name}):\n${result.stderr || result.stdout}`);
+  else checked.push(`public/js/${name}`);
+}
+const clientText = [html, ...jsFiles.map((name) => readFileSync(join(jsDir, name), 'utf8'))].join('\n');
+
 try {
   scriptBlocks.forEach((body, index) => {
     const file = join(tempDir, `browser-${index}.js`);
@@ -65,8 +79,9 @@ if (unlabeledControls.length) {
   }).join(', ')}`);
 }
 
-const lookups = [...html.matchAll(/\$\(\s*["']([^"']+)["']\s*\)/g)].map((match) => match[1]);
-const unresolved = [...new Set(lookups.filter((id) => !idSet.has(id)))];
+const lookups = [...clientText.matchAll(/\$\(\s*["']([^"']+)["']\s*\)/g)].map((match) => match[1]);
+const clientIds = new Set([...clientText.matchAll(/\bid\s*=\s*["']([^"'$]+)["']/g)].map((match) => match[1]));
+const unresolved = [...new Set(lookups.filter((id) => !idSet.has(id) && !clientIds.has(id)))];
 if (unresolved.length) failures.push(`Unresolved literal DOM lookups: ${unresolved.join(', ')}`);
 
 console.log(`ORVANTA static verification`);

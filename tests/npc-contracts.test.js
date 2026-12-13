@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { clientSource } from './helpers/client-source.js';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import {
@@ -8,7 +9,7 @@ import {
 const migration = await readFile(new URL('../migrations/007_npc_pve_contracts.sql', import.meta.url), 'utf8');
 const server = await readFile(new URL('../src/server.js', import.meta.url), 'utf8');
 const worker = await readFile(new URL('../src/worker.js', import.meta.url), 'utf8');
-const html = await readFile(new URL('../public/index.html', import.meta.url), 'utf8');
+const html = await clientSource();
 const readme = await readFile(new URL('../README.md', import.meta.url), 'utf8');
 const contractSource = await readFile(new URL('../src/npc-contract-catalog.js', import.meta.url), 'utf8');
 const contractService = await readFile(new URL('../src/npc-contracts.js', import.meta.url), 'utf8');

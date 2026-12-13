@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { clientSource } from './helpers/client-source.js';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 
@@ -7,7 +8,7 @@ const server = await readFile(new URL('../src/server.js', import.meta.url), 'utf
 const worker = await readFile(new URL('../src/worker.js', import.meta.url), 'utf8');
 const combat = await readFile(new URL('../src/combat.js', import.meta.url), 'utf8');
 const allianceDefense = await readFile(new URL('../src/alliance-defense.js', import.meta.url), 'utf8');
-const html = await readFile(new URL('../public/index.html', import.meta.url), 'utf8');
+const html = await clientSource();
 const docs = await readFile(new URL('../docs/API.md', import.meta.url), 'utf8');
 
 test('migration creates defense, persistent wreckage, salvage escrow and allied support tables', () => {

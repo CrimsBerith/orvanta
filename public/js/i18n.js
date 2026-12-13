@@ -1,0 +1,129 @@
+// ORVANTA client · Language support. Loaded first, before the other client scripts.
+// Static text in index.html carries data-i18n (text) or data-i18n-placeholder keys; t() serves script text.
+const I18N={
+  en:{
+    'lang.label':'Language',
+    'top.signOut':'Sign out',
+    'auth.title':'Enter the known universe',
+    'auth.intro':'Create an account or continue to your empire. This development build uses a local PostgreSQL instance.',
+    'auth.register':'Register',
+    'auth.signIn':'Sign in',
+    'auth.email':'Email',
+    'auth.username':'Username',
+    'auth.passwordNew':'Password (12+ characters)',
+    'auth.password':'Password',
+    'auth.createAccount':'Create account',
+    'auth.devNotice':'Development environment only. Demo Orbits top-ups are simulated and never charge real money.',
+    'create.title':'Choose your homeworld',
+    'create.intro':'Your starting planet grants a strategic specialization, not an exclusive class.',
+    'create.empireName':'Empire name',
+    'create.planetType':'Planet type',
+    'create.found':'Found my empire',
+    'nav.overview':'Overview',
+    'nav.buildings':'Buildings',
+    'nav.research':'Research',
+    'nav.fleet':'Fleet',
+    'nav.combat':'Combat',
+    'nav.explore':'Explore',
+    'nav.npcContracts':'NPC Missions',
+    'nav.defense':'Defenses',
+    'nav.wreckage':'Wreckage',
+    'nav.galaxy':'Galaxy',
+    'nav.sectors':'Sector Control',
+    'nav.community':'Community',
+    'nav.store':'ORBIT Store',
+    'overview.npcInbox':'Incoming NPC transmissions',
+    'overview.construction':'Active construction',
+    'overview.research':'Active research',
+    'overview.expeditions':'Recent expeditions',
+    'panel.buildings':'Building yard',
+    'panel.research':'Research center',
+    'panel.fleet':'Slipway & fleet inventory',
+    'panel.combat':'PvP Command',
+    'panel.explore':'Expedition command',
+    'panel.npcContracts':'NPC Fleet Contracts',
+    'panel.defense':'Planetary Defense',
+    'panel.wreckage':'Galactic Wreckage',
+    'panel.galaxy':'Haven Reach · Nearby civilizations',
+    'panel.sectors':'Sector Control & Megastructures',
+    'panel.community':'Galactic Community',
+    'panel.store':'ORBIT Commerce'
+  },
+  tr:{
+    'lang.label':'Dil',
+    'top.signOut':'Çıkış yap',
+    'auth.title':'Bilinen evrene adım at',
+    'auth.intro':'Hesap aç ya da imparatorluğuna devam et. Bu geliştirme sürümü yerel bir PostgreSQL kullanır.',
+    'auth.register':'Kayıt ol',
+    'auth.signIn':'Giriş yap',
+    'auth.email':'E-posta',
+    'auth.username':'Kullanıcı adı',
+    'auth.passwordNew':'Şifre (en az 12 karakter)',
+    'auth.password':'Şifre',
+    'auth.createAccount':'Hesap oluştur',
+    'auth.devNotice':'Yalnızca geliştirme ortamı. Deneme Orbit yüklemeleri sahtedir, gerçek para çekilmez.',
+    'create.title':'Ana gezegenini seç',
+    'create.intro':'Başlangıç gezegenin stratejik bir uzmanlık verir, seni bir sınıfa kilitlemez.',
+    'create.empireName':'İmparatorluk adı',
+    'create.planetType':'Gezegen türü',
+    'create.found':'İmparatorluğumu kur',
+    'nav.overview':'Genel bakış',
+    'nav.buildings':'Yapılar',
+    'nav.research':'Araştırma',
+    'nav.fleet':'Filo',
+    'nav.combat':'Savaş',
+    'nav.explore':'Keşif',
+    'nav.npcContracts':'NPC Görevleri',
+    'nav.defense':'Savunma',
+    'nav.wreckage':'Enkaz',
+    'nav.galaxy':'Galaksi',
+    'nav.sectors':'Sektör Kontrolü',
+    'nav.community':'Topluluk',
+    'nav.store':'ORBIT Mağazası',
+    'overview.npcInbox':'Gelen NPC iletileri',
+    'overview.construction':'Süren inşaat',
+    'overview.research':'Süren araştırma',
+    'overview.expeditions':'Son seferler',
+    'panel.buildings':'İnşaat alanı',
+    'panel.research':'Araştırma merkezi',
+    'panel.fleet':'Kızak ve filo envanteri',
+    'panel.combat':'PvP Komutası',
+    'panel.explore':'Sefer komutası',
+    'panel.npcContracts':'NPC Filo Sözleşmeleri',
+    'panel.defense':'Gezegen Savunması',
+    'panel.wreckage':'Galaktik Enkaz',
+    'panel.galaxy':'Haven Reach · Yakın uygarlıklar',
+    'panel.sectors':'Sektör Kontrolü ve Megayapılar',
+    'panel.community':'Galaktik Topluluk',
+    'panel.store':'ORBIT Ticareti'
+  }
+};
+const LANGUAGES=Object.keys(I18N);
+function detectLanguage(){
+  let saved=null;try{saved=localStorage.getItem('orvanta.lang')}catch{}
+  if(saved&&I18N[saved])return saved;
+  const nav=(navigator.language||'').toLowerCase();
+  return nav.startsWith('tr')?'tr':'en';
+}
+let currentLanguage=detectLanguage();
+function t(key,vars={}){
+  const text=(I18N[currentLanguage]&&I18N[currentLanguage][key])??I18N.en[key]??key;
+  return text.replace(/\{(\w+)\}/g,(match,name)=>name in vars?String(vars[name]):match);
+}
+function applyI18n(root=document){
+  root.querySelectorAll('[data-i18n]').forEach(el=>{el.textContent=t(el.dataset.i18n)});
+  root.querySelectorAll('[data-i18n-placeholder]').forEach(el=>{el.setAttribute('placeholder',t(el.dataset.i18nPlaceholder))});
+  document.documentElement.lang=currentLanguage;
+  const select=document.getElementById('languageSelect');if(select)select.value=currentLanguage;
+}
+function setLanguage(lang){
+  if(!I18N[lang])return;
+  currentLanguage=lang;
+  try{localStorage.setItem('orvanta.lang',lang)}catch{}
+  applyI18n();
+}
+(function initI18n(){
+  const select=document.getElementById('languageSelect');
+  if(select)select.onchange=()=>setLanguage(select.value);
+  applyI18n();
+})();

@@ -1,0 +1,43 @@
+// ORVANTA client · Planetary defense, alliance support and wreckage salvage.
+// Classic script: shares globals with the other client scripts, loaded in index.html order (plan item C5).
+async function renderDefense(){
+  try{
+    const p=home();if(!p)return;
+    const [catalog,planet,eligible,deployments]=await Promise.all([
+      api('/api/defense/catalog'),api(`/api/defense/planet?planetId=${encodeURIComponent(p.id)}`),
+      api('/api/alliances/defense-eligible-planets'),api('/api/alliances/defense-deployments')
+    ]);
+    $('supportOriginPlanet').value=`${p.name} · ${p.system_x}:${p.system_y}`;
+    const counts=Object.fromEntries((planet.defenses||[]).map(d=>[d.key,Number(d.quantity||0)]));
+    $('defenseCards').innerHTML=(catalog.defenses||[]).map(d=>`<article class="card"><div class="row"><h3>${esc(d.name)}</h3><span class="tag">${fmt(counts[d.key]||0)} built</span></div><p class="muted small">Hull ${fmt(d.hull)} · Shield ${fmt(d.shield)} · Attack ${fmt(d.attack)}<br>Costs / unit: ${fmt(d.costs.metal)} metal · ${fmt(d.costs.nanite)} nanite · ${fmt(d.costs.plasma)} plasma<br>Build time / unit: ${Math.ceil(d.buildSeconds/60)} min · Limit ${d.maxPerPlanet}</p><div class="row"><label for="defense-qty-${esc(d.key)}">Quantity</label><input id="defense-qty-${esc(d.key)}" type="number" min="1" max="100" value="1" data-defense-qty="${esc(d.key)}" style="max-width:110px"><button data-build-defense="${esc(d.key)}" ${(counts[d.key]||0)>=d.maxPerPlanet||!!planet.activeJob?'disabled':''}>Start construction</button></div></article>`).join('')||'<p class="muted">No defense structures configured.</p>';
+    $('defenseJobs').innerHTML=(planet.jobs||[]).map(j=>`<div class="row"><span><b>${fmt(j.quantity)} ${esc(j.defense_key.replaceAll('_',' '))}</b><br><span class="muted">Completes ${new Date(j.completes_at).toLocaleString()}</span></span><span class="tag">${esc(j.status)}</span></div>`).join('')||'<p class="muted">No active defense construction.</p>';
+    const allies=eligible.planets||[];
+    $('supportHostPlanet').innerHTML='<option value="">Choose an ally planet…</option>'+allies.map(a=>`<option value="${esc(a.planet_id)}">${esc(a.display_name||a.username)} · ${esc(a.empire_name)} — ${esc(a.planet_name)} (${a.system_x}:${a.system_y}:${a.planet_slot})</option>`).join('');
+    $('supportHostPlanet').disabled=!allies.length;
+    $('deploySupportBtn').disabled=!allies.length;
+    $('supportDeployments').innerHTML=(deployments.deployments||[]).map(d=>`<article class="card"><div class="row"><b>${esc(d.donor_empire_name)} → ${esc(d.host_empire_name)}</b><span class="tag">${esc(d.status.toUpperCase())}</span></div><p class="muted small">${esc(d.origin_planet_name)} → ${esc(d.host_planet_name)}<br>Ships: ${esc(JSON.stringify(d.ships_remaining))}<br>${d.status==='outbound'?'Arrival: ':d.status==='returning'?'Return: ':''}${d.status==='outbound'&&d.arrives_at?new Date(d.arrives_at).toLocaleString():d.status==='returning'&&d.return_at?new Date(d.return_at).toLocaleString():''}</p>${d.donor_user_id===state.user.id&&d.status==='active'?`<button data-recall-support="${esc(d.id)}">Recall support fleet</button>`:''}</article>`).join('')||'<p class="muted">No alliance defense deployments. Join an alliance and select an ally planet to send support.</p>';
+    document.querySelectorAll('[data-build-defense]').forEach(b=>b.onclick=()=>buildDefense(b.dataset.buildDefense));
+    document.querySelectorAll('[data-recall-support]').forEach(b=>b.onclick=()=>recallAllianceSupport(b.dataset.recallSupport));
+  }catch(e){toast(e.message,true)}
+}
+async function buildDefense(defenseKey){
+  try{const p=home();const input=document.querySelector(`[data-defense-qty="${CSS.escape(defenseKey)}"]`);const quantity=Number(input?.value||1);const result=await api('/api/defense/build',{method:'POST',body:JSON.stringify({planetId:p.id,defenseKey,quantity})});toast(`Defense construction started · ${result.durationSeconds}s`);await refresh();await renderDefense()}catch(e){toast(e.message,true)}
+}
+async function deployAllianceSupport(){
+  try{const p=home();const hostPlanetId=$('supportHostPlanet').value;if(!hostPlanetId)throw new Error('Choose an ally planet.');const ships={spark:Number($('supportSpark').value||0),falcon:Number($('supportFalcon').value||0),lance:Number($('supportLance').value||0),bastion:Number($('supportBastion').value||0),wayfarer:Number($('supportWayfarer').value||0)};if(!Object.values(ships).some(n=>n>0))throw new Error('Choose at least one ship.');if(Object.values(ships).reduce((a,b)=>a+b,0)>100)throw new Error('Alliance support is limited to 100 ships.');const r=await api('/api/alliances/defense-deployments',{method:'POST',headers:{'Idempotency-Key':idempotency()},body:JSON.stringify({hostPlanetId,originPlanetId:p.id,ships})});toast(`Defense support dispatched · ${r.arrivalSeconds}s`);await refresh();await renderDefense()}catch(e){toast(e.message,true)}
+}
+async function recallAllianceSupport(id){try{const r=await api(`/api/alliances/defense-deployments/${id}/recall`,{method:'POST',body:'{}'});toast(`Support fleet returning · ${r.returnSeconds}s`);await renderDefense()}catch(e){toast(e.message,true)}}
+async function renderWreckage(){
+  try{
+    const [fields,missions,claims]=await Promise.all([api('/api/wreckage?radius=40'),api('/api/wreckage/missions?limit=40'),api('/api/wreckage/claims')]);
+    $('wreckageCards').innerHTML=(fields.fields||[]).map(f=>`<article class="card"><div class="row"><h3>Debris field · ${esc(f.source_type.replaceAll('_',' ').toUpperCase())}</h3><span class="tag">DIST ${fmt(f.distance)}</span></div><p class="muted small">Coordinates ${f.system_x}:${f.system_y}<br>Available: ${fmt(f.metal_remaining)} metal · ${fmt(f.nanite_remaining)} nanite · ${fmt(f.plasma_remaining||0)} plasma<br>Reserved by other fleets: ${fmt(f.reserved_metal)} metal · ${fmt(f.reserved_nanite)} nanite · ${fmt(f.reserved_plasma||0)} plasma<br>Expires ${new Date(f.expires_at).toLocaleDateString()}</p><button data-start-salvage="${esc(f.id)}">Send salvage fleet</button></article>`).join('')||'<p class="muted">No active wreckage in range. Battles and some exploration events create debris fields.</p>';
+    $('salvageMissionList').innerHTML=(missions.missions||[]).map(m=>`<article class="card"><div class="row"><b>Salvage operation</b><span class="tag">${esc(m.status.toUpperCase())}</span></div><p class="muted small">Ships: ${esc(JSON.stringify(m.ship_manifest))}<br>Reserved cargo: ${fmt(m.reserved_metal)} metal · ${fmt(m.reserved_nanite)} nanite · ${fmt(m.reserved_plasma||0)} plasma<br>${m.status==='active'?'Returns: '+new Date(m.completes_at).toLocaleString():m.outcome?`Recovered: ${fmt(m.outcome.recovered?.metal||0)} metal · ${fmt(m.outcome.recovered?.nanite||0)} nanite · ${fmt(m.outcome.recovered?.plasma||0)} plasma`:''}</p></article>`).join('')||'<p class="muted">No salvage missions yet.</p>';
+    $('salvageClaims').innerHTML=(claims.claims||[]).map(c=>`<article class="card"><div class="row"><b>Recovered materials</b><span class="tag">CLAIMABLE</span></div><p class="muted small">${fmt(c.metal)} metal · ${fmt(c.nanite)} nanite · ${fmt(c.plasma||0)} plasma</p><button data-claim-salvage="${esc(c.id)}">Claim to homeworld</button></article>`).join('')||'<p class="muted">No unclaimed salvage. Overflow is preserved here until storage is available.</p>';
+    document.querySelectorAll('[data-start-salvage]').forEach(b=>b.onclick=()=>launchSalvage(b.dataset.startSalvage));
+    document.querySelectorAll('[data-claim-salvage]').forEach(b=>b.onclick=()=>claimSalvage(b.dataset.claimSalvage));
+  }catch(e){toast(e.message,true)}
+}
+async function launchSalvage(wreckageId){
+  try{const p=home();const ships={spark:Number($('salvageSpark').value||0),lance:Number($('salvageLance').value||0),bastion:Number($('salvageBastion').value||0),wayfarer:Number($('salvageWayfarer').value||0)};if(ships.wayfarer<1)throw new Error('At least one Wayfarer is required.');if(Object.values(ships).reduce((a,b)=>a+b,0)>100)throw new Error('A salvage fleet is limited to 100 ships.');const r=await api('/api/wreckage/salvage',{method:'POST',headers:{'Idempotency-Key':idempotency()},body:JSON.stringify({wreckageId,originPlanetId:p.id,ships})});toast(`Salvage fleet dispatched · ${r.durationSeconds}s`);await refresh();await renderWreckage()}catch(e){toast(e.message,true)}
+}
+async function claimSalvage(claimId){try{const p=home();const r=await api(`/api/wreckage/claims/${claimId}/claim`,{method:'POST',body:JSON.stringify({planetId:p.id})});toast(r.completed?'Salvage claimed.':'Storage was reached; remaining salvage is still claimable.');await refresh();await renderWreckage()}catch(e){toast(e.message,true)}}

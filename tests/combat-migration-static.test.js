@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { clientSource } from './helpers/client-source.js';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 
@@ -6,7 +7,7 @@ const read = (path) => readFile(new URL(path, import.meta.url), 'utf8');
 const migration = await read('../migrations/006_pvp_combat.sql');
 const server = await read('../src/server.js');
 const worker = await read('../src/worker.js');
-const html = await read('../public/index.html');
+const html = await clientSource();
 const catalog = await read('../src/catalog.js');
 const combat = await read('../src/combat.js');
 const apiDocs = await read('../docs/API.md');
