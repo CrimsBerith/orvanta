@@ -31,6 +31,7 @@ import { getNpcContractBoard, startNpcContract, listNpcContractMissions, getNpcC
 import { NPC_CONTRACTS } from './npc-contract-catalog.js';
 import { claimPirateReward, getPirateBoard, listPirateRewardClaims, startPirateRaid } from './pirate-raids.js';
 import { claimTradeReward, getTradeBoard, listTradeRewardClaims, quoteTradeConvoy, startTradeConvoy } from './trade.js';
+import { acceptOffer, bargainOffer, breakTreaty, declineOffer, getAllianceCharter, getDiplomacyBoard, setAllianceDuty, startEnvoy } from './diplomacy.js';
 import { getNpcReputation } from './npc-reputation-db.js';
 import {
   getCombatTargets, launchAttack, recallFleet, listMyFleets, listBattleReports, getBattleReport,
@@ -614,6 +615,38 @@ async function handleApi(req, res, url) {
     await rateLimit(req, 'trade-reward-claim', 30, 60_000);
     const body = await readJson(req);
     return sendJson(res, 200, await claimTradeReward(user.id, tradeClaimMatch[1], body.planetId));
+  }
+  // Plan item Y2: envoys, treaties and alliance duties.
+  if (method === 'GET' && path === '/api/diplomacy') {
+    return sendJson(res, 200, await getDiplomacyBoard(user.id));
+  }
+  if (method === 'POST' && path === '/api/diplomacy/envoys') {
+    await rateLimit(req, 'diplomacy-envoy', 8, 60_000);
+    const body = await readJson(req);
+    const result = await startEnvoy(user.id, body, req.headers['idempotency-key']);
+    return sendJson(res, result.replayed ? 200 : 201, result);
+  }
+  const offerMatch = path.match(/^\/api\/diplomacy\/offers\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/(accept|bargain|decline)$/i);
+  if (method === 'POST' && offerMatch) {
+    await rateLimit(req, 'diplomacy-offer', 20, 60_000);
+    const body = await readJson(req);
+    const [, envoyId, action] = offerMatch;
+    if (action === 'accept') return sendJson(res, 200, await acceptOffer(user.id, envoyId, body));
+    if (action === 'bargain') return sendJson(res, 200, await bargainOffer(user.id, envoyId));
+    return sendJson(res, 200, await declineOffer(user.id, envoyId));
+  }
+  const treatyBreakMatch = path.match(/^\/api\/diplomacy\/treaties\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/break$/i);
+  if (method === 'POST' && treatyBreakMatch) {
+    await rateLimit(req, 'diplomacy-break', 5, 60_000);
+    await readJson(req);
+    return sendJson(res, 200, await breakTreaty(user.id, treatyBreakMatch[1]));
+  }
+  if (method === 'GET' && path === '/api/alliances/charter') {
+    return sendJson(res, 200, await getAllianceCharter(user.id));
+  }
+  if (method === 'POST' && path === '/api/alliances/duty') {
+    await rateLimit(req, 'alliance-duty', 10, 60_000);
+    return sendJson(res, 200, await setAllianceDuty(user.id, await readJson(req)));
   }
   if (method === 'GET' && path === '/api/npcs/inbox') {
     return sendJson(res, 200, { messages: await getNpcInbox(user.id) });

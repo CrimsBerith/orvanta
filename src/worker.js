@@ -13,6 +13,7 @@ import { processDueFleetMissions } from './combat.js';
 import { processDueNpcPveMissions } from './npc-contracts.js';
 import { processDuePirateRaids } from './pirate-raids.js';
 import { processDueTradeConvoys } from './trade.js';
+import { processDueDiplomacy } from './diplomacy.js';
 import { processDueDefenseJobs } from './defense.js';
 import { processDueSalvageMissions, expireWreckageFields } from './wreckage.js';
 import { processDueAllianceDefenseDeployments } from './alliance-defense.js';
@@ -241,6 +242,7 @@ export async function runWorkerCycle(workerId = 'orvanta-worker', { logger = con
       ['npc_pve_missions', async () => { await processDueNpcPveMissions(client); }],
       ['pirate_raids', async () => { await processDuePirateRaids(client); }],
       ['trade_convoys', async () => { await processDueTradeConvoys(client); }],
+      ['diplomacy', async () => { await processDueDiplomacy(client); }],
       ['defense_jobs', () => processDueDefenseJobs(client)],
       ['salvage_missions', () => processDueSalvageMissions(client)],
       ['wreckage_expiry', () => expireWreckageFields(client)],

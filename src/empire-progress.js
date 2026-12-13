@@ -2,6 +2,7 @@
  * Plan item C1: writes Empire points to the database. Every award is recorded once per source (a building job,
  * a battle, a mission), so a worker cycle that runs again cannot pay twice. The rules live in empire-level.js.
  */
+import { addCharterPoints } from './alliance-charter.js';
 import { EMPIRE_PATHS, EVENT_HOURS, empireLevelForXp, empireProgress, empireUnlocks, empireXpForHours } from './empire-level.js';
 
 /** Battles that pay Empire points per empire per day, so farming a weak target does not level an empire. */
@@ -26,6 +27,8 @@ export async function awardEmpireXp(client, { empireId, path, sourceType, source
   const level = empireLevelForXp(xp);
   const leveledUp = level > Number(updated.rows[0].empire_level);
   if (level !== Number(updated.rows[0].empire_level)) await client.query('UPDATE empires SET empire_level=$2 WHERE id=$1', [empireId, level]);
+  // Plan item Y2: points on an alliance member's duty path also count toward the alliance charter.
+  await addCharterPoints(client, { empireId, path, points: amount });
   return { points: amount, xp, level, leveledUp };
 }
 

@@ -1,6 +1,7 @@
 import { pool, withTransaction } from './db.js';
 import { discountedAmount, tierForScore } from './npc-reputation.js';
 import { equippedArtifactBonusesForUser } from './artifacts-db.js';
+import { activeTreaties, treatyMarketDiscount } from './treaties.js';
 import { NPC_PRESENTATION_LABEL } from './npc-roster.js';
 import { HttpError } from './errors.js';
 
@@ -132,10 +133,13 @@ export async function getNpcMarketOffers(userId) {
   );
   // Plan item D2: each lot shows the price after the buyer's reputation discount with its seller,
   // and plan item D3 adds an equipped Helion Ledger's discount on top.
+  // Plan item Y2: a Tariff Concord with the seller adds its discount too.
   const artifactDiscount = (await equippedArtifactBonusesForUser(pool, userId)).market_price;
+  const empire = await pool.query("SELECT id FROM empires WHERE user_id=$1 AND owner_type='player'", [userId]);
+  const treaties = await activeTreaties(pool, empire.rows[0]?.id);
   return result.rows.map(({ relation_score: score, ...row }) => {
     const tier = tierForScore(score);
-    const marketDiscount = tier.marketDiscount + artifactDiscount;
+    const marketDiscount = tier.marketDiscount + artifactDiscount + treatyMarketDiscount(treaties, row.handle);
     return {
       ...row, isNpcOffer: true, ownerLabel: 'NPC MARKET LOT',
       reputationTier: tier.tier, marketDiscount,
