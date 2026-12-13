@@ -19,6 +19,7 @@ import { resolveClientIp } from './client-ip.js';
 import { launchColony, setColonyRole } from './colonies.js';
 import { claimTask, getTaskBoard } from './tasks.js';
 import { claimGuideStep, getGuide, skipGuide } from './guide-progress.js';
+import { acknowledgeReturnReport } from './return-report-db.js';
 import { cancelBuildingJob, createEmpire, getEmpireSnapshot, setEnergyPriority, startBuilding, startResearch, startShipJob, startExpedition, listExpeditionRewardClaims, claimExpeditionReward, listStoreCatalog, getWallet } from './game.js';
 import { purchaseStoreProduct, simulateTopup, createCheckoutOrder } from './store.js';
 import { startWorker } from './worker.js';
@@ -604,6 +605,10 @@ async function handleApi(req, res, url) {
   }
   if (method === 'GET' && path === '/api/tasks') {
     return sendJson(res, 200, await getTaskBoard(user.id));
+  }
+  if (method === 'POST' && path === '/api/return-report/seen') {
+    await rateLimit(req, 'return-report-seen', 30, 60_000);
+    return sendJson(res, 200, await acknowledgeReturnReport(user.id));
   }
   if (method === 'GET' && path === '/api/guide') {
     return sendJson(res, 200, { guide: await getGuide(user.id) });

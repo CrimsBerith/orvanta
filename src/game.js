@@ -17,6 +17,7 @@ import { empireProgressSummary, planetEmpireLevel } from './empire-progress.js';
 import { taskBoard } from './tasks.js';
 import { guideTimerCap, startGuide } from './guide-progress.js';
 import { applyGuideCap } from './guide.js';
+import { returnReport } from './return-report-db.js';
 import { HttpError } from './errors.js';
 import { welcomeTransmission } from './npc-policy.js';
 import { withoutSecretFields } from './public-rows.js';
@@ -221,7 +222,9 @@ export async function getEmpireSnapshot(userId) {
     const colonyRights = await colonyRightsUsage(client, empire);
     const empireProgress = await empireProgressSummary(client, empire);
     const tasks = empire.owner_type === 'player' ? await taskBoard(client, empire.id) : null;
-    return { empire, empireProgress, taskBoard: tasks, planets, colonyMissions, colonyRights, technologies: technologies.rows, activeResearchJob: researchJob.rows[0] || null, expeditions: expeditions.rows, wallet: wallet.rows[0] || { balance: 0, mode: 'LIVE' } };
+    // Plan item C4: what happened while the player was away, on one card.
+    const report = empire.owner_type === 'player' ? await returnReport(client, empire, planets, tasks) : null;
+    return { empire, empireProgress, taskBoard: tasks, returnReport: report, planets, colonyMissions, colonyRights, technologies: technologies.rows, activeResearchJob: researchJob.rows[0] || null, expeditions: expeditions.rows, wallet: wallet.rows[0] || { balance: 0, mode: 'LIVE' } };
   });
 }
 
