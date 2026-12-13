@@ -23,7 +23,9 @@ const PROGRESS_SQL = Object.freeze({
   npc_mission: `SELECT count(*)::int AS done FROM npc_pve_missions
     WHERE owner_empire_id=$1 AND status='completed' AND mission_type<>'combat' AND resolved_at>=$2`,
   make_trade: `SELECT ((SELECT count(*) FROM npc_trade_receipts WHERE player_empire_id=$1 AND created_at>=$2)
-    + (SELECT count(*) FROM player_trade_receipts r JOIN empires e ON e.user_id=r.buyer_user_id WHERE e.id=$1 AND r.created_at>=$2))::int AS done`
+    + (SELECT count(*) FROM player_trade_receipts r JOIN empires e ON e.user_id=r.buyer_user_id WHERE e.id=$1 AND r.created_at>=$2))::int AS done`,
+  trade_run: `SELECT count(*)::int AS done FROM trade_convoys WHERE owner_empire_id=$1 AND status='completed' AND resolved_at>=$2`,
+  trade_contract: `SELECT count(*)::int AS done FROM trade_contract_deliveries WHERE empire_id=$1 AND delivered_at>=$2`
 });
 
 async function taskProgress(client, empireId, task) {

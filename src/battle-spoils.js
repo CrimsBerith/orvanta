@@ -10,7 +10,8 @@ import { createWreckageField } from './wreckage.js';
 
 const CLAIM_SOURCES = Object.freeze({
   npc_pve_reward_claims: 'mission_id',
-  pirate_raid_reward_claims: 'raid_id'
+  pirate_raid_reward_claims: 'raid_id',
+  trade_reward_claims: 'convoy_id'
 });
 
 /** Wreckage drifts one way from the battle: east, west, north or south. */

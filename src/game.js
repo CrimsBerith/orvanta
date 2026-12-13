@@ -526,7 +526,7 @@ export async function listExpeditionRewardClaims(userId) {
   return result.rows;
 }
 
-const RESOURCE_CLAIM_TABLES = new Set(['expedition_reward_claims', 'npc_pve_reward_claims', 'pirate_raid_reward_claims']);
+const RESOURCE_CLAIM_TABLES = new Set(['expedition_reward_claims', 'npc_pve_reward_claims', 'pirate_raid_reward_claims', 'trade_reward_claims']);
 
 /**
  * Move as much of a resource claim as fits into one of the player's planets; the rest stays claimable.
