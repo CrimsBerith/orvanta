@@ -96,21 +96,26 @@ try {
   const npcInbox = await request('/api/npcs/inbox', { user: userA });
   assert.ok(npcInbox.payload.messages?.length >= 1, 'new player should receive scripted welcome messages');
   const contracts = await request('/api/npc/contracts', { user: userA });
-  assert.equal(contracts.payload.contracts?.length, 6, 'six fixed PvE contracts should be available');
+  assert.equal(contracts.payload.contracts?.length, 9, 'nine fixed PvE contracts should be listed');
+  assert.equal(contracts.payload.contracts.filter((contract) => !contract.tierLocked).length, 6, 'six contracts are open to a new player, three wait for Partner standing');
   const npcMission = await request('/api/npc/contracts/asterion_convoy_escort/launch', {
     user: userA, method: 'POST', expected: 201, headers: { 'idempotency-key': `smoke-${suffix}-npc-pve-1` },
-    body: { originPlanetId: userA.planetId, ships: { scout: 1 } }
+    body: { originPlanetId: userA.planetId, ships: { spark: 1 } }
   });
   assert.ok(npcMission.payload.mission?.id, 'NPC PvE launch must reserve a fleet and create a mission');
   const npcMissionReplay = await request('/api/npc/contracts/asterion_convoy_escort/launch', {
     user: userA, method: 'POST', expected: 200, headers: { 'idempotency-key': `smoke-${suffix}-npc-pve-1` },
-    body: { originPlanetId: userA.planetId, ships: { scout: 1 } }
+    body: { originPlanetId: userA.planetId, ships: { spark: 1 } }
   });
   assert.equal(npcMissionReplay.payload.mission?.id, npcMission.payload.mission.id);
   assert.equal(npcMissionReplay.payload.replayed, true);
   const npcMissions = await request('/api/npc/contracts/missions', { user: userA });
   assert.ok(npcMissions.payload.missions?.some((mission) => mission.id === npcMission.payload.mission.id && mission.status === 'active'));
-  record('Three NPC neighbors, onboarding inbox, six PvE contracts and idempotent fleet launch');
+  record('Three NPC neighbors, onboarding inbox, nine PvE contracts (six open) and idempotent fleet launch');
+  const pirates = await request('/api/pirates', { user: userA });
+  assert.equal(pirates.payload.nests?.length, 5, 'five pirate nests should be listed');
+  assert.equal(pirates.payload.nests.filter((nest) => !nest.locked).length, 2, 'two nests are open to a new player');
+  record('Five pirate nests, two open to a new empire');
 
   await request('/api/social/friends/requests', { user: userA, method: 'POST', body: { username: userB.username }, expected: 201 });
   await request('/api/social/friends/respond', { user: userB, method: 'POST', body: { username: userA.username, action: 'accept' }, expected: 200 });
@@ -146,7 +151,7 @@ try {
   const offersBefore = await request('/api/market/player-offers', { user: userB });
   const trade = await request('/api/market/player-offers', {
     user: userA, method: 'POST', expected: 201, headers: { 'idempotency-key': `smoke-${suffix}-offer-1` },
-    body: { planetId: userA.planetId, giveResource: 'metal', giveAmount: 100, wantResource: 'crystal', wantAmount: 100, expiresHours: 24 }
+    body: { planetId: userA.planetId, giveResource: 'metal', giveAmount: 100, wantResource: 'nanite', wantAmount: 100, expiresHours: 24 }
   });
   const offerId = trade.payload.offer?.id;
   assert.ok(offerId);
@@ -164,7 +169,7 @@ try {
 
   const raceOffer = await request('/api/market/player-offers', {
     user: userA, method: 'POST', expected: 201, headers: { 'idempotency-key': `smoke-${suffix}-offer-race` },
-    body: { planetId: userA.planetId, giveResource: 'metal', giveAmount: 50, wantResource: 'crystal', wantAmount: 50, expiresHours: 24 }
+    body: { planetId: userA.planetId, giveResource: 'metal', giveAmount: 50, wantResource: 'nanite', wantAmount: 50, expiresHours: 24 }
   });
   const raceOfferId = raceOffer.payload.offer?.id;
   assert.ok(raceOfferId);

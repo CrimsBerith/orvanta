@@ -1,11 +1,12 @@
 import test from 'node:test';
+import { clientSource } from './helpers/client-source.js';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 
 const migration = await readFile(new URL('../migrations/010_sector_control_megastructures_seasons.sql', import.meta.url), 'utf8');
 const server = await readFile(new URL('../src/server.js', import.meta.url), 'utf8');
 const worker = await readFile(new URL('../src/worker.js', import.meta.url), 'utf8');
-const frontend = await readFile(new URL('../public/index.html', import.meta.url), 'utf8');
+const frontend = await clientSource();
 const sectors = await readFile(new URL('../src/sectors.js', import.meta.url), 'utf8');
 
 test('migration creates nine sector control definitions', () => {
@@ -51,8 +52,12 @@ test('megaproject effects are checked by the core build and research flows', asy
 });
 
 test('sector-operation fleets remain included in PvP power accounting', async () => {
+  // Plan item F3: the power score lives in one database function that combat.js calls everywhere.
+  const score = await readFile(new URL('../migrations/034_power_score.sql', import.meta.url), 'utf8');
+  assert.match(score, /FROM sector_operations so[\s\S]*?so\.owner_empire_id=e\.id AND so\.status='active'/);
   const combat = await readFile(new URL('../src/combat.js', import.meta.url), 'utf8');
-  assert.ok((combat.match(/FROM sector_operations so/g) || []).length >= 3);
+  assert.match(combat, /empire_power_score\(/);
+  assert.doesNotMatch(combat, /FROM sector_operations so/);
 });
 
 test('project contributions use request hashes and resource-ledger source data', () => {

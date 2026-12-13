@@ -74,7 +74,7 @@ export async function deployAllianceDefense(userId, input, idempotencyHeader) {
     if (distance > 40) throw new HttpError(400, 'ALLY_OUT_OF_RANGE', 'The ally planet is beyond support range.');
     const travel = calculateFleetTravel(distance, manifest);
     const roundTripFuel = travel.fuelCost * 2;
-    if (Number(origin.isotope) < roundTripFuel) throw new HttpError(409, 'INSUFFICIENT_FUEL', 'Not enough isotope for deployment and return.', { required: roundTripFuel });
+    if (Number(origin.plasma) < roundTripFuel) throw new HttpError(409, 'INSUFFICIENT_FUEL', 'Not enough plasma for deployment and return.', { required: roundTripFuel });
     const shipsResult = await client.query(
       `SELECT ship_key,quantity FROM ship_inventory WHERE empire_id=$1 AND planet_id=$2 AND ship_key=ANY($3::text[]) FOR UPDATE`,
       [donor.id, originPlanetId, Object.keys(manifest)]
@@ -86,7 +86,7 @@ export async function deployAllianceDefense(userId, input, idempotencyHeader) {
     for (const [shipKey, quantity] of Object.entries(manifest)) {
       await client.query('UPDATE ship_inventory SET quantity=quantity-$4,updated_at=now() WHERE empire_id=$1 AND planet_id=$2 AND ship_key=$3', [donor.id, originPlanetId, shipKey, quantity]);
     }
-    await client.query('UPDATE planets SET isotope=isotope-$2 WHERE id=$1', [originPlanetId, roundTripFuel]);
+    await client.query('UPDATE planets SET plasma=plasma-$2 WHERE id=$1', [originPlanetId, roundTripFuel]);
     const created = await client.query(
       `INSERT INTO alliance_defense_deployments(alliance_id,donor_user_id,donor_empire_id,host_user_id,host_empire_id,
           host_planet_id,origin_planet_id,ships_remaining,fuel_cost,return_seconds,arrives_at,idempotency_key,request_hash)

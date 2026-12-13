@@ -1,22 +1,75 @@
+import { UPKEEP_GRACE_DAYS, netRates, planetUpkeep } from './upkeep.js';
 import { applyMegaSpeedup, hasPlanetMegaBonus } from './mega-bonuses.js';
 import { randomInt } from 'node:crypto';
 import { config } from './config.js';
 import { withTransaction, pool } from './db.js';
-import { BUILDINGS, EXPEDITION_TYPES, PLANET_TYPES, SHIPS, TECHNOLOGIES } from './catalog.js';
-import { accrueResourcesWithBonusWindows, applyResourceGrant, buildingCost, buildingDuration, calcProductionRates, canAfford, RESOURCE_KEYS, researchCost } from './economy.js';
+import { shipBuildTimeMultiplier } from './research-tree.js';
+import { BUILDINGS, EXPEDITION_TYPES, PLANET_TYPES, SHIPS, STARTING_BUILDINGS, STARTING_SHIPS, TECHNOLOGIES } from './catalog.js';
+import {
+  accrueResourcesWithBonusWindows, applyResourceGrant, buildingCost, buildingDuration, buildingTimeReduction, calcProductionRates, canAfford,
+  DEFAULT_ENERGY_PRIORITY, ENERGY_CONSUMERS, expeditionDuration, expeditionFuel, missingRequirement, normalizeEnergyPriority, RESOURCE_KEYS,
+  researchCost, researchDuration
+} from './economy.js';
+import { COLONY_ROLES } from './colony-rules.js';
+import { colonyRightsUsage, listColonyMissions } from './colonies.js';
+import { planQueueCancel, projectedLevels, refundOf, scheduleQueue } from './build-queue.js';
+import { buildLines, empireUnlocks, queueSlots } from './empire-level.js';
+import { empireProgressSummary, planetEmpireLevel } from './empire-progress.js';
+import { taskBoard } from './tasks.js';
+import { guideTimerCap, startGuide } from './guide-progress.js';
+import { applyGuideCap } from './guide.js';
+import { returnReport } from './return-report-db.js';
 import { HttpError } from './errors.js';
 import { welcomeTransmission } from './npc-policy.js';
 import { withoutSecretFields } from './public-rows.js';
 import { uuidField } from './validation.js';
+import { equippedArtifactBonuses } from './artifacts-db.js';
+import { empireSideTechFactors } from './science-effects.js';
+import { scaleCost } from './science-engine.js';
+import { reduceByBonus } from './artifacts.js';
 
 const MAX_PLANETS_PER_SYSTEM = 8;
 const FALLBACK_SPAWN_ATTEMPTS = 20;
+const STARTER_SPAWN_ATTEMPTS = 5;
 
 function assertRequirementLevels(requirements, buildingLevels, techLevels = {}) {
-  for (const [key, needed] of Object.entries(requirements || {})) {
-    const actual = key in buildingLevels ? buildingLevels[key] : (techLevels[key] || 0);
-    if (actual < needed) throw new HttpError(409, 'PREREQUISITE_MISSING', `Requires ${key} level ${needed}.`, { key, required: needed, actual });
-  }
+  const missing = missingRequirement(requirements, buildingLevels, techLevels);
+  if (missing) throw new HttpError(409, 'PREREQUISITE_MISSING', `Requires ${missing.key} level ${missing.required}.`, missing);
+}
+
+/** The class of the planet's star; a system missing from the galaxy table counts as a G star. */
+async function planetStarClass(client, planet) {
+  const result = await client.query('SELECT star_class FROM galaxy_systems WHERE system_x=$1 AND system_y=$2', [planet.system_x, planet.system_y]);
+  return result.rows[0]?.star_class || 'G';
+}
+
+/** What calcProductionRates needs to know about a planet, apart from paid boosts. */
+async function productionInputs(client, planet) {
+  const buildingRows = await client.query('SELECT building_key, level FROM buildings WHERE planet_id = $1', [planet.id]);
+  const techLevels = await empireTechLevels(client, planet.empire_id);
+  const starClass = await planetStarClass(client, planet);
+  return {
+    buildings: buildingRows.rows, planetType: planet.planet_type, techLevels,
+    planetSlot: planet.planet_slot, starClass, energyPriority: planet.energy_priority, colonyRole: planet.colony_role || null, population: Number(planet.population)
+  };
+}
+
+/** Plan item F5: what the sinks need to know about a planet's empire and its docked ships. */
+async function upkeepFacts(client, planet) {
+  const result = await client.query(
+    `SELECT e.created_at,e.owner_type,(SELECT count(*)::int FROM planets p WHERE p.empire_id=e.id) AS planet_count,
+            COALESCE((SELECT jsonb_object_agg(si.ship_key,si.quantity) FROM ship_inventory si WHERE si.planet_id=$2 AND si.quantity>0),'{}'::jsonb) AS ships
+       FROM empires e WHERE e.id=$1`, [planet.empire_id, planet.id]
+  );
+  return result.rows[0] || null;
+}
+
+/** The planet's upkeep an hour (zeros in the grace week and for NPC empires) and when the grace week ends. */
+async function planetSinks(client, planet, grossRatesPerHour, now = new Date()) {
+  const facts = await upkeepFacts(client, planet);
+  if (!facts || facts.owner_type !== 'player') return { upkeep: planetUpkeep({ grossRatesPerHour, empireCreatedAt: null }), upkeepFromMs: Number.POSITIVE_INFINITY };
+  const upkeep = planetUpkeep({ grossRatesPerHour, ships: facts.ships, planetCount: facts.planet_count, empireCreatedAt: facts.created_at, now });
+  return { upkeep, upkeepFromMs: new Date(facts.created_at).getTime() + UPKEEP_GRACE_DAYS * 86_400_000 };
 }
 
 /**
@@ -26,29 +79,107 @@ function assertRequirementLevels(requirements, buildingLevels, techLevels = {}) 
  * past now), for example a construction job's completion time.
  */
 export async function settlePlanetEconomy(client, planet, { until } = {}) {
-  const buildingRows = await client.query('SELECT building_key, level FROM buildings WHERE planet_id = $1', [planet.id]);
-  const techRows = await client.query('SELECT technology_key, level FROM technologies WHERE empire_id = $1', [planet.empire_id]);
+  const inputs = await productionInputs(client, planet);
   const bonusRows = await client.query(`SELECT (metadata->>'percent')::numeric AS percent, starts_at, expires_at FROM entitlements
     WHERE user_id = (SELECT user_id FROM empires WHERE id = $1)
     AND entitlement_key IN ('industrial_overdrive','frontier_membership')
     AND starts_at < now() AND (expires_at IS NULL OR expires_at > $2)`, [planet.empire_id, planet.last_economy_at]);
-  const techLevels = Object.fromEntries(techRows.rows.map((row) => [row.technology_key, Number(row.level)]));
   // Calculate base production once; bonus time windows are applied only to the intervals they cover.
-  const baseProduction = calcProductionRates({ buildings: buildingRows.rows, planetType: planet.planet_type, techLevels, activeBonuses: [] });
+  const grossBase = calcProductionRates({ ...inputs, activeBonuses: [] });
   const realNow = new Date();
   const untilMs = until ? new Date(until).getTime() : Number.NaN;
-  const now = Number.isFinite(untilMs) && untilMs < realNow.getTime() ? new Date(untilMs) : realNow;
+  const requested = Number.isFinite(untilMs) && untilMs < realNow.getTime() ? untilMs : realNow.getTime();
+  // Never settle backwards: a planet already settled past `until` (a job the worker finished late) keeps its time,
+  // so the span after it is not produced twice.
+  const now = new Date(Math.max(requested, new Date(planet.last_economy_at).getTime() || 0));
   const activeBonuses = bonusRows.rows
     .filter((row) => new Date(row.starts_at).getTime() <= now.getTime() && (!row.expires_at || new Date(row.expires_at).getTime() > now.getTime()))
     .map((row) => ({ percent: Number(row.percent || 0) }));
-  const production = calcProductionRates({ buildings: buildingRows.rows, planetType: planet.planet_type, techLevels, activeBonuses });
-  const accrued = accrueResourcesWithBonusWindows(planet, baseProduction, bonusRows.rows, now);
+  // Plan item F5: sinks are sized on output without boosts and apply only after the grace week.
+  const { upkeep, upkeepFromMs } = await planetSinks(client, planet, grossBase.ratesPerHour, now);
+  const sinkFields = { upkeepPerHour: upkeep.perHour, upkeep, netRatesPerHour: netRates(grossBase.ratesPerHour, upkeep.perHour) };
+  const baseProduction = { ...grossBase, ...sinkFields };
+  const boosted = calcProductionRates({ ...inputs, activeBonuses });
+  const production = { ...boosted, ...sinkFields, netRatesPerHour: netRates(boosted.ratesPerHour, upkeep.perHour) };
+  const accrued = accrueResourcesWithBonusWindows(planet, baseProduction, bonusRows.rows, now, { upkeepFromMs });
   const updated = await client.query(
-    `UPDATE planets SET metal=$2, crystal=$3, isotope=$4, data=$5, energy_balance=$6, last_economy_at=$7, production_remainders=$8
+    `UPDATE planets SET metal=$2, nanite=$3, plasma=$4, data=$5, energy_balance=$6, last_economy_at=$7, production_remainders=$8, population=$9
       WHERE id=$1 RETURNING *`,
-    [planet.id, accrued.metal, accrued.crystal, accrued.isotope, accrued.data, accrued.energy_balance, accrued.last_economy_at, JSON.stringify(accrued.production_remainders)]
+    [planet.id, accrued.metal, accrued.nanite, accrued.plasma, accrued.data, accrued.energy_balance, accrued.last_economy_at, JSON.stringify(accrued.production_remainders), accrued.population ?? planet.population]
   );
-  return { planet: updated.rows[0], production };
+  // baseProduction leaves paid boosts out; plan item D4 sizes rewards by it.
+  return { planet: updated.rows[0], production, baseProduction };
+}
+
+/** A planet's output per hour without paid boosts, read without settling it (plan item D4 reward estimates). */
+export async function planetBaseRates(client, planet) {
+  return calcProductionRates({ ...(await productionInputs(client, planet)), activeBonuses: [] }).ratesPerHour;
+}
+
+/** The empire's technology levels by key, for the research tree's effects (plan item B6). */
+export async function empireTechLevels(client, empireId) {
+  const rows = await client.query('SELECT technology_key,level FROM technologies WHERE empire_id=$1', [empireId]);
+  return Object.fromEntries(rows.rows.map((row) => [row.technology_key, Number(row.level)]));
+}
+
+/** Inserts the home planet into an already locked system when it has a free slot; returns null when it is full. */
+async function insertIntoLockedSystem(client, empireId, planetName, planetType, x, y) {
+  // Read occupancy in a statement of its own, after the lock is held: under READ COMMITTED it then sees
+  // every planet another sign-up committed before releasing the same lock. A count taken inside the
+  // locking statement can be stale, which let two concurrent sign-ups pick the same slot.
+  const free = await client.query(
+    `SELECT s.slot FROM generate_series(1,$3::int) AS s(slot)
+      WHERE NOT EXISTS (SELECT 1 FROM planets p WHERE p.system_x=$1 AND p.system_y=$2 AND p.planet_slot=s.slot)
+      ORDER BY s.slot LIMIT 1`,
+    [x, y, MAX_PLANETS_PER_SYSTEM]
+  );
+  if (!free.rowCount) return null;
+  const slot = free.rows[0].slot;
+  const result = await client.query(
+    `INSERT INTO planets(empire_id,name,planet_type,system_x,system_y,planet_slot)
+     VALUES($1,$2,$3,$4,$5,$6) RETURNING *`,
+    [empireId, planetName, planetType, x, y, Number(slot)]
+  );
+  return result.rows[0];
+}
+
+/**
+ * Picks a home system and slot. New empires spawn in the populated Haven Reach starter sector so they
+ * immediately see NPC civilizations. Every writer of planets locks the galaxy_systems row first, so the
+ * slot chosen after that lock is free.
+ */
+async function placeHomePlanet(client, empireId, planetName, planetType) {
+  for (let attempt = 0; attempt < STARTER_SPAWN_ATTEMPTS; attempt += 1) {
+    const candidate = await client.query(
+      `SELECT gs.system_x,gs.system_y
+         FROM galaxy_systems gs
+        WHERE gs.region='starter'
+          AND (SELECT count(*) FROM planets p WHERE p.system_x=gs.system_x AND p.system_y=gs.system_y) < $1
+        ORDER BY ((gs.system_x-10000)*(gs.system_x-10000) + (gs.system_y-10000)*(gs.system_y-10000)) + random()*18
+        LIMIT 1 FOR UPDATE OF gs SKIP LOCKED`,
+      [MAX_PLANETS_PER_SYSTEM]
+    );
+    if (!candidate.rowCount) break;
+    const { system_x: x, system_y: y } = candidate.rows[0];
+    const planet = await insertIntoLockedSystem(client, empireId, planetName, planetType, x, y);
+    if (planet) return planet;
+  }
+  // Safe fallback for a completely full starter sector; it still creates a known galaxy-system record.
+  // A random system may already hold planets, so lock it and take the next free slot, and try another
+  // system when it is full.
+  for (let attempt = 0; attempt < FALLBACK_SPAWN_ATTEMPTS; attempt += 1) {
+    const x = randomInt(9990, 10011);
+    const y = randomInt(9990, 10011);
+    await client.query(
+      `INSERT INTO galaxy_systems(system_x,system_y,name,sector_name,star_class,region)
+       VALUES($1,$2,$3,'Haven Reach','G','starter') ON CONFLICT(system_x,system_y) DO NOTHING`,
+      [x, y, `HR-${x}-${y}`]
+    );
+    await client.query('SELECT 1 FROM galaxy_systems WHERE system_x=$1 AND system_y=$2 FOR UPDATE', [x, y]);
+    const planet = await insertIntoLockedSystem(client, empireId, planetName, planetType, x, y);
+    if (planet) return planet;
+  }
+  throw new HttpError(503, 'NO_STARTER_SYSTEM', 'No starter system has room right now. Try again shortly.');
 }
 
 export async function createEmpire(userId, input) {
@@ -63,55 +194,7 @@ export async function createEmpire(userId, input) {
     if (existing.rowCount) throw new HttpError(409, 'EMPIRE_EXISTS', 'This account already has an empire.');
     const empireResult = await client.query("INSERT INTO empires(user_id,name,owner_type,public_visibility) VALUES($1,$2,'player',TRUE) RETURNING *", [userId, name]);
     const empire = empireResult.rows[0];
-    let planet;
-    // New empires spawn in the populated Haven Reach starter sector so they immediately see NPC civilizations.
-    const candidate = await client.query(
-      `SELECT gs.system_x,gs.system_y,
-              COALESCE((SELECT MAX(p.planet_slot) FROM planets p WHERE p.system_x=gs.system_x AND p.system_y=gs.system_y),0)+1 AS next_slot
-         FROM galaxy_systems gs
-        WHERE gs.region='starter'
-          AND (SELECT count(*) FROM planets p WHERE p.system_x=gs.system_x AND p.system_y=gs.system_y) < $1
-        ORDER BY ((gs.system_x-10000)*(gs.system_x-10000) + (gs.system_y-10000)*(gs.system_y-10000)) + random()*18
-        LIMIT 1 FOR UPDATE OF gs SKIP LOCKED`,
-      [MAX_PLANETS_PER_SYSTEM]
-    );
-    if (candidate.rowCount) {
-      const { system_x: x, system_y: y, next_slot: slot } = candidate.rows[0];
-      const result = await client.query(
-        `INSERT INTO planets(empire_id,name,planet_type,system_x,system_y,planet_slot)
-         VALUES($1,$2,$3,$4,$5,$6) RETURNING *`,
-        [empire.id, `${name} Prime`, planetType, x, y, Number(slot)]
-      );
-      planet = result.rows[0];
-    } else {
-      // Safe fallback for a completely full starter sector; it still creates a known galaxy-system record.
-      // A random system may already hold planets, so lock it and take the next free slot instead of
-      // assuming slot 1, and try another system when it is full.
-      for (let attempt = 0; attempt < FALLBACK_SPAWN_ATTEMPTS && !planet; attempt += 1) {
-        const x = randomInt(9990, 10011);
-        const y = randomInt(9990, 10011);
-        await client.query(
-          `INSERT INTO galaxy_systems(system_x,system_y,name,sector_name,star_class,region)
-           VALUES($1,$2,$3,'Haven Reach','G','starter') ON CONFLICT(system_x,system_y) DO NOTHING`,
-          [x, y, `HR-${x}-${y}`]
-        );
-        await client.query('SELECT 1 FROM galaxy_systems WHERE system_x=$1 AND system_y=$2 FOR UPDATE', [x, y]);
-        const occupancy = await client.query(
-          `SELECT count(*)::int AS planets,COALESCE(MAX(planet_slot),0)+1 AS next_slot
-             FROM planets WHERE system_x=$1 AND system_y=$2`,
-          [x, y]
-        );
-        const { planets, next_slot: slot } = occupancy.rows[0];
-        if (planets >= MAX_PLANETS_PER_SYSTEM) continue;
-        const result = await client.query(
-          `INSERT INTO planets(empire_id,name,planet_type,system_x,system_y,planet_slot)
-           VALUES($1,$2,$3,$4,$5,$6) RETURNING *`,
-          [empire.id, `${name} Prime`, planetType, x, y, Number(slot)]
-        );
-        planet = result.rows[0];
-      }
-      if (!planet) throw new HttpError(503, 'NO_STARTER_SYSTEM', 'No starter system has room right now. Try again shortly.');
-    }
+    const planet = await placeHomePlanet(client, empire.id, `${name} Prime`, planetType);
     await client.query('UPDATE empires SET home_planet_id=$2 WHERE id=$1', [empire.id, planet.id]);
     // New players receive three nearby, explicitly automated first-contact transmissions.
     const nearbyNpcs = await client.query(
@@ -132,16 +215,16 @@ export async function createEmpire(userId, input) {
         [empire.id, npc.id, `welcome:${npc.id}`, message.subject, message.body, JSON.stringify({ isNpc: true, behaviorMode: 'scripted', presentationLabel: 'NPC · SCRIPTED', archetype: npc.archetype, systemX: npc.system_x, systemY: npc.system_y })]
       );
     }
-    const initialBuildings = [
-      ['metal_extractor', 1], ['crystal_synthesizer', 1], ['solar_array', 2], ['research_lab', 1], ['data_archive', 0]
-    ];
-    for (const [key, level] of initialBuildings) {
+    for (const [key, level] of Object.entries(STARTING_BUILDINGS)) {
       await client.query('INSERT INTO buildings(planet_id,building_key,level) VALUES($1,$2,$3)', [planet.id, key, level]);
     }
-    await client.query(
-      'INSERT INTO ship_inventory(empire_id,planet_id,ship_key,quantity) VALUES($1,$2,$3,$4)',
-      [empire.id, planet.id, 'scout', 2]
-    );
+    for (const [shipKey, quantity] of Object.entries(STARTING_SHIPS)) {
+      await client.query(
+        'INSERT INTO ship_inventory(empire_id,planet_id,ship_key,quantity) VALUES($1,$2,$3,$4)',
+        [empire.id, planet.id, shipKey, quantity]
+      );
+    }
+    await startGuide(client, empire.id);
     const walletMode = config.simulatedPayments ? 'DEMO' : 'LIVE';
     const initialOrbits = walletMode === 'DEMO' ? 400 : 0;
     await client.query('INSERT INTO wallets(user_id,balance,mode) VALUES($1,$2,$3)', [userId, initialOrbits, walletMode]);
@@ -166,16 +249,21 @@ export async function getEmpireSnapshot(userId) {
     if (!empireResult.rowCount) return null;
     const empire = empireResult.rows[0];
     const planetResult = await client.query('SELECT * FROM planets WHERE empire_id=$1 ORDER BY created_at FOR UPDATE', [empire.id]);
+    const unlocks = empireUnlocks(Number(empire.empire_level || 1));
     const planets = [];
     for (const planet of planetResult.rows) {
       const settled = await settlePlanetEconomy(client, planet);
       const buildings = await client.query('SELECT building_key,level FROM buildings WHERE planet_id=$1 ORDER BY building_key', [planet.id]);
-      const buildingJob = await client.query("SELECT id,building_key,target_level,started_at,completes_at,status FROM building_jobs WHERE planet_id=$1 AND status='active'", [planet.id]);
+      const buildQueue = (await constructionQueue(client, planet.id)).map(({ costs, ...job }) => job);
       const ships = await client.query('SELECT ship_key,quantity FROM ship_inventory WHERE planet_id=$1 ORDER BY ship_key', [planet.id]);
       planets.push({
         ...settled.planet,
+        isHome: planet.id === empire.home_planet_id,
         buildings: buildings.rows,
-        activeBuildingJob: buildingJob.rows[0] || null,
+        activeBuildingJob: buildQueue.find((job) => job.status === 'active') || null,
+        buildQueue,
+        buildQueueSlots: unlocks.queueSlots,
+        buildLines: unlocks.buildLines,
         ships: ships.rows,
         production: settled.production
       });
@@ -184,10 +272,82 @@ export async function getEmpireSnapshot(userId) {
     const researchJob = await client.query("SELECT id,technology_key,target_level,started_at,completes_at,status FROM research_jobs WHERE empire_id=$1 AND status='active'", [empire.id]);
     const expeditions = await client.query('SELECT id,mission_type,destination_code,started_at,completes_at,status,outcome FROM expeditions WHERE empire_id=$1 ORDER BY started_at DESC LIMIT 20', [empire.id]);
     const wallet = await client.query('SELECT balance,mode FROM wallets WHERE user_id=$1', [userId]);
-    return { empire, planets, technologies: technologies.rows, activeResearchJob: researchJob.rows[0] || null, expeditions: expeditions.rows, wallet: wallet.rows[0] || { balance: 0, mode: 'LIVE' } };
+    const colonyMissions = await listColonyMissions(client, empire.id);
+    const colonyRights = await colonyRightsUsage(client, empire);
+    const empireProgress = await empireProgressSummary(client, empire);
+    const tasks = empire.owner_type === 'player' ? await taskBoard(client, empire.id) : null;
+    // Plan item C4: what happened while the player was away, on one card.
+    const report = empire.owner_type === 'player' ? await returnReport(client, empire, planets, tasks) : null;
+    return { empire, empireProgress, taskBoard: tasks, returnReport: report, planets, colonyMissions, colonyRights, technologies: technologies.rows, activeResearchJob: researchJob.rows[0] || null, expeditions: expeditions.rows, wallet: wallet.rows[0] || { balance: 0, mode: 'LIVE' } };
   });
 }
 
+/**
+ * Sets the order in which a planet's buildings draw from the energy grid. The order must name each grid
+ * building at most once; buildings left out keep their default place after the named ones.
+ */
+export async function setEnergyPriority(userId, planetIdInput, orderInput) {
+  const planetId = uuidField(planetIdInput, 'planetId');
+  if (!Array.isArray(orderInput) || orderInput.length > DEFAULT_ENERGY_PRIORITY.length) {
+    throw new HttpError(400, 'INVALID_ENERGY_PRIORITY', `order must be a list of at most ${DEFAULT_ENERGY_PRIORITY.length} grid buildings.`);
+  }
+  const seen = new Set();
+  for (const key of orderInput) {
+    if (typeof key !== 'string' || !Object.hasOwn(ENERGY_CONSUMERS, key) || seen.has(key)) {
+      throw new HttpError(400, 'INVALID_ENERGY_PRIORITY', 'order may name each grid building once: deep_bore, nanite_hive, star_siphon, memory_core.');
+    }
+    seen.add(key);
+  }
+  const order = normalizeEnergyPriority(orderInput);
+  return withTransaction(async (client) => {
+    const planetResult = await client.query(
+      `SELECT p.* FROM planets p JOIN empires e ON e.id=p.empire_id
+        WHERE p.id=$1 AND e.user_id=$2 FOR UPDATE OF p`, [planetId, userId]
+    );
+    if (!planetResult.rowCount) throw new HttpError(404, 'PLANET_NOT_FOUND', 'Planet not found.');
+    // Settle at the old order first so the new one applies only from now on.
+    await settlePlanetEconomy(client, planetResult.rows[0]);
+    const updated = await client.query('UPDATE planets SET energy_priority=$2 WHERE id=$1 RETURNING *', [planetId, JSON.stringify(order)]);
+    const settled = await settlePlanetEconomy(client, updated.rows[0]);
+    return { planet: withoutSecretFields(settled.planet), production: settled.production };
+  });
+}
+
+const QUEUE_JOB_COLUMNS = 'id,building_key,target_level,costs,started_at,completes_at,duration_seconds,queue_position,status';
+
+/** The planet's active and queued construction jobs, in the order they run. */
+async function constructionQueue(client, planetId, { lock = false } = {}) {
+  const result = await client.query(
+    `SELECT ${QUEUE_JOB_COLUMNS} FROM building_jobs WHERE planet_id=$1 AND status IN ('active','queued')
+      ORDER BY (status='active') DESC, queue_position NULLS FIRST, created_at${lock ? ' FOR UPDATE' : ''}`, [planetId]
+  );
+  return result.rows;
+}
+
+/**
+ * Gives queued jobs fresh estimated times. Running jobs keep theirs; a queued job starts on the first free build
+ * line once what it depends on is done (plan item C1: Empire Level 5 opens a second line). A job whose start has
+ * come by `now` becomes active. Used after a job is added, finishes, is cancelled or is sped up. The worker passes
+ * the finished job's completion time as `now`, so a restart loses no time.
+ */
+export async function rescheduleConstructionQueue(client, planetId, { now } = {}) {
+  const jobs = await constructionQueue(client, planetId, { lock: true });
+  if (!jobs.length) return [];
+  const reference = now || (await client.query('SELECT now() AS now')).rows[0].now;
+  const lines = buildLines(await planetEmpireLevel(client, planetId));
+  const times = scheduleQueue(jobs, reference, { lines, isRunning: (job) => job.status === 'active' });
+  const referenceMs = new Date(reference).getTime();
+  for (const time of times) {
+    if (time.running) continue;
+    await client.query(
+      `UPDATE building_jobs SET status=$2, started_at=$3, completes_at=$4 WHERE id=$1`,
+      [time.id, time.startsAt.getTime() <= referenceMs ? 'active' : 'queued', time.startsAt, time.completesAt]
+    );
+  }
+  return constructionQueue(client, planetId);
+}
+
+/** Adds a building level to the planet's queue and pays for it now; the queue holds 3 jobs, 5 from Empire Level 10. */
 export async function startBuilding(userId, planetIdInput, buildingKey) {
   const planetId = uuidField(planetIdInput, 'planetId');
   const definition = BUILDINGS[buildingKey];
@@ -199,29 +359,79 @@ export async function startBuilding(userId, planetIdInput, buildingKey) {
     );
     if (!planetResult.rowCount) throw new HttpError(404, 'PLANET_NOT_FOUND', 'Planet not found.');
     const planet = (await settlePlanetEconomy(client, planetResult.rows[0])).planet;
-    const active = await client.query("SELECT id FROM building_jobs WHERE planet_id=$1 AND status='active'", [planetId]);
-    if (active.rowCount) throw new HttpError(409, 'BUILD_QUEUE_BUSY', 'This planet already has an active construction job.');
+    const queue = await constructionQueue(client, planetId, { lock: true });
+    const slots = queueSlots(await planetEmpireLevel(client, planetId));
+    if (queue.length >= slots) {
+      throw new HttpError(409, 'BUILD_QUEUE_FULL', `The construction queue holds ${slots} jobs. Wait for one to finish or cancel one.`, { slots });
+    }
     const buildingRows = await client.query('SELECT building_key,level FROM buildings WHERE planet_id=$1', [planetId]);
     const techRows = await client.query('SELECT technology_key,level FROM technologies WHERE empire_id=$1', [planet.empire_id]);
-    const levels = Object.fromEntries(buildingRows.rows.map((r) => [r.building_key, Number(r.level)]));
+    const levels = projectedLevels(Object.fromEntries(buildingRows.rows.map((r) => [r.building_key, Number(r.level)])), queue);
     const techs = Object.fromEntries(techRows.rows.map((r) => [r.technology_key, Number(r.level)]));
     assertRequirementLevels(definition.requirements, levels, techs);
     const currentLevel = levels[buildingKey] || 0;
     const targetLevel = currentLevel + 1;
-    const costs = buildingCost(definition.base, targetLevel);
+    // Plan item Y3: Patient Foundry, when switched on, trades a lower cost for a longer build.
+    const sideTech = await empireSideTechFactors(client, planet.empire_id);
+    const costs = scaleCost(buildingCost(definition.base, targetLevel), sideTech.buildingCost);
     if (!canAfford(planet, costs)) throw new HttpError(409, 'INSUFFICIENT_RESOURCES', 'Not enough resources.', { costs });
-    const reduction = Math.min(0.50, (techs.advanced_metallurgy || 0) * 0.01);
-    const seconds = buildingDuration(definition.baseSeconds, currentLevel, reduction);
+    const reduction = buildingTimeReduction(techs);
+    const artifacts = await equippedArtifactBonuses(client, planet.empire_id);
+    // Artifacts (plan item D3) shorten it; the first-ten-minutes guide (plan item C3) caps the one build it asks for.
+    const seconds = applyGuideCap(
+      Math.ceil(reduceByBonus(buildingDuration(definition.baseSeconds, currentLevel, reduction), artifacts.building_time) * sideTech.buildingTime),
+      await guideTimerCap(client, planet.empire_id, 'building', buildingKey)
+    );
     await client.query(
-      `UPDATE planets SET metal=metal-$2, crystal=crystal-$3, isotope=isotope-$4, data=data-$5 WHERE id=$1`,
-      [planetId, costs.metal || 0, costs.crystal || 0, costs.isotope || 0, costs.data || 0]
+      `UPDATE planets SET metal=metal-$2, nanite=nanite-$3, plasma=plasma-$4, data=data-$5 WHERE id=$1`,
+      [planetId, costs.metal || 0, costs.nanite || 0, costs.plasma || 0, costs.data || 0]
     );
-    const job = await client.query(
-      `INSERT INTO building_jobs(planet_id,building_key,target_level,costs,completes_at)
-       VALUES($1,$2,$3,$4,now()+($5 * interval '1 second')) RETURNING *`,
-      [planetId, buildingKey, targetLevel, JSON.stringify(costs), seconds]
+    const position = queue.reduce((max, job) => Math.max(max, Number(job.queue_position) || 0), 0) + 1;
+    const inserted = await client.query(
+      `INSERT INTO building_jobs(planet_id,building_key,target_level,costs,status,started_at,completes_at,duration_seconds,queue_position)
+       VALUES($1,$2,$3,$4,'queued',now(),now()+($5::integer * interval '1 second'),$5::integer,$6::integer) RETURNING id`,
+      [planetId, buildingKey, targetLevel, JSON.stringify(costs), seconds, position]
     );
-    return { job: job.rows[0], costs, durationSeconds: seconds };
+    // The scheduler decides when it starts: at once on a free build line, otherwise behind the jobs before it.
+    await rescheduleConstructionQueue(client, planetId);
+    const job = await client.query('SELECT * FROM building_jobs WHERE id=$1', [inserted.rows[0].id]);
+    return { job: job.rows[0], costs, durationSeconds: seconds, queueLength: queue.length + 1, slots };
+  });
+}
+
+/**
+ * Cancels a construction job and gives back everything it cost. Later jobs that depend on it (a higher level of
+ * the same building, or a building that needs it) are cancelled and refunded too. The refund must fit in storage.
+ */
+export async function cancelBuildingJob(userId, planetIdInput, jobIdInput) {
+  const planetId = uuidField(planetIdInput, 'planetId');
+  const jobId = uuidField(jobIdInput, 'jobId');
+  return withTransaction(async (client) => {
+    const planetResult = await client.query(
+      `SELECT p.* FROM planets p JOIN empires e ON e.id=p.empire_id
+        WHERE p.id=$1 AND e.user_id=$2 FOR UPDATE OF p`, [planetId, userId]
+    );
+    if (!planetResult.rowCount) throw new HttpError(404, 'PLANET_NOT_FOUND', 'Planet not found.');
+    const planet = (await settlePlanetEconomy(client, planetResult.rows[0])).planet;
+    const queue = await constructionQueue(client, planetId, { lock: true });
+    const buildingRows = await client.query('SELECT building_key,level FROM buildings WHERE planet_id=$1', [planetId]);
+    const techRows = await client.query('SELECT technology_key,level FROM technologies WHERE empire_id=$1', [planet.empire_id]);
+    const levels = Object.fromEntries(buildingRows.rows.map((r) => [r.building_key, Number(r.level)]));
+    const techs = Object.fromEntries(techRows.rows.map((r) => [r.technology_key, Number(r.level)]));
+    const plan = planQueueCancel(levels, techs, queue, jobId);
+    if (!plan) throw new HttpError(404, 'BUILD_JOB_NOT_FOUND', 'No active or queued construction job with this id on this planet.');
+    const refund = refundOf(plan.cancelled);
+    const applied = applyResourceGrant(planet, refund);
+    if (Object.values(applied.overflow).some((value) => value > 0)) {
+      throw new HttpError(409, 'REFUND_STORAGE_FULL', 'The refund does not fit in storage. Spend some resources or upgrade the Storage Sphere first.', { refund, overflow: applied.overflow });
+    }
+    await client.query(
+      'UPDATE planets SET metal=$2,nanite=$3,plasma=$4,data=$5 WHERE id=$1',
+      [planetId, applied.resources.metal, applied.resources.nanite, applied.resources.plasma, applied.resources.data]
+    );
+    await client.query("UPDATE building_jobs SET status='cancelled' WHERE id=ANY($1::uuid[])", [plan.cancelled.map((job) => job.id)]);
+    const remaining = await rescheduleConstructionQueue(client, planetId);
+    return { cancelled: plan.cancelled.map((job) => job.id), refund, queue: remaining };
   });
 }
 
@@ -250,12 +460,14 @@ export async function startResearch(userId, planetIdInput, technologyKey) {
     const targetLevel = currentLevel + 1;
     const costs = researchCost(definition.base, targetLevel);
     if (!canAfford(planet, costs)) throw new HttpError(409, 'INSUFFICIENT_RESOURCES', 'Not enough resources.', { costs });
-    const labLevel = levels.research_lab || 0;
-    let durationSeconds = Math.max(30, Math.ceil(definition.baseSeconds * Math.pow(1.4, currentLevel) / (1 + labLevel * 0.10)));
+    const labLevel = levels.codex || 0;
+    let durationSeconds = researchDuration(definition.baseSeconds, currentLevel, labLevel, techs);
     if (await hasPlanetMegaBonus(client, userId, planetId, 'research_array')) durationSeconds = applyMegaSpeedup(durationSeconds, 'research_array', 30);
+    durationSeconds = reduceByBonus(durationSeconds, (await equippedArtifactBonuses(client, empire.id)).research_time);
+    durationSeconds = applyGuideCap(durationSeconds, await guideTimerCap(client, empire.id, 'research'));
     await client.query(
-      `UPDATE planets SET metal=metal-$2, crystal=crystal-$3, isotope=isotope-$4, data=data-$5 WHERE id=$1`,
-      [planetId, costs.metal || 0, costs.crystal || 0, costs.isotope || 0, costs.data || 0]
+      `UPDATE planets SET metal=metal-$2, nanite=nanite-$3, plasma=plasma-$4, data=data-$5 WHERE id=$1`,
+      [planetId, costs.metal || 0, costs.nanite || 0, costs.plasma || 0, costs.data || 0]
     );
     const job = await client.query(
       `INSERT INTO research_jobs(empire_id,planet_id,technology_key,target_level,costs,completes_at)
@@ -278,18 +490,26 @@ export async function startShipJob(userId, planetIdInput, shipKey, quantity) {
     );
     if (!planetResult.rowCount) throw new HttpError(404, 'PLANET_NOT_FOUND', 'Planet not found.');
     const planet = (await settlePlanetEconomy(client, planetResult.rows[0])).planet;
-    const shipyard = await client.query("SELECT level FROM buildings WHERE planet_id=$1 AND building_key='shipyard'", [planetId]);
-    if (!shipyard.rowCount || Number(shipyard.rows[0].level) < 1) throw new HttpError(409, 'SHIPYARD_REQUIRED', 'Build a Shipyard first.');
+    const slipway = await client.query("SELECT level FROM buildings WHERE planet_id=$1 AND building_key='slipway'", [planetId]);
+    if (!slipway.rowCount || Number(slipway.rows[0].level) < 1) throw new HttpError(409, 'SLIPWAY_REQUIRED', 'Build a Slipway first.');
+    if (definition.requirements) {
+      const buildingRows = await client.query('SELECT building_key,level FROM buildings WHERE planet_id=$1', [planetId]);
+      assertRequirementLevels(definition.requirements, Object.fromEntries(buildingRows.rows.map((r) => [r.building_key, Number(r.level)])));
+    }
     const costs = Object.fromEntries(Object.entries(definition.costs).map(([key, value]) => [key, value * quantity]));
     if (!canAfford(planet, costs)) throw new HttpError(409, 'INSUFFICIENT_RESOURCES', 'Not enough resources.', { costs });
     const jobCount = await client.query("SELECT count(*)::int AS count FROM ship_jobs WHERE planet_id=$1 AND status='active'", [planetId]);
     const empire = await client.query('SELECT id FROM empires WHERE user_id=$1', [userId]);
-    if (jobCount.rows[0].count >= Math.max(1, Number(shipyard.rows[0].level))) throw new HttpError(409, 'SHIP_QUEUE_FULL', 'Shipyard production lanes are full.');
-    let durationSeconds = definition.buildSeconds * quantity;
+    if (jobCount.rows[0].count >= Math.max(1, Number(slipway.rows[0].level))) throw new HttpError(409, 'SHIP_QUEUE_FULL', 'Slipway production lanes are full.');
+    // A shipyard colony (plan item B4) builds faster.
+    // Drydock Doctrine (plan item B6) shortens it too.
+    const techs = await empireTechLevels(client, empire.rows[0].id);
+    let durationSeconds = Math.ceil(definition.buildSeconds * quantity * (COLONY_ROLES[planet.colony_role]?.shipBuildTime ?? 1)
+      * shipBuildTimeMultiplier(techs));
     if (await hasPlanetMegaBonus(client, userId, planetId, 'orbital_shipyard')) durationSeconds = applyMegaSpeedup(durationSeconds, 'orbital_shipyard', 30);
     await client.query(
-      `UPDATE planets SET metal=metal-$2, crystal=crystal-$3, isotope=isotope-$4 WHERE id=$1`,
-      [planetId, costs.metal || 0, costs.crystal || 0, costs.isotope || 0]
+      `UPDATE planets SET metal=metal-$2, nanite=nanite-$3, plasma=plasma-$4 WHERE id=$1`,
+      [planetId, costs.metal || 0, costs.nanite || 0, costs.plasma || 0]
     );
     const job = await client.query(
       `INSERT INTO ship_jobs(empire_id,planet_id,ship_key,quantity,costs,completes_at)
@@ -300,11 +520,11 @@ export async function startShipJob(userId, planetIdInput, shipKey, quantity) {
   });
 }
 
-export async function startExpedition(userId, planetIdInput, missionType, destinationCode, shipKey = 'scout', shipCount = 1) {
+export async function startExpedition(userId, planetIdInput, missionType, destinationCode, shipKey = 'spark', shipCount = 1) {
   const planetId = uuidField(planetIdInput, 'planetId');
   const mission = EXPEDITION_TYPES[missionType];
   if (!mission) throw new HttpError(400, 'INVALID_MISSION', 'Unknown expedition mission.');
-  if (!['scout', 'explorer'].includes(shipKey)) throw new HttpError(400, 'INVALID_EXPEDITION_SHIP', 'This ship cannot perform exploration missions.');
+  if (!['spark', 'wayfarer'].includes(shipKey)) throw new HttpError(400, 'INVALID_EXPEDITION_SHIP', 'This ship cannot perform exploration missions.');
   if (!Number.isInteger(shipCount) || shipCount < 1 || shipCount > 5) throw new HttpError(400, 'INVALID_SHIP_COUNT', 'Ship count must be 1–5.');
   const destination = String(destinationCode || '').trim();
   if (!/^[A-Z0-9-]{2,20}$/i.test(destination)) throw new HttpError(400, 'INVALID_DESTINATION', 'Destination code must be 2–20 letters, numbers or hyphens.');
@@ -317,12 +537,19 @@ export async function startExpedition(userId, planetIdInput, missionType, destin
     const settled = (await settlePlanetEconomy(client, planet.rows[0])).planet;
     const inv = await client.query('SELECT quantity FROM ship_inventory WHERE empire_id=$1 AND planet_id=$2 AND ship_key=$3 FOR UPDATE', [planet.rows[0].empire_id, planetId, shipKey]);
     if (!inv.rowCount || Number(inv.rows[0].quantity) < shipCount) throw new HttpError(409, 'INSUFFICIENT_SHIPS', 'Not enough exploration ships.');
-    const fuel = 40 * shipCount * (missionType === 'anomaly_research' ? 2 : 1);
-    if (Number(settled.isotope) < fuel) throw new HttpError(409, 'INSUFFICIENT_FUEL', 'Not enough isotope for this expedition.', { fuel });
+    const techs = await empireTechLevels(client, planet.rows[0].empire_id);
+    const artifacts = await equippedArtifactBonuses(client, planet.rows[0].empire_id);
+    // Plan item Y3: Ember Drive, when switched on, burns less plasma and flies longer.
+    const sideTech = await empireSideTechFactors(client, planet.rows[0].empire_id);
+    const fuel = Math.ceil(reduceByBonus(expeditionFuel(missionType, shipCount, techs), artifacts.expedition_fuel) * sideTech.expeditionFuel);
+    if (Number(settled.plasma) < fuel) throw new HttpError(409, 'INSUFFICIENT_FUEL', 'Not enough plasma for this expedition.', { fuel });
     await client.query('UPDATE ship_inventory SET quantity=quantity-$4,updated_at=now() WHERE empire_id=$1 AND planet_id=$2 AND ship_key=$3', [planet.rows[0].empire_id, planetId, shipKey, shipCount]);
-    await client.query('UPDATE planets SET isotope=isotope-$2 WHERE id=$1', [planetId, fuel]);
+    await client.query('UPDATE planets SET plasma=plasma-$2 WHERE id=$1', [planetId, fuel]);
     const seed = randomInt(1, 2_000_000_000);
-    const durationSeconds = mission.seconds * (shipKey === 'explorer' ? 0.9 : 1) * (shipCount > 1 ? 0.95 : 1);
+    const durationSeconds = applyGuideCap(
+      reduceByBonus(expeditionDuration(mission.seconds, shipKey, shipCount, techs), artifacts.expedition_time) * sideTech.expeditionTime,
+      await guideTimerCap(client, planet.rows[0].empire_id, 'expedition')
+    );
     const expedition = await client.query(
       `INSERT INTO expeditions(empire_id,planet_id,mission_type,destination_code,ship_key,ship_count,seed,completes_at)
        VALUES($1,$2,$3,$4,$5,$6,$7,now()+($8 * interval '1 second')) RETURNING *`,
@@ -336,13 +563,13 @@ const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{
 
 export async function listExpeditionRewardClaims(userId) {
   const result = await pool.query(
-    `SELECT id,expedition_id,preferred_planet_id,metal,crystal,isotope,data,created_at
+    `SELECT id,expedition_id,preferred_planet_id,metal,nanite,plasma,data,created_at
        FROM expedition_reward_claims WHERE user_id=$1 AND claimed_at IS NULL ORDER BY created_at`, [userId]
   );
   return result.rows;
 }
 
-const RESOURCE_CLAIM_TABLES = new Set(['expedition_reward_claims', 'npc_pve_reward_claims']);
+const RESOURCE_CLAIM_TABLES = new Set(['expedition_reward_claims', 'npc_pve_reward_claims', 'pirate_raid_reward_claims', 'trade_reward_claims']);
 
 /**
  * Move as much of a resource claim as fits into one of the player's planets; the rest stays claimable.
@@ -368,15 +595,15 @@ export async function claimResourceGrant(userId, claimId, planetId, { table, not
     const moved = Object.fromEntries(RESOURCE_KEYS.map((key) => [key, Number(claim[key]) - Number(applied.overflow[key])]));
     if (Object.values(moved).every((value) => value <= 0)) throw new HttpError(409, 'STORAGE_FULL', fullMessage);
     await client.query(
-      'UPDATE planets SET metal=$2,crystal=$3,isotope=$4,data=$5 WHERE id=$1',
-      [planet.id, applied.resources.metal, applied.resources.crystal, applied.resources.isotope, applied.resources.data]
+      'UPDATE planets SET metal=$2,nanite=$3,plasma=$4,data=$5 WHERE id=$1',
+      [planet.id, applied.resources.metal, applied.resources.nanite, applied.resources.plasma, applied.resources.data]
     );
     const remainingTotal = Object.values(applied.overflow).reduce((sum, value) => sum + Number(value), 0);
     await client.query(
-      `UPDATE ${table} SET preferred_planet_id=$2,metal=$3,crystal=$4,isotope=$5,data=$6,
+      `UPDATE ${table} SET preferred_planet_id=$2,metal=$3,nanite=$4,plasma=$5,data=$6,
               claimed_at=CASE WHEN $7=0 THEN now() ELSE NULL END
         WHERE id=$1`,
-      [claimId, planet.id, applied.overflow.metal, applied.overflow.crystal, applied.overflow.isotope, applied.overflow.data, remainingTotal]
+      [claimId, planet.id, applied.overflow.metal, applied.overflow.nanite, applied.overflow.plasma, applied.overflow.data, remainingTotal]
     );
     return { claimId, moved, remaining: applied.overflow, completed: remainingTotal === 0 };
   });

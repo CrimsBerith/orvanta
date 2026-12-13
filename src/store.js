@@ -1,7 +1,7 @@
 import { withTransaction, pool } from './db.js';
 import { STORE_PRODUCTS, TOPUP_PACKAGES } from './catalog.js';
 import { applyResourceGrant } from './economy.js';
-import { settlePlanetEconomy } from './game.js';
+import { rescheduleConstructionQueue, settlePlanetEconomy } from './game.js';
 import { config } from './config.js';
 import { HttpError } from './errors.js';
 import { uuidField } from './validation.js';
@@ -43,22 +43,24 @@ export async function purchaseStoreProduct(userId, input) {
       const planet = (await settlePlanetEconomy(client, planetResult.rows[0])).planet;
       const applied = applyResourceGrant(planet, effect);
       const overflowTotal = Object.values(applied.overflow).reduce((sum, value) => sum + value, 0);
-      if (overflowTotal > 0) throw new HttpError(409, 'STORAGE_CAPACITY', 'The resource package does not fit in this planet storage. Upgrade storage or choose another planet.', { overflow: applied.overflow });
+      if (overflowTotal > 0) throw new HttpError(409, 'STORAGE_CAPACITY', 'The resource package does not fit in this planet storage. Upgrade the Storage Sphere or choose another planet.', { overflow: applied.overflow });
       await client.query(
-        `UPDATE planets SET metal=$2,crystal=$3,isotope=$4,data=$5 WHERE id=$1`,
-        [planetId, applied.resources.metal, applied.resources.crystal, applied.resources.isotope, applied.resources.data]
+        `UPDATE planets SET metal=$2,nanite=$3,plasma=$4,data=$5 WHERE id=$1`,
+        [planetId, applied.resources.metal, applied.resources.nanite, applied.resources.plasma, applied.resources.data]
       );
       result = { ...result, planetId, granted: effect };
     } else if (effect.type === 'build_reduction') {
       const job = await client.query(
         `SELECT bj.id,bj.completes_at FROM building_jobs bj JOIN planets p ON p.id=bj.planet_id JOIN empires e ON e.id=p.empire_id
-          WHERE p.id=$1 AND e.user_id=$2 AND bj.status='active' FOR UPDATE OF bj`, [planetId, userId]
+          WHERE p.id=$1 AND e.user_id=$2 AND bj.status='active' ORDER BY bj.completes_at LIMIT 1 FOR UPDATE OF bj`, [planetId, userId]
       );
       if (!job.rowCount) throw new HttpError(409, 'NO_ACTIVE_BUILD', 'There is no active construction job on this planet.');
       const updated = await client.query(
         `UPDATE building_jobs SET completes_at=GREATEST(now(),completes_at-($2 * interval '1 second')) WHERE id=$1 RETURNING completes_at`,
         [job.rows[0].id, effect.seconds]
       );
+      // Jobs queued behind it move up with it.
+      await rescheduleConstructionQueue(client, planetId);
       result = { ...result, jobId: job.rows[0].id, completesAt: updated.rows[0].completes_at };
     } else if (effect.type === 'research_reduction') {
       const job = await client.query(

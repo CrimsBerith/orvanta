@@ -22,7 +22,7 @@ test('each starter NPC sends a practical welcome message', () => {
   const neighbor = welcomeTransmission('industrialist', 'Asterion Compact', 'My Empire');
   const merchant = welcomeTransmission('trader', 'Helion Exchange', 'My Empire');
   const explorer = welcomeTransmission('explorer', 'Veyra Survey Union', 'My Empire');
-  assert.match(neighbor.body, /metal and crystal/i);
+  assert.match(neighbor.body, /metal and nanite/i);
   assert.match(merchant.body, /fixed prices/i);
   assert.match(explorer.body, /resource survey/i);
   for (const message of [neighbor, merchant, explorer]) {

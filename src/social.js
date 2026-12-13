@@ -5,6 +5,7 @@ import {
   normalizeAllianceTag, validateIdempotencyKey, validateProfileInput, validateResource
 } from './social-utils.js';
 import { settlePlanetEconomy } from './game.js';
+import { merchantListingBonus } from './trade.js';
 import { uuidField } from './validation.js';
 
 const MAX_ALLIANCE_MEMBERS = 30;
@@ -435,6 +436,7 @@ export async function leaveAlliance(userId) {
     const { alliance_id: allianceId, role } = membership.rows[0];
     const alliance = await client.query('SELECT founder_user_id FROM alliances WHERE id=$1 FOR UPDATE', [allianceId]);
     await client.query('DELETE FROM alliance_members WHERE alliance_id=$1 AND user_id=$2', [allianceId, userId]);
+    await client.query('DELETE FROM alliance_duties WHERE user_id=$1', [userId]);
     if (role === 'founder' || alliance.rows[0]?.founder_user_id === userId) {
       const successor = await client.query(
         `SELECT user_id FROM alliance_members WHERE alliance_id=$1
@@ -481,7 +483,9 @@ export async function createPlayerTradeOffer(userId, input, idempotencyHeader) {
     const open = await client.query(
       "SELECT count(*)::int AS count FROM player_trade_offers WHERE seller_user_id=$1 AND status='open' AND expires_at>now()", [userId]
     );
-    if (open.rows[0].count >= MAX_OPEN_TRADE_OFFERS) throw new HttpError(409, 'TRADE_OFFER_LIMIT', `You can have at most ${MAX_OPEN_TRADE_OFFERS} open trade offers.`, { limit: MAX_OPEN_TRADE_OFFERS });
+    // Plan item Y1: a Guild Factor or higher lists more offers.
+    const offerLimit = MAX_OPEN_TRADE_OFFERS + await merchantListingBonus(client, userId);
+    if (open.rows[0].count >= offerLimit) throw new HttpError(409, 'TRADE_OFFER_LIMIT', `You can have at most ${offerLimit} open trade offers.`, { limit: offerLimit });
     const planetResult = await client.query(
       `SELECT p.*,e.id AS owner_empire_id FROM planets p JOIN empires e ON e.id=p.empire_id
         WHERE p.id=$1 AND e.user_id=$2 AND e.owner_type='player' FOR UPDATE OF p`, [planetId, userId]
@@ -662,13 +666,23 @@ export async function getRankings(category = 'empire', limit = 50) {
     research: 'research_levels DESC,score DESC', industry: 'building_levels DESC,score DESC'
   }[safeCategory];
   const result = await pool.query(
-    `WITH player_stats AS (
+    `WITH colony_counts AS (
+       SELECT empire_id, count(*)::int AS colony_count FROM planets GROUP BY empire_id
+     ), building_sums AS (
+       SELECT p.empire_id, sum(b.level)::int AS building_levels
+         FROM buildings b JOIN planets p ON p.id=b.planet_id GROUP BY p.empire_id
+     ), research_sums AS (
+       SELECT empire_id, sum(level)::int AS research_levels FROM technologies GROUP BY empire_id
+     ), player_stats AS (
        SELECT e.id,e.name,e.prestige_points,u.username,pf.display_name,pf.avatar_key,
-              (SELECT count(*)::int FROM planets p WHERE p.empire_id=e.id) AS colony_count,
-              (SELECT COALESCE(sum(b.level),0)::int FROM buildings b JOIN planets p ON p.id=b.planet_id WHERE p.empire_id=e.id) AS building_levels,
-              (SELECT COALESCE(sum(t.level),0)::int FROM technologies t WHERE t.empire_id=e.id) AS research_levels
+              COALESCE(cc.colony_count,0) AS colony_count,
+              COALESCE(bs.building_levels,0) AS building_levels,
+              COALESCE(rs.research_levels,0) AS research_levels
          FROM empires e JOIN users u ON u.id=e.user_id
          LEFT JOIN player_profiles pf ON pf.user_id=u.id
+         LEFT JOIN colony_counts cc ON cc.empire_id=e.id
+         LEFT JOIN building_sums bs ON bs.empire_id=e.id
+         LEFT JOIN research_sums rs ON rs.empire_id=e.id
         WHERE e.owner_type='player' AND e.public_visibility=TRUE AND COALESCE(pf.is_public,TRUE)=TRUE
      ), scored AS (
        SELECT *, (prestige_points + colony_count*250 + building_levels*20 + research_levels*50)::bigint AS score FROM player_stats

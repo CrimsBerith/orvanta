@@ -1,6 +1,7 @@
 // Static and unit checks for the phase 0 hygiene fixes: one version source, readiness that follows the
 // newest migration, atomic migrations, compose migration step and the small review fixes.
 import test from 'node:test';
+import { clientFiles } from './helpers/client-source.js';
 import assert from 'node:assert/strict';
 import { readFile, readdir } from 'node:fs/promises';
 import { VERSION } from '../src/version.js';
@@ -11,7 +12,7 @@ const read = (path) => readFile(new URL(`../${path}`, import.meta.url), 'utf8');
 test('the release version comes from package.json only', async () => {
   const pkg = JSON.parse(await read('package.json'));
   assert.equal(VERSION, pkg.version);
-  for (const file of ['src/server.js', 'src/db.js', 'src/worker-runner.js', 'public/index.html']) {
+  for (const file of ['src/server.js', 'src/db.js', 'src/worker-runner.js', ...(await clientFiles())]) {
     assert.doesNotMatch(await read(file), /\d+\.\d+\.\d+-rc\.\d+/, `${file} must not hard-code a release version`);
   }
   assert.match(await read('src/server.js'), /replaceAll\('__ORVANTA_VERSION__', VERSION\)/);
@@ -49,6 +50,8 @@ test('compose migrates before the API and worker start, and containers run node 
 test('small review fixes stay in place', async () => {
   assert.doesNotMatch(await read('src/galaxy.js'), /new Error\(/);
   assert.doesNotMatch(await read('src/npc-contracts.js'), /function relationStatus/);
-  assert.match(await read('src/npc-contracts.js'), /import \{ relationStatus \} from '\.\/npc-policy\.js'/);
+  // Plan item D2: relation writes moved to src/npc-reputation-db.js, which still takes the shared rule.
+  assert.match(await read('src/npc-reputation-db.js'), /import \{ relationStatus \} from '\.\/npc-policy\.js'/);
+  assert.doesNotMatch(await read('src/npc-reputation-db.js'), /function relationStatus/);
   assert.doesNotMatch(await read('src/social.js'), /ensureNotBlocked/);
 });

@@ -94,7 +94,7 @@ test('spending, grants and level changes settle the planet economy first', async
     const body = game.slice(start, game.indexOf('\nexport async function', start + 10));
     const settleAt = body.indexOf('settlePlanetEconomy(client');
     assert.ok(settleAt > 0, `${fn} settles the planet`);
-    const firstCheck = Math.min(...['canAfford(', 'settled.isotope'].map((needle) => body.indexOf(needle)).filter((i) => i >= 0));
+    const firstCheck = Math.min(...['canAfford(', 'settled.plasma'].map((needle) => body.indexOf(needle)).filter((i) => i >= 0));
     assert.ok(settleAt < firstCheck, `${fn} settles before checking affordability`);
   }
   const worker = await source('worker.js');

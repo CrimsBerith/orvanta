@@ -20,7 +20,11 @@
     "test:staging": "node scripts/staging-smoke.mjs",
     "test:load": "node scripts/staging-load.mjs",
     "test:backup-restore": "bash scripts/backup-restore-drill.sh",
-    "test:e2e": "node scripts/browser-e2e.mjs"
+    "test:e2e": "node scripts/browser-e2e.mjs",
+    "sim:economy": "node scripts/economy-sim.mjs",
+    "sim:combat": "node scripts/combat-sim.mjs",
+    "sim:gate": "node scripts/sim-gate.mjs",
+    "metrics": "node scripts/metrics-report.mjs"
   },
   "dependencies": {
     "pg": "^8.13.1"

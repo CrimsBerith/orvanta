@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { clientSource } from './helpers/client-source.js';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 
@@ -7,7 +8,7 @@ const server = await readFile(new URL('../src/server.js', import.meta.url), 'utf
 const worker = await readFile(new URL('../src/worker.js', import.meta.url), 'utf8');
 const combat = await readFile(new URL('../src/combat.js', import.meta.url), 'utf8');
 const allianceDefense = await readFile(new URL('../src/alliance-defense.js', import.meta.url), 'utf8');
-const html = await readFile(new URL('../public/index.html', import.meta.url), 'utf8');
+const html = await clientSource();
 const docs = await readFile(new URL('../docs/API.md', import.meta.url), 'utf8');
 
 test('migration creates defense, persistent wreckage, salvage escrow and allied support tables', () => {
@@ -42,7 +43,7 @@ test('combat combines local planetary defenses and current allied support fleets
   assert.match(combat, /alliance_defense_deployments/);
   assert.match(combat, /splitSurvivorsAcrossSources/);
   assert.match(combat, /createWreckageField/);
-  assert.match(combat, /d\.host_empire_id=e\.id AND d\.status='active'/);
+  assert.match(combat, /empire_power_score\(/);
 });
 
 test('support fleets are automatically recalled if either ally leaves the alliance', () => {
@@ -65,9 +66,10 @@ test('API documentation describes wreckage, defense and support behavior', () =>
 });
 
 test('allied support contributes to host power only while both players remain alliance members', async () => {
-  const combatSource = await readFile(new URL('../src/combat.js', import.meta.url), 'utf8');
-  const hostPowerClauses = [...combatSource.matchAll(/WHERE d\.host_empire_id=e\.id AND d\.status='active'[\s\S]{0,500}?\),0\)/g)].map((match) => match[0]);
-  assert.equal(hostPowerClauses.length, 3, 'target listing, attacker score and server-side power score should account for support');
+  // Plan item F3: target listing, attacker score and battle checks all call the one empire_power_score function.
+  const scoreSource = await readFile(new URL('../migrations/034_power_score.sql', import.meta.url), 'utf8');
+  const hostPowerClauses = [...scoreSource.matchAll(/WHERE d\.host_empire_id=e\.id AND d\.status='active'[\s\S]{0,500}?\),0\)/g)].map((match) => match[0]);
+  assert.equal(hostPowerClauses.length, 1, 'the shared power score accounts for support once');
   for (const clause of hostPowerClauses) {
     assert.match(clause, /alliance_members hm/);
     assert.match(clause, /alliance_members dm/);

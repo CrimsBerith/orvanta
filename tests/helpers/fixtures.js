@@ -27,10 +27,10 @@ export async function createPlayer(pool, { prefix = 'p', planetType = 'terran' }
 }
 
 /** Set a planet's stock and stop production from accruing during the test. */
-export async function setResources(pool, planetId, { metal = 0, crystal = 0, isotope = 0, data = 0 } = {}) {
+export async function setResources(pool, planetId, { metal = 0, nanite = 0, plasma = 0, data = 0 } = {}) {
   await pool.query(
-    `UPDATE planets SET metal=$2,crystal=$3,isotope=$4,data=$5,production_remainders='{}'::jsonb,last_economy_at=now() WHERE id=$1`,
-    [planetId, metal, crystal, isotope, data]
+    `UPDATE planets SET metal=$2,nanite=$3,plasma=$4,data=$5,production_remainders='{}'::jsonb,last_economy_at=now() WHERE id=$1`,
+    [planetId, metal, nanite, plasma, data]
   );
 }
 

@@ -66,13 +66,13 @@ if (!database) {
     const player = await createPlayer(pool, { prefix: 'expclaim' });
     const planet = await planetRow(pool, player.planetId);
     await pool.query(
-      `UPDATE planets SET metal=metal_capacity,crystal=crystal_capacity,isotope=isotope_capacity,data=data_capacity,
+      `UPDATE planets SET metal=metal_capacity,nanite=nanite_capacity,plasma=plasma_capacity,data=data_capacity,
          last_economy_at=now() WHERE id=$1`, [player.planetId]
     );
     // Every resource_survey outcome grants something, so a full store always overflows.
     const expedition = await pool.query(
       `INSERT INTO expeditions(empire_id,planet_id,mission_type,destination_code,ship_key,ship_count,seed,status,completes_at)
-       VALUES($1,$2,'resource_survey','SECTOR-07','scout',1,7,'active',now()-interval '1 second') RETURNING id`,
+       VALUES($1,$2,'resource_survey','SECTOR-07','spark',1,7,'active',now()-interval '1 second') RETURNING id`,
       [player.empireId, player.planetId]
     );
     await runWorkerCycle('npc-econ-worker', { logger: quietLogger });
@@ -82,7 +82,7 @@ if (!database) {
     const claims = await listExpeditionRewardClaims(player.userId);
     assert.equal(claims.length, 1);
     assert.equal(claims[0].id, resolved.outcome.rewardClaimId);
-    const claimedTotal = ['metal', 'crystal', 'isotope', 'data'].reduce((sum, key) => sum + Number(claims[0][key]), 0);
+    const claimedTotal = ['metal', 'nanite', 'plasma', 'data'].reduce((sum, key) => sum + Number(claims[0][key]), 0);
     assert.equal(claimedTotal, resolved.outcome.overflowTotal, 'nothing is lost between the outcome and the claim');
 
     await assert.rejects(claimExpeditionReward(player.userId, claims[0].id, player.planetId), { code: 'STORAGE_FULL' });
@@ -90,7 +90,7 @@ if (!database) {
     const result = await claimExpeditionReward(player.userId, claims[0].id, player.planetId);
     assert.equal(result.completed, true);
     const after = await planetRow(pool, player.planetId);
-    const collected = ['metal', 'crystal', 'isotope', 'data'].reduce((sum, key) => sum + Number(after[key]), 0);
+    const collected = ['metal', 'nanite', 'plasma', 'data'].reduce((sum, key) => sum + Number(after[key]), 0);
     assert.ok(collected >= claimedTotal);
     assert.equal((await listExpeditionRewardClaims(player.userId)).length, 0);
     assert.equal(Number(planet.metal_capacity) > 0, true);
@@ -101,7 +101,7 @@ if (!database) {
     const thief = await createPlayer(pool, { prefix: 'expthief' });
     const expedition = await pool.query(
       `INSERT INTO expeditions(empire_id,planet_id,mission_type,destination_code,ship_key,ship_count,seed,status,completes_at)
-       VALUES($1,$2,'resource_survey','SECTOR-07','scout',1,3,'completed',now()) RETURNING id`,
+       VALUES($1,$2,'resource_survey','SECTOR-07','spark',1,3,'completed',now()) RETURNING id`,
       [owner.empireId, owner.planetId]
     );
     const claim = await pool.query(
@@ -122,8 +122,8 @@ if (!database) {
     await pool.query(
       `INSERT INTO npc_pve_missions(owner_user_id,owner_empire_id,npc_empire_id,npc_handle,origin_planet_id,contract_key,contract_title,
          mission_type,ship_manifest,enemy_manifest,reward_manifest,distance,flight_seconds,seed,completes_at,idempotency_key,request_hash)
-       VALUES($1,$2,$3,'asterion_compact',$4,'asterion_pirate_checkpoint','Pirate Checkpoint','combat','{"fighter":2}'::jsonb,
-         '{"scout":2,"fighter":1}'::jsonb,'{"metal":620}'::jsonb,10,60,5,now()-interval '1 second',$5,repeat('d',64))`,
+       VALUES($1,$2,$3,'asterion_compact',$4,'asterion_pirate_checkpoint','Pirate Checkpoint','combat','{"lance":2}'::jsonb,
+         '{"spark":2,"lance":1}'::jsonb,'{"metal":620}'::jsonb,10,60,5,now()-interval '1 second',$5,repeat('d',64))`,
       [player.userId, player.empireId, npc.rows[0].id, player.planetId, idemKey('pve')]
     );
     await withTransaction((client) => processDueNpcPveMissions(client));
@@ -142,12 +142,12 @@ if (!database) {
     const mission = await pool.query(
       `INSERT INTO npc_pve_missions(owner_user_id,owner_empire_id,npc_empire_id,npc_handle,origin_planet_id,contract_key,contract_title,
          mission_type,ship_manifest,distance,flight_seconds,seed,status,completes_at,idempotency_key,request_hash)
-       VALUES($1,$2,$3,'helion_exchange',$4,'helion_lost_cargo','Lost Cargo Recovery','recovery','{"scout":1}'::jsonb,1,60,1,
+       VALUES($1,$2,$3,'helion_exchange',$4,'helion_lost_cargo','Lost Cargo Recovery','recovery','{"spark":1}'::jsonb,1,60,1,
          'completed',now(),$5,repeat('e',64)) RETURNING id`,
       [player.userId, player.empireId, npc.rows[0].id, player.planetId, idemKey('pve')]
     );
     const claim = await pool.query(
-      'INSERT INTO npc_pve_reward_claims(mission_id,user_id,preferred_planet_id,metal,crystal) VALUES($1,$2,$3,120,80) RETURNING id',
+      'INSERT INTO npc_pve_reward_claims(mission_id,user_id,preferred_planet_id,metal,nanite) VALUES($1,$2,$3,120,80) RETURNING id',
       [mission.rows[0].id, player.userId, player.planetId]
     );
     await setResources(pool, player.planetId, {});
@@ -155,7 +155,7 @@ if (!database) {
     assert.equal(result.completed, true);
     assert.equal((await listNpcRewardClaims(player.userId)).length, 0);
     const planet = await planetRow(pool, player.planetId);
-    assert.ok(Number(planet.metal) >= 120 && Number(planet.crystal) >= 80);
+    assert.ok(Number(planet.metal) >= 120 && Number(planet.nanite) >= 80);
     // The same rule now holds on every claim table: only an open claim must hold something.
     const checks = await pool.query(
       `SELECT conrelid::regclass::text AS tbl,pg_get_constraintdef(oid) AS def FROM pg_constraint

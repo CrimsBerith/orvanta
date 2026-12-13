@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { pool, withTransaction } from './db.js';
 import { HttpError } from './errors.js';
+import { inPeace } from './peace-mode.js';
 import { applyMegaSpeedup, hasSectorMegaBonus } from './mega-bonuses.js';
 import { settlePlanetEconomy } from './game.js';
 import { COMBAT_SHIPS, calculateFleetTravel, validateFleetManifest } from './combat-engine.js';
@@ -36,9 +37,11 @@ function normalizeResources(input) {
   return result;
 }
 
-async function getUserEmpire(client, userId) {
-  const result = await client.query("SELECT id FROM empires WHERE user_id=$1 AND owner_type='player' FOR NO KEY UPDATE", [userId]);
+async function getUserEmpire(client, userId, { refusePeace = false } = {}) {
+  const result = await client.query("SELECT id,peace_since FROM empires WHERE user_id=$1 AND owner_type='player' FOR NO KEY UPDATE", [userId]);
   if (!result.rowCount) throw new HttpError(409, 'EMPIRE_REQUIRED', 'Create your empire first.');
+  // Peace mode keeps an empire out of the sector war (plan item E6).
+  if (refusePeace && inPeace(result.rows[0].peace_since)) throw new HttpError(409, 'PEACE_MODE', 'Sector operations are closed in peace mode. Leave peace mode to join them.');
   return result.rows[0].id;
 }
 
@@ -50,7 +53,9 @@ async function getActiveSeason(client) {
 async function addSeasonScores(client, { userId, allianceId, personalPoints, alliancePoints }) {
   const season = await getActiveSeason(client);
   if (!season) return;
-  if (personalPoints > 0) {
+  // An empire in peace mode earns no personal season war points (plan item E6).
+  const peaceful = await client.query("SELECT 1 FROM empires WHERE user_id=$1 AND owner_type='player' AND peace_since IS NOT NULL", [userId]);
+  if (personalPoints > 0 && !peaceful.rowCount) {
     await client.query(
       `INSERT INTO season_player_scores(season_id,user_id,score) VALUES($1,$2,$3)
        ON CONFLICT(season_id,user_id) DO UPDATE SET score=season_player_scores.score+EXCLUDED.score,updated_at=now()`,
@@ -173,17 +178,17 @@ export async function startSectorOperation(userId, input, idempotencyHeader) {
   if (!['patrol', 'survey'].includes(operationType)) throw new HttpError(400, 'INVALID_OPERATION', 'Operation must be patrol or survey.');
   const key = assertIdempotency(idempotencyHeader);
   const validated = validateFleetManifest(input?.ships);
-  if (operationType === 'patrol' && !((validated.manifest.fighter || 0) + (validated.manifest.frigate || 0) + (validated.manifest.interceptor || 0))) {
-    throw new HttpError(400, 'PATROL_FLEET_REQUIRED', 'A patrol requires at least one Fighter, Frigate or Interceptor.');
+  if (operationType === 'patrol' && !((validated.manifest.lance || 0) + (validated.manifest.bastion || 0) + (validated.manifest.falcon || 0))) {
+    throw new HttpError(400, 'PATROL_FLEET_REQUIRED', 'A patrol requires at least one Lance, Bastion or Falcon.');
   }
-  if (operationType === 'survey' && !((validated.manifest.explorer || 0) + (validated.manifest.scout || 0))) {
-    throw new HttpError(400, 'SURVEY_SHIP_REQUIRED', 'A survey requires at least one Scout or Explorer.');
+  if (operationType === 'survey' && !((validated.manifest.wayfarer || 0) + (validated.manifest.spark || 0))) {
+    throw new HttpError(400, 'SURVEY_SHIP_REQUIRED', 'A survey requires at least one Spark or Wayfarer.');
   }
   const manifest = Object.fromEntries(Object.entries(validated.manifest).sort(([a],[b]) => a.localeCompare(b)));
   const requestHash = hashRequest(originPlanetId, sectorKey, operationType, manifest);
 
   return withTransaction(async (client) => {
-    const empireId = await getUserEmpire(client, userId);
+    const empireId = await getUserEmpire(client, userId, { refusePeace: true });
     const replay = await client.query('SELECT * FROM sector_operations WHERE owner_user_id=$1 AND idempotency_key=$2', [userId, key]);
     if (replay.rowCount) {
       if (replay.rows[0].request_hash !== requestHash) throw new HttpError(409, 'IDEMPOTENCY_CONFLICT', 'This key was already used for a different sector operation.');
@@ -216,13 +221,13 @@ export async function startSectorOperation(userId, input, idempotencyHeader) {
     let flightSeconds = travel.flightSeconds;
     if (await hasSectorMegaBonus(client, sectorKey, allianceId, 'galactic_gate')) flightSeconds = applyMegaSpeedup(flightSeconds, 'galactic_gate', 60);
     const fuelCost = travel.fuelCost * 2;
-    if (Number(planet.isotope) < fuelCost) throw new HttpError(409, 'INSUFFICIENT_FUEL', 'Not enough isotope for the round trip.', { fuelCost });
+    if (Number(planet.plasma) < fuelCost) throw new HttpError(409, 'INSUFFICIENT_FUEL', 'Not enough plasma for the round trip.', { fuelCost });
     const operationSeconds = operationType === 'patrol' ? 300 : 420;
     const durationSeconds = flightSeconds * 2 + operationSeconds;
     for (const [shipKey, quantity] of Object.entries(manifest)) {
       await client.query('UPDATE ship_inventory SET quantity=quantity-$4,updated_at=now() WHERE empire_id=$1 AND planet_id=$2 AND ship_key=$3', [empireId, originPlanetId, shipKey, quantity]);
     }
-    await client.query('UPDATE planets SET isotope=isotope-$2 WHERE id=$1', [originPlanetId, fuelCost]);
+    await client.query('UPDATE planets SET plasma=plasma-$2 WHERE id=$1', [originPlanetId, fuelCost]);
     const created = await client.query(
       `INSERT INTO sector_operations(owner_user_id,owner_empire_id,alliance_id,origin_planet_id,sector_key,operation_type,
           ship_manifest,fuel_cost,distance,flight_seconds,completes_at,idempotency_key,request_hash)
@@ -305,15 +310,17 @@ export async function listMegaProjects(userId, sectorKey = null) {
   const result = await pool.query(
     `SELECT mp.*,sd.display_name AS sector_name,a.name AS alliance_name,a.tag AS alliance_tag,
             u.username AS creator_username,
-            (SELECT count(*)::int FROM mega_project_contributions mc WHERE mc.project_id=mp.id) AS contribution_count
+            (SELECT count(*)::int FROM mega_project_contributions mc WHERE mc.project_id=mp.id) AS contribution_count,
+            (sc.controller_alliance_id IS NOT NULL AND sc.controller_alliance_id=mp.alliance_id) AS sector_held
        FROM mega_projects mp JOIN sector_definitions sd ON sd.sector_key=mp.sector_key
+       LEFT JOIN sector_control sc ON sc.sector_key=mp.sector_key
        JOIN alliances a ON a.id=mp.alliance_id JOIN users u ON u.id=mp.created_by
       WHERE ($1::text IS NULL OR mp.sector_key=$1)
       ORDER BY CASE mp.status WHEN 'building' THEN 0 WHEN 'funding' THEN 1 ELSE 2 END,mp.created_at DESC LIMIT 100`, [sectorKey]
   );
   const membership = await pool.query('SELECT alliance_id,role FROM alliance_members WHERE user_id=$1', [userId]);
   const mine = membership.rows[0] || null;
-  return { projects: result.rows.map((project) => ({ ...project, isMyAlliance: mine?.alliance_id === project.alliance_id, canContribute: mine?.alliance_id === project.alliance_id && project.status === 'funding' })) };
+  return { projects: result.rows.map((project) => ({ ...project, isMyAlliance: mine?.alliance_id === project.alliance_id, canContribute: mine?.alliance_id === project.alliance_id && project.status === 'funding' && project.sector_held })) };
 }
 
 export async function createMegaProject(userId, input) {
@@ -332,7 +339,7 @@ export async function createMegaProject(userId, input) {
     if (existing.rowCount) throw new HttpError(409, 'PROJECT_ALREADY_EXISTS', 'This megastructure project already exists in the sector.');
     const created = await client.query(
       `INSERT INTO mega_projects(sector_key,alliance_id,project_type,requirements,funded,build_seconds,created_by)
-       VALUES($1,$2,$3,$4::jsonb,'{"metal":0,"crystal":0,"isotope":0,"data":0}'::jsonb,$5,$6) RETURNING *`,
+       VALUES($1,$2,$3,$4::jsonb,'{"metal":0,"nanite":0,"plasma":0,"data":0}'::jsonb,$5,$6) RETURNING *`,
       [sectorKey, allianceId, projectType, JSON.stringify(definition.requirements), definition.buildSeconds, userId]
     );
     await client.query(
@@ -363,6 +370,12 @@ export async function contributeToMegaProject(userId, projectId, input, idempote
     if (project.status !== 'funding') throw new HttpError(409, 'PROJECT_NOT_FUNDING', 'This project is no longer accepting contributions.');
     const membership = await client.query('SELECT alliance_id FROM alliance_members WHERE user_id=$1', [userId]);
     if (!membership.rowCount || membership.rows[0].alliance_id !== project.alliance_id) throw new HttpError(403, 'PROJECT_ALLIANCE_REQUIRED', 'Only members of the project alliance may contribute.');
+    // A project keeps its funding when the sector falls, but new contributions need the sector back.
+    // FOR SHARE holds off a capture that would change the controller while this contribution commits.
+    const control = await client.query('SELECT controller_alliance_id FROM sector_control WHERE sector_key=$1 FOR SHARE', [project.sector_key]);
+    if (!control.rowCount || control.rows[0].controller_alliance_id !== project.alliance_id) {
+      throw new HttpError(409, 'SECTOR_CONTROL_LOST', 'Your alliance no longer controls this sector, so the project cannot take contributions until the sector is retaken.');
+    }
     const planetResult = await client.query(
       `SELECT p.* FROM planets p JOIN empires e ON e.id=p.empire_id WHERE p.id=$1 AND e.user_id=$2 FOR UPDATE OF p`, [planetId,userId]
     );
@@ -382,13 +395,13 @@ export async function contributeToMegaProject(userId, projectId, input, idempote
        WHERE id=$1 RETURNING *`, [projectId,JSON.stringify(funded),ready]
     );
     await client.query(
-      `UPDATE planets SET metal=metal-$2,crystal=crystal-$3,isotope=isotope-$4,data=data-$5 WHERE id=$1`,
-      [planetId,capped.resources.metal,capped.resources.crystal,capped.resources.isotope,capped.resources.data]
+      `UPDATE planets SET metal=metal-$2,nanite=nanite-$3,plasma=plasma-$4,data=data-$5 WHERE id=$1`,
+      [planetId,capped.resources.metal,capped.resources.nanite,capped.resources.plasma,capped.resources.data]
     );
     const season = await getActiveSeason(client);
     const priorContribution = season ? await client.query(
-      `SELECT COALESCE(sum((resources->>'metal')::bigint + (resources->>'crystal')::bigint +
-                           (resources->>'isotope')::bigint + (resources->>'data')::bigint),0)::bigint AS total
+      `SELECT COALESCE(sum((resources->>'metal')::bigint + (resources->>'nanite')::bigint +
+                           (resources->>'plasma')::bigint + (resources->>'data')::bigint),0)::bigint AS total
          FROM mega_project_contributions WHERE user_id=$1 AND created_at >= $2`, [userId, season.starts_at]
     ) : { rows: [{ total: 0 }] };
     const previousTotal = Number(priorContribution.rows[0].total || 0);
@@ -484,7 +497,7 @@ export async function getSeasonLeaderboard(userId, category = 'players', limit =
               row_number() OVER (ORDER BY s.score DESC,s.updated_at ASC) AS rank
          FROM season_player_scores s JOIN users u ON u.id=s.user_id
          LEFT JOIN player_profiles pp ON pp.user_id=u.id LEFT JOIN empires e ON e.user_id=u.id AND e.owner_type='player'
-        WHERE s.season_id=$1 AND u.status='active' ORDER BY s.score DESC,s.updated_at ASC LIMIT $2`, [season.id,safeLimit]
+        WHERE s.season_id=$1 AND u.status='active' AND e.peace_since IS NULL ORDER BY s.score DESC,s.updated_at ASC LIMIT $2`, [season.id,safeLimit]
     );
     return { season, category, entries: result.rows.map((row)=>({...row,isMe:row.user_id===userId})) };
   }

@@ -1,7 +1,7 @@
 import { createHash, randomInt } from 'node:crypto';
 import { pool, withTransaction } from './db.js';
 import { HttpError } from './errors.js';
-import { applyResourceGrant } from './economy.js';
+import { applyResourceGrant, RESOURCE_CAPACITY_KEYS } from './economy.js';
 import { settlePlanetEconomy } from './game.js';
 import {
   calculateBattleCargo, calculateFleetTravel, calculatePvpEligibility,
@@ -12,12 +12,16 @@ import { calculateWreckageFromLosses } from './wreckage-engine.js';
 import { createWreckageField } from './wreckage.js';
 import { withoutSecretFields } from './public-rows.js';
 import { withSavepoint } from './savepoint.js';
+import { recordGameEvent } from './game-events.js';
+import { attackFleetSlots } from './empire-level.js';
+import { awardBattleXp } from './empire-progress.js';
+import { defeatLine, defeatSummary, splitDefenderShare } from './battle-aftermath.js';
+import { inPeace } from './peace-mode.js';
+import { dailyIncomingLimit, hasOutgrownProtection, isProtected, plunderRate, protectionPhase } from './protection.js';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const RESOURCE_KEYS = ['metal', 'crystal', 'isotope', 'data'];
+const RESOURCE_KEYS = ['metal', 'nanite', 'plasma', 'data'];
 const ATTACK_PAIR_COOLDOWN_MINUTES = 30;
-const DEFENDER_DAILY_ATTACK_LIMIT = 12;
-const MAX_ACTIVE_ATTACK_FLEETS = 5;
 
 function validateId(value, name) {
   if (typeof value !== 'string' || !UUID_RE.test(value)) throw new HttpError(400, 'INVALID_FIELD', `${name} is invalid.`);
@@ -41,34 +45,9 @@ function totalManifestShips(manifest) {
   return Object.values(manifest || {}).reduce((sum, value) => sum + Math.max(0, Number(value) || 0), 0);
 }
 
-async function empirePowerScore(client, empireId) {
-  const result = await client.query(
-    `SELECT GREATEST(1,
-       e.prestige_points
-       + COALESCE((SELECT sum(b.level) * 100 FROM buildings b JOIN planets p ON p.id=b.planet_id WHERE p.empire_id=e.id),0)
-       + COALESCE((SELECT sum(t.level) * 150 FROM technologies t WHERE t.empire_id=e.id),0)
-       + COALESCE((SELECT sum(si.quantity) * 5 FROM ship_inventory si WHERE si.empire_id=e.id),0)
-       + COALESCE((SELECT sum(mission_ship.quantity_text::bigint) * 5
-                     FROM fleet_missions fm
-                     CROSS JOIN LATERAL jsonb_each_text(CASE WHEN fm.status='outbound' THEN fm.ship_manifest ELSE fm.survivor_manifest END) AS mission_ship(ship_key,quantity_text)
-                    WHERE fm.owner_empire_id=e.id AND fm.status IN ('outbound','returning')),0)
-       + COALESCE((SELECT sum(mission_ship.quantity_text::bigint) * 5
-                     FROM npc_pve_missions pm
-                     CROSS JOIN LATERAL jsonb_each_text(pm.ship_manifest) AS mission_ship(ship_key,quantity_text)
-                    WHERE pm.owner_empire_id=e.id AND pm.status='active'),0)
-       + COALESCE((SELECT sum(x.ship_count) * 5 FROM expeditions x WHERE x.empire_id=e.id AND x.status='active'),0)
-       + COALESCE((SELECT sum(s.quantity_text::bigint) * 5 FROM sector_operations so
-                     CROSS JOIN LATERAL jsonb_each_text(so.ship_manifest) AS s(ship_key,quantity_text)
-                    WHERE so.owner_empire_id=e.id AND so.status='active'),0)
-       + COALESCE((SELECT sum(s.quantity::bigint) * 5 FROM alliance_defense_deployments d CROSS JOIN LATERAL jsonb_each_text(d.ships_remaining) AS s(ship_key,quantity) WHERE d.donor_empire_id=e.id AND d.status IN ('outbound','returning')),0)
-       + COALESCE((SELECT sum(s.quantity::bigint) * 5 FROM alliance_defense_deployments d
-                     CROSS JOIN LATERAL jsonb_each_text(d.ships_remaining) AS s(ship_key,quantity)
-                    WHERE d.host_empire_id=e.id AND d.status='active'
-                      AND EXISTS (SELECT 1 FROM alliance_members hm WHERE hm.alliance_id=d.alliance_id AND hm.user_id=d.host_user_id)
-                      AND EXISTS (SELECT 1 FROM alliance_members dm WHERE dm.alliance_id=d.alliance_id AND dm.user_id=d.donor_user_id)),0)
-     )::bigint AS score
-       FROM empires e WHERE e.id=$1`, [empireId]
-  );
+/** An empire's power score from the database function of migration 034 (plan item F3, O7). */
+export async function empirePowerScore(client, empireId) {
+  const result = await client.query('SELECT empire_power_score($1) AS score', [empireId]);
   return Number(result.rows[0]?.score || 1);
 }
 
@@ -97,100 +76,78 @@ async function consumeCombatCharge(client, userId, requested) {
   return { bonus, entitlementId: charge.rows[0].id };
 }
 
+/** Ends an empire's newcomer protection now; the soft period starts from this moment. */
+async function endProtection(client, empire, reason) {
+  const ended = await client.query(
+    'UPDATE empires SET pvp_protection_until=now() WHERE id=$1 AND pvp_protection_until>now() RETURNING pvp_protection_until', [empire.id]
+  );
+  if (!ended.rowCount || !empire.user_id) return;
+  await client.query(
+    `INSERT INTO player_notifications(user_id,notification_type,title,body,metadata) VALUES($1,'protection_ended',$2,$3,$4::jsonb)`,
+    [empire.user_id, 'Newcomer protection ended',
+      reason === 'pvp_attack'
+        ? 'You launched a PvP attack, so your protection has ended. For the next 7 days you can be attacked half as often and lose half the usual plunder.'
+        : 'Your empire has grown strong enough to leave protection. For the next 7 days you can be attacked half as often and lose half the usual plunder.',
+      JSON.stringify({ reason, endedAt: ended.rows[0].pvp_protection_until })]
+  );
+}
+
 export async function getCombatTargets(userId, limit = 60) {
   const safeLimit = Math.max(5, Math.min(100, Number(limit) || 60));
   const home = await pool.query(
-    `SELECT e.id AS empire_id,e.pvp_protection_until,p.system_x,p.system_y FROM empires e
+    `SELECT e.id AS empire_id,e.pvp_protection_until,e.peace_since,p.system_x,p.system_y FROM empires e
        JOIN planets p ON p.id=e.home_planet_id
       WHERE e.user_id=$1 AND e.owner_type='player'`, [userId]
   );
   if (!home.rowCount) throw new HttpError(409, 'EMPIRE_REQUIRED', 'Create your empire before viewing PvP targets.');
   const center = home.rows[0];
+  // Plan item F3 (O7): pick the nearest planets first (a box on the planet coordinates keeps that to the
+  // unique index), then score only those empires instead of every empire in range.
   const result = await pool.query(
-    `SELECT p.id AS planet_id,p.name AS planet_name,p.planet_type,p.system_x,p.system_y,p.planet_slot,
-            e.id AS empire_id,e.name AS empire_name,e.created_at,e.pvp_protection_until,e.prestige_points,
-            u.username,COALESCE(pp.display_name,u.username) AS display_name,
-            GREATEST(1,e.prestige_points
-              + COALESCE((SELECT sum(b.level)*100 FROM buildings b JOIN planets p2 ON p2.id=b.planet_id WHERE p2.empire_id=e.id),0)
-              + COALESCE((SELECT sum(t.level)*150 FROM technologies t WHERE t.empire_id=e.id),0)
-              + COALESCE((SELECT sum(si.quantity)*5 FROM ship_inventory si WHERE si.empire_id=e.id),0)
-              + COALESCE((SELECT sum(mission_ship.quantity_text::bigint)*5
-                            FROM fleet_missions fm
-                            CROSS JOIN LATERAL jsonb_each_text(CASE WHEN fm.status='outbound' THEN fm.ship_manifest ELSE fm.survivor_manifest END) AS mission_ship(ship_key,quantity_text)
-                           WHERE fm.owner_empire_id=e.id AND fm.status IN ('outbound','returning')),0)
-              + COALESCE((SELECT sum(mission_ship.quantity_text::bigint)*5
-                            FROM npc_pve_missions pm
-                            CROSS JOIN LATERAL jsonb_each_text(pm.ship_manifest) AS mission_ship(ship_key,quantity_text)
-                           WHERE pm.owner_empire_id=e.id AND pm.status='active'),0)
-              + COALESCE((SELECT sum(x.ship_count)*5 FROM expeditions x WHERE x.empire_id=e.id AND x.status='active'),0)
-              + COALESCE((SELECT sum(s.quantity_text::bigint) * 5 FROM sector_operations so
-                            CROSS JOIN LATERAL jsonb_each_text(so.ship_manifest) AS s(ship_key,quantity_text)
-                           WHERE so.owner_empire_id=e.id AND so.status='active'),0)
-              + COALESCE((SELECT sum(s.quantity_text::bigint)*5 FROM alliance_defense_deployments d
-                            CROSS JOIN LATERAL jsonb_each_text(d.ships_remaining) AS s(ship_key,quantity_text)
-                           WHERE d.donor_empire_id=e.id AND d.status IN ('outbound','returning')),0)
-              + COALESCE((SELECT sum(s.quantity_text::bigint)*5 FROM alliance_defense_deployments d
-                            CROSS JOIN LATERAL jsonb_each_text(d.ships_remaining) AS s(ship_key,quantity_text)
-                           WHERE d.host_empire_id=e.id AND d.status='active'
-                             AND EXISTS (SELECT 1 FROM alliance_members hm WHERE hm.alliance_id=d.alliance_id AND hm.user_id=d.host_user_id)
-                             AND EXISTS (SELECT 1 FROM alliance_members dm WHERE dm.alliance_id=d.alliance_id AND dm.user_id=d.donor_user_id)),0))::bigint AS power_score,
+    `WITH nearby AS (
+       SELECT p.id AS planet_id,p.name AS planet_name,p.planet_type,p.system_x,p.system_y,p.planet_slot,
+              e.id AS empire_id,e.name AS empire_name,e.created_at,e.pvp_protection_until,e.prestige_points,e.peace_since,
+              e.user_id,u.username,COALESCE(pp.display_name,u.username) AS display_name
+         FROM planets p JOIN empires e ON e.id=p.empire_id
+         JOIN users u ON u.id=e.user_id AND u.status='active'
+         LEFT JOIN player_profiles pp ON pp.user_id=u.id
+        WHERE e.owner_type='player' AND e.public_visibility=TRUE AND COALESCE(pp.is_public,TRUE)=TRUE
+          AND e.id<>$2 AND p.system_x BETWEEN $3-40 AND $3+40 AND p.system_y BETWEEN $4-40 AND $4+40
+          AND abs(p.system_x-$3)+abs(p.system_y-$4)<=40
+        ORDER BY abs(p.system_x-$3)+abs(p.system_y-$4),e.prestige_points DESC
+        LIMIT $5
+     )
+     SELECT n.*,empire_power_score(n.empire_id) AS power_score,
             EXISTS(SELECT 1 FROM alliance_members am
-              WHERE am.user_id=e.user_id AND am.alliance_id IN
+              WHERE am.user_id=n.user_id AND am.alliance_id IN
                 (SELECT alliance_id FROM alliance_members WHERE user_id=$1)) AS is_allied
-       FROM planets p JOIN empires e ON e.id=p.empire_id
-       JOIN users u ON u.id=e.user_id AND u.status='active'
-       LEFT JOIN player_profiles pp ON pp.user_id=u.id
-      WHERE e.owner_type='player' AND e.public_visibility=TRUE AND COALESCE(pp.is_public,TRUE)=TRUE
-        AND e.id<>$2 AND abs(p.system_x-$3)+abs(p.system_y-$4)<=40
-      ORDER BY abs(p.system_x-$3)+abs(p.system_y-$4),e.prestige_points DESC
-      LIMIT $5`, [userId, center.empire_id, center.system_x, center.system_y, safeLimit]
+       FROM nearby n
+      ORDER BY abs(n.system_x-$3)+abs(n.system_y-$4),n.prestige_points DESC`, [userId, center.empire_id, center.system_x, center.system_y, safeLimit]
   );
-  const attackerScore = await pool.query(
-    `SELECT GREATEST(1,e.prestige_points
-      + COALESCE((SELECT sum(b.level)*100 FROM buildings b JOIN planets p2 ON p2.id=b.planet_id WHERE p2.empire_id=e.id),0)
-      + COALESCE((SELECT sum(t.level)*150 FROM technologies t WHERE t.empire_id=e.id),0)
-      + COALESCE((SELECT sum(si.quantity)*5 FROM ship_inventory si WHERE si.empire_id=e.id),0)
-      + COALESCE((SELECT sum(mission_ship.quantity_text::bigint)*5
-                    FROM fleet_missions fm
-                    CROSS JOIN LATERAL jsonb_each_text(CASE WHEN fm.status='outbound' THEN fm.ship_manifest ELSE fm.survivor_manifest END) AS mission_ship(ship_key,quantity_text)
-                   WHERE fm.owner_empire_id=e.id AND fm.status IN ('outbound','returning')),0)
-      + COALESCE((SELECT sum(mission_ship.quantity_text::bigint)*5
-                    FROM npc_pve_missions pm
-                    CROSS JOIN LATERAL jsonb_each_text(pm.ship_manifest) AS mission_ship(ship_key,quantity_text)
-                   WHERE pm.owner_empire_id=e.id AND pm.status='active'),0)
-      + COALESCE((SELECT sum(x.ship_count)*5 FROM expeditions x WHERE x.empire_id=e.id AND x.status='active'),0)
-      + COALESCE((SELECT sum(s.quantity_text::bigint)*5 FROM sector_operations so
-                    CROSS JOIN LATERAL jsonb_each_text(so.ship_manifest) AS s(ship_key,quantity_text)
-                   WHERE so.owner_empire_id=e.id AND so.status='active'),0)
-      + COALESCE((SELECT sum(s.quantity_text::bigint)*5 FROM alliance_defense_deployments d
-                    CROSS JOIN LATERAL jsonb_each_text(d.ships_remaining) AS s(ship_key,quantity_text)
-                   WHERE d.donor_empire_id=e.id AND d.status IN ('outbound','returning')),0)
-      + COALESCE((SELECT sum(s.quantity_text::bigint)*5 FROM alliance_defense_deployments d
-                    CROSS JOIN LATERAL jsonb_each_text(d.ships_remaining) AS s(ship_key,quantity_text)
-                   WHERE d.host_empire_id=e.id AND d.status='active'
-                     AND EXISTS (SELECT 1 FROM alliance_members hm WHERE hm.alliance_id=d.alliance_id AND hm.user_id=d.host_user_id)
-                     AND EXISTS (SELECT 1 FROM alliance_members dm WHERE dm.alliance_id=d.alliance_id AND dm.user_id=d.donor_user_id)),0))::bigint AS score
-       FROM empires e WHERE e.id=$1`, [center.empire_id]
-  );
-  const score = Number(attackerScore.rows[0]?.score || 1);
+  const score = await empirePowerScore(pool, center.empire_id);
   return result.rows.map((row) => {
     const distance = Math.max(1, Math.abs(Number(row.system_x) - Number(center.system_x)) + Math.abs(Number(row.system_y) - Number(center.system_y)));
-    const attackerProtected = center.pvp_protection_until && new Date(center.pvp_protection_until).getTime() > Date.now();
+    const attackerProtected = isProtected({ protectionUntil: center.pvp_protection_until, powerScore: score });
     const eligibility = calculatePvpEligibility({
       attackerScore: score,
       defenderScore: Number(row.power_score),
       defenderProtectionUntil: row.pvp_protection_until,
-      sameAlliance: row.is_allied
+      sameAlliance: row.is_allied,
+      attackerInPeace: inPeace(center.peace_since),
+      defenderInPeace: inPeace(row.peace_since)
     });
-    const protectionActive = row.pvp_protection_until && new Date(row.pvp_protection_until).getTime() > Date.now();
+    const phase = protectionPhase({ protectionUntil: row.pvp_protection_until, powerScore: row.power_score });
     return {
       planetId: row.planet_id, planetName: row.planet_name, planetType: row.planet_type,
       empireId: row.empire_id, empireName: row.empire_name, username: row.username,
       displayName: row.display_name, x: Number(row.system_x), y: Number(row.system_y), slot: Number(row.planet_slot),
       distance, powerScore: Number(row.power_score), isAllied: Boolean(row.is_allied),
-      protectionUntil: row.pvp_protection_until, protected: Boolean(protectionActive),
-      canAttack: !attackerProtected && eligibility.allowed && distance <= 40,
-      reason: attackerProtected ? 'YOUR_PROTECTION_ACTIVE' : distance > 40 ? 'OUT_OF_RANGE' : eligibility.reason
+      protectionUntil: row.pvp_protection_until, protected: phase.phase === 'protected', softPeriod: phase.phase === 'soft',
+      inPeace: inPeace(row.peace_since),
+      // Attacking while protected is allowed, but it ends the attacker's own protection (plan item E3).
+      canAttack: eligibility.allowed && distance <= 40,
+      endsYourProtection: Boolean(attackerProtected),
+      reason: distance > 40 ? 'OUT_OF_RANGE' : eligibility.reason
     };
   });
 }
@@ -207,6 +164,9 @@ export async function launchAttack(userId, input, idempotencyHeader) {
   if (input.useCombatBoost !== undefined && typeof input.useCombatBoost !== 'boolean') {
     throw new HttpError(400, 'INVALID_FIELD', 'useCombatBoost must be a boolean.');
   }
+  if (input.endProtection !== undefined && typeof input.endProtection !== 'boolean') {
+    throw new HttpError(400, 'INVALID_FIELD', 'endProtection must be a boolean.');
+  }
 
   return withTransaction(async (client) => {
     const previous = await client.query('SELECT * FROM fleet_missions WHERE owner_user_id=$1 AND idempotency_key=$2 FOR UPDATE', [userId, idempotencyKey]);
@@ -218,9 +178,6 @@ export async function launchAttack(userId, input, idempotencyHeader) {
     const attackerResult = await client.query("SELECT * FROM empires WHERE user_id=$1 AND owner_type='player' FOR NO KEY UPDATE", [userId]);
     if (!attackerResult.rowCount) throw new HttpError(409, 'EMPIRE_REQUIRED', 'Create your empire before launching an attack.');
     const attackerEmpire = attackerResult.rows[0];
-    if (attackerEmpire.pvp_protection_until && new Date(attackerEmpire.pvp_protection_until).getTime() > Date.now()) {
-      throw new HttpError(409, 'ATTACKER_PROTECTED', 'Your empire is under its 72-hour protection. PvP attacks unlock when protection expires.');
-    }
     const originResult = await client.query(
       'SELECT * FROM planets WHERE id=$1 AND empire_id=$2 FOR UPDATE', [originPlanetId, attackerEmpire.id]
     );
@@ -229,7 +186,7 @@ export async function launchAttack(userId, input, idempotencyHeader) {
 
     const targetResult = await client.query(
       `SELECT p.*,e.id AS target_empire_id,e.name AS target_empire_name,e.user_id AS target_user_id,
-              e.owner_type,e.pvp_protection_until,e.prestige_points
+              e.owner_type,e.pvp_protection_until,e.prestige_points,e.peace_since
          FROM planets p JOIN empires e ON e.id=p.empire_id
          JOIN users u ON u.id=e.user_id AND u.status='active'
         WHERE p.id=$1 AND e.public_visibility=TRUE
@@ -245,8 +202,18 @@ export async function launchAttack(userId, input, idempotencyHeader) {
     const distance = Math.max(1, dx + dy);
     const travel = calculateFleetTravel(distance, manifest);
 
+    if (inPeace(attackerEmpire.peace_since)) throw new HttpError(409, 'ATTACKER_IN_PEACE', 'Your empire is in peace mode. Leave peace mode to attack.');
+    if (inPeace(target.peace_since)) throw new HttpError(409, 'TARGET_IN_PEACE', 'This empire is in peace mode and cannot be attacked.');
     const attackerScore = await empirePowerScore(client, attackerEmpire.id);
     const defenderScore = await empirePowerScore(client, target.target_empire_id);
+    if (isProtected({ protectionUntil: attackerEmpire.pvp_protection_until, powerScore: attackerScore })) {
+      if (input.endProtection !== true) {
+        throw new HttpError(409, 'ATTACKER_PROTECTED', 'Launching a PvP attack ends your newcomer protection. Confirm with endProtection to go ahead.');
+      }
+      await endProtection(client, attackerEmpire, 'pvp_attack');
+    } else if (hasOutgrownProtection({ protectionUntil: attackerEmpire.pvp_protection_until, powerScore: attackerScore })) {
+      await endProtection(client, attackerEmpire, 'outgrown');
+    }
     const allied = await areAllied(client, attackerEmpire.id, target.target_empire_id);
     const eligibility = calculatePvpEligibility({
       attackerScore, defenderScore, defenderProtectionUntil: target.pvp_protection_until, sameAlliance: allied
@@ -254,7 +221,7 @@ export async function launchAttack(userId, input, idempotencyHeader) {
     if (!eligibility.allowed) {
       const messages = {
         ALLIED_TARGET: 'You cannot attack a member of your own alliance.',
-        NEW_PLAYER_PROTECTION: 'This empire is protected during its first 72 hours.',
+        NEW_PLAYER_PROTECTION: 'This empire is still under newcomer protection.',
         TARGET_TOO_WEAK: 'This target is outside the permitted power range.',
         TARGET_TOO_STRONG: 'This target is outside the permitted power range.'
       };
@@ -275,13 +242,16 @@ export async function launchAttack(userId, input, idempotencyHeader) {
       `SELECT count(*)::int AS count FROM pvp_attack_history
         WHERE defender_empire_id=$1 AND created_at>now()-interval '24 hours'`, [target.target_empire_id]
     );
-    if (dailyIncoming.rows[0].count >= DEFENDER_DAILY_ATTACK_LIMIT) {
+    const targetPhase = protectionPhase({ protectionUntil: target.pvp_protection_until, powerScore: defenderScore });
+    if (dailyIncoming.rows[0].count >= dailyIncomingLimit(targetPhase.phase)) {
       throw new HttpError(429, 'DEFENDER_DAILY_LIMIT', 'This player has reached the daily incoming attack launch limit.');
     }
     const activeFleets = await client.query(
       "SELECT count(*)::int AS count FROM fleet_missions WHERE owner_user_id=$1 AND status IN ('outbound','returning')", [userId]
     );
-    if (activeFleets.rows[0].count >= MAX_ACTIVE_ATTACK_FLEETS) throw new HttpError(409, 'ACTIVE_FLEET_LIMIT', `You can have at most ${MAX_ACTIVE_ATTACK_FLEETS} active combat fleets.`);
+    // Five fleets, one more from Empire Level 8 (plan item C1).
+    const fleetSlots = attackFleetSlots(Number(attackerEmpire.empire_level || 1));
+    if (activeFleets.rows[0].count >= fleetSlots) throw new HttpError(409, 'ACTIVE_FLEET_LIMIT', `You can have at most ${fleetSlots} active combat fleets.`, { slots: fleetSlots });
 
     const inventoryRows = await client.query(
       'SELECT ship_key,quantity FROM ship_inventory WHERE empire_id=$1 AND planet_id=$2 FOR UPDATE', [attackerEmpire.id, originPlanetId]
@@ -290,7 +260,7 @@ export async function launchAttack(userId, input, idempotencyHeader) {
     for (const [shipKey, quantity] of Object.entries(manifest)) {
       if ((inventory[shipKey] || 0) < quantity) throw new HttpError(409, 'INSUFFICIENT_SHIPS', `Not enough ${shipKey} ships at the origin planet.`, { shipKey, available: inventory[shipKey] || 0, requested: quantity });
     }
-    if (Number(origin.isotope) < travel.fuelCost) throw new HttpError(409, 'INSUFFICIENT_FUEL', 'Not enough isotope to fuel this fleet.', { required: travel.fuelCost, available: Number(origin.isotope) });
+    if (Number(origin.plasma) < travel.fuelCost) throw new HttpError(409, 'INSUFFICIENT_FUEL', 'Not enough plasma to fuel this fleet.', { required: travel.fuelCost, available: Number(origin.plasma) });
 
     const boost = await consumeCombatCharge(client, userId, useCombatBoost);
     for (const [shipKey, quantity] of Object.entries(manifest)) {
@@ -299,7 +269,7 @@ export async function launchAttack(userId, input, idempotencyHeader) {
         [attackerEmpire.id, originPlanetId, shipKey, quantity]
       );
     }
-    await client.query('UPDATE planets SET isotope=isotope-$2 WHERE id=$1', [originPlanetId, travel.fuelCost]);
+    await client.query('UPDATE planets SET plasma=plasma-$2 WHERE id=$1', [originPlanetId, travel.fuelCost]);
     const seed = randomInt(1, 2_147_483_647);
     const missionResult = await client.query(
       `INSERT INTO fleet_missions(owner_empire_id,owner_user_id,origin_planet_id,target_planet_id,mission_type,status,
@@ -393,7 +363,7 @@ async function resolveOutboundMission(client, mission) {
     );
   }
   const targetResult = mission.target_planet_id ? await client.query(
-    `SELECT p.*,e.id AS defender_empire_id,e.user_id AS defender_user_id,e.owner_type,e.pvp_protection_until,
+    `SELECT p.*,e.id AS defender_empire_id,e.user_id AS defender_user_id,e.owner_type,e.pvp_protection_until,e.peace_since,
             e.public_visibility,e.name AS defender_empire_name,u.status AS defender_user_status,
             COALESCE((SELECT pp.is_public FROM player_profiles pp WHERE pp.user_id=e.user_id),TRUE) AS defender_profile_public
        FROM planets p JOIN empires e ON e.id=p.empire_id
@@ -417,17 +387,23 @@ async function resolveOutboundMission(client, mission) {
   const targetEconomy = await settlePlanetEconomy(client, targetRow);
   const target = { ...targetRow, ...targetEconomy.planet };
   const allied = await areAllied(client, mission.owner_empire_id, target.defender_empire_id);
+  const defenderScore = await empirePowerScore(client, target.defender_empire_id);
   const protection = calculatePvpEligibility({
     attackerScore: await empirePowerScore(client, mission.owner_empire_id),
-    defenderScore: await empirePowerScore(client, target.defender_empire_id),
+    defenderScore,
     defenderProtectionUntil: target.pvp_protection_until,
-    sameAlliance: allied
+    sameAlliance: allied,
+    defenderInPeace: inPeace(target.peace_since)
   });
+  // The defender's empire row is locked above, so an outgrown protection is written back here.
+  if (protection.allowed && hasOutgrownProtection({ protectionUntil: target.pvp_protection_until, powerScore: defenderScore })) {
+    await endProtection(client, { id: target.defender_empire_id, user_id: target.defender_user_id }, 'outgrown');
+  }
   if (!protection.allowed) {
     await returnMission(client, mission, normalizeManifest(mission.ship_manifest), {}, { refundCombatBoost: true });
     await client.query(
       `INSERT INTO player_notifications(user_id,notification_type,title,body,metadata)
-       VALUES($1,'attack_aborted','Fleet recalled before combat','The target became protected or allied before arrival. Your fleet is returning.',$2::jsonb)`,
+       VALUES($1,'attack_aborted','Fleet recalled before combat','The target became protected, allied or peaceful before arrival. Your fleet is returning.',$2::jsonb)`,
       [mission.owner_user_id, JSON.stringify({ missionId: mission.id, reason: protection.reason })]
     );
     return;
@@ -514,18 +490,20 @@ async function resolveOutboundMission(client, mission) {
       await client.query('UPDATE planetary_defense_inventory SET quantity=0,updated_at=now() WHERE empire_id=$1 AND planet_id=$2 AND defense_key=$3', [target.defender_empire_id, target.id, key]);
     }
   }
-  let cargoResult = { cargo: { metal: 0, crystal: 0, isotope: 0, data: 0 }, plunder: { metal: 0, crystal: 0, isotope: 0, data: 0 }, wreckage: { metal: 0, crystal: 0 }, salvaged: { metal: 0, crystal: 0 } };
+  let cargoResult = { cargo: { metal: 0, nanite: 0, plasma: 0, data: 0 }, plunder: { metal: 0, nanite: 0, plasma: 0, data: 0 }, wreckage: { metal: 0, nanite: 0, plasma: 0 }, salvaged: { metal: 0, nanite: 0, plasma: 0 } };
   if (battle.outcome === 'attacker_won') {
     cargoResult = calculateBattleCargo({
       defenderResources: target,
       attackerSurvivors: battle.attackerSurvivors,
       attackerLosses: battle.attackerLosses,
-      defenderLosses: battle.defenderLosses
+      defenderLosses: battle.defenderLosses,
+      // Half the plunder in the defender's soft period (plan item E3).
+      plunderShare: plunderRate(protectionPhase({ protectionUntil: target.pvp_protection_until, powerScore: defenderScore }).phase)
     });
     await client.query(
-      `UPDATE planets SET metal=GREATEST(0,metal-$2),crystal=GREATEST(0,crystal-$3),
-          isotope=GREATEST(0,isotope-$4),data=GREATEST(0,data-$5) WHERE id=$1`,
-      [target.id, cargoResult.plunder.metal, cargoResult.plunder.crystal, cargoResult.plunder.isotope, cargoResult.plunder.data]
+      `UPDATE planets SET metal=GREATEST(0,metal-$2),nanite=GREATEST(0,nanite-$3),
+          plasma=GREATEST(0,plasma-$4),data=GREATEST(0,data-$5) WHERE id=$1`,
+      [target.id, cargoResult.plunder.metal, cargoResult.plunder.nanite, cargoResult.plunder.plasma, cargoResult.plunder.data]
     );
   } else {
     // Wreckage remains at the planet; no attacker cargo is awarded on a draw or defeat.
@@ -533,8 +511,26 @@ async function resolveOutboundMission(client, mission) {
   }
 
   const defenseWreckage = calculateWreckageFromLosses({ defenseLosses: battle.defenderStructureLosses });
-  cargoResult.wreckage.metal += defenseWreckage.metal;
-  cargoResult.wreckage.crystal += defenseWreckage.crystal;
+  for (const resource of ['metal', 'nanite', 'plasma']) cargoResult.wreckage[resource] += defenseWreckage[resource];
+
+  // The defender keeps part of the wreckage nobody salvaged; storage overflow stays in the field (plan item E4).
+  const unclaimedWreckage = Object.fromEntries(['metal', 'nanite', 'plasma'].map((resource) => [
+    resource, Math.max(0, Number(cargoResult.wreckage[resource]) - Number(cargoResult.salvaged[resource] || 0))
+  ]));
+  const { defenderShare, field: wreckageField } = splitDefenderShare(unclaimedWreckage);
+  const keptWreckage = await creditDefenderShare(client, target.id, defenderShare);
+  for (const resource of ['metal', 'nanite', 'plasma']) wreckageField[resource] += defenderShare[resource] - keptWreckage[resource];
+  const defeat = defeatSummary({
+    outcome: battle.outcome,
+    attackerShips: normalizeManifest(mission.ship_manifest),
+    defenderShips: defenderFleet.engaged,
+    defenderStructures: defenseManifest,
+    attackerLosses: battle.attackerLosses,
+    defenderLosses: battle.defenderLosses,
+    defenderStructureLosses: battle.defenderStructureLosses,
+    plunder: cargoResult.plunder,
+    defenderShare: keptWreckage
+  });
 
   const reportResult = await client.query(
     `INSERT INTO battle_reports(mission_id,attacker_empire_id,defender_empire_id,target_planet_id,outcome,rounds,
@@ -545,20 +541,20 @@ async function resolveOutboundMission(client, mission) {
       JSON.stringify(battle.attackerLosses), JSON.stringify(battle.defenderLosses), JSON.stringify(battle.attackerSurvivors),
       JSON.stringify(battle.defenderSurvivors), JSON.stringify(cargoResult.plunder), JSON.stringify(cargoResult.wreckage),
       JSON.stringify(cargoResult.salvaged), mission.seed,
-      JSON.stringify({ attackerStrengthRemaining: battle.attackerStrengthRemaining, defenderStrengthRemaining: battle.defenderStrengthRemaining, attackerBonus: battle.attackerBonus, defenderStructureLosses: battle.defenderStructureLosses, supportLosses })]
+      JSON.stringify({ attackerStrengthRemaining: battle.attackerStrengthRemaining, defenderStrengthRemaining: battle.defenderStrengthRemaining, attackerBonus: battle.attackerBonus, defenderStructureLosses: battle.defenderStructureLosses, supportLosses, defenderShare: keptWreckage, defeat })]
   );
   const report = reportResult.rows[0];
-  const unclaimedWreckage = {
-    metal: Math.max(0, Number(cargoResult.wreckage.metal) - Number(cargoResult.salvaged.metal || 0)),
-    crystal: Math.max(0, Number(cargoResult.wreckage.crystal) - Number(cargoResult.salvaged.crystal || 0))
-  };
-  await createWreckageField(client, { sourceType: 'pvp_battle', sourceId: report.id, planetId: target.id, systemX: target.system_x, systemY: target.system_y, ...unclaimedWreckage });
+  // Combat points: the attacker for a win; the defender for a win or for any attacking ship it destroyed.
+  if (battle.outcome === 'attacker_won') await awardBattleXp(client, { empireId: mission.owner_empire_id, sourceId: report.id });
+  const attackerShipsLost = Object.values(battle.attackerLosses).some((count) => Number(count) > 0);
+  if (battle.outcome === 'defender_won' || attackerShipsLost) await awardBattleXp(client, { empireId: target.defender_empire_id, sourceId: report.id });
+  await createWreckageField(client, { sourceType: 'pvp_battle', sourceId: report.id, planetId: target.id, systemX: target.system_x, systemY: target.system_y, ...wreckageField });
   await client.query(
     `INSERT INTO player_notifications(user_id,notification_type,title,body,metadata)
      VALUES($1,'battle_report','Battle concluded',$2,$3::jsonb),
            ($4,'battle_report','Your planet was attacked',$5,$3::jsonb)`,
-    [mission.owner_user_id, `Battle at ${target.name}: ${battle.outcome.replaceAll('_',' ')}.`, JSON.stringify({ reportId: report.id, missionId: mission.id }),
-      target.defender_user_id, `${target.defender_empire_name} was attacked. Result: ${battle.outcome.replaceAll('_',' ')}.`]
+    [mission.owner_user_id, attackerNotice(target, battle.outcome, defeat), JSON.stringify({ reportId: report.id, missionId: mission.id }),
+      target.defender_user_id, defenderNotice(target, battle.outcome, defeat, keptWreckage)]
   );
   await client.query(
     `INSERT INTO audit_events(user_id,event_type,entity_type,entity_id,metadata)
@@ -566,8 +562,41 @@ async function resolveOutboundMission(client, mission) {
            ($4,'pvp.defense.resolved','battle_report',$2,$3::jsonb)`,
     [mission.owner_user_id, report.id, JSON.stringify({ outcome: battle.outcome, rounds: battle.rounds, missionId: mission.id }), target.defender_user_id]
   );
+  await recordGameEvent(client, target.defender_user_id, 'pvp.attack.received', {
+    reportId: report.id, outcome: battle.outcome,
+    protectionUntil: target.pvp_protection_until ? new Date(target.pvp_protection_until).toISOString() : null
+  });
   await client.query('UPDATE fleet_missions SET battle_report_id=$2 WHERE id=$1', [mission.id, report.id]);
   await returnMission(client, mission, battle.attackerSurvivors, cargoResult.cargo);
+}
+
+/** Adds the defender's wreckage share to the defended planet; returns what fit in storage. */
+async function creditDefenderShare(client, planetId, share) {
+  const kept = { metal: 0, nanite: 0, plasma: 0 };
+  if (share.metal + share.nanite + share.plasma <= 0) return kept;
+  const locked = await client.query('SELECT * FROM planets WHERE id=$1 FOR UPDATE', [planetId]);
+  if (!locked.rowCount) return kept;
+  const planet = (await settlePlanetEconomy(client, locked.rows[0])).planet;
+  // Only free storage is filled; stock already above the cap is left as it is.
+  for (const resource of Object.keys(kept)) {
+    const room = Math.max(0, Number(planet[RESOURCE_CAPACITY_KEYS[resource]]) - Number(planet[resource] || 0));
+    kept[resource] = Math.min(share[resource], Math.floor(room));
+  }
+  await client.query('UPDATE planets SET metal=metal+$2,nanite=nanite+$3,plasma=plasma+$4 WHERE id=$1', [planet.id, kept.metal, kept.nanite, kept.plasma]);
+  return kept;
+}
+
+function attackerNotice(target, outcome, defeat) {
+  const line = `Battle at ${target.name}: ${outcome.replaceAll('_', ' ')}.`;
+  return defeat?.side === 'attacker' ? `${line} ${defeatLine(defeat)}` : line;
+}
+
+function defenderNotice(target, outcome, defeat, kept) {
+  const parts = [`${target.defender_empire_name} was attacked. Result: ${outcome.replaceAll('_', ' ')}.`];
+  const keptTotal = kept.metal + kept.nanite + kept.plasma;
+  if (keptTotal > 0) parts.push(`Your crews salvaged ${keptTotal} resources from the wreckage.`);
+  if (defeat?.side === 'defender') parts.push(defeatLine(defeat));
+  return parts.join(' ');
 }
 
 async function resolveReturningMission(client, mission) {
@@ -582,16 +611,16 @@ async function resolveReturningMission(client, mission) {
   const cargo = Object.fromEntries(RESOURCE_KEYS.map((key) => [key, Math.max(0, Number(mission.cargo?.[key] || 0))]));
   const applied = applyResourceGrant(origin, cargo);
   await client.query(
-    'UPDATE planets SET metal=$2,crystal=$3,isotope=$4,data=$5 WHERE id=$1',
-    [origin.id, applied.resources.metal, applied.resources.crystal, applied.resources.isotope, applied.resources.data]
+    'UPDATE planets SET metal=$2,nanite=$3,plasma=$4,data=$5 WHERE id=$1',
+    [origin.id, applied.resources.metal, applied.resources.nanite, applied.resources.plasma, applied.resources.data]
   );
   const overflowTotal = Object.values(applied.overflow).reduce((sum, value) => sum + Number(value), 0);
   if (overflowTotal > 0) {
     await client.query(
-      `INSERT INTO fleet_cargo_claims(mission_id,user_id,preferred_planet_id,metal,crystal,isotope,data)
+      `INSERT INTO fleet_cargo_claims(mission_id,user_id,preferred_planet_id,metal,nanite,plasma,data)
        VALUES($1,$2,$3,$4,$5,$6,$7)
        ON CONFLICT(mission_id) DO NOTHING`,
-      [mission.id, mission.owner_user_id, origin.id, applied.overflow.metal, applied.overflow.crystal, applied.overflow.isotope, applied.overflow.data]
+      [mission.id, mission.owner_user_id, origin.id, applied.overflow.metal, applied.overflow.nanite, applied.overflow.plasma, applied.overflow.data]
     );
   }
   await client.query("UPDATE fleet_missions SET status='completed',resolved_at=now(),updated_at=now() WHERE id=$1", [mission.id]);
@@ -685,7 +714,7 @@ export async function getBattleReport(userId, reportId) {
 
 export async function listCargoClaims(userId) {
   const result = await pool.query(
-    `SELECT id,mission_id,preferred_planet_id,metal,crystal,isotope,data,created_at
+    `SELECT id,mission_id,preferred_planet_id,metal,nanite,plasma,data,created_at
        FROM fleet_cargo_claims WHERE user_id=$1 AND claimed_at IS NULL ORDER BY created_at`, [userId]
   );
   return result.rows;
@@ -706,11 +735,11 @@ export async function claimFleetCargo(userId, claimId, planetId) {
     const applied = applyResourceGrant(planet, claim);
     const moved = Object.fromEntries(RESOURCE_KEYS.map((key) => [key, Number(claim[key]) - Number(applied.overflow[key])]));
     if (Object.values(moved).every((value) => value <= 0)) throw new HttpError(409, 'STORAGE_FULL', 'No cargo fits in this planet storage.');
-    await client.query('UPDATE planets SET metal=$2,crystal=$3,isotope=$4,data=$5 WHERE id=$1', [planetId, applied.resources.metal, applied.resources.crystal, applied.resources.isotope, applied.resources.data]);
+    await client.query('UPDATE planets SET metal=$2,nanite=$3,plasma=$4,data=$5 WHERE id=$1', [planetId, applied.resources.metal, applied.resources.nanite, applied.resources.plasma, applied.resources.data]);
     const remainingTotal = Object.values(applied.overflow).reduce((sum, value) => sum + Number(value), 0);
     await client.query(
-      `UPDATE fleet_cargo_claims SET preferred_planet_id=$2,metal=$3,crystal=$4,isotope=$5,data=$6,claimed_at=CASE WHEN $7=0 THEN now() ELSE NULL END WHERE id=$1`,
-      [claimId, planetId, applied.overflow.metal, applied.overflow.crystal, applied.overflow.isotope, applied.overflow.data, remainingTotal]
+      `UPDATE fleet_cargo_claims SET preferred_planet_id=$2,metal=$3,nanite=$4,plasma=$5,data=$6,claimed_at=CASE WHEN $7=0 THEN now() ELSE NULL END WHERE id=$1`,
+      [claimId, planetId, applied.overflow.metal, applied.overflow.nanite, applied.overflow.plasma, applied.overflow.data, remainingTotal]
     );
     return { claimId, moved, remaining: applied.overflow, completed: remainingTotal === 0 };
   });

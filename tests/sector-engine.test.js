@@ -14,45 +14,45 @@ test('only the nine Haven Reach sector keys are accepted', () => {
 });
 
 test('patrol influence scales with fleet strength and is capped', () => {
-  const small = calculateSectorInfluence('patrol', { fighter: 1 }, COMBAT_SHIPS);
-  const large = calculateSectorInfluence('patrol', { fighter: 50, frigate: 50 }, COMBAT_SHIPS);
+  const small = calculateSectorInfluence('patrol', { lance: 1 }, COMBAT_SHIPS);
+  const large = calculateSectorInfluence('patrol', { lance: 50, bastion: 50 }, COMBAT_SHIPS);
   assert.ok(small > 0);
   assert.ok(large > small);
   assert.equal(large, 240);
 });
 
 test('survey requires an authored survey manifest and produces predictable influence', () => {
-  assert.equal(calculateSectorInfluence('survey', { scout: 1 }, COMBAT_SHIPS), 63);
-  assert.equal(calculateSectorInfluence('survey', { explorer: 2, scout: 2 }, COMBAT_SHIPS), 121);
-  assert.equal(calculateSectorInfluence('unknown', { scout: 1 }, COMBAT_SHIPS), 0);
+  assert.equal(calculateSectorInfluence('survey', { spark: 1 }, COMBAT_SHIPS), 63);
+  assert.equal(calculateSectorInfluence('survey', { wayfarer: 2, spark: 2 }, COMBAT_SHIPS), 121);
+  assert.equal(calculateSectorInfluence('unknown', { spark: 1 }, COMBAT_SHIPS), 0);
 });
 
 test('resource funding merges only known resource keys and floors invalid numeric values', () => {
-  assert.deepEqual(mergeFunding({ metal: 100, crystal: 50 }, { metal: 10, crystal: 20, isotope: 5, data: 1 }), {
-    metal: 110, crystal: 70, isotope: 5, data: 1
+  assert.deepEqual(mergeFunding({ metal: 100, nanite: 50 }, { metal: 10, nanite: 20, plasma: 5, data: 1 }), {
+    metal: 110, nanite: 70, plasma: 5, data: 1
   });
 });
 
 test('project readiness requires every resource target', () => {
   const req = MEGA_PROJECTS.research_array.requirements;
-  assert.equal(projectReadiness({ metal: req.metal, crystal: req.crystal, isotope: req.isotope, data: req.data }, req), true);
-  assert.equal(projectReadiness({ metal: req.metal, crystal: req.crystal, isotope: req.isotope, data: req.data - 1 }, req), false);
+  assert.equal(projectReadiness({ metal: req.metal, nanite: req.nanite, plasma: req.plasma, data: req.data }, req), true);
+  assert.equal(projectReadiness({ metal: req.metal, nanite: req.nanite, plasma: req.plasma, data: req.data - 1 }, req), false);
 });
 
 test('contribution accepts an exact partial donation', () => {
-  const result = capProjectContribution({ metal: 100, crystal: 50, isotope: 0, data: 0 }, { metal: 300, crystal: 200, isotope: 100, data: 50 }, { metal: 100, crystal: 50, isotope: 20, data: 0 });
-  assert.deepEqual(result, { ok: true, resources: { metal: 100, crystal: 50, isotope: 20, data: 0 } });
+  const result = capProjectContribution({ metal: 100, nanite: 50, plasma: 0, data: 0 }, { metal: 300, nanite: 200, plasma: 100, data: 50 }, { metal: 100, nanite: 50, plasma: 20, data: 0 });
+  assert.deepEqual(result, { ok: true, resources: { metal: 100, nanite: 50, plasma: 20, data: 0 } });
 });
 
 test('contribution rejects overspending beyond remaining requirement', () => {
-  const result = capProjectContribution({ metal: 280, crystal: 0, isotope: 0, data: 0 }, { metal: 300, crystal: 200, isotope: 100, data: 50 }, { metal: 21, crystal: 0, isotope: 0, data: 0 });
+  const result = capProjectContribution({ metal: 280, nanite: 0, plasma: 0, data: 0 }, { metal: 300, nanite: 200, plasma: 100, data: 50 }, { metal: 21, nanite: 0, plasma: 0, data: 0 });
   assert.equal(result.ok, false);
   assert.equal(result.code, 'CONTRIBUTION_EXCEEDS_REMAINING');
   assert.equal(result.remaining, 20);
 });
 
 test('empty project contribution is rejected', () => {
-  assert.equal(capProjectContribution({}, { metal: 1, crystal: 1, isotope: 1, data: 1 }, {}).code, 'EMPTY_CONTRIBUTION');
+  assert.equal(capProjectContribution({}, { metal: 1, nanite: 1, plasma: 1, data: 1 }, {}).code, 'EMPTY_CONTRIBUTION');
 });
 
 test('negative and fractional contributions are rejected', () => {

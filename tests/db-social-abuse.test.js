@@ -20,7 +20,7 @@ if (!database) {
   }
 
   function offerInput(player, overrides = {}) {
-    return { planetId: player.planetId, giveResource: 'metal', giveAmount: 10, wantResource: 'crystal', wantAmount: 5, ...overrides };
+    return { planetId: player.planetId, giveResource: 'metal', giveAmount: 10, wantResource: 'nanite', wantAmount: 5, ...overrides };
   }
 
   async function relation(a, b) {
@@ -48,7 +48,7 @@ if (!database) {
       const seller = await createPlayer(pool, { prefix: 'ts' });
       const buyer = await createPlayer(pool, { prefix: 'tb' });
       await setResources(pool, seller.planetId, { metal: 1000 });
-      await setResources(pool, buyer.planetId, { crystal: 1000 });
+      await setResources(pool, buyer.planetId, { nanite: 1000 });
       const { offer } = await social.createPlayerTradeOffer(seller.userId, offerInput(seller), idemKey('offer'));
       assert.ok((await social.listPlayerTradeOffers(buyer.userId)).some((row) => row.id === offer.id));
       if (blocker === 'seller') await social.blockPlayer(seller.userId, buyer.tag);
@@ -56,7 +56,7 @@ if (!database) {
       assert.ok(!(await social.listPlayerTradeOffers(buyer.userId)).some((row) => row.id === offer.id));
       await assert.rejects(social.acceptPlayerTradeOffer(buyer.userId, offer.id, buyer.planetId, idemKey('accept')), { code: 'PLAYER_BLOCKED' });
       const buyerPlanet = await planetRow(pool, buyer.planetId);
-      assert.equal(Number(buyerPlanet.crystal), 1000);
+      assert.equal(Number(buyerPlanet.nanite), 1000);
       assert.equal(Number(buyerPlanet.metal), 0);
       const status = (await pool.query('SELECT status FROM player_trade_offers WHERE id=$1', [offer.id])).rows[0].status;
       assert.equal(status, 'open');

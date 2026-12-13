@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { clientSource } from './helpers/client-source.js';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import {
@@ -8,7 +9,7 @@ import {
 const migration = await readFile(new URL('../migrations/007_npc_pve_contracts.sql', import.meta.url), 'utf8');
 const server = await readFile(new URL('../src/server.js', import.meta.url), 'utf8');
 const worker = await readFile(new URL('../src/worker.js', import.meta.url), 'utf8');
-const html = await readFile(new URL('../public/index.html', import.meta.url), 'utf8');
+const html = await clientSource();
 const readme = await readFile(new URL('../README.md', import.meta.url), 'utf8');
 const contractSource = await readFile(new URL('../src/npc-contract-catalog.js', import.meta.url), 'utf8');
 const contractService = await readFile(new URL('../src/npc-contracts.js', import.meta.url), 'utf8');
@@ -25,15 +26,16 @@ test('API imports NPC contract definitions from the catalog module', () => {
   assert.doesNotMatch(server, /claimNpcReward, NPC_CONTRACTS \} from '\.\/npc-contracts\.js'/);
 });
 
-test('NPC PvE board contains exactly six authored contracts from the three starter NPCs', () => {
+test('NPC PvE board contains nine authored contracts from the three starter NPCs (two open, one at tier 3)', () => {
   const definitions = getNpcContractDefinitions();
-  assert.equal(definitions.length, 6);
+  assert.equal(definitions.length, 9);
   assert.deepEqual([...new Set(definitions.map((x) => x.npcHandle))].sort(), [
     'asterion_compact', 'helion_exchange', 'veyra_survey_union'
   ]);
-  assert.equal(definitions.filter((x) => x.npcHandle === 'asterion_compact').length, 2);
-  assert.equal(definitions.filter((x) => x.npcHandle === 'helion_exchange').length, 2);
-  assert.equal(definitions.filter((x) => x.npcHandle === 'veyra_survey_union').length, 2);
+  assert.equal(definitions.filter((x) => x.npcHandle === 'asterion_compact').length, 3);
+  assert.equal(definitions.filter((x) => x.npcHandle === 'helion_exchange').length, 3);
+  assert.equal(definitions.filter((x) => x.npcHandle === 'veyra_survey_union').length, 3);
+  assert.equal(definitions.filter((x) => x.minTier === 1).length, 6);
 });
 
 test('NPC contracts are static authored data and do not connect to an external AI service', () => {
@@ -47,16 +49,16 @@ test('all contract rewards use only supported stored resources and valid distanc
   for (const contract of Object.values(NPC_CONTRACTS)) {
     assert.ok(contract.distance >= 1 && contract.distance <= 10);
     assert.ok(contract.operationSeconds >= 60);
-    for (const key of Object.keys(contract.rewards)) assert.ok(['metal', 'crystal', 'isotope', 'data'].includes(key));
-    for (const key of Object.keys(contract.minimumShips)) assert.ok(['scout', 'interceptor', 'fighter', 'frigate', 'explorer'].includes(key));
+    for (const key of Object.keys(contract.rewards)) assert.ok(['metal', 'nanite', 'plasma', 'data'].includes(key));
+    for (const key of Object.keys(contract.minimumShips)) assert.ok(['spark', 'falcon', 'lance', 'bastion', 'wayfarer'].includes(key));
   }
 });
 
 test('contract fleet validator enforces minimum ships and the PvE fleet cap', () => {
-  assert.deepEqual(validateContractFleet(NPC_CONTRACTS.asterion_convoy_escort, { scout: 1 }).manifest, { scout: 1 });
-  assert.throws(() => validateContractFleet(NPC_CONTRACTS.asterion_convoy_escort, { scout: 0, fighter: 1 }), /at least 1 Scout/);
-  assert.throws(() => validateContractFleet(NPC_CONTRACTS.asterion_convoy_escort, { scout: 101 }), /at most 100 ships/);
-  assert.throws(() => validateContractFleet(NPC_CONTRACTS.veyra_ancient_ruins, { scout: 1 }), /at least 1 Explorer/);
+  assert.deepEqual(validateContractFleet(NPC_CONTRACTS.asterion_convoy_escort, { spark: 1 }).manifest, { spark: 1 });
+  assert.throws(() => validateContractFleet(NPC_CONTRACTS.asterion_convoy_escort, { spark: 0, lance: 1 }), /at least 1 Spark/);
+  assert.throws(() => validateContractFleet(NPC_CONTRACTS.asterion_convoy_escort, { spark: 101 }), /at most 100 ships/);
+  assert.throws(() => validateContractFleet(NPC_CONTRACTS.veyra_ancient_ruins, { spark: 1 }), /at least 1 Wayfarer/);
 });
 
 test('authored non-combat outcomes are deterministic for a stable seed', () => {
@@ -65,8 +67,8 @@ test('authored non-combat outcomes are deterministic for a stable seed', () => {
   const second = evaluateNpcContract('asterion_convoy_escort', input);
   assert.deepEqual(first, second);
   assert.ok(first.rewardFactor >= 0 && first.rewardFactor <= 1);
-  assert.deepEqual(first.survivors, { scout: 1 });
-  assert.deepEqual(first.losses, { scout: 0 });
+  assert.deepEqual(first.survivors, { spark: 1 });
+  assert.deepEqual(first.losses, { spark: 0 });
 });
 
 test('scripted combat contracts use the deterministic shared combat simulator', () => {
@@ -139,7 +141,10 @@ test('Helion raider interception is winnable with the minimum fleet across a see
 test('NPC mission reward overflow is escrowed and can be claimed in partial amounts', async () => {
   assert.match(claimMigration, /CREATE TABLE IF NOT EXISTS npc_pve_reward_claims/);
   assert.match(claimMigration, /UNIQUE/);
-  assert.match(contractService, /INSERT INTO npc_pve_reward_claims/);
+  assert.match(contractService, /grantLoot\(client, \{[^}]*claimTable: 'npc_pve_reward_claims'/);
+  const spoils = await readFile(new URL('../src/battle-spoils.js', import.meta.url), 'utf8');
+  assert.match(spoils, /npc_pve_reward_claims: 'mission_id'/);
+  assert.match(spoils, /INSERT INTO \$\{claimTable\}/);
   assert.match(contractService, /export async function listNpcRewardClaims/);
   assert.match(contractService, /export function claimNpcReward/);
   assert.match(contractService, /claimResourceGrant\(userId, claimId, planetId, \{\s*table: 'npc_pve_reward_claims'/);

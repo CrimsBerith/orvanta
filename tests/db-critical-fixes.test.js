@@ -15,7 +15,7 @@ if (!database) {
   const { createEmpire, startExpedition, startBuilding } = await import('../src/game.js');
   const { processDueFleetMissions } = await import('../src/combat.js');
   const { runWorkerCycle } = await import('../src/worker.js');
-  const { calcProductionRates } = await import('../src/economy.js');
+  const { calcProductionRates, growPopulation } = await import('../src/economy.js');
   const { recordFailedLogin, clearFailedLogins, isLoginLocked, LOGIN_MAX_FAILURES } = await import('../src/security.js');
   const quiet = { error() {} };
 
@@ -40,17 +40,17 @@ if (!database) {
   test('a returning fleet adds its survivors and leaves the ships that stayed home', async () => {
     const player = await createPlayer();
     await pool.query(
-      `INSERT INTO ship_inventory(empire_id,planet_id,ship_key,quantity) VALUES($1,$2,'fighter',5),($1,$2,'frigate',4)`,
+      `INSERT INTO ship_inventory(empire_id,planet_id,ship_key,quantity) VALUES($1,$2,'lance',5),($1,$2,'bastion',4)`,
       [player.empireId, player.planetId]
     );
     await pool.query(
       `INSERT INTO fleet_missions(owner_empire_id,owner_user_id,origin_planet_id,mission_type,status,ship_manifest,survivor_manifest,
          distance,flight_seconds,fuel_cost,seed,idempotency_key,request_hash,next_event_at)
-       VALUES($1,$2,$3,'attack','returning','{"fighter":4}'::jsonb,'{"fighter":3}'::jsonb,5,60,0,42,'regress-return-1',repeat('a',64),now()-interval '1 second')`,
+       VALUES($1,$2,$3,'attack','returning','{"lance":4}'::jsonb,'{"lance":3}'::jsonb,5,60,0,42,'regress-return-1',repeat('a',64),now()-interval '1 second')`,
       [player.empireId, player.userId, player.planetId]
     );
     await withTransaction((client) => processDueFleetMissions(client, 20, { logger: quiet }));
-    assert.deepEqual(await inventory(player.empireId, player.planetId), { scout: 2, fighter: 8, frigate: 4 });
+    assert.deepEqual(await inventory(player.empireId, player.planetId), { spark: 2, lance: 8, bastion: 4 });
   });
 
   test('one failing job does not stop the worker from finishing the others', async () => {
@@ -67,7 +67,7 @@ if (!database) {
       for (const player of [bad, good]) {
         await pool.query(
           `INSERT INTO building_jobs(planet_id,building_key,target_level,costs,completes_at)
-           VALUES($1,'metal_extractor',2,'{}'::jsonb,now()-interval '1 second')`, [player.planetId]
+           VALUES($1,'deep_bore',2,'{}'::jsonb,now()-interval '1 second')`, [player.planetId]
         );
       }
       const result = await runWorkerCycle('regress-worker', { logger: quiet });
@@ -76,7 +76,7 @@ if (!database) {
       const status = Object.fromEntries(jobs.rows.map((row) => [row.planet_id, row.status]));
       assert.equal(status[good.planetId], 'completed');
       assert.equal(status[bad.planetId], 'active');
-      const level = await pool.query("SELECT level FROM buildings WHERE planet_id=$1 AND building_key='metal_extractor'", [good.planetId]);
+      const level = await pool.query("SELECT level FROM buildings WHERE planet_id=$1 AND building_key='deep_bore'", [good.planetId]);
       assert.equal(Number(level.rows[0].level), 2);
       const heartbeat = await pool.query("SELECT last_completed_at,last_error FROM service_heartbeats WHERE instance_id='regress-worker'");
       assert.ok(heartbeat.rows[0].last_completed_at);
@@ -89,8 +89,8 @@ if (!database) {
 
   test('an expedition launch response does not reveal its seed', async () => {
     const player = await createPlayer();
-    await pool.query('UPDATE planets SET isotope=500 WHERE id=$1', [player.planetId]);
-    const result = await startExpedition(player.userId, player.planetId, 'resource_survey', 'SECTOR-07', 'scout', 1);
+    await pool.query('UPDATE planets SET plasma=500 WHERE id=$1', [player.planetId]);
+    const result = await startExpedition(player.userId, player.planetId, 'resource_survey', 'SECTOR-07', 'spark', 1);
     assert.ok(result.expedition.id);
     assert.equal('seed' in result.expedition, false);
     const stored = await pool.query('SELECT seed FROM expeditions WHERE id=$1', [result.expedition.id]);
@@ -104,18 +104,23 @@ if (!database) {
     );
     const job = await pool.query(
       `INSERT INTO building_jobs(planet_id,building_key,target_level,costs,completes_at)
-       VALUES($1,'metal_extractor',5,'{}'::jsonb,now()-interval '30 minutes') RETURNING completes_at`, [player.planetId]
+       VALUES($1,'deep_bore',5,'{}'::jsonb,now()-interval '30 minutes') RETURNING completes_at`, [player.planetId]
     );
     const before = await pool.query('SELECT building_key,level FROM buildings WHERE planet_id=$1', [player.planetId]);
-    const planetRow = await pool.query('SELECT planet_type,last_economy_at FROM planets WHERE id=$1', [player.planetId]);
+    const planetRow = await pool.query('SELECT planet_type,planet_slot,last_economy_at,population FROM planets WHERE id=$1', [player.planetId]);
     const start = new Date(planetRow.rows[0].last_economy_at).getTime();
     await runWorkerCycle('regress-worker-economy', { logger: quiet });
     const after = await pool.query('SELECT building_key,level FROM buildings WHERE planet_id=$1', [player.planetId]);
     const planet = (await pool.query('SELECT metal,last_economy_at FROM planets WHERE id=$1', [player.planetId])).rows[0];
     const completes = new Date(job.rows[0].completes_at).getTime();
     const end = new Date(planet.last_economy_at).getTime();
-    const oldRate = calcProductionRates({ buildings: before.rows, planetType: planetRow.rows[0].planet_type }).ratesPerHour.metal;
-    const newRate = calcProductionRates({ buildings: after.rows, planetType: planetRow.rows[0].planet_type }).ratesPerHour.metal;
+    const location = { planetType: planetRow.rows[0].planet_type, planetSlot: planetRow.rows[0].planet_slot };
+    // Production uses the population at the start of each settled stretch (plan item B5), so follow it the same way.
+    const startPopulation = Number(planetRow.rows[0].population);
+    const oldProduction = calcProductionRates({ buildings: before.rows, ...location, population: startPopulation });
+    const populationAtUpgrade = growPopulation(startPopulation, oldProduction.population.cap, oldProduction.population.growthPerHour, (completes - start) / 3_600_000);
+    const oldRate = oldProduction.ratesPerHour.metal;
+    const newRate = calcProductionRates({ buildings: after.rows, ...location, population: populationAtUpgrade }).ratesPerHour.metal;
     assert.ok(newRate > oldRate * 3, 'the upgrade materially raises production');
     const expected = oldRate * (completes - start) / 3_600_000 + newRate * (end - completes) / 3_600_000;
     const retroactive = newRate * (end - start) / 3_600_000;
@@ -126,9 +131,9 @@ if (!database) {
     const player = await createPlayer();
     // Empty stores, but 48 hours of uncollected production: easily enough for a level-2 extractor.
     await pool.query(
-      `UPDATE planets SET metal=0,crystal=0,isotope=0,data=0,last_economy_at=now()-interval '48 hours' WHERE id=$1`, [player.planetId]
+      `UPDATE planets SET metal=0,nanite=0,plasma=0,data=0,last_economy_at=now()-interval '48 hours' WHERE id=$1`, [player.planetId]
     );
-    const result = await startBuilding(player.userId, player.planetId, 'metal_extractor');
+    const result = await startBuilding(player.userId, player.planetId, 'deep_bore');
     assert.equal(result.job.target_level, 2);
     const planet = (await pool.query('SELECT metal,last_economy_at FROM planets WHERE id=$1', [player.planetId])).rows[0];
     assert.ok(Date.now() - new Date(planet.last_economy_at).getTime() < 60_000, 'the planet was settled before spending');

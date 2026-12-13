@@ -41,7 +41,7 @@ test('smoke harness has explicit consent, remote HTTPS guard and two-player idem
 
 test('load harness caps concurrency and duration and records useful latency/error metrics', () => {
   const load = read('scripts/staging-load.mjs');
-  assert.ok(load.includes('Math.min(100'));
+  assert.ok(load.includes('Math.min(250'));
   assert.ok(load.includes('Math.min(3600'));
   assert.ok(load.includes('p50'));
   assert.ok(load.includes('p95'));

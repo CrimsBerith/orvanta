@@ -23,6 +23,8 @@ export async function createThrowawayDatabase(prefix) {
   assert.equal(migrated.status, 0, migrated.stderr || migrated.stdout);
   process.env.DATABASE_URL = testUrl.href;
   process.env.NODE_ENV = 'test';
+  // Every worker cycle in these suites checks the world invariants (src/invariants.js).
+  process.env.ORVANTA_CHECK_INVARIANTS ??= 'true';
   return {
     migrate,
     async drop(pool) {

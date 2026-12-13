@@ -16,13 +16,24 @@ import {
   isLoginLocked, recordFailedLogin, setSessionCookie, verifyPassword
 } from './security.js';
 import { resolveClientIp } from './client-ip.js';
-import { createEmpire, getEmpireSnapshot, startBuilding, startResearch, startShipJob, startExpedition, listExpeditionRewardClaims, claimExpeditionReward, listStoreCatalog, getWallet } from './game.js';
+import { launchColony, setColonyRole } from './colonies.js';
+import { claimTask, getTaskBoard } from './tasks.js';
+import { claimGuideStep, getGuide, skipGuide } from './guide-progress.js';
+import { chooseChainStep, dispatchChainLeg, listChains, startChain } from './discovery-chains-db.js';
+import { listArtifacts, setArtifactEquipped } from './artifacts-db.js';
+import { acknowledgeReturnReport } from './return-report-db.js';
+import { cancelBuildingJob, createEmpire, getEmpireSnapshot, setEnergyPriority, startBuilding, startResearch, startShipJob, startExpedition, listExpeditionRewardClaims, claimExpeditionReward, listStoreCatalog, getWallet } from './game.js';
 import { purchaseStoreProduct, simulateTopup, createCheckoutOrder } from './store.js';
 import { startWorker } from './worker.js';
 import { getNearbyGalaxy, getNpcDirectory, getGalaxyFeed, getNpcMarketOffers, getPlayerDirectory, getNpcInbox, markNpcInboxMessageRead } from './galaxy.js';
 import { interactWithNpc, acceptNpcMarketOffer } from './npc-engine.js';
 import { getNpcContractBoard, startNpcContract, listNpcContractMissions, getNpcContractMission, listNpcRewardClaims, claimNpcReward } from './npc-contracts.js';
 import { NPC_CONTRACTS } from './npc-contract-catalog.js';
+import { claimPirateReward, getPirateBoard, listPirateRewardClaims, startPirateRaid } from './pirate-raids.js';
+import { claimTradeReward, getTradeBoard, listTradeRewardClaims, quoteTradeConvoy, startTradeConvoy } from './trade.js';
+import { acceptOffer, bargainOffer, breakTreaty, declineOffer, getAllianceCharter, getDiplomacyBoard, setAllianceDuty, startEnvoy } from './diplomacy.js';
+import { chooseProtocol, getScienceBoard, setSideTech, startExperiment, startScan } from './science.js';
+import { getNpcReputation } from './npc-reputation-db.js';
 import {
   getCombatTargets, launchAttack, recallFleet, listMyFleets, listBattleReports, getBattleReport,
   listCargoClaims, claimFleetCargo, listCombatNotifications, markCombatNotificationRead
@@ -39,12 +50,21 @@ import {
 import { getDefenseCatalog, getPlanetDefense, startDefenseBuild } from './defense.js';
 import { listNearbyWreckage, listMySalvageMissions, startSalvageMission, listSalvageClaims, claimSalvageRewards } from './wreckage.js';
 import { deployAllianceDefense, listEligibleAllianceDefensePlanets, listAllianceDefenseDeployments, recallAllianceDefense } from './alliance-defense.js';
+import { recordSessionStart } from './metrics.js';
+import { deleteFleetTemplate, listFleetTemplates, saveFleetTemplate } from './fleet-templates.js';
+import { enterPeace, getPeaceStatus, leavePeace } from './peace.js';
 import { listSectors, getSectorDetail, listSectorOperations, startSectorOperation, listMegaProjects, createMegaProject, contributeToMegaProject, getCurrentSeason, getSeasonLeaderboard } from './sectors.js';
 
 const root = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const publicDir = resolve(root, 'public');
 // Readiness requires the newest migration shipped with this build, so a new migration needs no code change here.
 const REQUIRED_MIGRATION = listMigrationVersions().at(-1);
+
+// Sign-in metrics must never block a sign-in, so a failure here is logged and ignored.
+async function logSessionStart(userId) {
+  try { await recordSessionStart(pool, userId); }
+  catch (error) { console.error('[metrics] could not record sign-in:', error.message); }
+}
 
 // Every limit is counted in PostgreSQL (see src/rate-limit.js), so all API instances share it.
 // Before sign-in the subject is the client address; after sign-in it is the account.
@@ -139,6 +159,7 @@ async function handleApi(req, res, url) {
       if (error.code === '23505') throw new HttpError(409, 'ACCOUNT_EXISTS', 'Email or username is already registered.');
       throw error;
     }
+    await logSessionStart(result.user.id);
     setSessionCookie(res, result.session.token, config.sessionTtlDays * 86400);
     return sendJson(res, 201, { user: result.user, needsEmpire: true });
   }
@@ -165,6 +186,7 @@ async function handleApi(req, res, url) {
       await clearFailedLogins(client, account.id);
       return createSession(client, account.id);
     });
+    await logSessionStart(account.id);
     setSessionCookie(res, session.token, config.sessionTtlDays * 86400);
     return sendJson(res, 200, { user: { id: account.id, email: account.email, username: account.username } });
   }
@@ -196,6 +218,28 @@ async function handleApi(req, res, url) {
     const body = await readJson(req);
     const result = await launchAttack(user.id, body, req.headers['idempotency-key']);
     return sendJson(res, result.replayed ? 200 : 201, result);
+  }
+  // Peace mode (plan item E6).
+  if (method === 'GET' && path === '/api/combat/peace') {
+    return sendJson(res, 200, { peace: await getPeaceStatus(user.id) });
+  }
+  if (method === 'POST' && (path === '/api/combat/peace/enter' || path === '/api/combat/peace/leave')) {
+    await rateLimit(req, 'combat-peace', 10, 60_000);
+    await readJson(req);
+    return sendJson(res, 200, { peace: path.endsWith('/enter') ? await enterPeace(user.id) : await leavePeace(user.id) });
+  }
+  // Fleet templates and the commander rank (plan item E5).
+  if (method === 'GET' && path === '/api/combat/fleet-templates') {
+    return sendJson(res, 200, await listFleetTemplates(user.id));
+  }
+  if (method === 'POST' && path === '/api/combat/fleet-templates') {
+    await rateLimit(req, 'fleet-template', 20, 60_000);
+    return sendJson(res, 200, await saveFleetTemplate(user.id, await readJson(req)));
+  }
+  const fleetTemplateMatch = path.match(/^\/api\/combat\/fleet-templates\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i);
+  if (method === 'DELETE' && fleetTemplateMatch) {
+    await rateLimit(req, 'fleet-template', 20, 60_000);
+    return sendJson(res, 200, await deleteFleetTemplate(user.id, fleetTemplateMatch[1]));
   }
   const recallFleetMatch = path.match(/^\/api\/combat\/fleets\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/recall$/i);
   if (method === 'POST' && recallFleetMatch) {
@@ -500,6 +544,9 @@ async function handleApi(req, res, url) {
     return sendJson(res, 200, { npcs: await getNpcDirectory(user.id) });
   }
   // Authored NPC PvE contracts. No external AI or autonomous NPC planner is used.
+  if (method === 'GET' && path === '/api/npc/reputation') {
+    return sendJson(res, 200, await getNpcReputation(user.id));
+  }
   if (method === 'GET' && path === '/api/npc/contracts') {
     return sendJson(res, 200, await getNpcContractBoard(user.id));
   }
@@ -526,6 +573,102 @@ async function handleApi(req, res, url) {
     const body = await readJson(req);
     const result = await startNpcContract(user.id, npcContractLaunchMatch[1], body, req.headers['idempotency-key']);
     return sendJson(res, result.replayed ? 200 : 201, result);
+  }
+  // Plan item E1: pirate nests, raided as PvE. Raids keep PvP protection.
+  if (method === 'GET' && path === '/api/pirates') {
+    return sendJson(res, 200, await getPirateBoard(user.id));
+  }
+  if (method === 'GET' && path === '/api/pirates/reward-claims') {
+    return sendJson(res, 200, { claims: await listPirateRewardClaims(user.id) });
+  }
+  const pirateClaimMatch = path.match(/^\/api\/pirates\/reward-claims\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/claim$/i);
+  if (method === 'POST' && pirateClaimMatch) {
+    await rateLimit(req, 'pirate-reward-claim', 30, 60_000);
+    const body = await readJson(req);
+    return sendJson(res, 200, await claimPirateReward(user.id, pirateClaimMatch[1], body.planetId));
+  }
+  const pirateRaidMatch = path.match(/^\/api\/pirates\/([1-5])\/raid$/);
+  if (method === 'POST' && pirateRaidMatch) {
+    await rateLimit(req, 'pirate-raid-launch', 8, 60_000);
+    const body = await readJson(req);
+    const result = await startPirateRaid(user.id, Number(pirateRaidMatch[1]), body, req.headers['idempotency-key']);
+    return sendJson(res, result.replayed ? 200 : 201, result);
+  }
+  // Plan item Y1: trade routes between NPC markets.
+  if (method === 'GET' && path === '/api/trade') {
+    return sendJson(res, 200, await getTradeBoard(user.id));
+  }
+  if (method === 'POST' && path === '/api/trade/quote') {
+    await rateLimit(req, 'trade-quote', 60, 60_000);
+    return sendJson(res, 200, await quoteTradeConvoy(user.id, await readJson(req)));
+  }
+  if (method === 'POST' && path === '/api/trade/convoys') {
+    await rateLimit(req, 'trade-convoy-launch', 8, 60_000);
+    const body = await readJson(req);
+    const result = await startTradeConvoy(user.id, body, req.headers['idempotency-key']);
+    return sendJson(res, result.replayed ? 200 : 201, result);
+  }
+  if (method === 'GET' && path === '/api/trade/reward-claims') {
+    return sendJson(res, 200, { claims: await listTradeRewardClaims(user.id) });
+  }
+  const tradeClaimMatch = path.match(/^\/api\/trade\/reward-claims\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/claim$/i);
+  if (method === 'POST' && tradeClaimMatch) {
+    await rateLimit(req, 'trade-reward-claim', 30, 60_000);
+    const body = await readJson(req);
+    return sendJson(res, 200, await claimTradeReward(user.id, tradeClaimMatch[1], body.planetId));
+  }
+  // Plan item Y2: envoys, treaties and alliance duties.
+  if (method === 'GET' && path === '/api/diplomacy') {
+    return sendJson(res, 200, await getDiplomacyBoard(user.id));
+  }
+  if (method === 'POST' && path === '/api/diplomacy/envoys') {
+    await rateLimit(req, 'diplomacy-envoy', 8, 60_000);
+    const body = await readJson(req);
+    const result = await startEnvoy(user.id, body, req.headers['idempotency-key']);
+    return sendJson(res, result.replayed ? 200 : 201, result);
+  }
+  const offerMatch = path.match(/^\/api\/diplomacy\/offers\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/(accept|bargain|decline)$/i);
+  if (method === 'POST' && offerMatch) {
+    await rateLimit(req, 'diplomacy-offer', 20, 60_000);
+    const body = await readJson(req);
+    const [, envoyId, action] = offerMatch;
+    if (action === 'accept') return sendJson(res, 200, await acceptOffer(user.id, envoyId, body));
+    if (action === 'bargain') return sendJson(res, 200, await bargainOffer(user.id, envoyId));
+    return sendJson(res, 200, await declineOffer(user.id, envoyId));
+  }
+  const treatyBreakMatch = path.match(/^\/api\/diplomacy\/treaties\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/break$/i);
+  if (method === 'POST' && treatyBreakMatch) {
+    await rateLimit(req, 'diplomacy-break', 5, 60_000);
+    await readJson(req);
+    return sendJson(res, 200, await breakTreaty(user.id, treatyBreakMatch[1]));
+  }
+  if (method === 'GET' && path === '/api/alliances/charter') {
+    return sendJson(res, 200, await getAllianceCharter(user.id));
+  }
+  if (method === 'POST' && path === '/api/alliances/duty') {
+    await rateLimit(req, 'alliance-duty', 10, 60_000);
+    return sendJson(res, 200, await setAllianceDuty(user.id, await readJson(req)));
+  }
+  // Plan item Y3: the science station, experiments, the atlas and side technologies.
+  if (method === 'GET' && path === '/api/science') {
+    return sendJson(res, 200, await getScienceBoard(user.id));
+  }
+  if (method === 'POST' && (path === '/api/science/scans' || path === '/api/science/experiments')) {
+    await rateLimit(req, 'science-start', 10, 60_000);
+    const body = await readJson(req);
+    const start = path.endsWith('/scans') ? startScan : startExperiment;
+    const result = await start(user.id, body, req.headers['idempotency-key']);
+    return sendJson(res, result.replayed ? 200 : 201, result);
+  }
+  const protocolMatch = path.match(/^\/api\/science\/experiments\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/protocol$/i);
+  if (method === 'POST' && protocolMatch) {
+    await rateLimit(req, 'science-protocol', 20, 60_000);
+    return sendJson(res, 200, await chooseProtocol(user.id, protocolMatch[1], await readJson(req)));
+  }
+  const sideTechMatch = path.match(/^\/api\/science\/side-techs\/([a-z_]{2,40})$/);
+  if (method === 'POST' && sideTechMatch) {
+    await rateLimit(req, 'science-side-tech', 20, 60_000);
+    return sendJson(res, 200, await setSideTech(user.id, sideTechMatch[1], await readJson(req)));
   }
   if (method === 'GET' && path === '/api/npcs/inbox') {
     return sendJson(res, 200, { messages: await getNpcInbox(user.id) });
@@ -585,6 +728,72 @@ async function handleApi(req, res, url) {
     const body = await readJson(req);
     return sendJson(res, 201, await startBuilding(user.id, buildMatch[1], stringField(body.buildingKey, 'buildingKey', { max: 60 })));
   }
+  const cancelBuildMatch = path.match(/^\/api\/planets\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/building-jobs\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/cancel$/i);
+  if (method === 'POST' && cancelBuildMatch) {
+    await rateLimit(req, 'building-cancel', 30, 60_000);
+    return sendJson(res, 200, await cancelBuildingJob(user.id, cancelBuildMatch[1], cancelBuildMatch[2]));
+  }
+  if (method === 'GET' && path === '/api/tasks') {
+    return sendJson(res, 200, await getTaskBoard(user.id));
+  }
+  if (method === 'POST' && path === '/api/return-report/seen') {
+    await rateLimit(req, 'return-report-seen', 30, 60_000);
+    return sendJson(res, 200, await acknowledgeReturnReport(user.id));
+  }
+  if (method === 'GET' && path === '/api/chains') {
+    return sendJson(res, 200, await listChains(user.id));
+  }
+  const chainMatch = path.match(/^\/api\/chains\/([a-z_]{2,40})\/(start|dispatch|choose)$/);
+  if (method === 'POST' && chainMatch) {
+    await rateLimit(req, 'chain-action', 30, 60_000);
+    const body = await readJson(req);
+    const [, chainKey, action] = chainMatch;
+    if (action === 'start') return sendJson(res, 201, await startChain(user.id, chainKey));
+    if (action === 'dispatch') return sendJson(res, 200, await dispatchChainLeg(user.id, chainKey, body.planetId, body.shipKey));
+    return sendJson(res, 200, await chooseChainStep(user.id, chainKey, body.choice, body.planetId));
+  }
+  if (method === 'GET' && path === '/api/artifacts') {
+    return sendJson(res, 200, await listArtifacts(user.id));
+  }
+  const artifactMatch = path.match(/^\/api\/artifacts\/([a-z_]{2,40})\/(equip|unequip)$/);
+  if (method === 'POST' && artifactMatch) {
+    await rateLimit(req, 'artifact-equip', 30, 60_000);
+    return sendJson(res, 200, await setArtifactEquipped(user.id, artifactMatch[1], artifactMatch[2] === 'equip'));
+  }
+  if (method === 'GET' && path === '/api/guide') {
+    return sendJson(res, 200, { guide: await getGuide(user.id) });
+  }
+  if (method === 'POST' && path === '/api/guide/claim') {
+    await rateLimit(req, 'guide-claim', 20, 60_000);
+    const body = await readJson(req);
+    return sendJson(res, 200, await claimGuideStep(user.id, body.planetId));
+  }
+  if (method === 'POST' && path === '/api/guide/skip') {
+    await rateLimit(req, 'guide-skip', 10, 60_000);
+    return sendJson(res, 200, await skipGuide(user.id));
+  }
+  const taskClaimMatch = path.match(/^\/api\/tasks\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/claim$/i);
+  if (method === 'POST' && taskClaimMatch) {
+    await rateLimit(req, 'task-claim', 30, 60_000);
+    const body = await readJson(req);
+    return sendJson(res, 200, await claimTask(user.id, taskClaimMatch[1], body.planetId));
+  }
+  if (method === 'POST' && path === '/api/colonies') {
+    await rateLimit(req, 'colony-launch', 10, 60_000);
+    return sendJson(res, 201, await launchColony(user.id, await readJson(req)));
+  }
+  const roleMatch = path.match(/^\/api\/planets\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/role$/i);
+  if (method === 'POST' && roleMatch) {
+    await rateLimit(req, 'colony-role', 20, 60_000);
+    const body = await readJson(req);
+    return sendJson(res, 200, await setColonyRole(user.id, roleMatch[1], body.role));
+  }
+  const energyPriorityMatch = path.match(/^\/api\/planets\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/energy-priority$/i);
+  if (method === 'POST' && energyPriorityMatch) {
+    await rateLimit(req, 'energy-priority', 30, 60_000);
+    const body = await readJson(req);
+    return sendJson(res, 200, await setEnergyPriority(user.id, energyPriorityMatch[1], body.order));
+  }
   const shipMatch = path.match(/^\/api\/planets\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/ship-jobs$/i);
   if (method === 'POST' && shipMatch) {
     await rateLimit(req, 'ship-job-start', 30, 60_000);
@@ -613,7 +822,7 @@ async function handleApi(req, res, url) {
       uuidField(body.planetId, 'planetId'),
       stringField(body.missionType, 'missionType', { max: 60 }),
       stringField(body.destinationCode, 'destinationCode', { max: 20 }),
-      body.shipKey ? stringField(body.shipKey, 'shipKey', { max: 40 }) : 'scout',
+      body.shipKey ? stringField(body.shipKey, 'shipKey', { max: 40 }) : 'spark',
       body.shipCount === undefined ? 1 : Number(body.shipCount)
     ));
   }
@@ -641,7 +850,11 @@ async function serveStatic(req, res, url) {
         ? 'application/manifest+json'
         : extension === '.png'
           ? 'image/png'
-          : 'application/octet-stream';
+          : extension === '.js'
+            ? 'text/javascript; charset=utf-8'
+            : extension === '.css'
+              ? 'text/css; charset=utf-8'
+              : 'application/octet-stream';
     const cacheControl = extension === '.png' ? 'public, max-age=86400' : 'no-store';
     res.writeHead(200, { 'Content-Type': contentType, 'X-Content-Type-Options': 'nosniff', 'Cache-Control': cacheControl });
     if (req.method === 'HEAD') res.end(); else res.end(body);

@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createThrowawayDatabase } from './helpers/throwaway-db.js';
-import { createPlayer, setResources } from './helpers/fixtures.js';
+import { createPlayer, setResources, idemKey } from './helpers/fixtures.js';
 
 const database = await createThrowawayDatabase('orvanta_sector');
 
@@ -13,6 +13,7 @@ if (!database) {
   const { startResearch } = await import('../src/game.js');
   const { hasPlanetMegaBonus, hasSectorMegaBonus } = await import('../src/mega-bonuses.js');
   const { MEGA_PROJECTS } = await import('../src/sector-engine.js');
+  const { contributeToMegaProject, listMegaProjects } = await import('../src/sectors.js');
 
   test.after(() => database.drop(pool));
 
@@ -48,8 +49,8 @@ if (!database) {
 
   async function researchSeconds(player) {
     await pool.query("UPDATE research_jobs SET status='cancelled' WHERE empire_id=$1 AND status='active'", [player.empireId]);
-    await setResources(pool, player.planetId, { metal: 5000, crystal: 5000, isotope: 1000, data: 500 });
-    const { durationSeconds } = await startResearch(player.userId, player.planetId, 'advanced_metallurgy');
+    await setResources(pool, player.planetId, { metal: 5000, nanite: 5000, plasma: 1000, data: 500 });
+    const { durationSeconds } = await startResearch(player.userId, player.planetId, 'alloy_science');
     return durationSeconds;
   }
 
@@ -57,7 +58,7 @@ if (!database) {
     const owner = await createPlayer(pool, { prefix: 'ra' });
     const rival = await createPlayer(pool, { prefix: 'rb' });
     await pool.query(
-      "INSERT INTO buildings(planet_id,building_key,level) VALUES($1,'research_lab',1) ON CONFLICT(planet_id,building_key) DO UPDATE SET level=1",
+      "INSERT INTO buildings(planet_id,building_key,level) VALUES($1,'codex',1) ON CONFLICT(planet_id,building_key) DO UPDATE SET level=1",
       [owner.planetId]
     );
     const ownerAlliance = await allianceFor(owner, 'RAO');
@@ -76,7 +77,7 @@ if (!database) {
     assert.equal(lost, uncontrolled, 'the bonus ends when another alliance takes the sector');
   });
 
-  test('shipyard and gate checks follow sector control too', async () => {
+  test('orbital shipyard and gate checks follow sector control too', async () => {
     const owner = await createPlayer(pool, { prefix: 'sa' });
     const rival = await createPlayer(pool, { prefix: 'sb' });
     const ownerAlliance = await allianceFor(owner, 'SAO');
@@ -95,5 +96,41 @@ if (!database) {
     assert.equal(await hasPlanetMegaBonus(pool, owner.userId, owner.planetId, 'orbital_shipyard'), false);
     assert.equal(await hasSectorMegaBonus(pool, sectorKey, ownerAlliance, 'galactic_gate'), false);
     assert.equal(await hasSectorMegaBonus(pool, sectorKey, rivalAlliance, 'galactic_gate'), false, 'the new controller does not inherit it');
+  });
+  test('an alliance that loses the sector cannot keep funding its megastructure', async () => {
+    const owner = await createPlayer(pool, { prefix: 'ma' });
+    const rival = await createPlayer(pool, { prefix: 'mb' });
+    const ownerAlliance = await allianceFor(owner, 'MAO');
+    const rivalAlliance = await allianceFor(rival, 'MAR');
+    const sectorKey = await sectorOf(owner.planetId);
+    const definition = MEGA_PROJECTS.research_array;
+    // Earlier tests may have built a research array in this same sector; one per sector is allowed.
+    await pool.query("DELETE FROM mega_projects WHERE sector_key=$1 AND project_type='research_array'", [sectorKey]);
+    const project = await pool.query(
+      `INSERT INTO mega_projects(sector_key,alliance_id,project_type,status,requirements,funded,build_seconds,created_by)
+       VALUES($1,$2,'research_array','funding',$3,'{"metal":0,"nanite":0,"plasma":0,"data":0}'::jsonb,$4,$5) RETURNING id`,
+      [sectorKey, ownerAlliance, JSON.stringify(definition.requirements), definition.buildSeconds, owner.userId]
+    );
+    const projectId = project.rows[0].id;
+    await setResources(pool, owner.planetId, { metal: 5000, nanite: 5000, plasma: 1000, data: 500 });
+    const gift = { planetId: owner.planetId, resources: { metal: 100, nanite: 0, plasma: 0, data: 0 } };
+
+    await control(sectorKey, ownerAlliance);
+    const held = await contributeToMegaProject(owner.userId, projectId, gift, idemKey('mega-held'));
+    assert.equal(held.replayed, false);
+    assert.equal((await listMegaProjects(owner.userId, sectorKey)).projects.find((p) => p.id === projectId).canContribute, true);
+
+    await control(sectorKey, rivalAlliance);
+    await assert.rejects(
+      contributeToMegaProject(owner.userId, projectId, gift, idemKey('mega-lost')),
+      { status: 409, code: 'SECTOR_CONTROL_LOST' }
+    );
+    const listed = (await listMegaProjects(owner.userId, sectorKey)).projects.find((p) => p.id === projectId);
+    assert.equal(listed.canContribute, false);
+    assert.equal(Number(listed.funded.metal), 100, 'funding already given stays with the project');
+
+    await control(sectorKey, ownerAlliance);
+    const retaken = await contributeToMegaProject(owner.userId, projectId, gift, idemKey('mega-retaken'));
+    assert.equal(Number(retaken.funded.metal), 200);
   });
 }

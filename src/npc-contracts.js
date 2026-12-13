@@ -1,17 +1,20 @@
 import { createHash, randomInt } from 'node:crypto';
 import { pool, withTransaction } from './db.js';
 import { HttpError } from './errors.js';
-import { COMBAT_SHIPS, calculateFleetTravel } from './combat-engine.js';
-import { NPC_CONTRACTS, evaluateNpcContract, getNpcContractDefinitions, validateContractFleet } from './npc-contract-catalog.js';
-import { applyResourceGrant } from './economy.js';
-import { relationStatus } from './npc-policy.js';
-import { claimResourceGrant, settlePlanetEconomy } from './game.js';
+import { calculateFleetTravel } from './combat-engine.js';
+import { NPC_CONTRACTS, contractMinTier, contractSeconds, evaluateNpcContract, getNpcContractDefinitions, validateContractFleet } from './npc-contract-catalog.js';
+import { productionReward } from './production-rewards.js';
+import { addShips, dropBattleWreckage, grantLoot, reserveFleet, scaledRewards } from './battle-spoils.js';
+import { adjustNpcRelation, npcTier, reputationByHandle } from './npc-reputation-db.js';
+import { REPUTATION_TIERS } from './npc-reputation.js';
+import { claimResourceGrant, planetBaseRates, settlePlanetEconomy } from './game.js';
 import { withoutSecretFields } from './public-rows.js';
-import { calculateWreckageFromLosses } from './wreckage-engine.js';
-import { createWreckageField } from './wreckage.js';
+import { EVENT_HOURS, contractPath, empireXpForHours } from './empire-level.js';
+import { awardEmpireXp } from './empire-progress.js';
+import { guideTimerCap } from './guide-progress.js';
+import { applyGuideCap } from './guide.js';
 
 const NPC_HANDLES = Object.freeze(['asterion_compact', 'helion_exchange', 'veyra_survey_union']);
-const RESOURCE_KEYS = Object.freeze(['metal', 'crystal', 'isotope', 'data']);
 const MAX_ACTIVE_CONTRACTS = 2;
 const DAILY_CONTRACT_LIMIT = 3;
 const IDEMPOTENCY_RE = /^[a-zA-Z0-9._:-]{8,120}$/;
@@ -55,21 +58,33 @@ export async function getNpcContractBoard(userId) {
        FROM npc_pve_missions WHERE owner_user_id=$1 ORDER BY created_at DESC LIMIT 30`, [userId]
   );
   const npcMap = new Map(npcs.rows.map((npc) => [npc.handle, npc]));
+  const reputation = await reputationByHandle(pool, current.empire_id);
+  // Plan item D4: each contract shows what it would pay from the home planet now; the price is set at launch.
+  const homePlanet = await pool.query('SELECT * FROM planets WHERE id=$1', [current.planet_id]);
+  const homeRates = await planetBaseRates(pool, homePlanet.rows[0]);
   const usageMap = new Map(usage.rows.map((row) => [row.contract_key, Number(row.used)]));
   const activeCount = active.rows.filter((row) => row.status === 'active').length;
   const definitions = getNpcContractDefinitions().map((contract) => {
     const npc = npcMap.get(contract.npcHandle);
     const used = usageMap.get(contract.key) || 0;
+    const standing = reputation.get(contract.npcHandle);
+    const tier = standing?.tier || 1;
+    const dailyLimit = DAILY_CONTRACT_LIMIT + (standing?.extraDailyRuns || 0);
+    const tierLocked = tier < contract.minTier;
     return {
       ...contract,
+      rewards: productionReward(contract.rewards, contract.rewardHours, homeRates, contractSeconds(contract)),
       estimatedDurationSeconds: (() => { const travel = calculateFleetTravel(contract.distance, contract.minimumShips); return travel.flightSeconds * 2 + contract.operationSeconds; })(),
       npcEmpireId: npc?.npc_empire_id || null,
       npcTagline: npc?.tagline || '',
       enabled: Boolean(npc),
-      dailyLimit: DAILY_CONTRACT_LIMIT,
+      dailyLimit,
       usedToday: used,
-      remainingToday: Math.max(0, DAILY_CONTRACT_LIMIT - used),
-      canLaunch: Boolean(npc) && activeCount < MAX_ACTIVE_CONTRACTS && used < DAILY_CONTRACT_LIMIT,
+      remainingToday: Math.max(0, dailyLimit - used),
+      reputationTier: tier,
+      tierLocked,
+      requiredTierName: REPUTATION_TIERS[contract.minTier - 1].name,
+      canLaunch: Boolean(npc) && !tierLocked && activeCount < MAX_ACTIVE_CONTRACTS && used < dailyLimit,
       activeLimitReached: activeCount >= MAX_ACTIVE_CONTRACTS
     };
   });
@@ -80,6 +95,7 @@ export async function getNpcContractBoard(userId) {
     activeLimit: MAX_ACTIVE_CONTRACTS,
     activeCount,
     contracts: definitions,
+    reputation: [...reputation.values()],
     missions: active.rows
   };
 }
@@ -94,7 +110,7 @@ export async function startNpcContract(userId, contractKey, input, idempotencyHe
   const requestHash = makeRequestHash(contractKey, planetId, validated.manifest);
   const travel = calculateFleetTravel(contract.distance, validated.manifest);
   const fuelCost = travel.fuelCost * 2;
-  const durationSeconds = travel.flightSeconds * 2 + contract.operationSeconds;
+  let durationSeconds = travel.flightSeconds * 2 + contract.operationSeconds;
 
   return withTransaction(async (client) => {
     const empireResult = await client.query(
@@ -102,6 +118,8 @@ export async function startNpcContract(userId, contractKey, input, idempotencyHe
     );
     if (!empireResult.rowCount) throw new HttpError(409, 'EMPIRE_REQUIRED', 'Create your empire first.');
     const empire = empireResult.rows[0];
+    // The first-ten-minutes guide (plan item C3) shortens the contracts its open step asks for.
+    durationSeconds = applyGuideCap(durationSeconds, await guideTimerCap(client, empire.id, 'contract', contract.category));
     const replay = await client.query('SELECT * FROM npc_pve_missions WHERE owner_user_id=$1 AND idempotency_key=$2', [userId, idempotencyKey]);
     if (replay.rowCount) {
       const row = replay.rows[0];
@@ -111,18 +129,24 @@ export async function startNpcContract(userId, contractKey, input, idempotencyHe
 
     const active = await client.query("SELECT count(*)::int AS count FROM npc_pve_missions WHERE owner_empire_id=$1 AND status='active'", [empire.id]);
     if (Number(active.rows[0].count) >= MAX_ACTIVE_CONTRACTS) throw new HttpError(409, 'NPC_CONTRACT_LIMIT', `You can have at most ${MAX_ACTIVE_CONTRACTS} active NPC contracts.`);
-    const daily = await client.query(
-      `SELECT count(*)::int AS count FROM npc_pve_missions
-        WHERE owner_empire_id=$1 AND contract_key=$2 AND created_at>now()-interval '24 hours'`, [empire.id, contractKey]
-    );
-    if (Number(daily.rows[0].count) >= DAILY_CONTRACT_LIMIT) throw new HttpError(429, 'NPC_CONTRACT_DAILY_LIMIT', 'This contract has reached its rolling 24-hour limit.');
-
     const npcResult = await client.query(
       `SELECT e.id AS npc_empire_id,e.name,np.handle FROM empires e
          JOIN npc_profiles np ON np.empire_id=e.id
         WHERE e.owner_type='npc' AND np.enabled=TRUE AND np.is_starter_npc=TRUE AND np.handle=$1`, [contract.npcHandle]
     );
     if (!npcResult.rowCount) throw new HttpError(503, 'NPC_CONTRACT_UNAVAILABLE', 'This scripted NPC contract provider is currently unavailable.');
+    // Plan item D2: higher contracts open with reputation, and the fourth tier adds one daily run.
+    const standing = await npcTier(client, empire.id, npcResult.rows[0].npc_empire_id);
+    const minTier = contractMinTier(contract);
+    if (standing.tier < minTier) {
+      throw new HttpError(403, 'NPC_TIER_LOCKED', `${contract.npcName} offers this contract from the ${REPUTATION_TIERS[minTier - 1].name} tier.`, { requiredTier: minTier, tier: standing.tier });
+    }
+    const dailyLimit = DAILY_CONTRACT_LIMIT + standing.extraDailyRuns;
+    const daily = await client.query(
+      `SELECT count(*)::int AS count FROM npc_pve_missions
+        WHERE owner_empire_id=$1 AND contract_key=$2 AND created_at>now()-interval '24 hours'`, [empire.id, contractKey]
+    );
+    if (Number(daily.rows[0].count) >= dailyLimit) throw new HttpError(429, 'NPC_CONTRACT_DAILY_LIMIT', 'This contract has reached its rolling 24-hour limit.');
 
     const planetResult = await client.query(
       `SELECT p.* FROM planets p JOIN empires e ON e.id=p.empire_id
@@ -131,21 +155,9 @@ export async function startNpcContract(userId, contractKey, input, idempotencyHe
     if (!planetResult.rowCount) throw new HttpError(404, 'PLANET_NOT_FOUND', 'Origin planet not found in your empire.');
     const settled = await settlePlanetEconomy(client, planetResult.rows[0]);
     const planet = settled.planet;
-    const inventory = await client.query(
-      `SELECT ship_key,quantity FROM ship_inventory
-        WHERE empire_id=$1 AND planet_id=$2 AND ship_key=ANY($3::text[]) FOR UPDATE`,
-      [empire.id, planetId, Object.keys(validated.manifest)]
-    );
-    const counts = Object.fromEntries(inventory.rows.map((row) => [row.ship_key, Number(row.quantity)]));
-    for (const [shipKey, quantity] of Object.entries(validated.manifest)) {
-      if ((counts[shipKey] || 0) < quantity) throw new HttpError(409, 'INSUFFICIENT_SHIPS', `Not enough ${COMBAT_SHIPS[shipKey].name} ships at this planet.`, { shipKey, available: counts[shipKey] || 0, requested: quantity });
-    }
-    if (Number(planet.isotope) < fuelCost) throw new HttpError(409, 'INSUFFICIENT_FUEL', 'Not enough isotope for the outbound and return journey.', { fuelCost });
-
-    for (const [shipKey, quantity] of Object.entries(validated.manifest)) {
-      await client.query('UPDATE ship_inventory SET quantity=quantity-$4,updated_at=now() WHERE empire_id=$1 AND planet_id=$2 AND ship_key=$3', [empire.id, planetId, shipKey, quantity]);
-    }
-    await client.query('UPDATE planets SET isotope=isotope-$2 WHERE id=$1', [planetId, fuelCost]);
+    // Plan item D4: the reward is priced on this planet's output when the fleet leaves, and kept with the mission.
+    const rewards = productionReward(contract.rewards, contract.rewardHours, settled.baseProduction.ratesPerHour, contractSeconds(contract));
+    await reserveFleet(client, { empireId: empire.id, planet, manifest: validated.manifest, fuelCost });
     const seed = randomInt(1, 2_000_000_000);
     const mission = await client.query(
       `INSERT INTO npc_pve_missions(
@@ -154,7 +166,7 @@ export async function startNpcContract(userId, contractKey, input, idempotencyHe
       ) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,$10::jsonb,$11::jsonb,$12,$13,$14,$15,now()+($16 * interval '1 second'),$17,$18)
       RETURNING *`,
       [userId, empire.id, npcResult.rows[0].npc_empire_id, contract.npcHandle, planetId, contract.key, contract.title, contract.category,
-        JSON.stringify(validated.manifest), JSON.stringify(contract.enemyShips), JSON.stringify(contract.rewards), fuelCost,
+        JSON.stringify(validated.manifest), JSON.stringify(contract.enemyShips), JSON.stringify(rewards), fuelCost,
         contract.distance, travel.flightSeconds, seed, durationSeconds, idempotencyKey, requestHash]
     );
     await client.query(
@@ -162,7 +174,7 @@ export async function startNpcContract(userId, contractKey, input, idempotencyHe
        VALUES($1,'npc.contract.started','npc_pve_mission',$2,$3::jsonb)`,
       [userId, mission.rows[0].id, JSON.stringify({ contractKey, npcHandle: contract.npcHandle, ships: validated.manifest, fuelCost, durationSeconds })]
     );
-    return { replayed: false, mission: withoutSecretFields(mission.rows[0]), durationSeconds, fuelCost, shipsReserved: validated.manifest };
+    return { replayed: false, mission: withoutSecretFields(mission.rows[0]), durationSeconds, fuelCost, rewards, shipsReserved: validated.manifest };
   });
 }
 
@@ -187,34 +199,6 @@ export async function getNpcContractMission(userId, missionId) {
   return result.rows[0];
 }
 
-function scaledRewards(rewards, factor) {
-  return Object.fromEntries(RESOURCE_KEYS.map((key) => [key, Math.max(0, Math.floor(Number(rewards[key] || 0) * factor))]));
-}
-
-async function addShips(client, empireId, planetId, manifest) {
-  for (const [shipKey, quantity] of Object.entries(manifest || {})) {
-    const amount = Math.max(0, Math.floor(Number(quantity) || 0));
-    if (!amount) continue;
-    await client.query(
-      `INSERT INTO ship_inventory(empire_id,planet_id,ship_key,quantity) VALUES($1,$2,$3,$4)
-       ON CONFLICT(empire_id,planet_id,ship_key) DO UPDATE SET quantity=ship_inventory.quantity+EXCLUDED.quantity,updated_at=now()`,
-      [empireId, planetId, shipKey, amount]
-    );
-  }
-}
-
-async function updateNpcRelation(client, playerEmpireId, npcEmpireId, delta) {
-  const current = await client.query('SELECT relation_score FROM empire_relations WHERE source_empire_id=$1 AND target_empire_id=$2 FOR UPDATE', [playerEmpireId, npcEmpireId]);
-  const next = Math.max(-100, Math.min(100, Number(current.rows[0]?.relation_score || 0) + delta));
-  await client.query(
-    `INSERT INTO empire_relations(source_empire_id,target_empire_id,relation_score,relation_status)
-     VALUES($1,$2,$3,$4) ON CONFLICT(source_empire_id,target_empire_id)
-     DO UPDATE SET relation_score=EXCLUDED.relation_score,relation_status=EXCLUDED.relation_status,updated_at=now()`,
-    [playerEmpireId, npcEmpireId, next, relationStatus(next)]
-  );
-  return next;
-}
-
 export async function processDueNpcPveMissions(client, batchSize = 25) {
   const due = await client.query(
     `SELECT m.*,e.name AS empire_name,np.handle,np.archetype
@@ -237,49 +221,15 @@ export async function processDueNpcPveMissions(client, batchSize = 25) {
     const planet = (await settlePlanetEconomy(client, planetResult.rows[0])).planet;
     const evaluation = evaluateNpcContract(mission.contract_key, { ships: mission.ship_manifest, seed: mission.seed });
     const reward = scaledRewards(mission.reward_manifest, evaluation.rewardFactor);
-    const granted = applyResourceGrant(planet, reward);
-    const overflowTotal = Object.values(granted.overflow).reduce((sum, value) => sum + Number(value), 0);
-    await client.query(
-      `UPDATE planets SET metal=$2,crystal=$3,isotope=$4,data=$5 WHERE id=$1`,
-      [planet.id, granted.resources.metal, granted.resources.crystal, granted.resources.isotope, granted.resources.data]
-    );
-    let rewardClaimId = null;
-    if (overflowTotal > 0) {
-      const claim = await client.query(
-        `INSERT INTO npc_pve_reward_claims(mission_id,user_id,preferred_planet_id,metal,crystal,isotope,data)
-         VALUES($1,$2,$3,$4,$5,$6,$7)
-         ON CONFLICT(mission_id) DO NOTHING RETURNING id`,
-        [mission.id, mission.owner_user_id, planet.id, granted.overflow.metal, granted.overflow.crystal, granted.overflow.isotope, granted.overflow.data]
-      );
-      rewardClaimId = claim.rows[0]?.id || null;
-    }
+    const loot = await grantLoot(client, { planet, reward, claimTable: 'npc_pve_reward_claims', sourceId: mission.id, userId: mission.owner_user_id });
     await addShips(client, mission.owner_empire_id, mission.origin_planet_id, evaluation.survivors);
-    const combinedLosses = {};
-    for (const [key, value] of Object.entries(evaluation.losses || {})) combinedLosses[key] = (combinedLosses[key] || 0) + Number(value || 0);
-    for (const [key, value] of Object.entries(evaluation.enemyLosses || {})) combinedLosses[key] = (combinedLosses[key] || 0) + Number(value || 0);
-    const wreckage = calculateWreckageFromLosses({ shipLosses: combinedLosses });
-    let wreckageFieldId = null;
-    if (wreckage.metal + wreckage.crystal > 0) {
-      const offset = Math.max(1, Number(mission.distance) || 1);
-      const direction = Number(mission.seed) % 4;
-      const targetX = Number(planet.system_x) + (direction === 0 ? offset : direction === 1 ? -offset : 0);
-      const targetY = Number(planet.system_y) + (direction === 2 ? offset : direction === 3 ? -offset : 0);
-      // Wreckage lands in the charted system closest to the battle point; it never adds systems to the map.
-      const nearest = await client.query(
-        `SELECT system_x,system_y FROM galaxy_systems
-          ORDER BY abs(system_x-$1)+abs(system_y-$2),system_x,system_y LIMIT 1`,
-        [targetX, targetY]
-      );
-      const destinationX = nearest.rowCount ? Number(nearest.rows[0].system_x) : Number(planet.system_x);
-      const destinationY = nearest.rowCount ? Number(nearest.rows[0].system_y) : Number(planet.system_y);
-      const field = await createWreckageField(client, {
-        sourceType: 'npc_pve', sourceId: mission.id, planetId: null,
-        systemX: destinationX, systemY: destinationY, metal: wreckage.metal, crystal: wreckage.crystal
-      });
-      wreckageFieldId = field?.id || null;
-    }
+    const { wreckage, wreckageFieldId } = await dropBattleWreckage(client, {
+      sourceType: 'npc_pve', sourceId: mission.id, planet, distance: mission.distance, seed: mission.seed,
+      losses: evaluation.losses, enemyLosses: evaluation.enemyLosses
+    });
     const relationDelta = evaluation.success ? contract.relationGain : -1;
-    const relationScore = await updateNpcRelation(client, mission.owner_empire_id, mission.npc_empire_id, relationDelta);
+    const relation = await adjustNpcRelation(client, { playerEmpireId: mission.owner_empire_id, npcEmpireId: mission.npc_empire_id, delta: relationDelta, npcName: mission.empire_name });
+    const relationScore = relation.score;
     const status = evaluation.success ? 'completed' : 'failed';
     const outcome = {
       resultKey: evaluation.resultKey,
@@ -293,18 +243,28 @@ export async function processDueNpcPveMissions(client, batchSize = 25) {
       shipLosses: evaluation.losses,
       enemyLosses: evaluation.enemyLosses,
       rewards: reward,
-      overflow: granted.overflow,
-      overflowTotal,
-      rewardClaimId,
+      overflow: loot.overflow,
+      overflowTotal: loot.overflowTotal,
+      rewardClaimId: loot.rewardClaimId,
       wreckageFieldId,
       wreckage,
       relationDelta,
-      relationScore
+      relationScore,
+      reputationTier: relation.tier,
+      tiersReached: relation.tiersReached
     };
     await client.query(
       `UPDATE npc_pve_missions SET status=$2,outcome=$3::jsonb,resolved_at=now(),updated_at=now() WHERE id=$1 AND status='active'`,
       [mission.id, status, JSON.stringify(outcome)]
     );
+    // A won contract pays Empire points: combat contracts on the combat path, the rest on the quest path (plan item C1).
+    if (evaluation.success) {
+      const path = contractPath(contract?.category);
+      await awardEmpireXp(client, {
+        empireId: mission.owner_empire_id, path, sourceType: 'npc_contract', sourceId: mission.id,
+        points: empireXpForHours(path, EVENT_HOURS.contract)
+      });
+    }
     await client.query(
       `INSERT INTO player_notifications(user_id,notification_type,title,body,metadata)
        VALUES($1,$2,$3,$4,$5::jsonb)`,
@@ -330,7 +290,7 @@ export async function processDueNpcPveMissions(client, batchSize = 25) {
 
 export async function listNpcRewardClaims(userId) {
   const result = await pool.query(
-    `SELECT id,mission_id,preferred_planet_id,metal,crystal,isotope,data,created_at
+    `SELECT id,mission_id,preferred_planet_id,metal,nanite,plasma,data,created_at
        FROM npc_pve_reward_claims WHERE user_id=$1 AND claimed_at IS NULL ORDER BY created_at`, [userId]
   );
   return result.rows;
@@ -341,6 +301,6 @@ export function claimNpcReward(userId, claimId, planetId) {
     table: 'npc_pve_reward_claims',
     notFoundCode: 'NPC_REWARD_CLAIM_NOT_FOUND',
     notFoundMessage: 'NPC reward claim not found.',
-    fullMessage: 'No reward fits in this planet storage. Upgrade storage or choose another planet.'
+    fullMessage: 'No reward fits in this planet storage. Upgrade the Storage Sphere or choose another planet.'
   });
 }

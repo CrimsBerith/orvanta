@@ -2,54 +2,96 @@ import { randomUUID } from 'node:crypto';
 import { hostname } from 'node:os';
 import { pool, withTransaction } from './db.js';
 import { EXPEDITION_TYPES } from './catalog.js';
-import { settlePlanetEconomy } from './game.js';
-import { applyResourceGrant } from './economy.js';
+import { empireTechLevels, rescheduleConstructionQueue, settlePlanetEconomy } from './game.js';
+import { awardEmpireXp } from './empire-progress.js';
+import { empireXpFor, empireXpForHours, expeditionHours } from './empire-level.js';
+import { scaleExpeditionReward } from './research-tree.js';
+import { applyResourceGrant, chooseWeightedOutcome, storageCapacity } from './economy.js';
 import { processNpcMarketMaintenance } from './npc-engine.js';
 import { expirePlayerTradeOffers } from './social.js';
 import { processDueFleetMissions } from './combat.js';
 import { processDueNpcPveMissions } from './npc-contracts.js';
+import { processDuePirateRaids } from './pirate-raids.js';
+import { processDueTradeConvoys } from './trade.js';
+import { processDueDiplomacy } from './diplomacy.js';
+import { addAnomaly, processDueScience } from './science.js';
+import { EXPEDITION_ANOMALIES } from './science-engine.js';
 import { processDueDefenseJobs } from './defense.js';
 import { processDueSalvageMissions, expireWreckageFields } from './wreckage.js';
 import { processDueAllianceDefenseDeployments } from './alliance-defense.js';
+import { processDueColonyMissions, processDueRoleChanges } from './colonies.js';
+import { processDueChainLegs } from './discovery-chains-db.js';
+import { equippedArtifactBonuses } from './artifacts-db.js';
+import { increaseByBonus } from './artifacts.js';
+import { productionReward } from './production-rewards.js';
 import { processDueSectorOperations, processDueMegaProjects, rotateSeasonsIfDue } from './sectors.js';
 import { createFailureCollector } from './savepoint.js';
+import { assertWorldInvariants, invariantChecksEnabled } from './invariants.js';
 
 const WORKER_LOCK_NAMESPACE = 1329749590;
 const WORKER_LOCK_ID = 1;
 
-function chooseOutcome(seed, outcomes) {
-  const total = outcomes.reduce((sum, item) => sum + item.weight, 0);
-  let cursor = Math.abs(Number(seed)) % total;
-  for (const item of outcomes) {
-    if (cursor < item.weight) return item;
-    cursor -= item.weight;
-  }
-  return outcomes[outcomes.length - 1];
-}
-
 async function lockAndSettlePlanetUntil(client, planetId, until) {
   const planetResult = await client.query('SELECT * FROM planets WHERE id=$1 FOR UPDATE', [planetId]);
   if (!planetResult.rowCount) return null;
-  return (await settlePlanetEconomy(client, planetResult.rows[0], { until })).planet;
+  return settlePlanetEconomy(client, planetResult.rows[0], { until });
 }
 
+/** Adds up the output per hour of several settled planets. */
+function totalRates(productions) {
+  const total = {};
+  for (const production of productions) {
+    for (const [key, value] of Object.entries(production?.ratesPerHour || {})) total[key] = (total[key] || 0) + Number(value || 0);
+  }
+  return total;
+}
+
+/** How many times one cycle looks for due construction, so a queue that finished while the worker was down catches up. */
+const CONSTRUCTION_PASSES = 4;
+
 async function processConstruction(client, guard) {
-  const due = await client.query(
-    `SELECT * FROM building_jobs WHERE status='active' AND completes_at<=now()
-     ORDER BY completes_at LIMIT 50 FOR UPDATE SKIP LOCKED`
+  const failed = [];
+  for (let pass = 0; pass < CONSTRUCTION_PASSES; pass += 1) {
+    const due = await client.query(
+      `SELECT * FROM building_jobs WHERE status='active' AND completes_at<=now() AND NOT (id = ANY($1::uuid[]))
+       ORDER BY completes_at LIMIT 50 FOR UPDATE SKIP LOCKED`, [failed]
+    );
+    if (!due.rowCount) return;
+    for (const job of due.rows) {
+      const result = await guard.run(client, `building_job ${job.id}`, () => completeConstructionJob(client, job));
+      if (!result.ok) failed.push(job.id);
+    }
+  }
+}
+
+async function completeConstructionJob(client, job) {
+  // Production up to the completion time is earned at the old level; the new level applies only afterwards.
+  const settled = await lockAndSettlePlanetUntil(client, job.planet_id, job.completes_at);
+  await client.query(
+    `INSERT INTO buildings(planet_id,building_key,level) VALUES($1,$2,$3)
+     ON CONFLICT(planet_id,building_key) DO UPDATE SET level=EXCLUDED.level,updated_at=now()`,
+    [job.planet_id, job.building_key, job.target_level]
   );
-  for (const job of due.rows) {
-    await guard.run(client, `building_job ${job.id}`, async () => {
-      // Production up to the completion time is earned at the old level; the new level applies only afterwards.
-      await lockAndSettlePlanetUntil(client, job.planet_id, job.completes_at);
-      await client.query(
-        `INSERT INTO buildings(planet_id,building_key,level) VALUES($1,$2,$3)
-         ON CONFLICT(planet_id,building_key) DO UPDATE SET level=EXCLUDED.level,updated_at=now()`,
-        [job.planet_id, job.building_key, job.target_level]
-      );
-      await client.query("UPDATE building_jobs SET status='completed' WHERE id=$1", [job.id]);
+  if (job.building_key === 'storage_sphere') {
+    // Storage only ever grows; GREATEST keeps any capacity a planet already has above the formula.
+    const capacity = storageCapacity(job.target_level);
+    await client.query(
+      `UPDATE planets SET metal_capacity=GREATEST(metal_capacity,$2), nanite_capacity=GREATEST(nanite_capacity,$3),
+         plasma_capacity=GREATEST(plasma_capacity,$4), data_capacity=GREATEST(data_capacity,$5) WHERE id=$1`,
+      [job.planet_id, capacity.metal_capacity, capacity.nanite_capacity, capacity.plasma_capacity, capacity.data_capacity]
+    );
+  }
+  await client.query("UPDATE building_jobs SET status='completed' WHERE id=$1", [job.id]);
+  // Build points (plan item C1): the cost in hours of this planet's output.
+  if (settled) {
+    await awardEmpireXp(client, {
+      empireId: settled.planet.empire_id, path: 'build', sourceType: 'building_job', sourceId: job.id,
+      points: empireXpFor('build', job.costs, settled.production?.ratesPerHour)
     });
   }
+  // The next queued jobs start when this one finished, not when the worker noticed, so a restart loses no time.
+  // The points come first: a level reached here may open the second build line at once.
+  await rescheduleConstructionQueue(client, job.planet_id, { now: job.completes_at });
 }
 
 async function processResearch(client, guard) {
@@ -61,13 +103,19 @@ async function processResearch(client, guard) {
     await guard.run(client, `research_job ${job.id}`, async () => {
       // Technologies change production on every planet of the empire, so settle them all at the old level first.
       const planets = await client.query('SELECT * FROM planets WHERE empire_id=$1 ORDER BY id FOR UPDATE', [job.empire_id]);
-      for (const planet of planets.rows) await settlePlanetEconomy(client, planet, { until: job.completes_at });
+      const productions = [];
+      for (const planet of planets.rows) productions.push((await settlePlanetEconomy(client, planet, { until: job.completes_at })).production);
       await client.query(
         `INSERT INTO technologies(empire_id,technology_key,level) VALUES($1,$2,$3)
          ON CONFLICT(empire_id,technology_key) DO UPDATE SET level=EXCLUDED.level,updated_at=now()`,
         [job.empire_id, job.technology_key, job.target_level]
       );
       await client.query("UPDATE research_jobs SET status='completed' WHERE id=$1", [job.id]);
+      // Research counts for the build path, in hours of the whole empire's output.
+      await awardEmpireXp(client, {
+        empireId: job.empire_id, path: 'build', sourceType: 'research_job', sourceId: job.id,
+        points: empireXpFor('build', job.costs, totalRates(productions))
+      });
     });
   }
 }
@@ -100,18 +148,35 @@ async function processExpeditions(client, guard) {
   }
 }
 
+/**
+ * Plan item Y3: an anomaly-research find comes home to the science station if it has room. The outcome says which
+ * class came home, or null when the station was full; outcomes that find no anomaly say nothing.
+ */
+async function stationFind(client, mission, outcomeKey) {
+  const anomalyClass = mission.owner_type === 'player' ? EXPEDITION_ANOMALIES[outcomeKey] : null;
+  if (!anomalyClass) return {};
+  const anomaly = await addAnomaly(client, { empireId: mission.empire_id, anomalyClass, source: 'expedition', sourceId: mission.id });
+  return { anomaly: anomaly ? anomalyClass : null };
+}
+
 async function resolveExpedition(client, mission) {
   const definition = EXPEDITION_TYPES[mission.mission_type];
   if (!definition) return;
-  const outcome = chooseOutcome(mission.seed, definition.outcomes);
+  const picked = chooseWeightedOutcome(mission.seed, definition.outcomes);
   // Settle production before adding the reward so storage caps are checked against current stock.
-  const planet = await lockAndSettlePlanetUntil(client, mission.planet_id);
+  const settled = await lockAndSettlePlanetUntil(client, mission.planet_id);
+  const planet = settled?.planet;
   if (!planet) return;
+  // Plan item D4: the outcome pays a multiple of this planet's output (without paid boosts) over the mission's time.
+  // Far Listening (plan item B6) brings back more from every expedition, and an equipped Atlas Shard (D3) more again.
+  const base = productionReward(picked.reward, picked.hours, settled.baseProduction.ratesPerHour, definition.seconds);
+  const scaled = scaleExpeditionReward(base, await empireTechLevels(client, mission.empire_id));
+  const outcome = { ...picked, reward: increaseByBonus(scaled, (await equippedArtifactBonuses(client, mission.empire_id)).expedition_reward) };
   const applied = applyResourceGrant(planet, outcome.reward);
   const overflowTotal = Object.values(applied.overflow).reduce((sum, value) => sum + value, 0);
   await client.query(
-    `UPDATE planets SET metal=$2,crystal=$3,isotope=$4,data=$5 WHERE id=$1`,
-    [planet.id, applied.resources.metal, applied.resources.crystal, applied.resources.isotope, applied.resources.data]
+    `UPDATE planets SET metal=$2,nanite=$3,plasma=$4,data=$5 WHERE id=$1`,
+    [planet.id, applied.resources.metal, applied.resources.nanite, applied.resources.plasma, applied.resources.data]
   );
   await client.query(
     `INSERT INTO ship_inventory(empire_id,planet_id,ship_key,quantity) VALUES($1,$2,$3,$4)
@@ -122,17 +187,26 @@ async function resolveExpedition(client, mission) {
   let rewardClaimId = null;
   if (overflowTotal > 0 && mission.owner_type === 'player' && mission.user_id) {
     const claim = await client.query(
-      `INSERT INTO expedition_reward_claims(expedition_id,user_id,preferred_planet_id,metal,crystal,isotope,data)
+      `INSERT INTO expedition_reward_claims(expedition_id,user_id,preferred_planet_id,metal,nanite,plasma,data)
        VALUES($1,$2,$3,$4,$5,$6,$7) ON CONFLICT(expedition_id) DO NOTHING RETURNING id`,
-      [mission.id, mission.user_id, planet.id, applied.overflow.metal, applied.overflow.crystal, applied.overflow.isotope, applied.overflow.data]
+      [mission.id, mission.user_id, planet.id, applied.overflow.metal, applied.overflow.nanite, applied.overflow.plasma, applied.overflow.data]
     );
     rewardClaimId = claim.rows[0]?.id || null;
   }
-  const finalOutcome = { key: outcome.key, narrative: outcome.narrative, reward: outcome.reward, overflow: applied.overflow, overflowTotal, rewardClaimId };
+  const finalOutcome = {
+    key: outcome.key, narrative: outcome.narrative, reward: outcome.reward, overflow: applied.overflow, overflowTotal, rewardClaimId,
+    ...(await stationFind(client, mission, outcome.key))
+  };
   await client.query(
     `UPDATE expeditions SET status='completed',outcome=$2,resolved_at=now() WHERE id=$1`,
     [mission.id, JSON.stringify(finalOutcome)]
   );
+  // Quest points: the hours the expedition was out, so many short trips are worth no more than one long one.
+  const hoursOut = expeditionHours((new Date(mission.completes_at) - new Date(mission.started_at)) / 1000);
+  await awardEmpireXp(client, {
+    empireId: mission.empire_id, path: 'quest', sourceType: 'expedition', sourceId: mission.id,
+    points: empireXpForHours('quest', hoursOut)
+  });
   if (mission.owner_type === 'npc') {
     await client.query(
       `INSERT INTO npc_activity_events(empire_id,event_type,headline,narrative,metadata)
@@ -158,7 +232,7 @@ async function accruePlanets(client, guard) {
   }
 }
 
-export async function runWorkerCycle(workerId = 'orvanta-worker', { logger = console } = {}) {
+export async function runWorkerCycle(workerId = 'orvanta-worker', { logger = console, checkInvariants = invariantChecksEnabled() } = {}) {
   return withTransaction(async (client) => {
     // A transaction-scoped advisory lock prevents two API/worker processes from
     // resolving the same global event loop at the same time.
@@ -174,11 +248,18 @@ export async function runWorkerCycle(workerId = 'orvanta-worker', { logger = con
       ['research', () => processResearch(client, guard)],
       ['ships', () => processShips(client, guard)],
       ['expeditions', () => processExpeditions(client, guard)],
+      ['colonies', () => processDueColonyMissions(client, guard)],
+      ['chain_legs', () => processDueChainLegs(client, guard)],
+      ['role_changes', () => processDueRoleChanges(client, guard)],
       ['planet_economy', () => accruePlanets(client, guard)],
       ['npc_market', () => processNpcMarketMaintenance(client)],
       ['player_trade_expiry', () => expirePlayerTradeOffers(client)],
       ['fleet_missions', async () => { await processDueFleetMissions(client); }],
       ['npc_pve_missions', async () => { await processDueNpcPveMissions(client); }],
+      ['pirate_raids', async () => { await processDuePirateRaids(client); }],
+      ['trade_convoys', async () => { await processDueTradeConvoys(client); }],
+      ['diplomacy', async () => { await processDueDiplomacy(client); }],
+      ['science', async () => { await processDueScience(client); }],
       ['defense_jobs', () => processDueDefenseJobs(client)],
       ['salvage_missions', () => processDueSalvageMissions(client)],
       ['wreckage_expiry', () => expireWreckageFields(client)],
@@ -188,6 +269,8 @@ export async function runWorkerCycle(workerId = 'orvanta-worker', { logger = con
       ['seasons', () => rotateSeasonsIfDue(client)]
     ];
     for (const [name, run] of stages) await guard.run(client, `stage ${name}`, run);
+    // Test mode: a cycle that leaves the world broken fails and rolls back, so the test that caused it fails.
+    if (checkInvariants) await assertWorldInvariants(client);
 
     const lastError = guard.failures.length
       ? `${guard.failures.length} item(s) failed: ${guard.failures.slice(0, 5).map((f) => `${f.scope}: ${f.message}`).join(' | ')}`.slice(0, 1000)

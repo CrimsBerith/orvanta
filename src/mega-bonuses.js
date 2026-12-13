@@ -28,7 +28,7 @@ export async function hasSectorMegaBonus(client, sectorKey, allianceId, projectT
   return result.rowCount > 0;
 }
 
-/** Shorten a duration by the project's effect value (10% for shipyard and research array, 20% for the gate). */
+/** Shorten a duration by the project's effect value (10% for slipway and research array, 20% for the gate). */
 export function applyMegaSpeedup(seconds, projectType, minimumSeconds) {
   const value = MEGA_PROJECTS[projectType]?.effect?.value || 0;
   return Math.max(minimumSeconds, Math.ceil(seconds * (1 - value)));

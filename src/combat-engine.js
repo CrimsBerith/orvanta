@@ -1,14 +1,12 @@
 import { HttpError } from './errors.js';
 import { DEFENSE_STRUCTURES, validateDefenseManifest } from './defense-catalog.js';
+import { SHIPS } from './catalog.js';
+import { calculateWreckageFromLosses, planSalvageReservation } from './wreckage-engine.js';
+import { PLUNDER_RATE, isProtected } from './protection.js';
 
 // v0.6 combat values are server-owned balance data, not client input.
-export const COMBAT_SHIPS = Object.freeze({
-  scout:      { name: 'Scout',      hull: 120, shield: 25,  attack: 12,  speed: 180, cargo: 50,  fuel: 2, costs: { metal: 300, crystal: 180 } },
-  interceptor:{ name: 'Interceptor',hull: 180, shield: 60,  attack: 58,  speed: 160, cargo: 20,  fuel: 3, costs: { metal: 500, crystal: 250 } },
-  fighter:    { name: 'Fighter',    hull: 250, shield: 90,  attack: 78,  speed: 120, cargo: 30,  fuel: 4, costs: { metal: 650, crystal: 300 } },
-  frigate:    { name: 'Frigate',    hull: 760, shield: 260, attack: 158, speed: 90,  cargo: 100, fuel: 9, costs: { metal: 1200, crystal: 600 } },
-  explorer:  { name: 'Explorer',   hull: 230, shield: 120, attack: 15,  speed: 100, cargo: 200, fuel: 7, costs: { metal: 900, crystal: 1000 } }
-});
+// Combat reads the single ship catalog; this name stays for the modules that import it.
+export const COMBAT_SHIPS = SHIPS;
 
 const MAX_SHIPS_PER_TYPE = 500;
 const MAX_FLEET_SIZE = 1000;
@@ -23,6 +21,7 @@ export function validateFleetManifest(input) {
   let totalAttack = 0;
   for (const [key, raw] of Object.entries(input)) {
     if (!Object.hasOwn(COMBAT_SHIPS, key)) throw new HttpError(400, 'UNKNOWN_SHIP', `Unknown ship type: ${key}.`);
+    if (COMBAT_SHIPS[key].civilian) throw new HttpError(400, 'CIVILIAN_SHIP', `${COMBAT_SHIPS[key].name} cannot join a fleet.`);
     if (!Number.isSafeInteger(raw) || raw < 0 || raw > MAX_SHIPS_PER_TYPE) {
       throw new HttpError(400, 'INVALID_SHIP_COUNT', `Ship count for ${key} must be an integer between 0 and ${MAX_SHIPS_PER_TYPE}.`);
     }
@@ -44,7 +43,7 @@ export function selectDefenderFleet(manifest) {
   const reserve = {};
   const entries = Object.entries(manifest || {})
     .sort(([a], [b]) => a.localeCompare(b))
-    .filter(([key]) => Object.hasOwn(COMBAT_SHIPS, key))
+    .filter(([key]) => Object.hasOwn(COMBAT_SHIPS, key) && !COMBAT_SHIPS[key].civilian)
     .map(([key, raw]) => [key, Math.max(0, Math.floor(Number(raw) || 0))]);
 
   // Deploy proportionally by round-robin instead of letting the alphabetically
@@ -131,6 +130,11 @@ function applyDamage(target, damage) {
   target.hp = Math.max(0, target.hp - (damage - shieldDamage));
 }
 
+/** Role triangle: a ship hits the role it is built to hunt harder. Structures have no counters. */
+export function counterMultiplier(shooterKey, targetKey) {
+  return Number(COMBAT_SHIPS[shooterKey]?.counters?.[targetKey]) || 1;
+}
+
 function assignRoundDamage(shooters, startOfRoundTargets, rng, attackBonus) {
   const damageByTarget = new Map();
   if (!startOfRoundTargets.length) return damageByTarget;
@@ -142,7 +146,7 @@ function assignRoundDamage(shooters, startOfRoundTargets, rng, attackBonus) {
     const base = Number(shooterStats?.attack || 0);
     if (base <= 0) continue;
     const variance = 0.90 + rng() * 0.20;
-    const damage = Math.max(1, Math.round(base * (1 + attackBonus) * variance));
+    const damage = Math.max(1, Math.round(base * counterMultiplier(shooter.shipKey, target.shipKey) * (1 + attackBonus) * variance));
     damageByTarget.set(target, (damageByTarget.get(target) || 0) + damage);
   }
   return damageByTarget;
@@ -222,16 +226,17 @@ export function simulateBattle({ attackerShips, defenderShips, defenderStructure
   };
 }
 
-export function calculateBattleCargo({ defenderResources, attackerSurvivors, attackerLosses, defenderLosses }) {
+export function calculateBattleCargo({ defenderResources, attackerSurvivors, attackerLosses, defenderLosses, plunderShare = PLUNDER_RATE }) {
   const survivors = attackerSurvivors || {};
   let cargoCapacity = Object.entries(survivors).reduce((sum, [key, count]) => sum + (COMBAT_SHIPS[key]?.cargo || 0) * count, 0);
-  const cargo = { metal: 0, crystal: 0, isotope: 0, data: 0 };
-  const plunder = { metal: 0, crystal: 0, isotope: 0, data: 0 };
+  const cargo = { metal: 0, nanite: 0, plasma: 0, data: 0 };
+  const plunder = { metal: 0, nanite: 0, plasma: 0, data: 0 };
 
-  // A maximum of 10% of each stored resource can be plundered. Cargo space is also required.
-  for (const resource of ['metal', 'crystal', 'isotope', 'data']) {
+  // At most 10% of each stored resource can be plundered, 5% in the defender's soft period. Cargo space is also required.
+  const share = Math.max(0, Math.min(PLUNDER_RATE, Number(plunderShare) || 0));
+  for (const resource of ['metal', 'nanite', 'plasma', 'data']) {
     const stored = Math.max(0, Number(defenderResources?.[resource] || 0));
-    const available = Math.floor(stored * 0.10);
+    const available = Math.floor(stored * share);
     const amount = Math.min(available, cargoCapacity);
     plunder[resource] = amount;
     cargo[resource] += amount;
@@ -240,37 +245,28 @@ export function calculateBattleCargo({ defenderResources, attackerSurvivors, att
 
   const destroyed = { ...attackerLosses };
   for (const [key, count] of Object.entries(defenderLosses || {})) destroyed[key] = (destroyed[key] || 0) + count;
-  let wreckageMetalValue = 0;
-  let wreckageCrystalValue = 0;
-  for (const [key, count] of Object.entries(destroyed)) {
-    const stats = COMBAT_SHIPS[key];
-    if (!stats) continue;
-    wreckageMetalValue += stats.costs.metal * count;
-    wreckageCrystalValue += stats.costs.crystal * count;
-  }
-  const wreckage = {
-    metal: Math.floor(wreckageMetalValue * 0.20),
-    crystal: Math.floor(wreckageCrystalValue * 0.20)
-  };
-  const explorerCount = Number(survivors.explorer || 0);
-  let salvageCapacity = Math.min(cargoCapacity, explorerCount * 200);
-  const salvaged = { metal: 0, crystal: 0 };
-  if (explorerCount > 0) {
-    salvaged.metal = Math.min(wreckage.metal, salvageCapacity);
-    salvageCapacity -= salvaged.metal;
-    salvaged.crystal = Math.min(wreckage.crystal, salvageCapacity);
-  }
+  const wreckage = calculateWreckageFromLosses({ shipLosses: destroyed });
+  const wayfarerCount = Number(survivors.wayfarer || 0);
+  const salvageCapacity = wayfarerCount > 0 ? Math.min(cargoCapacity, wayfarerCount * 200) : 0;
+  const reserved = planSalvageReservation({
+    availableMetal: wreckage.metal, availableNanite: wreckage.nanite, availablePlasma: wreckage.plasma, cargoCapacity: salvageCapacity
+  });
+  const salvaged = { metal: reserved.metal, nanite: reserved.nanite, plasma: reserved.plasma };
   cargo.metal += salvaged.metal;
-  cargo.crystal += salvaged.crystal;
+  cargo.nanite += salvaged.nanite;
+  cargo.plasma += salvaged.plasma;
   return { cargo, plunder, wreckage, salvaged, cargoCapacityUsed: Object.values(cargo).reduce((sum, value) => sum + value, 0) };
 }
 
-export function calculatePvpEligibility({ attackerScore, defenderScore, defenderProtectionUntil, now = new Date(), sameAlliance = false }) {
+export function calculatePvpEligibility({ attackerScore, defenderScore, defenderProtectionUntil, now = new Date(), sameAlliance = false, attackerInPeace = false, defenderInPeace = false }) {
   const attacker = Math.max(1, Number(attackerScore) || 1);
   const defender = Math.max(1, Number(defenderScore) || 1);
   if (sameAlliance) return { allowed: false, reason: 'ALLIED_TARGET' };
-  const protection = defenderProtectionUntil ? new Date(defenderProtectionUntil).getTime() : 0;
-  if (Number.isFinite(protection) && protection > new Date(now).getTime()) return { allowed: false, reason: 'NEW_PLAYER_PROTECTION' };
+  // Peace mode (plan item E6): an empire in peace neither attacks nor is attacked.
+  if (attackerInPeace) return { allowed: false, reason: 'ATTACKER_IN_PEACE' };
+  if (defenderInPeace) return { allowed: false, reason: 'TARGET_IN_PEACE' };
+  // Protection ends at 7 days or once the defender outgrows it (plan item E3).
+  if (isProtected({ protectionUntil: defenderProtectionUntil, powerScore: defender, now })) return { allowed: false, reason: 'NEW_PLAYER_PROTECTION' };
   if (attacker > defender * 3) return { allowed: false, reason: 'TARGET_TOO_WEAK' };
   if (defender > attacker * 3) return { allowed: false, reason: 'TARGET_TOO_STRONG' };
   return { allowed: true, reason: null };
