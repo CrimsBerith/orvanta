@@ -23,7 +23,8 @@ if (!database) {
   test.after(() => database.drop(pool));
 
   const cycle = () => runWorkerCycle('science-worker', { logger: quietLogger });
-  const fund = (player, data = 2000) => setResources(pool, player.planetId, { metal: 20000, nanite: 20000, plasma: 20000, data });
+  // Kept under the starting storage, because the worker checks that no planet holds more than it can store.
+  const fund = (player, data = 2000) => setResources(pool, player.planetId, { metal: 9000, nanite: 7000, plasma: 5000, data });
   const dataOf = async (player) => Number((await pool.query('SELECT data FROM planets WHERE id=$1', [player.planetId])).rows[0].data);
   const seedFor = (anomalyClass, phenomenonKey) => {
     for (let seed = 1; seed < 20000; seed += 1) {
