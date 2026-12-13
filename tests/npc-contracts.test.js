@@ -26,15 +26,16 @@ test('API imports NPC contract definitions from the catalog module', () => {
   assert.doesNotMatch(server, /claimNpcReward, NPC_CONTRACTS \} from '\.\/npc-contracts\.js'/);
 });
 
-test('NPC PvE board contains exactly six authored contracts from the three starter NPCs', () => {
+test('NPC PvE board contains nine authored contracts from the three starter NPCs (two open, one at tier 3)', () => {
   const definitions = getNpcContractDefinitions();
-  assert.equal(definitions.length, 6);
+  assert.equal(definitions.length, 9);
   assert.deepEqual([...new Set(definitions.map((x) => x.npcHandle))].sort(), [
     'asterion_compact', 'helion_exchange', 'veyra_survey_union'
   ]);
-  assert.equal(definitions.filter((x) => x.npcHandle === 'asterion_compact').length, 2);
-  assert.equal(definitions.filter((x) => x.npcHandle === 'helion_exchange').length, 2);
-  assert.equal(definitions.filter((x) => x.npcHandle === 'veyra_survey_union').length, 2);
+  assert.equal(definitions.filter((x) => x.npcHandle === 'asterion_compact').length, 3);
+  assert.equal(definitions.filter((x) => x.npcHandle === 'helion_exchange').length, 3);
+  assert.equal(definitions.filter((x) => x.npcHandle === 'veyra_survey_union').length, 3);
+  assert.equal(definitions.filter((x) => x.minTier === 1).length, 6);
 });
 
 test('NPC contracts are static authored data and do not connect to an external AI service', () => {

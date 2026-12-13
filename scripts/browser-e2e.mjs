@@ -342,6 +342,15 @@ try {
     record('Desktop: ' + tab + ' panel opens');
   }
 
+  // Plan item D2: the NPC contracts screen shows standing with the three neighbors and the tier-locked contract.
+  await openTab('npc-contracts');
+  await waitFor(() => evaluate('document.querySelectorAll("[data-reputation-card]").length === 3'), 'three reputation cards');
+  const standing = await evaluate('document.querySelector("[data-reputation-card=\\"helion_exchange\\"]").textContent');
+  if (!/TIER [1-5] \/ 5/.test(standing)) throw new Error('Unexpected reputation card: ' + standing);
+  const vaultButton = await evaluate('document.querySelector("[data-launch-npc-contract=\\"helion_vault_transfer\\"]").textContent');
+  if (!vaultButton.includes('Opens at Partner')) throw new Error('The tier-3 contract is not shown as locked: ' + vaultButton);
+  record('Desktop: NPC standing shows five tiers and keeps the tier-3 contract closed');
+
   await command('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
   await click('[data-tab="overview"]');
   const mobile = await evaluate('({width:window.innerWidth,documentWidth:document.documentElement.scrollWidth})');

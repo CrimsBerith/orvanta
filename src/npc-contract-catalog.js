@@ -61,12 +61,48 @@ export const NPC_CONTRACTS = Object.freeze({
       { key: 'fragmented_archive', weight: 55, factor: 0.65, narrative: 'The structure was partially collapsed. A useful but incomplete data set was recovered.' },
       { key: 'unstable_site', weight: 17, factor: 0.30, narrative: 'The structure destabilized during scanning. The fleet withdrew with limited readings.' }
     ]
+  }),
+  // Plan item D2: contracts that open at reputation tier 3 (Partner) with their NPC.
+  asterion_foundry_siege: Object.freeze({
+    key: 'asterion_foundry_siege', npcHandle: 'asterion_compact', npcName: 'Asterion Compact', minTier: 3,
+    title: 'Foundry Siege Relief', category: 'combat', description: 'Break a raider blockade around an Asterion orbital foundry so its crews can rotate out.',
+    distance: 3, operationSeconds: 300, minimumShips: { lance: 3 }, enemyShips: { spark: 3, lance: 2, bastion: 1 },
+    rewards: { metal: 1400, nanite: 600, plasma: 220, data: 80 }, relationGain: 6,
+    outcomes: []
+  }),
+  helion_vault_transfer: Object.freeze({
+    key: 'helion_vault_transfer', npcHandle: 'helion_exchange', npcName: 'Helion Exchange', minTier: 3,
+    title: 'Sealed Vault Transfer', category: 'recovery', description: 'Carry a sealed Helion vault between two exchange stations without opening it.',
+    distance: 3, operationSeconds: 300, minimumShips: { spark: 1, wayfarer: 1 }, enemyShips: {},
+    rewards: { metal: 500, nanite: 700, plasma: 260, data: 90 }, relationGain: 6,
+    outcomes: [
+      { key: 'clean_handover', weight: 70, factor: 1, narrative: 'The vault reached the second station with its seals intact. Helion paid the full fee.' },
+      { key: 'customs_hold', weight: 24, factor: 0.7, narrative: 'A customs hold cost you time. The vault arrived sealed, and Helion paid most of the fee.' },
+      { key: 'seal_scratched', weight: 6, factor: 0.4, narrative: 'One seal was scratched on the way. Helion accepted the vault and paid part of the fee.' }
+    ]
+  }),
+  veyra_deep_beacon: Object.freeze({
+    key: 'veyra_deep_beacon', npcHandle: 'veyra_survey_union', npcName: 'Veyra Survey Union', minTier: 3,
+    title: 'Deep Beacon Placement', category: 'survey', description: 'Place a survey beacon at the edge of charted space for the Veyra mapping effort.',
+    distance: 4, operationSeconds: 360, minimumShips: { wayfarer: 2 }, enemyShips: {},
+    rewards: { metal: 200, nanite: 400, plasma: 180, data: 900 }, relationGain: 6,
+    outcomes: [
+      { key: 'beacon_live', weight: 60, factor: 1, narrative: 'The beacon is live. Its first sweep already added three systems to the Veyra charts.' },
+      { key: 'weak_signal', weight: 32, factor: 0.65, narrative: 'The beacon works but its signal is weak. Veyra will boost it from their side.' },
+      { key: 'drifted', weight: 8, factor: 0.3, narrative: 'The beacon drifted off its mark. Your crew logged its readings before it went quiet.' }
+    ]
   })
 });
+
+/** Reputation tier a contract needs with its NPC; the starter contracts are open from the first tier. */
+export function contractMinTier(contract) {
+  return Math.max(1, Number(contract?.minTier) || 1);
+}
 
 export function getNpcContractDefinitions() {
   return Object.values(NPC_CONTRACTS).map((contract) => ({
     ...contract,
+    minTier: contractMinTier(contract),
     requiredShips: { ...contract.minimumShips },
     enemyShips: { ...contract.enemyShips },
     rewards: { ...contract.rewards },

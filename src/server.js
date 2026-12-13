@@ -28,6 +28,7 @@ import { getNearbyGalaxy, getNpcDirectory, getGalaxyFeed, getNpcMarketOffers, ge
 import { interactWithNpc, acceptNpcMarketOffer } from './npc-engine.js';
 import { getNpcContractBoard, startNpcContract, listNpcContractMissions, getNpcContractMission, listNpcRewardClaims, claimNpcReward } from './npc-contracts.js';
 import { NPC_CONTRACTS } from './npc-contract-catalog.js';
+import { getNpcReputation } from './npc-reputation-db.js';
 import {
   getCombatTargets, launchAttack, recallFleet, listMyFleets, listBattleReports, getBattleReport,
   listCargoClaims, claimFleetCargo, listCombatNotifications, markCombatNotificationRead
@@ -514,6 +515,9 @@ async function handleApi(req, res, url) {
     return sendJson(res, 200, { npcs: await getNpcDirectory(user.id) });
   }
   // Authored NPC PvE contracts. No external AI or autonomous NPC planner is used.
+  if (method === 'GET' && path === '/api/npc/reputation') {
+    return sendJson(res, 200, await getNpcReputation(user.id));
+  }
   if (method === 'GET' && path === '/api/npc/contracts') {
     return sendJson(res, 200, await getNpcContractBoard(user.id));
   }

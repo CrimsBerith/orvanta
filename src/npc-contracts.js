@@ -2,9 +2,10 @@ import { createHash, randomInt } from 'node:crypto';
 import { pool, withTransaction } from './db.js';
 import { HttpError } from './errors.js';
 import { COMBAT_SHIPS, calculateFleetTravel } from './combat-engine.js';
-import { NPC_CONTRACTS, evaluateNpcContract, getNpcContractDefinitions, validateContractFleet } from './npc-contract-catalog.js';
+import { NPC_CONTRACTS, contractMinTier, evaluateNpcContract, getNpcContractDefinitions, validateContractFleet } from './npc-contract-catalog.js';
 import { applyResourceGrant } from './economy.js';
-import { relationStatus } from './npc-policy.js';
+import { adjustNpcRelation, npcTier, reputationByHandle } from './npc-reputation-db.js';
+import { REPUTATION_TIERS } from './npc-reputation.js';
 import { claimResourceGrant, settlePlanetEconomy } from './game.js';
 import { withoutSecretFields } from './public-rows.js';
 import { calculateWreckageFromLosses } from './wreckage-engine.js';
@@ -59,21 +60,29 @@ export async function getNpcContractBoard(userId) {
        FROM npc_pve_missions WHERE owner_user_id=$1 ORDER BY created_at DESC LIMIT 30`, [userId]
   );
   const npcMap = new Map(npcs.rows.map((npc) => [npc.handle, npc]));
+  const reputation = await reputationByHandle(pool, current.empire_id);
   const usageMap = new Map(usage.rows.map((row) => [row.contract_key, Number(row.used)]));
   const activeCount = active.rows.filter((row) => row.status === 'active').length;
   const definitions = getNpcContractDefinitions().map((contract) => {
     const npc = npcMap.get(contract.npcHandle);
     const used = usageMap.get(contract.key) || 0;
+    const standing = reputation.get(contract.npcHandle);
+    const tier = standing?.tier || 1;
+    const dailyLimit = DAILY_CONTRACT_LIMIT + (standing?.extraDailyRuns || 0);
+    const tierLocked = tier < contract.minTier;
     return {
       ...contract,
       estimatedDurationSeconds: (() => { const travel = calculateFleetTravel(contract.distance, contract.minimumShips); return travel.flightSeconds * 2 + contract.operationSeconds; })(),
       npcEmpireId: npc?.npc_empire_id || null,
       npcTagline: npc?.tagline || '',
       enabled: Boolean(npc),
-      dailyLimit: DAILY_CONTRACT_LIMIT,
+      dailyLimit,
       usedToday: used,
-      remainingToday: Math.max(0, DAILY_CONTRACT_LIMIT - used),
-      canLaunch: Boolean(npc) && activeCount < MAX_ACTIVE_CONTRACTS && used < DAILY_CONTRACT_LIMIT,
+      remainingToday: Math.max(0, dailyLimit - used),
+      reputationTier: tier,
+      tierLocked,
+      requiredTierName: REPUTATION_TIERS[contract.minTier - 1].name,
+      canLaunch: Boolean(npc) && !tierLocked && activeCount < MAX_ACTIVE_CONTRACTS && used < dailyLimit,
       activeLimitReached: activeCount >= MAX_ACTIVE_CONTRACTS
     };
   });
@@ -84,6 +93,7 @@ export async function getNpcContractBoard(userId) {
     activeLimit: MAX_ACTIVE_CONTRACTS,
     activeCount,
     contracts: definitions,
+    reputation: [...reputation.values()],
     missions: active.rows
   };
 }
@@ -117,18 +127,24 @@ export async function startNpcContract(userId, contractKey, input, idempotencyHe
 
     const active = await client.query("SELECT count(*)::int AS count FROM npc_pve_missions WHERE owner_empire_id=$1 AND status='active'", [empire.id]);
     if (Number(active.rows[0].count) >= MAX_ACTIVE_CONTRACTS) throw new HttpError(409, 'NPC_CONTRACT_LIMIT', `You can have at most ${MAX_ACTIVE_CONTRACTS} active NPC contracts.`);
-    const daily = await client.query(
-      `SELECT count(*)::int AS count FROM npc_pve_missions
-        WHERE owner_empire_id=$1 AND contract_key=$2 AND created_at>now()-interval '24 hours'`, [empire.id, contractKey]
-    );
-    if (Number(daily.rows[0].count) >= DAILY_CONTRACT_LIMIT) throw new HttpError(429, 'NPC_CONTRACT_DAILY_LIMIT', 'This contract has reached its rolling 24-hour limit.');
-
     const npcResult = await client.query(
       `SELECT e.id AS npc_empire_id,e.name,np.handle FROM empires e
          JOIN npc_profiles np ON np.empire_id=e.id
         WHERE e.owner_type='npc' AND np.enabled=TRUE AND np.is_starter_npc=TRUE AND np.handle=$1`, [contract.npcHandle]
     );
     if (!npcResult.rowCount) throw new HttpError(503, 'NPC_CONTRACT_UNAVAILABLE', 'This scripted NPC contract provider is currently unavailable.');
+    // Plan item D2: higher contracts open with reputation, and the fourth tier adds one daily run.
+    const standing = await npcTier(client, empire.id, npcResult.rows[0].npc_empire_id);
+    const minTier = contractMinTier(contract);
+    if (standing.tier < minTier) {
+      throw new HttpError(403, 'NPC_TIER_LOCKED', `${contract.npcName} offers this contract from the ${REPUTATION_TIERS[minTier - 1].name} tier.`, { requiredTier: minTier, tier: standing.tier });
+    }
+    const dailyLimit = DAILY_CONTRACT_LIMIT + standing.extraDailyRuns;
+    const daily = await client.query(
+      `SELECT count(*)::int AS count FROM npc_pve_missions
+        WHERE owner_empire_id=$1 AND contract_key=$2 AND created_at>now()-interval '24 hours'`, [empire.id, contractKey]
+    );
+    if (Number(daily.rows[0].count) >= dailyLimit) throw new HttpError(429, 'NPC_CONTRACT_DAILY_LIMIT', 'This contract has reached its rolling 24-hour limit.');
 
     const planetResult = await client.query(
       `SELECT p.* FROM planets p JOIN empires e ON e.id=p.empire_id
@@ -209,18 +225,6 @@ async function addShips(client, empireId, planetId, manifest) {
   }
 }
 
-async function updateNpcRelation(client, playerEmpireId, npcEmpireId, delta) {
-  const current = await client.query('SELECT relation_score FROM empire_relations WHERE source_empire_id=$1 AND target_empire_id=$2 FOR UPDATE', [playerEmpireId, npcEmpireId]);
-  const next = Math.max(-100, Math.min(100, Number(current.rows[0]?.relation_score || 0) + delta));
-  await client.query(
-    `INSERT INTO empire_relations(source_empire_id,target_empire_id,relation_score,relation_status)
-     VALUES($1,$2,$3,$4) ON CONFLICT(source_empire_id,target_empire_id)
-     DO UPDATE SET relation_score=EXCLUDED.relation_score,relation_status=EXCLUDED.relation_status,updated_at=now()`,
-    [playerEmpireId, npcEmpireId, next, relationStatus(next)]
-  );
-  return next;
-}
-
 export async function processDueNpcPveMissions(client, batchSize = 25) {
   const due = await client.query(
     `SELECT m.*,e.name AS empire_name,np.handle,np.archetype
@@ -285,7 +289,8 @@ export async function processDueNpcPveMissions(client, batchSize = 25) {
       wreckageFieldId = field?.id || null;
     }
     const relationDelta = evaluation.success ? contract.relationGain : -1;
-    const relationScore = await updateNpcRelation(client, mission.owner_empire_id, mission.npc_empire_id, relationDelta);
+    const relation = await adjustNpcRelation(client, { playerEmpireId: mission.owner_empire_id, npcEmpireId: mission.npc_empire_id, delta: relationDelta, npcName: mission.empire_name });
+    const relationScore = relation.score;
     const status = evaluation.success ? 'completed' : 'failed';
     const outcome = {
       resultKey: evaluation.resultKey,
@@ -305,7 +310,9 @@ export async function processDueNpcPveMissions(client, batchSize = 25) {
       wreckageFieldId,
       wreckage,
       relationDelta,
-      relationScore
+      relationScore,
+      reputationTier: relation.tier,
+      tiersReached: relation.tiersReached
     };
     await client.query(
       `UPDATE npc_pve_missions SET status=$2,outcome=$3::jsonb,resolved_at=now(),updated_at=now() WHERE id=$1 AND status='active'`,
