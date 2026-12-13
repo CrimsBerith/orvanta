@@ -1,3 +1,4 @@
+import { UPKEEP_GRACE_DAYS, netRates, planetUpkeep } from './upkeep.js';
 import { applyMegaSpeedup, hasPlanetMegaBonus } from './mega-bonuses.js';
 import { randomInt } from 'node:crypto';
 import { config } from './config.js';
@@ -53,6 +54,24 @@ async function productionInputs(client, planet) {
   };
 }
 
+/** Plan item F5: what the sinks need to know about a planet's empire and its docked ships. */
+async function upkeepFacts(client, planet) {
+  const result = await client.query(
+    `SELECT e.created_at,e.owner_type,(SELECT count(*)::int FROM planets p WHERE p.empire_id=e.id) AS planet_count,
+            COALESCE((SELECT jsonb_object_agg(si.ship_key,si.quantity) FROM ship_inventory si WHERE si.planet_id=$2 AND si.quantity>0),'{}'::jsonb) AS ships
+       FROM empires e WHERE e.id=$1`, [planet.empire_id, planet.id]
+  );
+  return result.rows[0] || null;
+}
+
+/** The planet's upkeep an hour (zeros in the grace week and for NPC empires) and when the grace week ends. */
+async function planetSinks(client, planet, grossRatesPerHour, now = new Date()) {
+  const facts = await upkeepFacts(client, planet);
+  if (!facts || facts.owner_type !== 'player') return { upkeep: planetUpkeep({ grossRatesPerHour, empireCreatedAt: null }), upkeepFromMs: Number.POSITIVE_INFINITY };
+  const upkeep = planetUpkeep({ grossRatesPerHour, ships: facts.ships, planetCount: facts.planet_count, empireCreatedAt: facts.created_at, now });
+  return { upkeep, upkeepFromMs: new Date(facts.created_at).getTime() + UPKEEP_GRACE_DAYS * 86_400_000 };
+}
+
 /**
  * Brings a planet's stored resources up to date. Call it, with the planet row locked, before anything that
  * spends, grants or changes production (building or technology levels); otherwise the next settlement would
@@ -66,7 +85,7 @@ export async function settlePlanetEconomy(client, planet, { until } = {}) {
     AND entitlement_key IN ('industrial_overdrive','frontier_membership')
     AND starts_at < now() AND (expires_at IS NULL OR expires_at > $2)`, [planet.empire_id, planet.last_economy_at]);
   // Calculate base production once; bonus time windows are applied only to the intervals they cover.
-  const baseProduction = calcProductionRates({ ...inputs, activeBonuses: [] });
+  const grossBase = calcProductionRates({ ...inputs, activeBonuses: [] });
   const realNow = new Date();
   const untilMs = until ? new Date(until).getTime() : Number.NaN;
   const requested = Number.isFinite(untilMs) && untilMs < realNow.getTime() ? untilMs : realNow.getTime();
@@ -76,8 +95,13 @@ export async function settlePlanetEconomy(client, planet, { until } = {}) {
   const activeBonuses = bonusRows.rows
     .filter((row) => new Date(row.starts_at).getTime() <= now.getTime() && (!row.expires_at || new Date(row.expires_at).getTime() > now.getTime()))
     .map((row) => ({ percent: Number(row.percent || 0) }));
-  const production = calcProductionRates({ ...inputs, activeBonuses });
-  const accrued = accrueResourcesWithBonusWindows(planet, baseProduction, bonusRows.rows, now);
+  // Plan item F5: sinks are sized on output without boosts and apply only after the grace week.
+  const { upkeep, upkeepFromMs } = await planetSinks(client, planet, grossBase.ratesPerHour, now);
+  const sinkFields = { upkeepPerHour: upkeep.perHour, upkeep, netRatesPerHour: netRates(grossBase.ratesPerHour, upkeep.perHour) };
+  const baseProduction = { ...grossBase, ...sinkFields };
+  const boosted = calcProductionRates({ ...inputs, activeBonuses });
+  const production = { ...boosted, ...sinkFields, netRatesPerHour: netRates(boosted.ratesPerHour, upkeep.perHour) };
+  const accrued = accrueResourcesWithBonusWindows(planet, baseProduction, bonusRows.rows, now, { upkeepFromMs });
   const updated = await client.query(
     `UPDATE planets SET metal=$2, nanite=$3, plasma=$4, data=$5, energy_balance=$6, last_economy_at=$7, production_remainders=$8, population=$9
       WHERE id=$1 RETURNING *`,

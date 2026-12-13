@@ -1,5 +1,6 @@
 // Economy simulator (plan item A3). Bots play the real formulas from economy.js, the catalog, the
 // NPC contract catalog and the combat engine, without a database. One minute is one step.
+import { UPKEEP_GRACE_DAYS, afterCommission, planetUpkeep, sinksActive } from './upkeep.js';
 import { scaleExpeditionReward, shipBuildTimeMultiplier } from './research-tree.js';
 import { EMPIRE_UNLOCKS, EVENT_HOURS, buildLines, contractPath, empireLevelForXp, empireXpFor, empireXpForHours, expeditionHours, queueSlots, resourceValue } from './empire-level.js';
 import { BUILDINGS, EXPEDITION_TYPES, SHIPS, STARTING_BUILDINGS, STARTING_PLANET, STARTING_SHIPS, TECHNOLOGIES } from './catalog.js';
@@ -41,7 +42,7 @@ export const SCHEDULES = Object.freeze({
 /** Targets from the plan. Every check is a CI gate (plan item F1) unless TRACKED_ONLY names it. */
 const LAST_UNLOCK_LEVEL = Math.max(...EMPIRE_UNLOCKS.map((unlock) => unlock.level));
 
-export const TARGETS = Object.freeze({ firstWeekMaxWaitSeconds: 30 * 60, activeSpread: 0.15, passiveShare: [0.40, 0.60] });
+export const TARGETS = Object.freeze({ firstWeekMaxWaitSeconds: 30 * 60, activeSpread: 0.15, passiveShare: [0.40, 0.60], stockGrowthShare: 0.40 });
 
 /**
  * Targets the report still prints but CI does not fail on, each with the reason. These two miss today and
@@ -111,8 +112,19 @@ function production(state, levels = state.levels) {
   return calcProductionRates({ buildings, planetType: state.planet.planet_type, techLevels: state.techs, population: state.planet.population, ...SIM_LOCATION });
 }
 
+/** Plan item F5: from day 8 the docked fleet costs plasma (a single planet pays no administration). */
+function upkeep(state, rates) {
+  return planetUpkeep({ grossRatesPerHour: rates, ships: state.ships, planetCount: 1, empireCreatedAt: START_MS, now: START_MS + state.t * 1000 });
+}
+
 function settle(state) {
-  state.planet = accrueResources(state.planet, production(state), new Date(START_MS + state.t * 1000));
+  const output = production(state);
+  const sinks = upkeep(state, output.ratesPerHour);
+  if (state.day) {
+    state.day.producedValue += resourceValue(output.ratesPerHour) * STEP_SECONDS / 3600;
+    state.day.upkeepValue += resourceValue(sinks.perHour) * STEP_SECONDS / 3600;
+  }
+  state.planet = accrueResources(state.planet, { ...output, upkeepPerHour: sinks.perHour }, new Date(START_MS + state.t * 1000));
 }
 
 function spend(state, costs) {
@@ -506,7 +518,8 @@ function startConvoy(state) {
   const risk = convoyRisk({ distance, margin: (sellEstimate - buy.total) / Math.max(1, buy.total), escort: escortAttack(ships), cargoValue: buy.total });
   const result = resolveConvoy({ quantity, risk, seed: Math.floor(state.random() * 2_000_000_000) + 1 });
   const seconds = travel.flightSeconds + 2 * DOCK_SECONDS;
-  const sale = tradeQuote(route.to, route.goodKey, 1, 'sell', result.delivered).total;
+  // Plan item F5: from day 8 the selling market keeps its commission.
+  const sale = afterCommission(tradeQuote(route.to, route.goodKey, 1, 'sell', result.delivered).total, sinksActive(START_MS, START_MS + (state.t + seconds) * 1000));
   const delivers = route.contract && result.delivered >= route.contract.quantity && START_MS + (state.t + seconds) * 1000 <= new Date(route.contract.expiresAt).getTime();
   if (delivers) {
     state.deliveredContracts.add(route.contract.key);
@@ -653,7 +666,7 @@ function act(state, onlineStep) {
 }
 
 function openDay(state, index) {
-  state.day = { day: index + 1, builds: 0, expeditions: 0, contracts: 0, maxWaitSeconds: 0, maxTimerSeconds: 0, fullStorageMinutes: 0 };
+  state.day = { day: index + 1, builds: 0, expeditions: 0, contracts: 0, maxWaitSeconds: 0, maxTimerSeconds: 0, fullStorageMinutes: 0, producedValue: 0, upkeepValue: 0 };
 }
 
 function closeDay(state) {
@@ -737,8 +750,33 @@ export function runEconomySimulation({ days = 14, seed = 1 } = {}) {
   const storage = { average: dayEndHours.reduce((sum, value) => sum + value, 0) / dayEndHours.length, lowest: Math.min(...dayEndHours) };
   checks.push({ key: 'storage_hours', label: `Storage holds ${STORAGE_TARGET_HOURS} h of output on average, never under ${STORAGE_FLOOR_HOURS} h`, value: storage, pass: storage.average >= STORAGE_TARGET_HOURS && storage.lowest >= STORAGE_FLOOR_HOURS });
   checks.push({ key: 'nanite_growth_cap', label: `Nanite growth never past hive capacity over ${days} days`, value: naniteGrowthOvershoot(results, days), pass: naniteGrowthOvershoot(results, days) === 0 });
+  const stock = stockGrowthAfterGrace(results);
+  checks.push({
+    key: 'stock_growth', label: `After the first week, stored stock grows by at most ${TARGETS.stockGrowthShare * 100}% of what is produced, and the sinks take something`,
+    value: stock, pass: stock.worstShare <= TARGETS.stockGrowthShare && stock.upkeepValue > 0
+  });
   for (const check of checks) check.gate = !Object.hasOwn(TRACKED_ONLY, check.key);
   return { days, seed, results, checks };
+}
+
+/**
+ * Plan item F5: from day 8 (when the sinks start) to the last day, the rise in each bot's stored stock as a share
+ * of the resource value it produced. Spending and sinks keep it a fraction; a runaway economy would push it up.
+ */
+export function stockGrowthAfterGrace(results) {
+  let worstShare = Number.NEGATIVE_INFINITY;
+  let worstProfile = null;
+  let upkeepValue = 0;
+  for (const result of results) {
+    if (result.days.length <= UPKEEP_GRACE_DAYS) continue;
+    const window = result.days.slice(UPKEEP_GRACE_DAYS);
+    const produced = window.reduce((sum, day) => sum + day.producedValue, 0);
+    upkeepValue += window.reduce((sum, day) => sum + day.upkeepValue, 0);
+    const growth = resourceValue(result.days.at(-1).stock) - resourceValue(result.days[UPKEEP_GRACE_DAYS - 1].stock);
+    const share = growth / Math.max(1, produced);
+    if (share > worstShare) { worstShare = share; worstProfile = result.profile; }
+  }
+  return { worstShare: Number.isFinite(worstShare) ? worstShare : 0, worstProfile, upkeepValue: Math.round(upkeepValue) };
 }
 
 /**
@@ -788,7 +826,7 @@ export function formatSimulationReport(report) {
   }
   lines.push('', 'Plan targets (GATE fails CI when missed; TRACK is reported only, see TRACKED_ONLY)');
   for (const check of report.checks) {
-    const value = ['first_week_wait', 'first_week_timers'].includes(check.key) ? formatDuration(check.value) : check.key === 'invariants' ? `${check.value} errors` : check.key === 'nanite_growth_cap' ? `${formatNumber(check.value)} over` : check.key === 'path_unlocks' ? Object.entries(check.value).map(([key, day]) => `${key} day ${day ?? 'never'}`).join(', ') : check.key === 'storage_hours' ? `${check.value.average.toFixed(1)} h on average, lowest ${check.value.lowest.toFixed(1)} h` : `${(check.value * 100).toFixed(1)}%`;
+    const value = ['first_week_wait', 'first_week_timers'].includes(check.key) ? formatDuration(check.value) : check.key === 'invariants' ? `${check.value} errors` : check.key === 'nanite_growth_cap' ? `${formatNumber(check.value)} over` : check.key === 'path_unlocks' ? Object.entries(check.value).map(([key, day]) => `${key} day ${day ?? 'never'}`).join(', ') : check.key === 'stock_growth' ? `worst ${(check.value.worstShare * 100).toFixed(1)}% (${check.value.worstProfile}), sinks took ${formatNumber(check.value.upkeepValue)} KE` : check.key === 'storage_hours' ? `${check.value.average.toFixed(1)} h on average, lowest ${check.value.lowest.toFixed(1)} h` : `${(check.value * 100).toFixed(1)}%`;
     lines.push(`- ${check.pass ? 'PASS' : 'MISS'} [${check.gate ? 'GATE' : 'TRACK'}] ${check.label}: ${value}`);
   }
   return lines.join('\n');

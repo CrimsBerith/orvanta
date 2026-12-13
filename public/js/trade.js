@@ -70,7 +70,7 @@ function useTradeContract(key){
 async function quoteTrade(){
   try{
     const q=await api('/api/trade/quote',{method:'POST',body:JSON.stringify(tradeFormInput())});
-    $('tradeQuote').textContent=`Buy ${fmt(q.quantity)} at ${q.buyUnitPrice.toFixed(2)} KE = ${fmt(q.buyCost)} KE (${tradeAmounts(q.payment)}) · sell now for about ${fmt(q.sellEstimate)} KE · profit about ${fmt(q.profitEstimate)} KE · ${tradeRiskTags[q.riskLabel]} (${Math.round(q.risk*100)}%) · ${Math.ceil(q.durationSeconds/60)} min · ${fmt(q.fuelCost)} plasma fuel`;
+    $('tradeQuote').textContent=`Buy ${fmt(q.quantity)} at ${q.buyUnitPrice.toFixed(2)} KE = ${fmt(q.buyCost)} KE (${tradeAmounts(q.payment)}) · sell now for about ${fmt(q.sellEstimate)} KE${q.commission?` (market keeps ${fmt(q.commission)} KE)`:''} · profit about ${fmt(q.profitEstimate)} KE · ${tradeRiskTags[q.riskLabel]} (${Math.round(q.risk*100)}%) · ${Math.ceil(q.durationSeconds/60)} min · ${fmt(q.fuelCost)} plasma fuel`;
   }catch(error){toast(error.message,true)}
 }
 async function launchTradeConvoy(){
