@@ -5,6 +5,7 @@
 const CLAIM_TABLES = Object.freeze([
   ['expedition_reward_claims', 'metal + nanite + plasma + data'],
   ['npc_pve_reward_claims', 'metal + nanite + plasma + data'],
+  ['pirate_raid_reward_claims', 'metal + nanite + plasma + data'],
   ['fleet_cargo_claims', 'metal + nanite + plasma + data'],
   ['wreckage_salvage_claims', 'metal + nanite + plasma']
 ]);

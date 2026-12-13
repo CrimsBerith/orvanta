@@ -222,6 +222,17 @@ Limits: at most two active contracts per empire, and at most three launches of e
 
 Reward overflow is never discarded. The resolver inserts one unique claim per mission in the same transaction as mission completion. Claiming is transactional, ownership-checked and capacity-aware.
 
+## Pirate nests
+
+Five pirate nests sit near each player's home system, one per tier, from Scrap Den (tier 1) to Dread Citadel (tier 5). Tiers 1–2 open at Empire level 1, tier 3 at 3, tier 4 at 5 and tier 5 at 8. A nest's pirates and loot grow with the player's fleet when it spawns, between 1 and 2.5 times its base. A raid is PvE: it works while the player has newcomer protection and does not end it.
+
+- `GET /api/pirates` — `{ maxActiveRaids, activeRaids, nests, raids }`. Each nest has `tier`, `name`, `status` (`active`, `engaged` or `cleared`), `locked`, `minEmpireLevel`, `distance`, `systemX`, `systemY`, `scale`, `enemyShips`, `rewards` (loot on a win, priced from the home planet's production), `respawnsAt`, `clearedCount`, `winChance` and `risk` (`low`, `medium`, `high` or `extreme`, from the home planet's warships) and `estimatedDurationSeconds`. Missing nests are created and cleared nests whose time has come respawn when the board is read.
+- `POST /api/pirates/:tier/raid` — requires `Idempotency-Key`; body `{ "originPlanetId": "<owned-planet-uuid>", "ships": { "bastion": 4 } }`. Reserves the ships and round-trip plasma, fixes the loot from the origin planet's production and returns `201 { raid, durationSeconds, fuelCost, rewards }`. Errors: `403 PIRATE_NEST_LOCKED`, `409 PIRATE_NEST_UNAVAILABLE` (a raid is on its way or the nest is empty), `409 PIRATE_RAID_LIMIT` (three raids under way), `409 INSUFFICIENT_SHIPS`, `409 INSUFFICIENT_FUEL`. A repeated key with the same payload returns the original raid with `200`.
+- `GET /api/pirates/reward-claims` — loot that did not fit in storage.
+- `POST /api/pirates/reward-claims/:claimId/claim` — body `{ "planetId": "<owned-planet-uuid>" }`; moves as much as fits.
+
+The worker fights the raid with the shared battle engine. A win pays the full loot, clears the nest until it respawns (2 to 12 hours by tier) and counts as a won battle for Empire points. A draw pays half and leaves the surviving pirates in the nest. A loss pays nothing. Survivors return home, and destroyed ships leave a wreckage field.
+
 ## v0.9 — Sector control, megastructures and seasons
 
 All routes below require an authenticated player session.

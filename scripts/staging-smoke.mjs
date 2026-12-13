@@ -112,6 +112,10 @@ try {
   const npcMissions = await request('/api/npc/contracts/missions', { user: userA });
   assert.ok(npcMissions.payload.missions?.some((mission) => mission.id === npcMission.payload.mission.id && mission.status === 'active'));
   record('Three NPC neighbors, onboarding inbox, nine PvE contracts (six open) and idempotent fleet launch');
+  const pirates = await request('/api/pirates', { user: userA });
+  assert.equal(pirates.payload.nests?.length, 5, 'five pirate nests should be listed');
+  assert.equal(pirates.payload.nests.filter((nest) => !nest.locked).length, 2, 'two nests are open to a new player');
+  record('Five pirate nests, two open to a new empire');
 
   await request('/api/social/friends/requests', { user: userA, method: 'POST', body: { username: userB.username }, expected: 201 });
   await request('/api/social/friends/respond', { user: userB, method: 'POST', body: { username: userA.username, action: 'accept' }, expected: 200 });

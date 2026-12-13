@@ -12,7 +12,8 @@ const DAY_MS = 86_400_000;
 async function fleetsBusy(client, userId) {
   const result = await client.query(
     `SELECT (EXISTS (SELECT 1 FROM fleet_missions WHERE owner_user_id=$1 AND status IN ('outbound','returning'))
-          OR EXISTS (SELECT 1 FROM npc_pve_missions WHERE owner_user_id=$1 AND status='active')) AS busy`, [userId]
+          OR EXISTS (SELECT 1 FROM npc_pve_missions WHERE owner_user_id=$1 AND status='active')
+          OR EXISTS (SELECT 1 FROM pirate_raids WHERE owner_user_id=$1 AND status='active')) AS busy`, [userId]
   );
   return Boolean(result.rows[0]?.busy);
 }

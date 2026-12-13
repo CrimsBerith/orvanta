@@ -58,6 +58,10 @@ export async function empirePowerScore(client, empireId) {
                      FROM npc_pve_missions pm
                      CROSS JOIN LATERAL jsonb_each_text(pm.ship_manifest) AS mission_ship(ship_key,quantity_text)
                     WHERE pm.owner_empire_id=e.id AND pm.status='active'),0)
+       + COALESCE((SELECT sum(mission_ship.quantity_text::bigint) * 5
+                     FROM pirate_raids pr
+                     CROSS JOIN LATERAL jsonb_each_text(pr.ship_manifest) AS mission_ship(ship_key,quantity_text)
+                    WHERE pr.owner_empire_id=e.id AND pr.status='active'),0)
        + COALESCE((SELECT sum(x.ship_count) * 5 FROM expeditions x WHERE x.empire_id=e.id AND x.status='active'),0)
        + COALESCE((SELECT sum(s.quantity_text::bigint) * 5 FROM sector_operations so
                      CROSS JOIN LATERAL jsonb_each_text(so.ship_manifest) AS s(ship_key,quantity_text)
@@ -124,6 +128,10 @@ export async function getCombatTargets(userId, limit = 60) {
                             FROM npc_pve_missions pm
                             CROSS JOIN LATERAL jsonb_each_text(pm.ship_manifest) AS mission_ship(ship_key,quantity_text)
                            WHERE pm.owner_empire_id=e.id AND pm.status='active'),0)
+              + COALESCE((SELECT sum(mission_ship.quantity_text::bigint)*5
+                            FROM pirate_raids pr
+                            CROSS JOIN LATERAL jsonb_each_text(pr.ship_manifest) AS mission_ship(ship_key,quantity_text)
+                           WHERE pr.owner_empire_id=e.id AND pr.status='active'),0)
               + COALESCE((SELECT sum(x.ship_count)*5 FROM expeditions x WHERE x.empire_id=e.id AND x.status='active'),0)
               + COALESCE((SELECT sum(s.quantity_text::bigint) * 5 FROM sector_operations so
                             CROSS JOIN LATERAL jsonb_each_text(so.ship_manifest) AS s(ship_key,quantity_text)
@@ -160,6 +168,10 @@ export async function getCombatTargets(userId, limit = 60) {
                     FROM npc_pve_missions pm
                     CROSS JOIN LATERAL jsonb_each_text(pm.ship_manifest) AS mission_ship(ship_key,quantity_text)
                    WHERE pm.owner_empire_id=e.id AND pm.status='active'),0)
+      + COALESCE((SELECT sum(mission_ship.quantity_text::bigint)*5
+                    FROM pirate_raids pr
+                    CROSS JOIN LATERAL jsonb_each_text(pr.ship_manifest) AS mission_ship(ship_key,quantity_text)
+                   WHERE pr.owner_empire_id=e.id AND pr.status='active'),0)
       + COALESCE((SELECT sum(x.ship_count)*5 FROM expeditions x WHERE x.empire_id=e.id AND x.status='active'),0)
       + COALESCE((SELECT sum(s.quantity_text::bigint)*5 FROM sector_operations so
                     CROSS JOIN LATERAL jsonb_each_text(so.ship_manifest) AS s(ship_key,quantity_text)
