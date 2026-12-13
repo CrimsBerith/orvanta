@@ -1,6 +1,7 @@
 // PostgreSQL test for plan item A2: wreckage keeps plasma and a salvage fleet brings it home.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
 import { createThrowawayDatabase } from './helpers/throwaway-db.js';
 import { createPlayer, idemKey, planetRow, setResources, setShips } from './helpers/fixtures.js';
 
@@ -21,7 +22,7 @@ if (!database) {
     await setShips(pool, player, { wayfarer: 1 });
 
     const field = await withTransaction((client) => createWreckageField(client, {
-      sourceType: 'expedition', sourceId: `plasma-${player.tag}`, systemX: home.system_x, systemY: home.system_y, plasma: 150
+      sourceType: 'expedition', sourceId: randomUUID(), systemX: home.system_x, systemY: home.system_y, plasma: 150
     }));
     assert.ok(field, 'a plasma-only field is created');
     assert.equal(Number(field.plasma_remaining), 150);
