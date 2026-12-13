@@ -11,7 +11,9 @@ import {
 } from './economy.js';
 import { COLONY_ROLES } from './colony-rules.js';
 import { colonyRightsUsage, listColonyMissions } from './colonies.js';
-import { BUILD_QUEUE_SLOTS, chainQueue, planQueueCancel, projectedLevels, refundOf } from './build-queue.js';
+import { planQueueCancel, projectedLevels, refundOf, scheduleQueue } from './build-queue.js';
+import { buildLines, empireUnlocks, queueSlots } from './empire-level.js';
+import { empireProgressSummary, planetEmpireLevel } from './empire-progress.js';
 import { HttpError } from './errors.js';
 import { welcomeTransmission } from './npc-policy.js';
 import { withoutSecretFields } from './public-rows.js';
@@ -188,6 +190,7 @@ export async function getEmpireSnapshot(userId) {
     if (!empireResult.rowCount) return null;
     const empire = empireResult.rows[0];
     const planetResult = await client.query('SELECT * FROM planets WHERE empire_id=$1 ORDER BY created_at FOR UPDATE', [empire.id]);
+    const unlocks = empireUnlocks(Number(empire.empire_level || 1));
     const planets = [];
     for (const planet of planetResult.rows) {
       const settled = await settlePlanetEconomy(client, planet);
@@ -200,7 +203,8 @@ export async function getEmpireSnapshot(userId) {
         buildings: buildings.rows,
         activeBuildingJob: buildQueue.find((job) => job.status === 'active') || null,
         buildQueue,
-        buildQueueSlots: BUILD_QUEUE_SLOTS,
+        buildQueueSlots: unlocks.queueSlots,
+        buildLines: unlocks.buildLines,
         ships: ships.rows,
         production: settled.production
       });
@@ -211,7 +215,8 @@ export async function getEmpireSnapshot(userId) {
     const wallet = await client.query('SELECT balance,mode FROM wallets WHERE user_id=$1', [userId]);
     const colonyMissions = await listColonyMissions(client, empire.id);
     const colonyRights = await colonyRightsUsage(client, empire);
-    return { empire, planets, colonyMissions, colonyRights, technologies: technologies.rows, activeResearchJob: researchJob.rows[0] || null, expeditions: expeditions.rows, wallet: wallet.rows[0] || { balance: 0, mode: 'LIVE' } };
+    const empireProgress = await empireProgressSummary(client, empire);
+    return { empire, empireProgress, planets, colonyMissions, colonyRights, technologies: technologies.rows, activeResearchJob: researchJob.rows[0] || null, expeditions: expeditions.rows, wallet: wallet.rows[0] || { balance: 0, mode: 'LIVE' } };
   });
 }
 
@@ -258,26 +263,29 @@ async function constructionQueue(client, planetId, { lock = false } = {}) {
 }
 
 /**
- * Gives queued jobs fresh estimated times behind the job that runs now; when nothing runs, the first queued
- * job starts at once. Used after a cancel or a speedup moves the queue.
+ * Gives queued jobs fresh estimated times. Running jobs keep theirs; a queued job starts on the first free build
+ * line once what it depends on is done (plan item C1: Empire Level 5 opens a second line). A job whose start has
+ * come by `now` becomes active. Used after a job is added, finishes, is cancelled or is sped up. The worker passes
+ * the finished job's completion time as `now`, so a restart loses no time.
  */
-export async function rescheduleConstructionQueue(client, planetId) {
+export async function rescheduleConstructionQueue(client, planetId, { now } = {}) {
   const jobs = await constructionQueue(client, planetId, { lock: true });
   if (!jobs.length) return [];
-  const running = jobs[0].status === 'active';
-  const now = (await client.query('SELECT now() AS now')).rows[0].now;
-  const times = chainQueue(jobs, now, { keepFirst: running });
-  for (const [index, time] of times.entries()) {
-    if (index === 0 && running) continue;
+  const reference = now || (await client.query('SELECT now() AS now')).rows[0].now;
+  const lines = buildLines(await planetEmpireLevel(client, planetId));
+  const times = scheduleQueue(jobs, reference, { lines, isRunning: (job) => job.status === 'active' });
+  const referenceMs = new Date(reference).getTime();
+  for (const time of times) {
+    if (time.running) continue;
     await client.query(
       `UPDATE building_jobs SET status=$2, started_at=$3, completes_at=$4 WHERE id=$1`,
-      [time.id, index === 0 ? 'active' : 'queued', time.startsAt, time.completesAt]
+      [time.id, time.startsAt.getTime() <= referenceMs ? 'active' : 'queued', time.startsAt, time.completesAt]
     );
   }
   return constructionQueue(client, planetId);
 }
 
-/** Adds a building level to the planet's queue and pays for it now; the queue holds BUILD_QUEUE_SLOTS jobs. */
+/** Adds a building level to the planet's queue and pays for it now; the queue holds 3 jobs, 5 from Empire Level 10. */
 export async function startBuilding(userId, planetIdInput, buildingKey) {
   const planetId = uuidField(planetIdInput, 'planetId');
   const definition = BUILDINGS[buildingKey];
@@ -290,8 +298,9 @@ export async function startBuilding(userId, planetIdInput, buildingKey) {
     if (!planetResult.rowCount) throw new HttpError(404, 'PLANET_NOT_FOUND', 'Planet not found.');
     const planet = (await settlePlanetEconomy(client, planetResult.rows[0])).planet;
     const queue = await constructionQueue(client, planetId, { lock: true });
-    if (queue.length >= BUILD_QUEUE_SLOTS) {
-      throw new HttpError(409, 'BUILD_QUEUE_FULL', `The construction queue holds ${BUILD_QUEUE_SLOTS} jobs. Wait for one to finish or cancel one.`, { slots: BUILD_QUEUE_SLOTS });
+    const slots = queueSlots(await planetEmpireLevel(client, planetId));
+    if (queue.length >= slots) {
+      throw new HttpError(409, 'BUILD_QUEUE_FULL', `The construction queue holds ${slots} jobs. Wait for one to finish or cancel one.`, { slots });
     }
     const buildingRows = await client.query('SELECT building_key,level FROM buildings WHERE planet_id=$1', [planetId]);
     const techRows = await client.query('SELECT technology_key,level FROM technologies WHERE empire_id=$1', [planet.empire_id]);
@@ -309,13 +318,15 @@ export async function startBuilding(userId, planetIdInput, buildingKey) {
       [planetId, costs.metal || 0, costs.nanite || 0, costs.plasma || 0, costs.data || 0]
     );
     const position = queue.reduce((max, job) => Math.max(max, Number(job.queue_position) || 0), 0) + 1;
-    const previous = queue[queue.length - 1];
-    const job = await client.query(
+    const inserted = await client.query(
       `INSERT INTO building_jobs(planet_id,building_key,target_level,costs,status,started_at,completes_at,duration_seconds,queue_position)
-       VALUES($1,$2,$3,$4,$5,COALESCE($6::timestamptz,now()),COALESCE($6::timestamptz,now())+($7::integer * interval '1 second'),$7::integer,$8::integer) RETURNING *`,
-      [planetId, buildingKey, targetLevel, JSON.stringify(costs), previous ? 'queued' : 'active', previous?.completes_at || null, seconds, position]
+       VALUES($1,$2,$3,$4,'queued',now(),now()+($5::integer * interval '1 second'),$5::integer,$6::integer) RETURNING id`,
+      [planetId, buildingKey, targetLevel, JSON.stringify(costs), seconds, position]
     );
-    return { job: job.rows[0], costs, durationSeconds: seconds, queueLength: queue.length + 1, slots: BUILD_QUEUE_SLOTS };
+    // The scheduler decides when it starts: at once on a free build line, otherwise behind the jobs before it.
+    await rescheduleConstructionQueue(client, planetId);
+    const job = await client.query('SELECT * FROM building_jobs WHERE id=$1', [inserted.rows[0].id]);
+    return { job: job.rows[0], costs, durationSeconds: seconds, queueLength: queue.length + 1, slots };
   });
 }
 

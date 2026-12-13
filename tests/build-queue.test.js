@@ -57,3 +57,33 @@ test('with the queue, play styles stay within 15% and no one waits over 30 minut
   assert.equal(checks.active_spread.pass, true, `spread ${checks.active_spread.value}`);
   assert.equal(checks.first_week_wait.pass, true, `wait ${checks.first_week_wait.value}`);
 });
+
+test('two build lines run independent jobs side by side and wait for a dependency (plan item C1)', async () => {
+  const { scheduleQueue } = await import('../src/build-queue.js');
+  const start = new Date('2026-01-01T00:00:00Z');
+  const jobs = [
+    job('a', 'deep_bore', 3, { duration_seconds: 600 }),
+    job('b', 'nanite_hive', 2, { duration_seconds: 300 }),
+    job('c', 'deep_bore', 4, { duration_seconds: 60 }),
+    job('d', 'codex', 1, { duration_seconds: 60 }),
+    job('e', 'slipway', 1, { duration_seconds: 60 })
+  ];
+  const times = Object.fromEntries(scheduleQueue(jobs, start, { lines: 2 }).map((time) => [time.id, time]));
+  const at = (id, key) => (times[id][key].getTime() - start.getTime()) / 1000;
+  assert.equal(at('a', 'startsAt'), 0);
+  assert.equal(at('b', 'startsAt'), 0, 'the second line takes another building at once');
+  assert.equal(at('c', 'startsAt'), 600, 'the next level waits for the one before it');
+  assert.equal(at('d', 'startsAt'), 300, 'Codex takes the line that freed up and does not wait behind it');
+  assert.equal(at('e', 'startsAt'), 360, 'the Slipway waits for the Codex it needs');
+  const single = scheduleQueue(jobs, start, { lines: 1 }).at(-1);
+  assert.equal((single.completesAt.getTime() - start.getTime()) / 1000, 1080, 'one line runs everything in a row');
+});
+
+test('a running job keeps its time and holds a line', async () => {
+  const { scheduleQueue } = await import('../src/build-queue.js');
+  const start = new Date('2026-01-01T00:00:00Z');
+  const running = job('a', 'deep_bore', 3, { status: 'active', started_at: start, completes_at: new Date(start.getTime() + 600_000) });
+  const times = scheduleQueue([running, job('b', 'codex', 1, { duration_seconds: 60 })], new Date(start.getTime() + 60_000), { lines: 2, isRunning: (item) => item.status === 'active' });
+  assert.equal(times[0].completesAt.toISOString(), '2026-01-01T00:10:00.000Z');
+  assert.equal(times[1].startsAt.toISOString(), '2026-01-01T00:01:00.000Z');
+});

@@ -13,12 +13,13 @@ import { createWreckageField } from './wreckage.js';
 import { withoutSecretFields } from './public-rows.js';
 import { withSavepoint } from './savepoint.js';
 import { recordGameEvent } from './game-events.js';
+import { attackFleetSlots } from './empire-level.js';
+import { awardBattleXp } from './empire-progress.js';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const RESOURCE_KEYS = ['metal', 'nanite', 'plasma', 'data'];
 const ATTACK_PAIR_COOLDOWN_MINUTES = 30;
 const DEFENDER_DAILY_ATTACK_LIMIT = 12;
-const MAX_ACTIVE_ATTACK_FLEETS = 5;
 
 function validateId(value, name) {
   if (typeof value !== 'string' || !UUID_RE.test(value)) throw new HttpError(400, 'INVALID_FIELD', `${name} is invalid.`);
@@ -282,7 +283,9 @@ export async function launchAttack(userId, input, idempotencyHeader) {
     const activeFleets = await client.query(
       "SELECT count(*)::int AS count FROM fleet_missions WHERE owner_user_id=$1 AND status IN ('outbound','returning')", [userId]
     );
-    if (activeFleets.rows[0].count >= MAX_ACTIVE_ATTACK_FLEETS) throw new HttpError(409, 'ACTIVE_FLEET_LIMIT', `You can have at most ${MAX_ACTIVE_ATTACK_FLEETS} active combat fleets.`);
+    // Five fleets, one more from Empire Level 8 (plan item C1).
+    const fleetSlots = attackFleetSlots(Number(attackerEmpire.empire_level || 1));
+    if (activeFleets.rows[0].count >= fleetSlots) throw new HttpError(409, 'ACTIVE_FLEET_LIMIT', `You can have at most ${fleetSlots} active combat fleets.`, { slots: fleetSlots });
 
     const inventoryRows = await client.query(
       'SELECT ship_key,quantity FROM ship_inventory WHERE empire_id=$1 AND planet_id=$2 FOR UPDATE', [attackerEmpire.id, originPlanetId]
@@ -548,6 +551,9 @@ async function resolveOutboundMission(client, mission) {
       JSON.stringify({ attackerStrengthRemaining: battle.attackerStrengthRemaining, defenderStrengthRemaining: battle.defenderStrengthRemaining, attackerBonus: battle.attackerBonus, defenderStructureLosses: battle.defenderStructureLosses, supportLosses })]
   );
   const report = reportResult.rows[0];
+  // Combat points for the side that won, attacker or defender; a draw pays nobody.
+  if (battle.outcome === 'attacker_won') await awardBattleXp(client, { empireId: mission.owner_empire_id, sourceId: report.id });
+  if (battle.outcome === 'defender_won') await awardBattleXp(client, { empireId: target.defender_empire_id, sourceId: report.id });
   const unclaimedWreckage = Object.fromEntries(['metal', 'nanite', 'plasma'].map((resource) => [
     resource, Math.max(0, Number(cargoResult.wreckage[resource]) - Number(cargoResult.salvaged[resource] || 0))
   ]));

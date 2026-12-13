@@ -9,6 +9,8 @@ import { claimResourceGrant, settlePlanetEconomy } from './game.js';
 import { withoutSecretFields } from './public-rows.js';
 import { calculateWreckageFromLosses } from './wreckage-engine.js';
 import { createWreckageField } from './wreckage.js';
+import { EVENT_HOURS, contractPath, empireXpForHours } from './empire-level.js';
+import { awardEmpireXp } from './empire-progress.js';
 
 const NPC_HANDLES = Object.freeze(['asterion_compact', 'helion_exchange', 'veyra_survey_union']);
 const RESOURCE_KEYS = Object.freeze(['metal', 'nanite', 'plasma', 'data']);
@@ -305,6 +307,14 @@ export async function processDueNpcPveMissions(client, batchSize = 25) {
       `UPDATE npc_pve_missions SET status=$2,outcome=$3::jsonb,resolved_at=now(),updated_at=now() WHERE id=$1 AND status='active'`,
       [mission.id, status, JSON.stringify(outcome)]
     );
+    // A won contract pays Empire points: combat contracts on the combat path, the rest on the quest path (plan item C1).
+    if (evaluation.success) {
+      const path = contractPath(contract?.category);
+      await awardEmpireXp(client, {
+        empireId: mission.owner_empire_id, path, sourceType: 'npc_contract', sourceId: mission.id,
+        points: empireXpForHours(path, EVENT_HOURS.contract)
+      });
+    }
     await client.query(
       `INSERT INTO player_notifications(user_id,notification_type,title,body,metadata)
        VALUES($1,$2,$3,$4,$5::jsonb)`,
