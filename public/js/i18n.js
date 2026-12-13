@@ -47,7 +47,9 @@ const I18N={
     'panel.galaxy':'Haven Reach · Nearby civilizations',
     'panel.sectors':'Sector Control & Megastructures',
     'panel.community':'Galactic Community',
-    'panel.store':'ORBIT Commerce'
+    'panel.store':'ORBIT Commerce',
+    'chains.title':'Discovery chains',
+    'chains.intro':'Short stories from your three neighbors. Each step sends one scout; when it returns, choose a careful or a bold answer.'
   },
   tr:{
     'lang.label':'Dil',
@@ -95,7 +97,9 @@ const I18N={
     'panel.galaxy':'Haven Reach · Yakın uygarlıklar',
     'panel.sectors':'Sektör Kontrolü ve Megayapılar',
     'panel.community':'Galaktik Topluluk',
-    'panel.store':'ORBIT Ticareti'
+    'panel.store':'ORBIT Ticareti',
+    'chains.title':'Keşif zincirleri',
+    'chains.intro':'Üç komşundan kısa hikâyeler. Her adımda bir keşif gemisi gider; döndüğünde temkinli ya da cesur bir yanıt seç.'
   }
 };
 const LANGUAGES=Object.keys(I18N);

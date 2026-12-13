@@ -225,6 +225,38 @@ try {
   await waitFor(async () => (await fieldText('#expeditionList')).includes('resource_survey'), 'expedition listed');
   record('Desktop: a spark expedition launches and is listed');
 
+  // Plan item D1: a discovery chain starts on the Explore screen and its first leg flies with the other Spark.
+  await openTab('explore');
+  await waitFor(() => evaluate('Boolean(document.querySelector(\'[data-chain-start="whispering_signal"]\'))'), 'discovery chain list');
+  await click('[data-chain-start="whispering_signal"]');
+  await expectToast('Chain started', 'discovery chain start');
+  await waitFor(() => evaluate('Boolean(document.querySelector(\'[data-chain-dispatch="whispering_signal"]\'))'), 'chain leg button');
+  await click('[data-chain-dispatch="whispering_signal"]');
+  await expectToast('Scout sent', 'discovery chain leg');
+  await waitFor(async () => (await fieldText('[data-chain-card="whispering_signal"]')).includes('The scout returns in'), 'chain leg shown as out');
+  record('Desktop: a discovery chain starts and sends its first scout');
+  if (process.env.E2E_DATABASE_URL) {
+    const { default: pg } = await import('pg');
+    const db = new pg.Client({ connectionString: process.env.E2E_DATABASE_URL });
+    await db.connect();
+    try {
+      await db.query(
+        `UPDATE empire_discovery_chains c SET leg_completes_at=now()-interval '1 second' FROM empires e JOIN users u ON u.id=e.user_id
+          WHERE c.empire_id=e.id AND u.username=$1 AND c.chain_key='whispering_signal'`, [username]
+      );
+    } finally {
+      await db.end();
+    }
+    await evaluate('renderChains()');
+    await waitFor(() => evaluate('Boolean(document.querySelector(\'[data-chain-choose="whispering_signal"][data-choice="careful"]\'))'), 'chain step answers');
+    await click('[data-chain-choose="whispering_signal"][data-choice="careful"]');
+    await expectToast('Veyra gets a clean recording', 'discovery chain answer');
+    await waitFor(async () => (await fieldText('[data-chain-card="whispering_signal"]')).includes('STEP 2 / 3'), 'chain moves to its second step');
+    record('Desktop: a returned scout opens the step and a careful answer moves the chain on');
+  } else {
+    steps.push({ name: 'Desktop: discovery chain answer', status: 'SKIPPED', reason: 'set E2E_DATABASE_URL to bring the scout back early in the disposable database' });
+  }
+
   await openTab('community');
   await fill('#tradeGiveResource', 'metal');
   await fill('#tradeGiveAmount', '100');
