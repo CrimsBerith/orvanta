@@ -305,15 +305,17 @@ export async function listMegaProjects(userId, sectorKey = null) {
   const result = await pool.query(
     `SELECT mp.*,sd.display_name AS sector_name,a.name AS alliance_name,a.tag AS alliance_tag,
             u.username AS creator_username,
-            (SELECT count(*)::int FROM mega_project_contributions mc WHERE mc.project_id=mp.id) AS contribution_count
+            (SELECT count(*)::int FROM mega_project_contributions mc WHERE mc.project_id=mp.id) AS contribution_count,
+            (sc.controller_alliance_id IS NOT NULL AND sc.controller_alliance_id=mp.alliance_id) AS sector_held
        FROM mega_projects mp JOIN sector_definitions sd ON sd.sector_key=mp.sector_key
+       LEFT JOIN sector_control sc ON sc.sector_key=mp.sector_key
        JOIN alliances a ON a.id=mp.alliance_id JOIN users u ON u.id=mp.created_by
       WHERE ($1::text IS NULL OR mp.sector_key=$1)
       ORDER BY CASE mp.status WHEN 'building' THEN 0 WHEN 'funding' THEN 1 ELSE 2 END,mp.created_at DESC LIMIT 100`, [sectorKey]
   );
   const membership = await pool.query('SELECT alliance_id,role FROM alliance_members WHERE user_id=$1', [userId]);
   const mine = membership.rows[0] || null;
-  return { projects: result.rows.map((project) => ({ ...project, isMyAlliance: mine?.alliance_id === project.alliance_id, canContribute: mine?.alliance_id === project.alliance_id && project.status === 'funding' })) };
+  return { projects: result.rows.map((project) => ({ ...project, isMyAlliance: mine?.alliance_id === project.alliance_id, canContribute: mine?.alliance_id === project.alliance_id && project.status === 'funding' && project.sector_held })) };
 }
 
 export async function createMegaProject(userId, input) {
@@ -363,6 +365,12 @@ export async function contributeToMegaProject(userId, projectId, input, idempote
     if (project.status !== 'funding') throw new HttpError(409, 'PROJECT_NOT_FUNDING', 'This project is no longer accepting contributions.');
     const membership = await client.query('SELECT alliance_id FROM alliance_members WHERE user_id=$1', [userId]);
     if (!membership.rowCount || membership.rows[0].alliance_id !== project.alliance_id) throw new HttpError(403, 'PROJECT_ALLIANCE_REQUIRED', 'Only members of the project alliance may contribute.');
+    // A project keeps its funding when the sector falls, but new contributions need the sector back.
+    // FOR SHARE holds off a capture that would change the controller while this contribution commits.
+    const control = await client.query('SELECT controller_alliance_id FROM sector_control WHERE sector_key=$1 FOR SHARE', [project.sector_key]);
+    if (!control.rowCount || control.rows[0].controller_alliance_id !== project.alliance_id) {
+      throw new HttpError(409, 'SECTOR_CONTROL_LOST', 'Your alliance no longer controls this sector, so the project cannot take contributions until the sector is retaken.');
+    }
     const planetResult = await client.query(
       `SELECT p.* FROM planets p JOIN empires e ON e.id=p.empire_id WHERE p.id=$1 AND e.user_id=$2 FOR UPDATE OF p`, [planetId,userId]
     );
