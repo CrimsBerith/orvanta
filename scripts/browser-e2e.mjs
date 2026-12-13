@@ -356,6 +356,13 @@ try {
   if (!vaultButton.includes('Opens at Partner')) throw new Error('The tier-3 contract is not shown as locked: ' + vaultButton);
   record('Desktop: NPC standing shows five tiers and keeps the tier-3 contract closed');
 
+  // Plan item E1: five pirate nests, with the two opening tiers open to a new empire.
+  await openTab('pirates');
+  await waitFor(() => evaluate('document.querySelectorAll("[data-pirate-nest]").length === 5'), 'five pirate nests');
+  const thirdNest = await evaluate('document.querySelector("[data-launch-pirate-raid=\\"3\\"]").textContent');
+  if (!thirdNest.includes('Opens at Empire level')) throw new Error('The tier-3 nest is not shown as locked: ' + thirdNest);
+  record('Desktop: pirate nests show five tiers and keep the tier-3 nest closed');
+
   await command('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
   await click('[data-tab="overview"]');
   const mobile = await evaluate('({width:window.innerWidth,documentWidth:document.documentElement.scrollWidth})');

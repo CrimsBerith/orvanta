@@ -141,7 +141,10 @@ test('Helion raider interception is winnable with the minimum fleet across a see
 test('NPC mission reward overflow is escrowed and can be claimed in partial amounts', async () => {
   assert.match(claimMigration, /CREATE TABLE IF NOT EXISTS npc_pve_reward_claims/);
   assert.match(claimMigration, /UNIQUE/);
-  assert.match(contractService, /INSERT INTO npc_pve_reward_claims/);
+  assert.match(contractService, /grantLoot\(client, \{[^}]*claimTable: 'npc_pve_reward_claims'/);
+  const spoils = await readFile(new URL('../src/battle-spoils.js', import.meta.url), 'utf8');
+  assert.match(spoils, /npc_pve_reward_claims: 'mission_id'/);
+  assert.match(spoils, /INSERT INTO \$\{claimTable\}/);
   assert.match(contractService, /export async function listNpcRewardClaims/);
   assert.match(contractService, /export function claimNpcReward/);
   assert.match(contractService, /claimResourceGrant\(userId, claimId, planetId, \{\s*table: 'npc_pve_reward_claims'/);

@@ -39,7 +39,7 @@ export async function createWreckageField(client, {
   const safeNanite = Math.max(0, Math.floor(Number(nanite) || 0));
   const safePlasma = Math.max(0, Math.floor(Number(plasma) || 0));
   if (safeMetal + safeNanite + safePlasma <= 0) return null;
-  if (!['pvp_battle', 'npc_pve', 'expedition'].includes(sourceType)) throw new Error('Unsupported wreckage source type.');
+  if (!['pvp_battle', 'npc_pve', 'expedition', 'pirate_raid'].includes(sourceType)) throw new Error('Unsupported wreckage source type.');
   const result = await client.query(
     `INSERT INTO wreckage_fields(source_type,source_id,planet_id,system_x,system_y,metal_remaining,nanite_remaining,plasma_remaining,expires_at)
      VALUES($1,$2,$3,$4,$5,$6,$7,$8,now()+($9 * interval '1 day'))

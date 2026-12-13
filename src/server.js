@@ -29,6 +29,7 @@ import { getNearbyGalaxy, getNpcDirectory, getGalaxyFeed, getNpcMarketOffers, ge
 import { interactWithNpc, acceptNpcMarketOffer } from './npc-engine.js';
 import { getNpcContractBoard, startNpcContract, listNpcContractMissions, getNpcContractMission, listNpcRewardClaims, claimNpcReward } from './npc-contracts.js';
 import { NPC_CONTRACTS } from './npc-contract-catalog.js';
+import { claimPirateReward, getPirateBoard, listPirateRewardClaims, startPirateRaid } from './pirate-raids.js';
 import { getNpcReputation } from './npc-reputation-db.js';
 import {
   getCombatTargets, launchAttack, recallFleet, listMyFleets, listBattleReports, getBattleReport,
@@ -544,6 +545,26 @@ async function handleApi(req, res, url) {
     await rateLimit(req, 'npc-contract-launch', 8, 60_000);
     const body = await readJson(req);
     const result = await startNpcContract(user.id, npcContractLaunchMatch[1], body, req.headers['idempotency-key']);
+    return sendJson(res, result.replayed ? 200 : 201, result);
+  }
+  // Plan item E1: pirate nests, raided as PvE. Raids keep PvP protection.
+  if (method === 'GET' && path === '/api/pirates') {
+    return sendJson(res, 200, await getPirateBoard(user.id));
+  }
+  if (method === 'GET' && path === '/api/pirates/reward-claims') {
+    return sendJson(res, 200, { claims: await listPirateRewardClaims(user.id) });
+  }
+  const pirateClaimMatch = path.match(/^\/api\/pirates\/reward-claims\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/claim$/i);
+  if (method === 'POST' && pirateClaimMatch) {
+    await rateLimit(req, 'pirate-reward-claim', 30, 60_000);
+    const body = await readJson(req);
+    return sendJson(res, 200, await claimPirateReward(user.id, pirateClaimMatch[1], body.planetId));
+  }
+  const pirateRaidMatch = path.match(/^\/api\/pirates\/([1-5])\/raid$/);
+  if (method === 'POST' && pirateRaidMatch) {
+    await rateLimit(req, 'pirate-raid-launch', 8, 60_000);
+    const body = await readJson(req);
+    const result = await startPirateRaid(user.id, Number(pirateRaidMatch[1]), body, req.headers['idempotency-key']);
     return sendJson(res, result.replayed ? 200 : 201, result);
   }
   if (method === 'GET' && path === '/api/npcs/inbox') {

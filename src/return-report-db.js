@@ -30,6 +30,9 @@ async function eventsSince(client, empire, since) {
   );
   const contracts = await client.query(
     `SELECT COALESCE((outcome->>'success')::boolean, status='completed') AS success FROM npc_pve_missions
+      WHERE owner_empire_id=$1 AND resolved_at>$2
+     UNION ALL
+     SELECT COALESCE((outcome->>'success')::boolean, status='completed') FROM pirate_raids
       WHERE owner_empire_id=$1 AND resolved_at>$2`, [empire.id, since]
   );
   const colonies = await client.query(
