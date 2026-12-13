@@ -105,10 +105,12 @@ if (!database) {
     await setResources(pool, player.planetId, { metal: 1000, nanite: 1000, plasma: 500, data: 500 });
     await dispatchChainLeg(player.userId, 'silent_foundry', player.planetId, 'spark');
     await landLeg(player, 'silent_foundry');
+    // A refused answer rolls its whole transaction back, so the worker brings the leg home first.
+    await runWorkerCycle('chain-test', { logger: quietLogger });
     await pool.query('UPDATE planets SET metal=metal_capacity,nanite=nanite_capacity,plasma=plasma_capacity,data=data_capacity WHERE id=$1', [player.planetId]);
     await fails(chooseChainStep(player.userId, 'silent_foundry', 'careful', player.planetId), 'STORAGE_CAPACITY');
     assert.equal((await chainRow(player, 'silent_foundry')).phase, 'deciding', 'a reward that does not fit leaves the step open');
-    assert.equal(await shipsOf(player), 2, 'reading the chain brought the scout home');
+    assert.equal(await shipsOf(player), 2, 'the worker brought the scout home');
     await setResources(pool, player.planetId, { metal: 0, nanite: 0, plasma: 0, data: 0 });
     await chooseChainStep(player.userId, 'silent_foundry', 'careful', player.planetId);
     assert.equal((await chainRow(player, 'silent_foundry')).step, 1);
