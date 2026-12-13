@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { DEFENSE_STRUCTURES, defenseBuildCost, defenseBuildDuration, validateDefenseManifest } from '../src/defense-catalog.js';
 
 test('defense catalog defines four static structures with non-negative combat stats', () => {
-  assert.deepEqual(Object.keys(DEFENSE_STRUCTURES).sort(), ['aegis_dome','sentinel','swarm_drones','thorn_battery']);
+  assert.deepEqual(Object.keys(DEFENSE_STRUCTURES).sort((a, b) => a.localeCompare(b)), ['aegis_dome','sentinel','swarm_drones','thorn_battery']);
   for (const item of Object.values(DEFENSE_STRUCTURES)) {
     for (const field of ['hull','shield','attack','buildSeconds','maxPerPlanet']) assert.ok(item[field] >= 0);
     for (const amount of Object.values(item.costs)) assert.ok(Number.isSafeInteger(amount) && amount > 0);

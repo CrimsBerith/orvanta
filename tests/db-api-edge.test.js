@@ -128,7 +128,7 @@ if (!database) {
 
     const publicReady = await fetch(`${first}/api/health/ready`);
     const publicBody = await publicReady.json();
-    assert.deepEqual(Object.keys(publicBody).sort(), ['schemaCurrent', 'service', 'status', 'version', 'workerFresh']);
+    assert.deepEqual(Object.keys(publicBody).sort((a, b) => a.localeCompare(b)), ['schemaCurrent', 'service', 'status', 'version', 'workerFresh']);
     const wrongToken = await (await fetch(`${first}/api/health/ready`, { headers: { 'x-health-token': 'wrong' } })).json();
     assert.equal(wrongToken.paymentMode, undefined);
     const operator = await (await fetch(`${first}/api/health/ready`, { headers: { 'x-health-token': 'ops-secret-token' } })).json();

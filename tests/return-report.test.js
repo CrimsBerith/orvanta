@@ -46,7 +46,7 @@ test('every kind of offline event lands on the one card', () => {
     'Ready to claim: 2 rewards, 1 finished task, a finished guide step.']) {
     assert.ok(text.includes(expected), `missing: ${expected}`);
   }
-  assert.deepEqual([...new Set(report.lines.map((line) => line.kind))].sort(), ['battle', 'build', 'explore', 'ready', 'work']);
+  assert.deepEqual([...new Set(report.lines.map((line) => line.kind))].sort((a, b) => a.localeCompare(b)), ['battle', 'build', 'explore', 'ready', 'work']);
 });
 
 test('no card for a short absence, for a quiet one, or when the report is not open', () => {

@@ -29,7 +29,7 @@ test('API imports NPC contract definitions from the catalog module', () => {
 test('NPC PvE board contains nine authored contracts from the three starter NPCs (two open, one at tier 3)', () => {
   const definitions = getNpcContractDefinitions();
   assert.equal(definitions.length, 9);
-  assert.deepEqual([...new Set(definitions.map((x) => x.npcHandle))].sort(), [
+  assert.deepEqual([...new Set(definitions.map((x) => x.npcHandle))].sort((a, b) => a.localeCompare(b)), [
     'asterion_compact', 'helion_exchange', 'veyra_survey_union'
   ]);
   assert.equal(definitions.filter((x) => x.npcHandle === 'asterion_compact').length, 3);
@@ -90,7 +90,7 @@ test('all six contract templates can be evaluated using their minimum fleet and 
     assert.ok(result.rewardFactor >= 0 && result.rewardFactor <= 1);
     assert.ok(result.narrative.length > 20);
     assert.ok(Object.values(result.survivors).every((n) => Number.isInteger(n) && n >= 0));
-    assert.deepEqual(Object.keys(result.losses).sort(), Object.keys(contract.minimumShips).sort());
+    assert.deepEqual(Object.keys(result.losses).sort((a, b) => a.localeCompare(b)), Object.keys(contract.minimumShips).sort((a, b) => a.localeCompare(b)));
   }
 });
 

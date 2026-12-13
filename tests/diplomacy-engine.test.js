@@ -11,7 +11,7 @@ import { convoyRisk } from '../src/trade-engine.js';
 import { runEconomySimulation } from '../src/economy-sim.js';
 
 test('an envoy can visit each starter NPC and no round trip takes over 30 minutes', () => {
-  assert.deepEqual(Object.keys(ENVOY_TARGETS).sort(), [...STARTER_NPC_HANDLES].sort());
+  assert.deepEqual(Object.keys(ENVOY_TARGETS).sort((a, b) => a.localeCompare(b)), [...STARTER_NPC_HANDLES].sort((a, b) => a.localeCompare(b)));
   for (const handle of STARTER_NPC_HANDLES) {
     const seconds = envoySeconds(handle);
     assert.ok(seconds > 0 && seconds <= 30 * 60, `${handle} ${seconds}s`);
@@ -20,7 +20,7 @@ test('an envoy can visit each starter NPC and no round trip takes over 30 minute
 });
 
 test('three treaty types: non-aggression, trade and research sharing', () => {
-  assert.deepEqual(Object.values(TREATY_TYPES).map((type) => type.kind).sort(), ['non_aggression', 'research', 'trade']);
+  assert.deepEqual(Object.values(TREATY_TYPES).map((type) => type.kind).sort((a, b) => a.localeCompare(b)), ['non_aggression', 'research', 'trade']);
 });
 
 test('the opening tribute stays inside the range shown before the envoy leaves, and better standing asks less', () => {

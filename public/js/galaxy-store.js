@@ -19,7 +19,7 @@ async function renderGalaxy(){
     document.querySelectorAll('[data-offer]').forEach(button=>button.onclick=()=>acceptNpcOffer(button.dataset.offer));
   }catch(error){toast(error.message,true)}
 }
-async function quickFriendRequest(username){try{const r=await api('/api/social/friends/requests',{method:'POST',body:JSON.stringify({username})});toast(r.status==='accepted'?'You are now friends.':'Friend request sent.');if(state.tab==='community')await renderCommunity();if(state.tab==='galaxy')await renderGalaxy()}catch(e){toast(e.message,true)}}
+async function quickFriendRequest(username){try{const r=await api('/api/social/friends/requests',{method:'POST',body:JSON.stringify({username})});toast(r.status==='accepted'?'You are now friends.':'Friend request sent.');if(state.tab==='community'){await renderCommunity();}if(state.tab==='galaxy'){await renderGalaxy()}}catch(e){toast(e.message,true)}}
 async function contactNpc(npcId,interactionType){
   try{const result=await api(`/api/npcs/${npcId}/interactions`,{method:'POST',headers:{'Idempotency-Key':idempotency()},body:JSON.stringify({interactionType})});const npc=result.npc?.name||'NPC';const relation=result.relation||{};toast(`${npc}: ${result.interaction?.response_text||'Signal received.'}`);log(`${npc} relation ${relation.status||''} (${relation.score??'—'})`);await renderGalaxy();}
   catch(error){toast(error.message,true)}
