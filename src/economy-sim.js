@@ -1,5 +1,6 @@
 // Economy simulator (plan item A3). Bots play the real formulas from economy.js, the catalog, the
 // NPC contract catalog and the combat engine, without a database. One minute is one step.
+import { scaleExpeditionReward, shipBuildTimeMultiplier } from './research-tree.js';
 import { BUILDINGS, EXPEDITION_TYPES, SHIPS, STARTING_BUILDINGS, STARTING_PLANET, STARTING_SHIPS, TECHNOLOGIES } from './catalog.js';
 import {
   RESOURCE_CAPACITY_KEYS, RESOURCE_KEYS, STARTING_POPULATION, accrueResources, applyResourceGrant, buildingCost, buildingDuration, buildingTimeReduction,
@@ -177,7 +178,7 @@ export const PROFILES = Object.freeze({
   warrior: Object.freeze({
     key: 'warrior', label: 'Warrior', schedule: 'active',
     nextBuilding: (state) => ((state.levels.deep_bore || 0) >= 4 && (state.levels.slipway || 0) < 2 && canBuildNext(state, 'slipway') ? 'slipway' : growthBuilding(state)),
-    nextResearch: (state) => firstResearch(state, ['alloy_science']),
+    nextResearch: (state) => firstResearch(state, ['drydock_doctrine', 'alloy_science']),
     // Trains the three Lances that contracts need first; after that only with spare resources, while the build queue is full.
     nextShips: (state) => ((state.levels.slipway || 0) >= 1 && (ownedShips(state, 'lance') < 3 || state.buildQueue.length >= BUILD_QUEUE_SLOTS) ? { key: 'lance', quantity: 1 } : null),
     missions: (state) => (state.ships.lance || 0) >= 3
@@ -187,7 +188,7 @@ export const PROFILES = Object.freeze({
   architect: Object.freeze({
     key: 'architect', label: 'Architect', schedule: 'active',
     nextBuilding: (state) => growthBuilding(state, ['codex']),
-    nextResearch: (state) => firstResearch(state, ['alloy_science']),
+    nextResearch: (state) => firstResearch(state, ['alloy_science', 'quantum_mind', 'overseer_ai']),
     nextShips: () => null,
     missions: () => []
   }),
@@ -309,7 +310,7 @@ function tryResearch(state) {
   if (!canAfford(state.planet, costs)) return;
   spend(state, costs);
   state.totals.researchValue += resourceValue(costs);
-  const seconds = researchDuration(TECHNOLOGIES[key].baseSeconds, level, state.levels.codex || 0);
+  const seconds = researchDuration(TECHNOLOGIES[key].baseSeconds, level, state.levels.codex || 0, state.techs);
   state.day.maxTimerSeconds = Math.max(state.day.maxTimerSeconds, seconds);
   state.research = { key, target: level + 1, completesAt: state.t + seconds };
 }
@@ -322,7 +323,7 @@ function tryShips(state) {
     const costs = Object.fromEntries(Object.entries(SHIPS[order.key].costs).map(([key, value]) => [key, value * order.quantity]));
     if (!canAfford(state.planet, costs)) return;
     spend(state, costs);
-    state.shipJobs.push({ key: order.key, quantity: order.quantity, completesAt: state.t + SHIPS[order.key].buildSeconds * order.quantity });
+    state.shipJobs.push({ key: order.key, quantity: order.quantity, completesAt: state.t + Math.ceil(SHIPS[order.key].buildSeconds * order.quantity * shipBuildTimeMultiplier(state.techs)) });
   }
 }
 
@@ -356,14 +357,14 @@ function startContract(state, request) {
 function startExpedition(state, request) {
   const { expedition, shipKey, shipCount } = request;
   if ((state.ships[shipKey] || 0) < shipCount) return;
-  const fuel = expeditionFuel(expedition, shipCount);
+  const fuel = expeditionFuel(expedition, shipCount, state.techs);
   if (state.planet.plasma < fuel) return;
   state.planet.plasma -= fuel;
   state.ships[shipKey] -= shipCount;
   const outcome = chooseWeightedOutcome(Math.floor(state.random() * 2_000_000_000) + 1, EXPEDITION_TYPES[expedition].outcomes);
   state.missions.push({
-    ships: { [shipKey]: shipCount }, returning: { [shipKey]: shipCount }, reward: { ...outcome.reward },
-    completesAt: state.t + expeditionDuration(EXPEDITION_TYPES[expedition].seconds, shipKey, shipCount)
+    ships: { [shipKey]: shipCount }, returning: { [shipKey]: shipCount }, reward: scaleExpeditionReward(outcome.reward, state.techs),
+    completesAt: state.t + expeditionDuration(EXPEDITION_TYPES[expedition].seconds, shipKey, shipCount, state.techs)
   });
   state.totals.expeditions += 1;
   state.day.expeditions += 1;

@@ -2,7 +2,8 @@ import { randomUUID } from 'node:crypto';
 import { hostname } from 'node:os';
 import { pool, withTransaction } from './db.js';
 import { EXPEDITION_TYPES } from './catalog.js';
-import { settlePlanetEconomy } from './game.js';
+import { empireTechLevels, settlePlanetEconomy } from './game.js';
+import { scaleExpeditionReward } from './research-tree.js';
 import { applyResourceGrant, chooseWeightedOutcome, storageCapacity } from './economy.js';
 import { processNpcMarketMaintenance } from './npc-engine.js';
 import { expirePlayerTradeOffers } from './social.js';
@@ -120,7 +121,9 @@ async function processExpeditions(client, guard) {
 async function resolveExpedition(client, mission) {
   const definition = EXPEDITION_TYPES[mission.mission_type];
   if (!definition) return;
-  const outcome = chooseWeightedOutcome(mission.seed, definition.outcomes);
+  const picked = chooseWeightedOutcome(mission.seed, definition.outcomes);
+  // Far Listening (plan item B6) brings back more from every expedition.
+  const outcome = { ...picked, reward: scaleExpeditionReward(picked.reward, await empireTechLevels(client, mission.empire_id)) };
   // Settle production before adding the reward so storage caps are checked against current stock.
   const planet = await lockAndSettlePlanetUntil(client, mission.planet_id);
   if (!planet) return;
