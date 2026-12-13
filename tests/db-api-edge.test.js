@@ -100,7 +100,7 @@ if (!database) {
     const player = await createPlayer(pool, { prefix: 'id' });
     const bad = 'not-a-uuid';
     await assert.rejects(startBuilding(player.userId, bad, 'metal_mine'), { status: 400, code: 'INVALID_FIELD' });
-    await assert.rejects(startResearch(player.userId, bad, 'flux'), { status: 400, code: 'INVALID_FIELD' });
+    await assert.rejects(startResearch(player.userId, bad, 'energy'), { status: 400, code: 'INVALID_FIELD' });
     await assert.rejects(startShipJob(player.userId, '----', 'spark', 1), { status: 400, code: 'INVALID_FIELD' });
     await assert.rejects(startExpedition(player.userId, bad, 'resource_survey', 'SECTOR-07'), { status: 400, code: 'INVALID_FIELD' });
     await assert.rejects(acceptPlayerTradeOffer(player.userId, bad, player.planetId, idemKey('a')), { status: 400, code: 'INVALID_FIELD' });

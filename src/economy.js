@@ -27,24 +27,24 @@ export function calcProductionRates({ buildings, planetType, techLevels = {}, ac
   const metalLevel = levels.deep_bore || 0;
   const naniteLevel = levels.nanite_hive || 0;
   const plasmaLevel = levels.star_siphon || 0;
-  const fluxCoreLevel = levels.flux_core || 0;
+  const energyCoreLevel = levels.energy_core || 0;
   const dataLevel = levels.memory_core || 0;
 
-  const fluxProduction = Math.floor(20 * fluxCoreLevel * Math.pow(1.12, Math.max(0, fluxCoreLevel - 1)));
-  const fluxDemand = metalLevel * 4 + naniteLevel * 5 + plasmaLevel * 3 + dataLevel * 2;
-  const fluxEfficiency = fluxDemand === 0 ? 1 : Math.max(0.25, Math.min(1, fluxProduction / fluxDemand));
+  const energyProduction = Math.floor(20 * energyCoreLevel * Math.pow(1.12, Math.max(0, energyCoreLevel - 1)));
+  const energyDemand = metalLevel * 4 + naniteLevel * 5 + plasmaLevel * 3 + dataLevel * 2;
+  const energyEfficiency = energyDemand === 0 ? 1 : Math.max(0.25, Math.min(1, energyProduction / energyDemand));
   const techBonus = 1 + Math.min(0.30, (techLevels.alloy_science || 0) * 0.02);
   const bonusPercent = activeBonuses.reduce((sum, bonus) => sum + Number(bonus.percent || 0), 0);
   const paidBonus = 1 + Math.min(0.50, bonusPercent);
 
-  const rate = (base, level, multiplier = 1) => level > 0 ? base * level * Math.pow(1.09, level - 1) * multiplier * fluxEfficiency * paidBonus : 0;
+  const rate = (base, level, multiplier = 1) => level > 0 ? base * level * Math.pow(1.09, level - 1) * multiplier * energyEfficiency * paidBonus : 0;
   const rates = {
     metal: rate(20, metalLevel, (type.bonus === 'metal' ? type.multiplier : 1) * techBonus),
     nanite: rate(12, naniteLevel, type.bonus === 'nanite' ? type.multiplier : 1),
     plasma: rate(7, plasmaLevel, type.bonus === 'plasma' ? type.multiplier : 1),
     data: rate(3, dataLevel, type.bonus === 'data' ? type.multiplier : 1) + (type.bonus === 'research' ? dataLevel * 0.3 : 0)
   };
-  return { ratesPerHour: Object.fromEntries(Object.entries(rates).map(([k, v]) => [k, Number(v.toFixed(4))])), fluxProduction, fluxDemand, fluxEfficiency };
+  return { ratesPerHour: Object.fromEntries(Object.entries(rates).map(([k, v]) => [k, Number(v.toFixed(4))])), energyProduction, energyDemand, energyEfficiency };
 }
 
 export function accrueResources(planet, production, now = new Date()) {
@@ -65,7 +65,7 @@ export function accrueResources(planet, production, now = new Date()) {
     remainders[key] = next[key] >= capacity ? 0 : Math.max(0, exactAmount - wholeAmount);
   }
   next.production_remainders = remainders;
-  next.flux_balance = production.fluxProduction - production.fluxDemand;
+  next.energy_balance = production.energyProduction - production.energyDemand;
   next.last_economy_at = new Date(now).toISOString();
   return { ...planet, ...next };
 }

@@ -44,9 +44,9 @@ export async function settlePlanetEconomy(client, planet, { until } = {}) {
   const production = calcProductionRates({ buildings: buildingRows.rows, planetType: planet.planet_type, techLevels, activeBonuses });
   const accrued = accrueResourcesWithBonusWindows(planet, baseProduction, bonusRows.rows, now);
   const updated = await client.query(
-    `UPDATE planets SET metal=$2, nanite=$3, plasma=$4, data=$5, flux_balance=$6, last_economy_at=$7, production_remainders=$8
+    `UPDATE planets SET metal=$2, nanite=$3, plasma=$4, data=$5, energy_balance=$6, last_economy_at=$7, production_remainders=$8
       WHERE id=$1 RETURNING *`,
-    [planet.id, accrued.metal, accrued.nanite, accrued.plasma, accrued.data, accrued.flux_balance, accrued.last_economy_at, JSON.stringify(accrued.production_remainders)]
+    [planet.id, accrued.metal, accrued.nanite, accrued.plasma, accrued.data, accrued.energy_balance, accrued.last_economy_at, JSON.stringify(accrued.production_remainders)]
   );
   return { planet: updated.rows[0], production };
 }
@@ -133,7 +133,7 @@ export async function createEmpire(userId, input) {
       );
     }
     const initialBuildings = [
-      ['deep_bore', 1], ['nanite_hive', 1], ['flux_core', 2], ['codex', 1], ['memory_core', 0]
+      ['deep_bore', 1], ['nanite_hive', 1], ['energy_core', 2], ['codex', 1], ['memory_core', 0]
     ];
     for (const [key, level] of initialBuildings) {
       await client.query('INSERT INTO buildings(planet_id,building_key,level) VALUES($1,$2,$3)', [planet.id, key, level]);

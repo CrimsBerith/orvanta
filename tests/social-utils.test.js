@@ -16,7 +16,7 @@ test('canonical player pair rejects self relationships', () => {
 
 test('only the four game resources are tradable', () => {
   for (const key of ['metal','nanite','plasma','data']) assert.equal(validateResource(key), RESOURCE_COLUMNS[key]);
-  assert.throws(() => validateResource('flux'), { code: 'INVALID_RESOURCE' });
+  assert.throws(() => validateResource('energy'), { code: 'INVALID_RESOURCE' });
   assert.throws(() => validateResource('orbits'), { code: 'INVALID_RESOURCE' });
 });
 

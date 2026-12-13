@@ -1,7 +1,7 @@
 BEGIN;
 
 -- A0: Orvanta's own resource and name set.
--- Resources: crystal -> nanite, isotope -> plasma, energy -> flux (metal and data keep their names).
+-- Resources: crystal -> nanite, isotope -> plasma (metal, energy and data keep their names).
 -- Buildings, ships, defenses and technologies move to their new keys. Game rules do not change here.
 -- Every stored row is converted in place, so an existing database keeps every planet, ship and claim.
 
@@ -9,11 +9,10 @@ CREATE FUNCTION pg_temp.orvanta_key_map() RETURNS jsonb LANGUAGE sql IMMUTABLE A
   SELECT jsonb_build_object(
     'crystal', 'nanite',
     'isotope', 'plasma',
-    'energy', 'flux',
     'metal_extractor', 'deep_bore',
     'crystal_synthesizer', 'nanite_hive',
     'isotope_extractor', 'star_siphon',
-    'solar_array', 'flux_core',
+    'solar_array', 'energy_core',
     'research_lab', 'codex',
     'shipyard', 'slipway',
     'data_archive', 'memory_core',
@@ -83,7 +82,6 @@ ALTER TABLE planets RENAME COLUMN crystal TO nanite;
 ALTER TABLE planets RENAME COLUMN isotope TO plasma;
 ALTER TABLE planets RENAME COLUMN crystal_capacity TO nanite_capacity;
 ALTER TABLE planets RENAME COLUMN isotope_capacity TO plasma_capacity;
-ALTER TABLE planets RENAME COLUMN energy_balance TO flux_balance;
 ALTER TABLE expedition_reward_claims RENAME COLUMN crystal TO nanite;
 ALTER TABLE expedition_reward_claims RENAME COLUMN isotope TO plasma;
 ALTER TABLE npc_pve_reward_claims RENAME COLUMN crystal TO nanite;
@@ -172,7 +170,7 @@ BEGIN
       'UPDATE %I SET %I = pg_temp.orvanta_rename_keys(%I, $1) WHERE %I IS NOT NULL AND %I::text ~ $2',
       item.table_name, item.column_name, item.column_name, item.column_name, item.column_name
     ) USING pg_temp.orvanta_key_map(),
-      '"(crystal|isotope|energy|metal_extractor|crystal_synthesizer|isotope_extractor|solar_array|research_lab|shipyard|data_archive|orbital_dock|scout|interceptor|fighter|frigate|explorer|missile_battery|orbital_turret|shield_generator|drone_swarm|advanced_metallurgy|stellar_cartography|deep_space_scanning|quantum_computing|fusion_technology)":';
+      '"(crystal|isotope|metal_extractor|crystal_synthesizer|isotope_extractor|solar_array|research_lab|shipyard|data_archive|orbital_dock|scout|interceptor|fighter|frigate|explorer|missile_battery|orbital_turret|shield_generator|drone_swarm|advanced_metallurgy|stellar_cartography|deep_space_scanning|quantum_computing|fusion_technology)":';
   END LOOP;
 END
 $json$;

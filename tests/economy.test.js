@@ -23,13 +23,13 @@ test('planet specialization changes the matching production rate', () => {
     { building_key: 'deep_bore', level: 2 },
     { building_key: 'nanite_hive', level: 2 },
     { building_key: 'star_siphon', level: 2 },
-    { building_key: 'flux_core', level: 3 },
+    { building_key: 'energy_core', level: 3 },
     { building_key: 'memory_core', level: 2 }
   ];
   const volcanic = calcProductionRates({ buildings, planetType: 'volcanic' });
   const terran = calcProductionRates({ buildings, planetType: 'terran' });
   assert.ok(volcanic.ratesPerHour.metal > terran.ratesPerHour.metal);
-  assert.ok(volcanic.fluxProduction > 0);
+  assert.ok(volcanic.energyProduction > 0);
 });
 
 test('production accrual is time-based and respects storage caps', () => {
@@ -39,11 +39,11 @@ test('production accrual is time-based and respects storage caps', () => {
     metal_capacity: 150, nanite_capacity: 1000, plasma_capacity: 1000, data_capacity: 1000,
     last_economy_at: new Date('2026-12-09T11:00:00Z')
   };
-  const result = accrueResources(planet, { ratesPerHour: { metal: 100, nanite: 10, plasma: 0, data: 5 }, fluxProduction: 20, fluxDemand: 5 }, now);
+  const result = accrueResources(planet, { ratesPerHour: { metal: 100, nanite: 10, plasma: 0, data: 5 }, energyProduction: 20, energyDemand: 5 }, now);
   assert.equal(result.metal, 150);
   assert.equal(result.nanite, 110);
   assert.equal(result.data, 105);
-  assert.equal(result.flux_balance, 15);
+  assert.equal(result.energy_balance, 15);
 });
 
 test('resource grants return overflow rather than silently losing it', () => {
@@ -67,7 +67,7 @@ test('new production bonuses do not apply retroactively', () => {
   };
   const result = accrueResourcesWithBonusWindows(
     planet,
-    { ratesPerHour: { metal: 100, nanite: 0, plasma: 0, data: 0 }, fluxProduction: 0, fluxDemand: 0 },
+    { ratesPerHour: { metal: 100, nanite: 0, plasma: 0, data: 0 }, energyProduction: 0, energyDemand: 0 },
     [{ percent: 0.20, starts_at: '2026-12-09T11:30:00Z', expires_at: '2026-12-09T12:30:00Z' }],
     new Date('2026-12-09T12:00:00Z')
   );
@@ -82,7 +82,7 @@ test('expired production bonuses only affect the interval before expiry', () => 
   };
   const result = accrueResourcesWithBonusWindows(
     planet,
-    { ratesPerHour: { metal: 100, nanite: 0, plasma: 0, data: 0 }, fluxProduction: 0, fluxDemand: 0 },
+    { ratesPerHour: { metal: 100, nanite: 0, plasma: 0, data: 0 }, energyProduction: 0, energyDemand: 0 },
     [{ percent: 0.20, starts_at: '2026-12-09T11:00:00Z', expires_at: '2026-12-09T12:30:00Z' }],
     new Date('2026-12-09T13:00:00Z')
   );
@@ -96,7 +96,7 @@ test('fractional production is carried across short worker ticks', () => {
     production_remainders: { metal: 0, nanite: 0, plasma: 0, data: 0 },
     last_economy_at: new Date('2026-12-09T10:00:00Z')
   };
-  const production = { ratesPerHour: { metal: 100, nanite: 0, plasma: 0, data: 0 }, fluxProduction: 0, fluxDemand: 0 };
+  const production = { ratesPerHour: { metal: 100, nanite: 0, plasma: 0, data: 0 }, energyProduction: 0, energyDemand: 0 };
   for (let i = 1; i <= 360; i += 1) {
     planet = accrueResources(planet, production, new Date(new Date('2026-12-09T10:00:00Z').getTime() + i * 5000));
   }

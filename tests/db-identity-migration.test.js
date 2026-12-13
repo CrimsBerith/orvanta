@@ -14,7 +14,7 @@ import { listMigrationVersions, migrationsDir, unwrapTransaction } from '../src/
 const adminUrl = process.env.ORVANTA_TEST_DATABASE_URL;
 const OLD_TO_NEW_BUILDINGS = {
   metal_extractor: 'deep_bore', crystal_synthesizer: 'nanite_hive', isotope_extractor: 'star_siphon',
-  solar_array: 'flux_core', research_lab: 'codex', shipyard: 'slipway', data_archive: 'memory_core', orbital_dock: 'orbital_ring'
+  solar_array: 'energy_core', research_lab: 'codex', shipyard: 'slipway', data_archive: 'memory_core', orbital_dock: 'orbital_ring'
 };
 const OLD_TO_NEW_SHIPS = { scout: 'spark', interceptor: 'falcon', fighter: 'lance', frigate: 'bastion', explorer: 'wayfarer' };
 const OLD_TO_NEW_RESOURCES = { metal: 'metal', crystal: 'nanite', isotope: 'plasma', data: 'data' };
@@ -69,10 +69,10 @@ if (!adminUrl) {
       const after = new pg.Client({ connectionString: testUrl.href });
       await after.connect();
       try {
-        const row = (await after.query('SELECT metal, nanite, plasma, data, flux_balance, production_remainders FROM planets WHERE id=$1', [planet.id])).rows[0];
+        const row = (await after.query('SELECT metal, nanite, plasma, data, energy_balance, production_remainders FROM planets WHERE id=$1', [planet.id])).rows[0];
         assert.deepEqual(
-          { metal: Number(row.metal), nanite: Number(row.nanite), plasma: Number(row.plasma), data: Number(row.data), flux: Number(row.flux_balance) },
-          { metal: 111, nanite: 222, plasma: 333, data: 44, flux: -5 }
+          { metal: Number(row.metal), nanite: Number(row.nanite), plasma: Number(row.plasma), data: Number(row.data), energy: Number(row.energy_balance) },
+          { metal: 111, nanite: 222, plasma: 333, data: 44, energy: -5 }
         );
         assert.deepEqual(row.production_remainders, { metal: 0.1, nanite: 0.2, plasma: 0.3, data: 0.4 });
 
@@ -85,7 +85,7 @@ if (!adminUrl) {
 
         const oldColumns = await after.query(
           `SELECT table_name, column_name FROM information_schema.columns
-            WHERE table_schema='public' AND column_name ~ '(crystal|isotope|energy)'`
+            WHERE table_schema='public' AND column_name ~ '(crystal|isotope)'`
         );
         assert.deepEqual(oldColumns.rows, []);
         const oldKeys = await after.query(

@@ -7,7 +7,7 @@ import { BUILDINGS, TECHNOLOGIES, SHIPS } from '../src/catalog.js';
 import { DEFENSE_STRUCTURES } from '../src/defense-catalog.js';
 import { RESOURCE_KEYS } from '../src/economy.js';
 
-const OLD_WORDS = /\b(crystal|isotope|energy|metal_extractor|crystal_synthesizer|isotope_extractor|solar_array|research_lab|data_archive|orbital_dock|missile_battery|orbital_turret|shield_generator|drone_swarm|advanced_metallurgy|stellar_cartography|deep_space_scanning|quantum_computing|fusion_technology|interceptor|frigate)\b/i;
+const OLD_WORDS = /\b(crystal|isotope|metal_extractor|crystal_synthesizer|isotope_extractor|solar_array|research_lab|data_archive|orbital_dock|missile_battery|orbital_turret|shield_generator|drone_swarm|advanced_metallurgy|stellar_cartography|deep_space_scanning|quantum_computing|fusion_technology|interceptor|frigate)\b/i;
 
 async function sources() {
   const files = (await readdir(new URL('../src/', import.meta.url))).filter((name) => name.endsWith('.js')).map((name) => `src/${name}`);
@@ -16,7 +16,7 @@ async function sources() {
 
 test('catalogs use the Orvanta keys', () => {
   assert.deepEqual(RESOURCE_KEYS, ['metal', 'nanite', 'plasma', 'data']);
-  assert.deepEqual(Object.keys(BUILDINGS).sort(), ['codex', 'deep_bore', 'flux_core', 'memory_core', 'nanite_hive', 'orbital_ring', 'slipway', 'star_siphon']);
+  assert.deepEqual(Object.keys(BUILDINGS).sort(), ['codex', 'deep_bore', 'energy_core', 'memory_core', 'nanite_hive', 'orbital_ring', 'slipway', 'star_siphon']);
   assert.deepEqual(Object.keys(SHIPS).sort(), ['bastion', 'falcon', 'lance', 'spark', 'wayfarer']);
   assert.deepEqual(Object.keys(DEFENSE_STRUCTURES).sort(), ['aegis_dome', 'sentinel', 'swarm_drones', 'thorn_battery']);
   assert.deepEqual(Object.keys(TECHNOLOGIES).sort(), ['alloy_science', 'far_listening', 'plasma_containment', 'quantum_mind', 'star_atlas']);
