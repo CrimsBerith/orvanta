@@ -15,7 +15,7 @@ if (!database) {
   const { createEmpire, startExpedition, startBuilding } = await import('../src/game.js');
   const { processDueFleetMissions } = await import('../src/combat.js');
   const { runWorkerCycle } = await import('../src/worker.js');
-  const { calcProductionRates } = await import('../src/economy.js');
+  const { calcProductionRates, growPopulation } = await import('../src/economy.js');
   const { recordFailedLogin, clearFailedLogins, isLoginLocked, LOGIN_MAX_FAILURES } = await import('../src/security.js');
   const quiet = { error() {} };
 
@@ -107,7 +107,7 @@ if (!database) {
        VALUES($1,'deep_bore',5,'{}'::jsonb,now()-interval '30 minutes') RETURNING completes_at`, [player.planetId]
     );
     const before = await pool.query('SELECT building_key,level FROM buildings WHERE planet_id=$1', [player.planetId]);
-    const planetRow = await pool.query('SELECT planet_type,planet_slot,last_economy_at FROM planets WHERE id=$1', [player.planetId]);
+    const planetRow = await pool.query('SELECT planet_type,planet_slot,last_economy_at,population FROM planets WHERE id=$1', [player.planetId]);
     const start = new Date(planetRow.rows[0].last_economy_at).getTime();
     await runWorkerCycle('regress-worker-economy', { logger: quiet });
     const after = await pool.query('SELECT building_key,level FROM buildings WHERE planet_id=$1', [player.planetId]);
@@ -115,8 +115,12 @@ if (!database) {
     const completes = new Date(job.rows[0].completes_at).getTime();
     const end = new Date(planet.last_economy_at).getTime();
     const location = { planetType: planetRow.rows[0].planet_type, planetSlot: planetRow.rows[0].planet_slot };
-    const oldRate = calcProductionRates({ buildings: before.rows, ...location }).ratesPerHour.metal;
-    const newRate = calcProductionRates({ buildings: after.rows, ...location }).ratesPerHour.metal;
+    // Production uses the population at the start of each settled stretch (plan item B5), so follow it the same way.
+    const startPopulation = Number(planetRow.rows[0].population);
+    const oldProduction = calcProductionRates({ buildings: before.rows, ...location, population: startPopulation });
+    const populationAtUpgrade = growPopulation(startPopulation, oldProduction.population.cap, oldProduction.population.growthPerHour, (completes - start) / 3_600_000);
+    const oldRate = oldProduction.ratesPerHour.metal;
+    const newRate = calcProductionRates({ buildings: after.rows, ...location, population: populationAtUpgrade }).ratesPerHour.metal;
     assert.ok(newRate > oldRate * 3, 'the upgrade materially raises production');
     const expected = oldRate * (completes - start) / 3_600_000 + newRate * (end - completes) / 3_600_000;
     const retroactive = newRate * (end - start) / 3_600_000;
