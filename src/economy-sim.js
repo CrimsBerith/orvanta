@@ -1,0 +1,434 @@
+// Economy simulator (plan item A3). Bots play the real formulas from economy.js, the catalog, the
+// NPC contract catalog and the combat engine, without a database. One minute is one step.
+import { BUILDINGS, EXPEDITION_TYPES, SHIPS, STARTING_BUILDINGS, STARTING_PLANET, STARTING_SHIPS, TECHNOLOGIES } from './catalog.js';
+import {
+  RESOURCE_CAPACITY_KEYS, RESOURCE_KEYS, accrueResources, applyResourceGrant, buildingCost, buildingDuration, buildingTimeReduction,
+  calcProductionRates, canAfford, chooseWeightedOutcome, expeditionDuration, expeditionFuel, missingRequirement, researchCost, researchDuration
+} from './economy.js';
+import { NPC_CONTRACTS, evaluateNpcContract } from './npc-contract-catalog.js';
+import { calculateFleetTravel } from './combat-engine.js';
+
+/** Resource equivalent (KE) weights from the plan: 1 metal = 1, nanite = 1.5, plasma = 2, data = 3. */
+export const RESOURCE_VALUE = Object.freeze({ metal: 1, nanite: 1.5, plasma: 2, data: 3 });
+export const DAY_SECONDS = 86_400;
+const STEP_SECONDS = 60;
+const START_MS = Date.UTC(2026, 0, 5); // a Monday, midnight in the bot's own clock
+const CONTRACT_DAILY_LIMIT = 3;
+
+/** When each kind of bot is online, as [from, to) minutes of the day. Active bots play 3 hours a day. */
+export const SCHEDULES = Object.freeze({
+  active: Object.freeze([[7 * 60 + 30, 8 * 60], [12 * 60 + 30, 13 * 60], [20 * 60, 22 * 60]]),
+  passive: Object.freeze([[9 * 60, 9 * 60 + 5], [21 * 60, 21 * 60 + 5]])
+});
+
+/** Targets from the plan. The report checks them; nothing fails the build on them yet. */
+export const TARGETS = Object.freeze({ firstWeekMaxWaitSeconds: 30 * 60, activeSpread: 0.15, passiveShare: [0.40, 0.60] });
+
+const PRODUCTION_BUILDINGS = ['deep_bore', 'nanite_hive', 'star_siphon', 'memory_core'];
+
+export function resourceValue(resources) {
+  return RESOURCE_KEYS.reduce((sum, key) => sum + Number(resources?.[key] || 0) * RESOURCE_VALUE[key], 0);
+}
+
+function mulberry32(seed) {
+  let state = seed >>> 0;
+  return () => {
+    state = (state + 0x6d2b79f5) >>> 0;
+    let x = state;
+    x = Math.imul(x ^ (x >>> 15), x | 1);
+    x ^= x + Math.imul(x ^ (x >>> 7), x | 61);
+    return ((x ^ (x >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function isOnline(schedule, t) {
+  const minute = Math.floor((t % DAY_SECONDS) / 60);
+  return schedule.some(([from, to]) => minute >= from && minute < to);
+}
+
+function createState(profile, seed) {
+  const planet = {
+    planet_type: profile.planetType || 'terran',
+    ...STARTING_PLANET.resources,
+    ...Object.fromEntries(RESOURCE_KEYS.map((key) => [RESOURCE_CAPACITY_KEYS[key], STARTING_PLANET.capacity[key]])),
+    production_remainders: {},
+    last_economy_at: new Date(START_MS).toISOString()
+  };
+  return {
+    profile, planet, random: mulberry32(seed), t: 0,
+    levels: { ...STARTING_BUILDINGS }, techs: {}, ships: { ...STARTING_SHIPS },
+    building: null, research: null, shipJobs: [], missions: [], contractStarts: {}, claims: [],
+    waiting: null,
+    totals: { buildingValue: 0, researchValue: 0, expeditions: 0, contracts: 0, contractWins: 0, shipsLost: 0, rewardValue: 0, overflowValue: 0 },
+    day: null, days: []
+  };
+}
+
+function production(state) {
+  const buildings = Object.entries(state.levels).map(([building_key, level]) => ({ building_key, level }));
+  return calcProductionRates({ buildings, planetType: state.planet.planet_type, techLevels: state.techs });
+}
+
+function settle(state) {
+  state.planet = accrueResources(state.planet, production(state), new Date(START_MS + state.t * 1000));
+}
+
+function spend(state, costs) {
+  for (const key of RESOURCE_KEYS) state.planet[key] -= Number(costs[key] || 0);
+}
+
+function grant(state, reward) {
+  const applied = applyResourceGrant(state.planet, reward);
+  for (const key of RESOURCE_KEYS) state.planet[key] = applied.resources[key];
+  const overflow = Object.fromEntries(RESOURCE_KEYS.map((key) => [key, applied.overflow[key] || 0]));
+  if (resourceValue(overflow) > 0) state.claims.push(overflow);
+  state.totals.rewardValue += resourceValue(reward);
+}
+
+function addShips(state, manifest) {
+  for (const [key, count] of Object.entries(manifest)) state.ships[key] = (state.ships[key] || 0) + Number(count || 0);
+}
+
+function fleetValue(state) {
+  let value = 0;
+  const count = (manifest) => { for (const [key, n] of Object.entries(manifest)) value += resourceValue(SHIPS[key].costs) * n; };
+  count(state.ships);
+  for (const job of state.shipJobs) count({ [job.key]: job.quantity });
+  for (const mission of state.missions) count(mission.ships);
+  return value;
+}
+
+function score(state) {
+  return Math.round(state.totals.buildingValue + state.totals.researchValue + fleetValue(state));
+}
+
+/** Seconds until production alone pays for the costs; Infinity when storage or production can never get there. */
+export function estimateWaitSeconds(planet, ratesPerHour, costs) {
+  let wait = 0;
+  for (const key of RESOURCE_KEYS) {
+    const need = Number(costs[key] || 0);
+    if (need > Number(planet[RESOURCE_CAPACITY_KEYS[key]])) return Infinity;
+    const missing = need - Number(planet[key] || 0);
+    if (missing <= 0) continue;
+    const rate = Number(ratesPerHour[key] || 0);
+    if (rate <= 0) return Infinity;
+    wait = Math.max(wait, missing / rate * 3600);
+  }
+  return Math.ceil(wait);
+}
+
+function fitsStorage(state, costs) {
+  return RESOURCE_KEYS.every((key) => Number(costs[key] || 0) <= Number(state.planet[RESOURCE_CAPACITY_KEYS[key]]));
+}
+
+function nextBuildingCost(state, key) {
+  return buildingCost(BUILDINGS[key].base, (state.levels[key] || 0) + 1);
+}
+
+function canBuildNext(state, key) {
+  return !missingRequirement(BUILDINGS[key].requirements, state.levels, state.techs) && fitsStorage(state, nextBuildingCost(state, key));
+}
+
+/** Upgrades the energy core first when the next production upgrade would leave the grid short. */
+function growthBuilding(state, extra = []) {
+  const options = [...PRODUCTION_BUILDINGS, ...extra].filter((key) => canBuildNext(state, key));
+  if (!options.length) return null;
+  const cheapest = options.sort((a, b) => resourceValue(nextBuildingCost(state, a)) - resourceValue(nextBuildingCost(state, b)))[0];
+  const now = production(state);
+  const after = calcProductionRates({
+    buildings: Object.entries({ ...state.levels, [cheapest]: (state.levels[cheapest] || 0) + 1 }).map(([building_key, level]) => ({ building_key, level })),
+    planetType: state.planet.planet_type, techLevels: state.techs
+  });
+  if (after.energyDemand > now.energyProduction && canBuildNext(state, 'energy_core')) return 'energy_core';
+  return cheapest;
+}
+
+function ownedShips(state, key) {
+  return (state.ships[key] || 0)
+    + state.shipJobs.filter((job) => job.key === key).reduce((sum, job) => sum + job.quantity, 0)
+    + state.missions.reduce((sum, mission) => sum + (mission.ships[key] || 0), 0);
+}
+
+function firstResearch(state, keys) {
+  return keys.find((key) => !missingRequirement(TECHNOLOGIES[key].requirements, state.levels, state.techs)
+    && fitsStorage(state, researchCost(TECHNOLOGIES[key].base, (state.techs[key] || 0) + 1))) || null;
+}
+
+/** The four bot profiles. Each says what it wants to build, research, train and send out next. */
+export const PROFILES = Object.freeze({
+  warrior: Object.freeze({
+    key: 'warrior', label: 'Warrior', schedule: 'active',
+    nextBuilding: (state) => ((state.levels.star_siphon || 0) >= 1 && (state.levels.slipway || 0) < 2 && canBuildNext(state, 'slipway') ? 'slipway' : growthBuilding(state)),
+    nextResearch: (state) => firstResearch(state, ['alloy_science']),
+    // Trains the three Lances that contracts need first; after that only while a building is under way.
+    nextShips: (state) => ((state.levels.slipway || 0) >= 1 && (ownedShips(state, 'lance') < 3 || state.building) ? { key: 'lance', quantity: 1 } : null),
+    missions: (state) => (state.ships.lance || 0) >= 3
+      ? ['asterion_pirate_checkpoint', 'helion_raider_intercept'].map((contract) => ({ contract, ships: { lance: state.ships.lance } }))
+      : []
+  }),
+  architect: Object.freeze({
+    key: 'architect', label: 'Architect', schedule: 'active',
+    nextBuilding: (state) => growthBuilding(state, ['codex']),
+    nextResearch: (state) => firstResearch(state, ['alloy_science']),
+    nextShips: () => null,
+    missions: () => []
+  }),
+  explorer: Object.freeze({
+    key: 'explorer', label: 'Explorer', schedule: 'active',
+    nextBuilding: (state) => ((state.levels.slipway || 0) < 1 && canBuildNext(state, 'slipway') ? 'slipway' : growthBuilding(state)),
+    nextResearch: (state) => firstResearch(state, ['star_atlas', 'far_listening', 'alloy_science']),
+    nextShips: (state) => ((state.levels.slipway || 0) >= 1 && ownedShips(state, 'wayfarer') < 1 ? { key: 'wayfarer', quantity: 1 } : null),
+    missions: (state) => [
+      ...((state.ships.wayfarer || 0) >= 1 ? [{ contract: 'veyra_ancient_ruins', ships: { wayfarer: 1 } }] : []),
+      ...Array.from({ length: state.ships.spark || 0 }, () => ({ expedition: 'resource_survey', shipKey: 'spark', shipCount: 1 }))
+    ]
+  }),
+  passive: Object.freeze({
+    key: 'passive', label: 'Passive', schedule: 'passive',
+    nextBuilding: (state) => growthBuilding(state),
+    nextResearch: () => null,
+    nextShips: () => null,
+    missions: () => []
+  })
+});
+
+function completeJobs(state) {
+  if (state.building && state.building.completesAt <= state.t) {
+    state.levels[state.building.key] = state.building.target;
+    state.building = null;
+  }
+  if (state.research && state.research.completesAt <= state.t) {
+    state.techs[state.research.key] = state.research.target;
+    state.research = null;
+  }
+  state.shipJobs = state.shipJobs.filter((job) => {
+    if (job.completesAt > state.t) return true;
+    addShips(state, { [job.key]: job.quantity });
+    return false;
+  });
+  state.missions = state.missions.filter((mission) => {
+    if (mission.completesAt > state.t) return true;
+    addShips(state, mission.returning);
+    grant(state, mission.reward);
+    return false;
+  });
+}
+
+function claimOverflow(state) {
+  const pending = state.claims;
+  state.claims = [];
+  for (const claim of pending) {
+    state.totals.rewardValue -= resourceValue(claim); // already counted when it was earned
+    grant(state, claim);
+  }
+}
+
+const PRODUCER = Object.freeze({ metal: 'deep_bore', nanite: 'nanite_hive', plasma: 'star_siphon', data: 'memory_core' });
+
+/** Every bot builds the producer of a resource it needs but makes none of, instead of waiting forever. */
+function withSupply(state, key) {
+  if (!key) return key;
+  const costs = nextBuildingCost(state, key);
+  const rates = production(state).ratesPerHour;
+  for (const resource of RESOURCE_KEYS) {
+    const producer = PRODUCER[resource];
+    if (Number(costs[resource] || 0) > state.planet[resource] && !(rates[resource] > 0) && producer !== key && canBuildNext(state, producer)) return producer;
+  }
+  return key;
+}
+
+function tryBuild(state, onlineStep) {
+  if (state.building) return;
+  const key = withSupply(state, state.profile.nextBuilding(state));
+  if (!key) return;
+  const costs = nextBuildingCost(state, key);
+  if (!canAfford(state.planet, costs)) {
+    if (!state.waiting || state.waiting.key !== key) {
+      state.waiting = { key, since: state.t, onlineSeconds: 0, estimate: estimateWaitSeconds(state.planet, production(state).ratesPerHour, costs) };
+    }
+    state.waiting.onlineSeconds += onlineStep;
+    return;
+  }
+  if (state.waiting) {
+    state.day.maxWaitSeconds = Math.max(state.day.maxWaitSeconds, state.waiting.onlineSeconds);
+    state.waiting = null;
+  }
+  spend(state, costs);
+  state.totals.buildingValue += resourceValue(costs);
+  const level = state.levels[key] || 0;
+  const seconds = buildingDuration(BUILDINGS[key].baseSeconds, level, buildingTimeReduction(state.techs));
+  state.building = { key, target: level + 1, completesAt: state.t + seconds };
+  state.day.builds += 1;
+}
+
+function tryResearch(state) {
+  if (state.research) return;
+  const key = state.profile.nextResearch(state);
+  if (!key) return;
+  const level = state.techs[key] || 0;
+  const costs = researchCost(TECHNOLOGIES[key].base, level + 1);
+  if (!canAfford(state.planet, costs)) return;
+  spend(state, costs);
+  state.totals.researchValue += resourceValue(costs);
+  state.research = { key, target: level + 1, completesAt: state.t + researchDuration(TECHNOLOGIES[key].baseSeconds, level, state.levels.codex || 0) };
+}
+
+function tryShips(state) {
+  const lanes = Math.max(0, state.levels.slipway || 0);
+  while (state.shipJobs.length < lanes) {
+    const order = state.profile.nextShips(state);
+    if (!order) return;
+    const costs = Object.fromEntries(Object.entries(SHIPS[order.key].costs).map(([key, value]) => [key, value * order.quantity]));
+    if (!canAfford(state.planet, costs)) return;
+    spend(state, costs);
+    state.shipJobs.push({ key: order.key, quantity: order.quantity, completesAt: state.t + SHIPS[order.key].buildSeconds * order.quantity });
+  }
+}
+
+function contractStartsToday(state, key) {
+  const recent = (state.contractStarts[key] || []).filter((started) => started > state.t - DAY_SECONDS);
+  state.contractStarts[key] = recent;
+  return recent.length;
+}
+
+function startContract(state, request) {
+  const contract = NPC_CONTRACTS[request.contract];
+  if (contractStartsToday(state, contract.key) >= CONTRACT_DAILY_LIMIT) return;
+  const ships = Object.fromEntries(Object.entries(request.ships).filter(([, n]) => n > 0));
+  if (Object.entries(contract.minimumShips).some(([key, n]) => (ships[key] || 0) < n)) return;
+  if (Object.entries(ships).some(([key, n]) => (state.ships[key] || 0) < n)) return;
+  const travel = calculateFleetTravel(contract.distance, ships);
+  const fuel = travel.fuelCost * 2;
+  if (state.planet.plasma < fuel) return;
+  state.planet.plasma -= fuel;
+  for (const [key, n] of Object.entries(ships)) state.ships[key] -= n;
+  const evaluation = evaluateNpcContract(contract.key, { ships, seed: Math.floor(state.random() * 2_000_000_000) + 1 });
+  const reward = Object.fromEntries(RESOURCE_KEYS.map((key) => [key, Math.max(0, Math.floor(Number(contract.rewards[key] || 0) * evaluation.rewardFactor))]));
+  state.totals.shipsLost += Object.values(evaluation.losses).reduce((sum, n) => sum + n, 0);
+  state.missions.push({ ships, returning: evaluation.survivors, reward, completesAt: state.t + travel.flightSeconds * 2 + contract.operationSeconds });
+  state.contractStarts[contract.key].push(state.t);
+  state.totals.contracts += 1;
+  if (evaluation.success) state.totals.contractWins += 1;
+  state.day.contracts += 1;
+}
+
+function startExpedition(state, request) {
+  const { expedition, shipKey, shipCount } = request;
+  if ((state.ships[shipKey] || 0) < shipCount) return;
+  const fuel = expeditionFuel(expedition, shipCount);
+  if (state.planet.plasma < fuel) return;
+  state.planet.plasma -= fuel;
+  state.ships[shipKey] -= shipCount;
+  const outcome = chooseWeightedOutcome(Math.floor(state.random() * 2_000_000_000) + 1, EXPEDITION_TYPES[expedition].outcomes);
+  state.missions.push({
+    ships: { [shipKey]: shipCount }, returning: { [shipKey]: shipCount }, reward: { ...outcome.reward },
+    completesAt: state.t + expeditionDuration(EXPEDITION_TYPES[expedition].seconds, shipKey, shipCount)
+  });
+  state.totals.expeditions += 1;
+  state.day.expeditions += 1;
+}
+
+function act(state, onlineStep) {
+  claimOverflow(state);
+  tryBuild(state, onlineStep);
+  tryResearch(state);
+  tryShips(state);
+  for (const request of state.profile.missions(state)) {
+    if (request.contract) startContract(state, request);
+    else startExpedition(state, request);
+  }
+}
+
+function openDay(state, index) {
+  state.day = { day: index + 1, builds: 0, expeditions: 0, contracts: 0, maxWaitSeconds: 0, fullStorageMinutes: 0 };
+}
+
+function closeDay(state) {
+  if (state.waiting) state.day.maxWaitSeconds = Math.max(state.day.maxWaitSeconds, state.waiting.onlineSeconds);
+  const rates = production(state).ratesPerHour;
+  state.days.push({
+    ...state.day,
+    score: score(state),
+    buildingLevels: Object.values(state.levels).reduce((sum, level) => sum + level, 0),
+    levels: { ...state.levels },
+    techs: { ...state.techs },
+    ships: { ...state.ships },
+    stock: Object.fromEntries(RESOURCE_KEYS.map((key) => [key, state.planet[key]])),
+    ratesPerHour: rates
+  });
+}
+
+/** Plays one profile for the given number of days and returns its day-by-day record. */
+export function simulateProfile(profileKey, { days = 14, seed = 1 } = {}) {
+  const profile = PROFILES[profileKey];
+  if (!profile) throw new Error(`Unknown bot profile: ${profileKey}`);
+  const schedule = SCHEDULES[profile.schedule];
+  const state = createState(profile, seed);
+  const invariantErrors = [];
+  openDay(state, 0);
+  for (let t = STEP_SECONDS; t <= days * DAY_SECONDS; t += STEP_SECONDS) {
+    state.t = t;
+    settle(state);
+    completeJobs(state);
+    if (isOnline(schedule, t)) act(state, STEP_SECONDS);
+    for (const key of RESOURCE_KEYS) {
+      const amount = state.planet[key];
+      const capacity = state.planet[RESOURCE_CAPACITY_KEYS[key]];
+      if (!Number.isFinite(amount) || amount < 0 || amount > capacity) invariantErrors.push(`${profileKey} t=${t} ${key}=${amount} capacity=${capacity}`);
+    }
+    if (RESOURCE_KEYS.some((key) => state.planet[key] >= state.planet[RESOURCE_CAPACITY_KEYS[key]])) state.day.fullStorageMinutes += 1;
+    if (t % DAY_SECONDS === 0) {
+      closeDay(state);
+      if (t < days * DAY_SECONDS) openDay(state, t / DAY_SECONDS);
+    }
+  }
+  return { profile: profileKey, label: profile.label, schedule: profile.schedule, days: state.days, totals: state.totals, invariantErrors: invariantErrors.slice(0, 20) };
+}
+
+/** Runs every profile and checks the plan's targets on the result. */
+export function runEconomySimulation({ days = 14, seed = 1 } = {}) {
+  const results = Object.keys(PROFILES).map((key, index) => simulateProfile(key, { days, seed: seed + index * 7919 }));
+  const finalScore = Object.fromEntries(results.map((result) => [result.profile, result.days.at(-1).score]));
+  const active = ['warrior', 'architect', 'explorer'].map((key) => finalScore[key]);
+  const activeSpread = (Math.max(...active) - Math.min(...active)) / Math.max(...active);
+  const activeAverage = active.reduce((sum, value) => sum + value, 0) / active.length;
+  const passiveShare = finalScore.passive / activeAverage;
+  const firstWeekMaxWait = Math.max(...results.filter((r) => r.schedule === 'active')
+    .flatMap((r) => r.days.slice(0, 7).map((day) => day.maxWaitSeconds)));
+  const checks = [
+    { key: 'first_week_wait', label: 'First 7 days: no active wait over 30 min', value: firstWeekMaxWait, pass: firstWeekMaxWait <= TARGETS.firstWeekMaxWaitSeconds },
+    { key: 'active_spread', label: 'Warrior, architect and explorer within 15%', value: activeSpread, pass: activeSpread <= TARGETS.activeSpread },
+    { key: 'passive_share', label: 'Passive player at 40–60% of active pace', value: passiveShare, pass: passiveShare >= TARGETS.passiveShare[0] && passiveShare <= TARGETS.passiveShare[1] },
+    { key: 'invariants', label: 'Stock never negative or over storage', value: results.reduce((sum, r) => sum + r.invariantErrors.length, 0), pass: results.every((r) => r.invariantErrors.length === 0) }
+  ];
+  return { days, seed, results, checks };
+}
+
+const formatDuration = (seconds) => !Number.isFinite(seconds) ? 'never' : seconds >= 3600 ? `${(seconds / 3600).toFixed(1)} h` : `${Math.round(seconds / 60)} min`;
+const formatNumber = (value) => Math.round(value).toLocaleString('en-US');
+
+/** A plain-text report: score curve, waits and end-of-day stock for each bot, then the target checks. */
+export function formatSimulationReport(report) {
+  const lines = [`ORVANTA economy simulation: ${report.days} days, seed ${report.seed}`, ''];
+  lines.push('Score is the resource value (KE) put into buildings and research plus the fleet on hand.', '');
+  const header = ['Day', ...report.results.map((r) => r.label)];
+  lines.push('Score by day', `| ${header.join(' | ')} |`, `|${header.map(() => '---').join('|')}|`);
+  for (let i = 0; i < report.days; i += 1) lines.push(`| ${i + 1} | ${report.results.map((r) => formatNumber(r.days[i].score)).join(' | ')} |`);
+  lines.push('', 'Longest wait for the next upgrade while online', `| ${header.join(' | ')} |`, `|${header.map(() => '---').join('|')}|`);
+  for (let i = 0; i < report.days; i += 1) lines.push(`| ${i + 1} | ${report.results.map((r) => formatDuration(r.days[i].maxWaitSeconds)).join(' | ')} |`);
+  for (const result of report.results) {
+    lines.push('', `${result.label} (${result.schedule} schedule)`);
+    lines.push('| Day | Builds | Expeditions | Contracts | Full storage | Metal | Nanite | Plasma | Data | Building levels |', '|---|---|---|---|---|---|---|---|---|---|');
+    for (const day of result.days) {
+      lines.push(`| ${day.day} | ${day.builds} | ${day.expeditions} | ${day.contracts} | ${formatDuration(day.fullStorageMinutes * 60)} | ${RESOURCE_KEYS.map((key) => formatNumber(day.stock[key])).join(' | ')} | ${day.buildingLevels} |`);
+    }
+    const last = result.days.at(-1);
+    lines.push(`Day ${last.day} levels: ${Object.entries(last.levels).map(([k, v]) => `${k} ${v}`).join(', ')}; ships: ${Object.entries(last.ships).filter(([, n]) => n > 0).map(([k, n]) => `${k} ${n}`).join(', ') || 'none'}; ships lost: ${result.totals.shipsLost}; reward value: ${formatNumber(result.totals.rewardValue)} KE`);
+  }
+  lines.push('', 'Plan targets (reported only; not a CI gate yet)');
+  for (const check of report.checks) {
+    const value = check.key === 'first_week_wait' ? formatDuration(check.value) : check.key === 'invariants' ? `${check.value} errors` : `${(check.value * 100).toFixed(1)}%`;
+    lines.push(`- ${check.pass ? 'PASS' : 'MISS'} ${check.label}: ${value}`);
+  }
+  return lines.join('\n');
+}

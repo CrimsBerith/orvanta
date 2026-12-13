@@ -3,7 +3,7 @@ import { hostname } from 'node:os';
 import { pool, withTransaction } from './db.js';
 import { EXPEDITION_TYPES } from './catalog.js';
 import { settlePlanetEconomy } from './game.js';
-import { applyResourceGrant } from './economy.js';
+import { applyResourceGrant, chooseWeightedOutcome } from './economy.js';
 import { processNpcMarketMaintenance } from './npc-engine.js';
 import { expirePlayerTradeOffers } from './social.js';
 import { processDueFleetMissions } from './combat.js';
@@ -16,16 +16,6 @@ import { createFailureCollector } from './savepoint.js';
 
 const WORKER_LOCK_NAMESPACE = 1329749590;
 const WORKER_LOCK_ID = 1;
-
-function chooseOutcome(seed, outcomes) {
-  const total = outcomes.reduce((sum, item) => sum + item.weight, 0);
-  let cursor = Math.abs(Number(seed)) % total;
-  for (const item of outcomes) {
-    if (cursor < item.weight) return item;
-    cursor -= item.weight;
-  }
-  return outcomes[outcomes.length - 1];
-}
 
 async function lockAndSettlePlanetUntil(client, planetId, until) {
   const planetResult = await client.query('SELECT * FROM planets WHERE id=$1 FOR UPDATE', [planetId]);
@@ -103,7 +93,7 @@ async function processExpeditions(client, guard) {
 async function resolveExpedition(client, mission) {
   const definition = EXPEDITION_TYPES[mission.mission_type];
   if (!definition) return;
-  const outcome = chooseOutcome(mission.seed, definition.outcomes);
+  const outcome = chooseWeightedOutcome(mission.seed, definition.outcomes);
   // Settle production before adding the reward so storage caps are checked against current stock.
   const planet = await lockAndSettlePlanetUntil(client, mission.planet_id);
   if (!planet) return;

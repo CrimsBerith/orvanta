@@ -1,0 +1,63 @@
+// Plan item A3: the economy simulator and the shared formulas it reuses.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { STARTING_PLANET } from '../src/catalog.js';
+import { chooseWeightedOutcome, expeditionDuration, expeditionFuel, missingRequirement, researchDuration } from '../src/economy.js';
+import { PROFILES, estimateWaitSeconds, formatSimulationReport, runEconomySimulation, simulateProfile } from '../src/economy-sim.js';
+
+test('a 14-day run covers every bot, keeps stock inside storage and prints the report', () => {
+  const report = runEconomySimulation({ days: 14, seed: 1 });
+  assert.deepEqual(report.results.map((r) => r.profile), ['warrior', 'architect', 'explorer', 'passive']);
+  for (const result of report.results) {
+    assert.equal(result.days.length, 14, `${result.profile} has one row per day`);
+    assert.deepEqual(result.invariantErrors, [], `${result.profile} never goes negative or over storage`);
+    for (let i = 1; i < result.days.length; i += 1) {
+      assert.ok(result.days[i].buildingLevels >= result.days[i - 1].buildingLevels, `${result.profile} never loses a building level`);
+    }
+    assert.ok(result.days.at(-1).buildingLevels > result.days[0].buildingLevels, `${result.profile} grows over two weeks`);
+  }
+  assert.equal(report.checks.find((check) => check.key === 'invariants').pass, true);
+  const text = formatSimulationReport(report);
+  for (const part of ['Score by day', 'Longest wait for the next upgrade while online', 'Plan targets']) assert.ok(text.includes(part), part);
+});
+
+test('the same seed gives the same game, so a balance change shows up as a diff', () => {
+  assert.deepEqual(simulateProfile('explorer', { days: 2, seed: 42 }), simulateProfile('explorer', { days: 2, seed: 42 }));
+  assert.deepEqual(simulateProfile('warrior', { days: 2, seed: 42 }).days, simulateProfile('warrior', { days: 2, seed: 42 }).days);
+});
+
+test('every profile names a known schedule and an unknown profile is refused', () => {
+  for (const profile of Object.values(PROFILES)) assert.ok(['active', 'passive'].includes(profile.schedule));
+  assert.throws(() => simulateProfile('tourist'), /Unknown bot profile/);
+});
+
+test('wait estimate uses the slowest missing resource and spots costs that can never be paid', () => {
+  const planet = { metal: 100, nanite: 0, plasma: 0, data: 0, metal_capacity: 1000, nanite_capacity: 1000, plasma_capacity: 1000, data_capacity: 1000 };
+  assert.equal(estimateWaitSeconds(planet, { metal: 100, nanite: 60 }, { metal: 200, nanite: 30 }), 3600);
+  assert.equal(estimateWaitSeconds(planet, { metal: 100, plasma: 0 }, { plasma: 10 }), Infinity);
+  assert.equal(estimateWaitSeconds(planet, { metal: 100 }, { metal: 5000 }), Infinity);
+});
+
+test('shared rules keep the values the game used before they moved into economy.js', () => {
+  assert.equal(researchDuration(240, 0, 1), Math.max(30, Math.ceil(240 / 1.1)));
+  assert.equal(researchDuration(720, 3, 4), Math.max(30, Math.ceil(720 * Math.pow(1.4, 3) / 1.4)));
+  assert.equal(expeditionFuel('resource_survey', 2), 80);
+  assert.equal(expeditionFuel('anomaly_research', 1), 80);
+  assert.equal(expeditionDuration(90, 'spark', 1), 90);
+  assert.equal(expeditionDuration(240, 'wayfarer', 3), Math.ceil(240 * 0.9 * 0.95));
+  assert.equal(missingRequirement({ codex: 2, star_atlas: 1 }, { codex: 2 }, { star_atlas: 1 }), null);
+  assert.deepEqual(missingRequirement({ codex: 2 }, { codex: 1 }, {}), { key: 'codex', required: 2, actual: 1 });
+  const outcomes = [{ key: 'a', weight: 1 }, { key: 'b', weight: 3 }];
+  assert.deepEqual([0, 1, 3, 4].map((seed) => chooseWeightedOutcome(seed, outcomes).key), ['a', 'b', 'b', 'a']);
+});
+
+test('the simulator starts from the same stock and storage as a new planet row', () => {
+  const sql = readFileSync(new URL('../migrations/001_init.sql', import.meta.url), 'utf8');
+  const fallback = (column) => Number(sql.match(new RegExp(`\\b${column} BIGINT NOT NULL DEFAULT (\\d+)`))[1]);
+  // Migration 015 renamed crystal to nanite and isotope to plasma without changing the defaults.
+  assert.deepEqual(STARTING_PLANET.resources, { metal: fallback('metal'), nanite: fallback('crystal'), plasma: fallback('isotope'), data: fallback('data') });
+  assert.deepEqual(STARTING_PLANET.capacity, {
+    metal: fallback('metal_capacity'), nanite: fallback('crystal_capacity'), plasma: fallback('isotope_capacity'), data: fallback('data_capacity')
+  });
+});

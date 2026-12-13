@@ -26,6 +26,14 @@ export const TECHNOLOGIES = Object.freeze({
   plasma_containment: { name: 'Plasma Containment', base: { metal: 1000, nanite: 900, plasma: 400, data: 100 }, baseSeconds: 480, requirements: { codex: 2 } }
 });
 
+// What a new empire starts with. The resource numbers are the planets table defaults (migration 001).
+export const STARTING_BUILDINGS = Object.freeze({ deep_bore: 1, nanite_hive: 1, energy_core: 2, codex: 1, memory_core: 0 });
+export const STARTING_SHIPS = Object.freeze({ spark: 2 });
+export const STARTING_PLANET = Object.freeze({
+  resources: Object.freeze({ metal: 1200, nanite: 700, plasma: 400, data: 100 }),
+  capacity: Object.freeze({ metal: 10000, nanite: 8000, plasma: 6000, data: 5000 })
+});
+
 // The one ship catalog: build costs and time, travel, cargo and combat stats. Combat, wreckage,
 // contracts and the shipyard all read these entries.
 export const SHIPS = Object.freeze({
