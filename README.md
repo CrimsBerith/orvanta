@@ -96,7 +96,7 @@ npm run sim:combat                  # 200 battles per pairing, 26000 KE per side
 npm run sim:combat -- --trials 500 --budget 50000 --seed 2 --json
 ```
 
-Every ship fights every other ship with fleets of equal value (1 metal = 1, nanite 1.5, plasma 2) through the real combat engine. The report gives the attacker's win rate and the value exchange for each of the 25 pairings, checks the planned role triangle (Falcon > Lance, Lance > Bastion, Bastion > Falcon, at 60% or more) and names any ship that beats all others. The triangle is reported only for now.
+Every ship fights every other ship with fleets of equal value (1 metal = 1, nanite 1.5, plasma 2) through the real combat engine. The report gives the attacker's win rate and the value exchange for each of the 25 pairings, checks the planned role triangle (Falcon > Lance, Lance > Bastion, Bastion > Falcon, at 60% or more) and names any ship that beats all others. Each warship has a role and hits its prey 50% harder: Falcon (skirmisher) hunts Lances, Lance (breaker) hunts Bastions and Bastion (line ship) hunts Falcons. The unit tests fail if the triangle breaks or one ship type beats every other.
 
 ## Balance metrics
 

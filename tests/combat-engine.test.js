@@ -9,7 +9,7 @@ import {
 test('fleet manifest accepts supported ships and totals quantity', () => {
   const result = validateFleetManifest({ spark: 2, lance: 3, wayfarer: 0 });
   assert.equal(result.total, 5);
-  assert.equal(result.totalAttack, 258);
+  assert.equal(result.totalAttack, 2 * COMBAT_SHIPS.spark.attack + 3 * COMBAT_SHIPS.lance.attack);
   assert.deepEqual(result.manifest, { spark: 2, lance: 3 });
 });
 
