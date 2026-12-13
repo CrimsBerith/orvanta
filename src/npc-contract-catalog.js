@@ -8,7 +8,7 @@ export const NPC_CONTRACTS = Object.freeze({
     key: 'asterion_convoy_escort', npcHandle: 'asterion_compact', npcName: 'Asterion Compact',
     title: 'Convoy Escort', category: 'escort', description: 'Escort a civilian supply convoy through a nearby route and make sure its cargo reaches the frontier station.',
     distance: 1, operationSeconds: 150, minimumShips: { spark: 1 }, enemyShips: {},
-    rewards: { metal: 260, nanite: 90, plasma: 25, data: 15 }, relationGain: 3,
+    rewardHours: 1.5, rewards: { metal: 260, nanite: 90, plasma: 25, data: 15 }, relationGain: 3,
     outcomes: [
       { key: 'safe_arrival', weight: 78, factor: 1, narrative: 'The convoy reached the station safely. Its captain shared a small logistics bonus.' },
       { key: 'route_delay', weight: 17, factor: 0.75, narrative: 'A navigation beacon was offline. The convoy arrived late, but most cargo was delivered.' },
@@ -19,14 +19,14 @@ export const NPC_CONTRACTS = Object.freeze({
     key: 'asterion_pirate_checkpoint', npcHandle: 'asterion_compact', npcName: 'Asterion Compact',
     title: 'Pirate Checkpoint', category: 'combat', description: 'Clear a small pirate checkpoint blocking Asterion’s local freight route.',
     distance: 2, operationSeconds: 180, minimumShips: { lance: 2 }, enemyShips: { spark: 2, lance: 1 },
-    rewards: { metal: 620, nanite: 260, plasma: 100, data: 35 }, relationGain: 5,
+    rewardHours: 2, rewards: { metal: 620, nanite: 260, plasma: 100, data: 35 }, relationGain: 5,
     outcomes: []
   }),
   helion_lost_cargo: Object.freeze({
     key: 'helion_lost_cargo', npcHandle: 'helion_exchange', npcName: 'Helion Exchange',
     title: 'Lost Cargo Recovery', category: 'recovery', description: 'Locate a drifting cargo pod and recover its intact materials for the Helion exchange.',
     distance: 1, operationSeconds: 180, minimumShips: { spark: 1 }, enemyShips: {},
-    rewards: { metal: 140, nanite: 180, plasma: 70, data: 35 }, relationGain: 3,
+    rewardHours: 1.5, rewards: { metal: 140, nanite: 180, plasma: 70, data: 35 }, relationGain: 3,
     outcomes: [
       { key: 'full_recovery', weight: 68, factor: 1, narrative: 'The cargo pod was recovered intact. Helion confirmed the manifest and paid the full salvage reward.' },
       { key: 'partial_recovery', weight: 27, factor: 0.55, narrative: 'The pod was damaged. You recovered the undamaged crates and returned safely.' },
@@ -37,14 +37,14 @@ export const NPC_CONTRACTS = Object.freeze({
     key: 'helion_raider_intercept', npcHandle: 'helion_exchange', npcName: 'Helion Exchange',
     title: 'Raider Interception', category: 'combat', description: 'Intercept a small raider group targeting a Helion merchant route.',
     distance: 2, operationSeconds: 180, minimumShips: { spark: 1, lance: 2 }, enemyShips: { spark: 2, lance: 1 },
-    rewards: { metal: 520, nanite: 300, plasma: 90, data: 30 }, relationGain: 5,
+    rewardHours: 2, rewards: { metal: 520, nanite: 300, plasma: 90, data: 30 }, relationGain: 5,
     outcomes: []
   }),
   veyra_research_vessel: Object.freeze({
     key: 'veyra_research_vessel', npcHandle: 'veyra_survey_union', npcName: 'Veyra Survey Union',
     title: 'Missing Research Vessel', category: 'survey', description: 'Follow a weak distress signal and locate a missing Veyra research vessel.',
     distance: 2, operationSeconds: 240, minimumShips: { spark: 1, wayfarer: 1 }, enemyShips: {},
-    rewards: { metal: 80, nanite: 130, plasma: 55, data: 240 }, relationGain: 4,
+    rewardHours: 1.5, rewards: { metal: 80, nanite: 130, plasma: 55, data: 240 }, relationGain: 4,
     outcomes: [
       { key: 'crew_rescued', weight: 62, factor: 1, narrative: 'The research vessel was found. Its crew was rescued and shared the survey archive.' },
       { key: 'beacon_archive', weight: 30, factor: 0.65, narrative: 'The crew had already evacuated. Their beacon preserved valuable research data.' },
@@ -55,7 +55,7 @@ export const NPC_CONTRACTS = Object.freeze({
     key: 'veyra_ancient_ruins', npcHandle: 'veyra_survey_union', npcName: 'Veyra Survey Union',
     title: 'Ancient Ruins Survey', category: 'survey', description: 'Survey a small precursor structure and return with verifiable readings. This is an authored, repeatable starter contract—not a unique galaxy-first discovery.',
     distance: 3, operationSeconds: 300, minimumShips: { wayfarer: 1 }, enemyShips: {},
-    rewards: { metal: 60, nanite: 180, plasma: 80, data: 360 }, relationGain: 5,
+    rewardHours: 2, rewards: { metal: 60, nanite: 180, plasma: 80, data: 360 }, relationGain: 5,
     outcomes: [
       { key: 'stable_archive', weight: 28, factor: 1, narrative: 'The structure remained stable long enough to recover a coherent archive.' },
       { key: 'fragmented_archive', weight: 55, factor: 0.65, narrative: 'The structure was partially collapsed. A useful but incomplete data set was recovered.' },
@@ -67,14 +67,14 @@ export const NPC_CONTRACTS = Object.freeze({
     key: 'asterion_foundry_siege', npcHandle: 'asterion_compact', npcName: 'Asterion Compact', minTier: 3,
     title: 'Foundry Siege Relief', category: 'combat', description: 'Break a raider blockade around an Asterion orbital foundry so its crews can rotate out.',
     distance: 3, operationSeconds: 300, minimumShips: { lance: 3 }, enemyShips: { spark: 3, lance: 2, bastion: 1 },
-    rewards: { metal: 1400, nanite: 600, plasma: 220, data: 80 }, relationGain: 6,
+    rewardHours: 2.5, rewards: { metal: 1400, nanite: 600, plasma: 220, data: 80 }, relationGain: 6,
     outcomes: []
   }),
   helion_vault_transfer: Object.freeze({
     key: 'helion_vault_transfer', npcHandle: 'helion_exchange', npcName: 'Helion Exchange', minTier: 3,
     title: 'Sealed Vault Transfer', category: 'recovery', description: 'Carry a sealed Helion vault between two exchange stations without opening it.',
     distance: 3, operationSeconds: 300, minimumShips: { spark: 1, wayfarer: 1 }, enemyShips: {},
-    rewards: { metal: 500, nanite: 700, plasma: 260, data: 90 }, relationGain: 6,
+    rewardHours: 2.5, rewards: { metal: 500, nanite: 700, plasma: 260, data: 90 }, relationGain: 6,
     outcomes: [
       { key: 'clean_handover', weight: 70, factor: 1, narrative: 'The vault reached the second station with its seals intact. Helion paid the full fee.' },
       { key: 'customs_hold', weight: 24, factor: 0.7, narrative: 'A customs hold cost you time. The vault arrived sealed, and Helion paid most of the fee.' },
@@ -85,7 +85,7 @@ export const NPC_CONTRACTS = Object.freeze({
     key: 'veyra_deep_beacon', npcHandle: 'veyra_survey_union', npcName: 'Veyra Survey Union', minTier: 3,
     title: 'Deep Beacon Placement', category: 'survey', description: 'Place a survey beacon at the edge of charted space for the Veyra mapping effort.',
     distance: 4, operationSeconds: 360, minimumShips: { wayfarer: 2 }, enemyShips: {},
-    rewards: { metal: 200, nanite: 400, plasma: 180, data: 900 }, relationGain: 6,
+    rewardHours: 2.5, rewards: { metal: 200, nanite: 400, plasma: 180, data: 900 }, relationGain: 6,
     outcomes: [
       { key: 'beacon_live', weight: 60, factor: 1, narrative: 'The beacon is live. Its first sweep already added three systems to the Veyra charts.' },
       { key: 'weak_signal', weight: 32, factor: 0.65, narrative: 'The beacon works but its signal is weak. Veyra will boost it from their side.' },
@@ -93,6 +93,11 @@ export const NPC_CONTRACTS = Object.freeze({
     ]
   })
 });
+
+/** The work a contract's reward is priced on (plan item D4): its time at the site, not the flight there and back. */
+export function contractSeconds(contract) {
+  return contract.operationSeconds;
+}
 
 /** Reputation tier a contract needs with its NPC; the starter contracts are open from the first tier. */
 export function contractMinTier(contract) {

@@ -8,7 +8,8 @@ import {
   calcProductionRates, canAfford, chooseWeightedOutcome, expeditionDuration, expeditionFuel, integrateNaniteStock, missingRequirement, researchCost,
   researchDuration, STORAGE_TARGET_HOURS, storageCapacity, storageHours
 } from './economy.js';
-import { MAX_PVE_FLEET, NPC_CONTRACTS, evaluateNpcContract } from './npc-contract-catalog.js';
+import { MAX_PVE_FLEET, NPC_CONTRACTS, contractSeconds, evaluateNpcContract } from './npc-contract-catalog.js';
+import { productionReward } from './production-rewards.js';
 import { scheduleQueue } from './build-queue.js';
 import { calculateFleetTravel } from './combat-engine.js';
 
@@ -373,7 +374,9 @@ function startContract(state, request) {
   state.planet.plasma -= fuel;
   for (const [key, n] of Object.entries(ships)) state.ships[key] -= n;
   const evaluation = evaluateNpcContract(contract.key, { ships, seed: Math.floor(state.random() * 2_000_000_000) + 1 });
-  const reward = Object.fromEntries(RESOURCE_KEYS.map((key) => [key, Math.max(0, Math.floor(Number(contract.rewards[key] || 0) * evaluation.rewardFactor))]));
+  // Plan item D4: priced in hours of the planet's output when the fleet leaves, as the API does.
+  const rewards = productionReward(contract.rewards, contract.rewardHours, production(state).ratesPerHour, contractSeconds(contract));
+  const reward = Object.fromEntries(RESOURCE_KEYS.map((key) => [key, Math.max(0, Math.floor(rewards[key] * evaluation.rewardFactor))]));
   state.totals.shipsLost += Object.values(evaluation.losses).reduce((sum, n) => sum + n, 0);
   state.missions.push({ path: contractPath(contract.category), contract: contract.key, ships, returning: evaluation.survivors, reward, completesAt: state.t + travel.flightSeconds * 2 + contract.operationSeconds });
   state.contractStarts[contract.key].push(state.t);
@@ -391,7 +394,7 @@ function startExpedition(state, request) {
   state.ships[shipKey] -= shipCount;
   const outcome = chooseWeightedOutcome(Math.floor(state.random() * 2_000_000_000) + 1, EXPEDITION_TYPES[expedition].outcomes);
   state.missions.push({
-    path: 'quest', seconds: expeditionDuration(EXPEDITION_TYPES[expedition].seconds, shipKey, shipCount, state.techs), ships: { [shipKey]: shipCount }, returning: { [shipKey]: shipCount }, reward: scaleExpeditionReward(outcome.reward, state.techs),
+    path: 'quest', seconds: expeditionDuration(EXPEDITION_TYPES[expedition].seconds, shipKey, shipCount, state.techs), ships: { [shipKey]: shipCount }, returning: { [shipKey]: shipCount }, reward: scaleExpeditionReward(productionReward(outcome.reward, outcome.hours, production(state).ratesPerHour, EXPEDITION_TYPES[expedition].seconds), state.techs),
     completesAt: state.t + expeditionDuration(EXPEDITION_TYPES[expedition].seconds, shipKey, shipCount, state.techs)
   });
   state.totals.expeditions += 1;
