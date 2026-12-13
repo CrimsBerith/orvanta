@@ -30,15 +30,15 @@ async function renderSectors(){
 async function launchSectorOperation(){
   try{
     const ships={};
-    for(const key of ['spark','falcon','lance','bastion','wayfarer']){const n=Number($('sector'+key[0].toUpperCase()+key.slice(1)).value||0);if(!Number.isInteger(n)||n<0||n>500)throw new Error(`Invalid ${key} quantity.`);if(n>0)ships[key]=n;}
+    for(const key of ['spark','falcon','lance','bastion','wayfarer']){const n=Number($('sector'+key[0].toUpperCase()+key.slice(1)).value||0);if(!Number.isInteger(n)||n<0||n>500){throw new Error(`Invalid ${key} quantity.`);}if(n>0){ships[key]=n;}}
     if(Object.values(ships).reduce((a,b)=>a+b,0)>1000)throw new Error('A sector operation may contain at most 1,000 ships.');
     const result=await api('/api/sectors/operations',{method:'POST',headers:{'Idempotency-Key':idempotency()},body:JSON.stringify({originPlanetId:home().id,sectorKey:$('sectorOperationTarget').value,operationType:$('sectorOperationType').value,ships})});
     toast(`Sector operation launched · ${Math.ceil(result.durationSeconds/60)} min · ${fmt(result.fuelCost)} plasma`);await refresh();await renderSectors();
   }catch(error){toast(error.message,true)}
 }
 async function createMegaProject(){
-  try{const sectorKey=$('megaProjectSector').value;if(!sectorKey)throw new Error('Your alliance must control a sector first.');const result=await api('/api/megastructures',{method:'POST',body:JSON.stringify({sectorKey,projectType:$('megaProjectType').value})});toast('Alliance megaproject announced. Members can now contribute.');await renderSectors();}catch(error){toast(error.message,true)}
+  try{const sectorKey=$('megaProjectSector').value;if(!sectorKey){throw new Error('Your alliance must control a sector first.');}await api('/api/megastructures',{method:'POST',body:JSON.stringify({sectorKey,projectType:$('megaProjectType').value})});toast('Alliance megaproject announced. Members can now contribute.');await renderSectors();}catch(error){toast(error.message,true)}
 }
 async function contributeMegaProject(projectId){
-  try{const card=document.querySelector(`[data-mega-card="${CSS.escape(projectId)}"]`);const resources={};card.querySelectorAll('[data-mega-resource]').forEach(input=>{const value=Number(input.value||0);if(!Number.isSafeInteger(value)||value<0)throw new Error('Resource contribution must be a non-negative integer.');resources[input.dataset.megaResource]=value;});const result=await api(`/api/megastructures/${encodeURIComponent(projectId)}/contributions`,{method:'POST',headers:{'Idempotency-Key':idempotency()},body:JSON.stringify({planetId:home().id,resources})});toast(result.ready?'Project fully funded; construction has started.':'Alliance contribution recorded.');await refresh();await renderSectors();}catch(error){toast(error.message,true)}
+  try{const card=document.querySelector(`[data-mega-card="${CSS.escape(projectId)}"]`);const resources={};card.querySelectorAll('[data-mega-resource]').forEach(input=>{const value=Number(input.value||0);if(!Number.isSafeInteger(value)||value<0){throw new Error('Resource contribution must be a non-negative integer.');}resources[input.dataset.megaResource]=value;});const result=await api(`/api/megastructures/${encodeURIComponent(projectId)}/contributions`,{method:'POST',headers:{'Idempotency-Key':idempotency()},body:JSON.stringify({planetId:home().id,resources})});toast(result.ready?'Project fully funded; construction has started.':'Alliance contribution recorded.');await refresh();await renderSectors();}catch(error){toast(error.message,true)}
 }

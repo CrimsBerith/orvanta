@@ -19,5 +19,5 @@ $('deploySupportBtn').onclick=deployAllianceSupport;
 $('launchAttackBtn').onclick=launchPvpAttack;
 $('nav').addEventListener('click',e=>{const b=e.target.closest('[data-tab]');if(b)activateTab(b.dataset.tab)});
 $('planetType').onchange=()=>{$('planetDescription').textContent=({terran:'Balanced development; houses 8% more people.',volcanic:'+10% metal; harsh to live on, houses 8% fewer people.',oceanic:'+10% data; 5% less metal.',glacial:'+10% plasma; costly to live on, houses 8% fewer people.',arid:'+10% nanites; population grows 5% slower.',exotic:'Research specialization; 5% less metal.'})[$('planetType').value]};
-(async()=>{try{await afterAuth()}catch{showAuth()}})();
+void (async()=>{try{await afterAuth()}catch{showAuth()}})();
 setInterval(async()=>{if(state.user&&state.empire){try{await refresh()}catch(e){console.warn(e)}}},15000);
