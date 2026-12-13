@@ -1,7 +1,7 @@
 import { withTransaction, pool } from './db.js';
 import { STORE_PRODUCTS, TOPUP_PACKAGES } from './catalog.js';
 import { applyResourceGrant } from './economy.js';
-import { settlePlanetEconomy } from './game.js';
+import { rescheduleConstructionQueue, settlePlanetEconomy } from './game.js';
 import { config } from './config.js';
 import { HttpError } from './errors.js';
 import { uuidField } from './validation.js';
@@ -59,6 +59,8 @@ export async function purchaseStoreProduct(userId, input) {
         `UPDATE building_jobs SET completes_at=GREATEST(now(),completes_at-($2 * interval '1 second')) WHERE id=$1 RETURNING completes_at`,
         [job.rows[0].id, effect.seconds]
       );
+      // Jobs queued behind it move up with it.
+      await rescheduleConstructionQueue(client, planetId);
       result = { ...result, jobId: job.rows[0].id, completesAt: updated.rows[0].completes_at };
     } else if (effect.type === 'research_reduction') {
       const job = await client.query(
