@@ -269,9 +269,9 @@ function completeJobs(state) {
     grant(state, mission.reward);
     // A contract is worth a set number of output hours; an expedition its reward or its flight time; a convoy its
     // time out plus any contract it delivered.
-    state.xp[mission.path] += mission.points ?? mission.contract
+    state.xp[mission.path] += mission.points ?? (mission.contract
       ? empireXpForHours(mission.path, EVENT_HOURS.contract)
-      : empireXpForHours(mission.path, expeditionHours(mission.seconds));
+      : empireXpForHours(mission.path, expeditionHours(mission.seconds)));
     return false;
   });
 }
