@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createThrowawayDatabase } from './helpers/throwaway-db.js';
-import { createPlayer, setResources, setShips } from './helpers/fixtures.js';
+import { createPlayer, setResources, setShips, shipInventory } from './helpers/fixtures.js';
 
 const database = await createThrowawayDatabase('orvanta_upkeep');
 
@@ -39,11 +39,15 @@ if (!database) {
     assert.equal(fresh.production.upkeep.active, false);
     const old = await oneHour(veteran);
     assert.equal(old.production.upkeep.active, true);
-    assert.equal(old.production.upkeep.shipPlasma, fleetUpkeepPerHour(fleet));
+    // Every docked ship pays, the starting ships included.
+    const docked = await shipInventory(pool, veteran);
+    const upkeep = fleetUpkeepPerHour(docked);
+    assert.ok(Math.abs(old.production.upkeep.shipPlasma - upkeep) < 1e-9, `${old.production.upkeep.shipPlasma} vs ${upkeep}`);
+    assert.ok(upkeep >= fleetUpkeepPerHour(fleet));
     assert.equal(old.production.upkeep.adminShare, 0, 'a single planet pays no administration');
     // An hour of output, less the fleet's upkeep once the week is over (give or take rounding).
     assert.ok(Math.abs(fresh.gained - fresh.production.ratesPerHour.plasma) <= 2, `${fresh.gained} vs ${fresh.production.ratesPerHour.plasma}`);
-    assert.ok(Math.abs(old.gained - (old.production.ratesPerHour.plasma - fleetUpkeepPerHour(fleet))) <= 2, `${old.gained} vs ${old.production.ratesPerHour.plasma}`);
+    assert.ok(Math.abs(old.gained - (old.production.ratesPerHour.plasma - upkeep)) <= 2, `${old.gained} vs ${old.production.ratesPerHour.plasma}`);
     assert.ok(old.production.netRatesPerHour.plasma < old.production.ratesPerHour.plasma);
   });
 
