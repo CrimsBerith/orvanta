@@ -24,32 +24,48 @@ async function lockAndSettlePlanetUntil(client, planetId, until) {
   return (await settlePlanetEconomy(client, planetResult.rows[0], { until })).planet;
 }
 
+/** How many times one cycle looks for due construction, so a queue that finished while the worker was down catches up. */
+const CONSTRUCTION_PASSES = 4;
+
 async function processConstruction(client, guard) {
-  const due = await client.query(
-    `SELECT * FROM building_jobs WHERE status='active' AND completes_at<=now()
-     ORDER BY completes_at LIMIT 50 FOR UPDATE SKIP LOCKED`
-  );
-  for (const job of due.rows) {
-    await guard.run(client, `building_job ${job.id}`, async () => {
-      // Production up to the completion time is earned at the old level; the new level applies only afterwards.
-      await lockAndSettlePlanetUntil(client, job.planet_id, job.completes_at);
-      await client.query(
-        `INSERT INTO buildings(planet_id,building_key,level) VALUES($1,$2,$3)
-         ON CONFLICT(planet_id,building_key) DO UPDATE SET level=EXCLUDED.level,updated_at=now()`,
-        [job.planet_id, job.building_key, job.target_level]
-      );
-      if (job.building_key === 'storage_sphere') {
-        // Storage only ever grows; GREATEST keeps any capacity a planet already has above the formula.
-        const capacity = storageCapacity(job.target_level);
-        await client.query(
-          `UPDATE planets SET metal_capacity=GREATEST(metal_capacity,$2), nanite_capacity=GREATEST(nanite_capacity,$3),
-             plasma_capacity=GREATEST(plasma_capacity,$4), data_capacity=GREATEST(data_capacity,$5) WHERE id=$1`,
-          [job.planet_id, capacity.metal_capacity, capacity.nanite_capacity, capacity.plasma_capacity, capacity.data_capacity]
-        );
-      }
-      await client.query("UPDATE building_jobs SET status='completed' WHERE id=$1", [job.id]);
-    });
+  const failed = [];
+  for (let pass = 0; pass < CONSTRUCTION_PASSES; pass += 1) {
+    const due = await client.query(
+      `SELECT * FROM building_jobs WHERE status='active' AND completes_at<=now() AND NOT (id = ANY($1::uuid[]))
+       ORDER BY completes_at LIMIT 50 FOR UPDATE SKIP LOCKED`, [failed]
+    );
+    if (!due.rowCount) return;
+    for (const job of due.rows) {
+      const result = await guard.run(client, `building_job ${job.id}`, () => completeConstructionJob(client, job));
+      if (!result.ok) failed.push(job.id);
+    }
   }
+}
+
+async function completeConstructionJob(client, job) {
+  // Production up to the completion time is earned at the old level; the new level applies only afterwards.
+  await lockAndSettlePlanetUntil(client, job.planet_id, job.completes_at);
+  await client.query(
+    `INSERT INTO buildings(planet_id,building_key,level) VALUES($1,$2,$3)
+     ON CONFLICT(planet_id,building_key) DO UPDATE SET level=EXCLUDED.level,updated_at=now()`,
+    [job.planet_id, job.building_key, job.target_level]
+  );
+  if (job.building_key === 'storage_sphere') {
+    // Storage only ever grows; GREATEST keeps any capacity a planet already has above the formula.
+    const capacity = storageCapacity(job.target_level);
+    await client.query(
+      `UPDATE planets SET metal_capacity=GREATEST(metal_capacity,$2), nanite_capacity=GREATEST(nanite_capacity,$3),
+         plasma_capacity=GREATEST(plasma_capacity,$4), data_capacity=GREATEST(data_capacity,$5) WHERE id=$1`,
+      [job.planet_id, capacity.metal_capacity, capacity.nanite_capacity, capacity.plasma_capacity, capacity.data_capacity]
+    );
+  }
+  await client.query("UPDATE building_jobs SET status='completed' WHERE id=$1", [job.id]);
+  // The next queued job starts when this one finished, not when the worker noticed, so a restart loses no time.
+  await client.query(
+    `UPDATE building_jobs SET status='active', started_at=$2, completes_at=$2::timestamptz + (duration_seconds * interval '1 second')
+      WHERE id=(SELECT id FROM building_jobs WHERE planet_id=$1 AND status='queued' ORDER BY queue_position, created_at LIMIT 1 FOR UPDATE)`,
+    [job.planet_id, job.completes_at]
+  );
 }
 
 async function processResearch(client, guard) {

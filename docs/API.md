@@ -16,7 +16,8 @@ All JSON routes are same-origin. Authentication uses the `orvanta_session` HttpO
 - `GET /api/me`.
 - `POST /api/empire` — `{ name, planetType }`; one empire per account.
 - `GET /api/empire` — settles and returns owned empire state.
-- `POST /api/planets/:planetId/buildings` — `{ buildingKey }`.
+- `POST /api/planets/:planetId/buildings` — `{ buildingKey }`. Adds the next level to the planet's construction queue (3 jobs) and pays for it now. Jobs run one after another; a full queue answers `409 BUILD_QUEUE_FULL`. The empire snapshot lists each planet's `buildQueue`.
+- `POST /api/planets/:planetId/building-jobs/:jobId/cancel` — cancels an active or queued job and refunds all it cost. Later jobs that depend on it are cancelled and refunded too. If the refund does not fit in storage the answer is `409 REFUND_STORAGE_FULL` and nothing changes.
 - `POST /api/planets/:planetId/ship-jobs` — `{ shipKey, quantity }`.
 - `POST /api/planets/:planetId/energy-priority` — `{ order }`: the energy grid order, a list of grid buildings (deep_bore, nanite_hive, star_siphon, memory_core). Buildings left out follow in default order. When power is short, the lowest ones stop.
 - `POST /api/research` — `{ planetId, technologyKey }`.

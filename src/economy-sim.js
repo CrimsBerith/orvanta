@@ -7,6 +7,7 @@ import {
   researchDuration, STORAGE_TARGET_HOURS, storageCapacity, storageHours
 } from './economy.js';
 import { MAX_PVE_FLEET, NPC_CONTRACTS, evaluateNpcContract } from './npc-contract-catalog.js';
+import { BUILD_QUEUE_SLOTS } from './build-queue.js';
 import { calculateFleetTravel } from './combat-engine.js';
 
 /** Resource equivalent (KE) weights from the plan: 1 metal = 1, nanite = 1.5, plasma = 2, data = 3. */
@@ -61,7 +62,7 @@ function createState(profile, seed) {
   return {
     profile, planet, random: mulberry32(seed), t: 0,
     levels: { ...STARTING_BUILDINGS }, techs: {}, ships: { ...STARTING_SHIPS },
-    building: null, research: null, shipJobs: [], missions: [], contractStarts: {}, claims: [],
+    buildQueue: [], research: null, shipJobs: [], missions: [], contractStarts: {}, claims: [],
     waiting: null,
     totals: { buildingValue: 0, researchValue: 0, expeditions: 0, contracts: 0, contractWins: 0, shipsLost: 0, rewardValue: 0, overflowValue: 0 },
     day: null, days: []
@@ -176,8 +177,8 @@ export const PROFILES = Object.freeze({
     key: 'warrior', label: 'Warrior', schedule: 'active',
     nextBuilding: (state) => ((state.levels.deep_bore || 0) >= 4 && (state.levels.slipway || 0) < 2 && canBuildNext(state, 'slipway') ? 'slipway' : growthBuilding(state)),
     nextResearch: (state) => firstResearch(state, ['alloy_science']),
-    // Trains the three Lances that contracts need first; after that only while a building is under way.
-    nextShips: (state) => ((state.levels.slipway || 0) >= 1 && (ownedShips(state, 'lance') < 3 || state.building) ? { key: 'lance', quantity: 1 } : null),
+    // Trains the three Lances that contracts need first; after that only with spare resources, while the build queue is full.
+    nextShips: (state) => ((state.levels.slipway || 0) >= 1 && (ownedShips(state, 'lance') < 3 || state.buildQueue.length >= BUILD_QUEUE_SLOTS) ? { key: 'lance', quantity: 1 } : null),
     missions: (state) => (state.ships.lance || 0) >= 3
       ? ['asterion_pirate_checkpoint', 'helion_raider_intercept'].map((contract) => ({ contract, ships: { lance: Math.min(state.ships.lance, MAX_PVE_FLEET) } }))
       : []
@@ -209,10 +210,10 @@ export const PROFILES = Object.freeze({
 });
 
 function completeJobs(state) {
-  if (state.building && state.building.completesAt <= state.t) {
-    state.levels[state.building.key] = state.building.target;
-    if (state.building.key === 'storage_sphere') Object.assign(state.planet, storageCapacity(state.building.target));
-    state.building = null;
+  while (state.buildQueue.length && state.buildQueue[0].completesAt <= state.t) {
+    const job = state.buildQueue.shift();
+    state.levels[job.key] = job.target;
+    if (job.key === 'storage_sphere') Object.assign(state.planet, storageCapacity(job.target));
   }
   if (state.research && state.research.completesAt <= state.t) {
     state.techs[state.research.key] = state.research.target;
@@ -257,34 +258,49 @@ function withSupply(state, key) {
   return key;
 }
 
+/** What the bot plans with: its levels and storage once the queue has finished. */
+function planView(state) {
+  if (!state.buildQueue.length) return state;
+  const levels = { ...state.levels };
+  for (const job of state.buildQueue) levels[job.key] = Math.max(levels[job.key] || 0, job.target);
+  const planet = levels.storage_sphere > (state.levels.storage_sphere || 0) ? { ...state.planet, ...storageCapacity(levels.storage_sphere) } : state.planet;
+  return { ...state, levels, planet };
+}
+
+/** Fills the construction queue (BUILD_QUEUE_SLOTS jobs, one after another) while the bot can pay. */
 function tryBuild(state, onlineStep) {
-  if (state.building) return;
-  const key = withSupply(state, state.profile.nextBuilding(state));
-  // With nothing it can build (every next level is locked or bigger than storage), the bot is stuck: that counts as waiting too.
-  const costs = key ? nextBuildingCost(state, key) : null;
-  if (!key || !canAfford(state.planet, costs)) {
-    const waitKey = key || STUCK;
-    if (!state.waiting || state.waiting.key !== waitKey) {
-      state.waiting = { key: waitKey, since: state.t, onlineSeconds: 0, estimate: key ? estimateWaitSeconds(state.planet, production(state).ratesPerHour, costs) : Infinity };
+  while (state.buildQueue.length < BUILD_QUEUE_SLOTS) {
+    const plan = planView(state);
+    const key = withSupply(plan, state.profile.nextBuilding(plan));
+    const level = plan.levels[key] || 0;
+    const costs = key ? buildingCost(BUILDINGS[key].base, level + 1) : null;
+    if (!key || !canAfford(state.planet, costs)) {
+      // Only an empty queue is a wait; with nothing it can build at all the bot is stuck, and that counts too.
+      if (state.buildQueue.length) return;
+      const waitKey = key || STUCK;
+      if (!state.waiting || state.waiting.key !== waitKey) {
+        state.waiting = { key: waitKey, since: state.t, onlineSeconds: 0, estimate: key ? estimateWaitSeconds(state.planet, production(state).ratesPerHour, costs) : Infinity };
+      }
+      state.waiting.onlineSeconds += onlineStep;
+      return;
     }
-    state.waiting.onlineSeconds += onlineStep;
-    return;
+    if (state.waiting) {
+      state.day.maxWaitSeconds = Math.max(state.day.maxWaitSeconds, state.waiting.onlineSeconds);
+      state.waiting = null;
+    }
+    spend(state, costs);
+    state.totals.buildingValue += resourceValue(costs);
+    const seconds = buildingDuration(BUILDINGS[key].baseSeconds, level, buildingTimeReduction(state.techs));
+    state.day.maxTimerSeconds = Math.max(state.day.maxTimerSeconds, seconds);
+    const startsAt = state.buildQueue.length ? state.buildQueue[state.buildQueue.length - 1].completesAt : state.t;
+    state.buildQueue.push({ key, target: level + 1, completesAt: startsAt + seconds });
+    state.day.builds += 1;
   }
-  if (state.waiting) {
-    state.day.maxWaitSeconds = Math.max(state.day.maxWaitSeconds, state.waiting.onlineSeconds);
-    state.waiting = null;
-  }
-  spend(state, costs);
-  state.totals.buildingValue += resourceValue(costs);
-  const level = state.levels[key] || 0;
-  const seconds = buildingDuration(BUILDINGS[key].baseSeconds, level, buildingTimeReduction(state.techs));
-  state.day.maxTimerSeconds = Math.max(state.day.maxTimerSeconds, seconds);
-  state.building = { key, target: level + 1, completesAt: state.t + seconds };
-  state.day.builds += 1;
 }
 
 function tryResearch(state) {
-  if (state.research) return;
+  // A bot saving for its next building does not spend those savings on research.
+  if (state.research || state.waiting) return;
   const key = state.profile.nextResearch(state);
   if (!key) return;
   const level = state.techs[key] || 0;
