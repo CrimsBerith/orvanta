@@ -78,6 +78,15 @@ The latest full CI run on 2026-12-11 is [run 48836438349](https://github.com/Cri
 
 The run used an ephemeral CI environment. A persistent deployed staging environment, full gameplay browser E2E, extended cross-account concurrency and worker-restart testing, larger load and soak tests remain mandatory before public release.
 
+## Economy simulation
+
+```bash
+npm run sim:economy                 # 14 game days, seed 1
+npm run sim:economy -- --days 7 --seed 3 --json
+```
+
+Four bots (warrior, architect, explorer and a passive player who logs in twice a day) play the real formulas from `src/economy.js`, the catalog, the NPC contract catalog and the combat engine, with no database. The report shows each bot's score curve, the longest online wait for its next upgrade, end-of-day stock and the plan's balance targets. The targets are reported only; they become a CI gate once the Empire Level exists. Runs are deterministic for a given seed, so a balance change shows up as a different report.
+
 ## Strategic API routes
 
 ### Sectors

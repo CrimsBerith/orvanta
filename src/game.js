@@ -2,8 +2,11 @@ import { applyMegaSpeedup, hasPlanetMegaBonus } from './mega-bonuses.js';
 import { randomInt } from 'node:crypto';
 import { config } from './config.js';
 import { withTransaction, pool } from './db.js';
-import { BUILDINGS, EXPEDITION_TYPES, PLANET_TYPES, SHIPS, TECHNOLOGIES } from './catalog.js';
-import { accrueResourcesWithBonusWindows, applyResourceGrant, buildingCost, buildingDuration, calcProductionRates, canAfford, RESOURCE_KEYS, researchCost } from './economy.js';
+import { BUILDINGS, EXPEDITION_TYPES, PLANET_TYPES, SHIPS, STARTING_BUILDINGS, STARTING_SHIPS, TECHNOLOGIES } from './catalog.js';
+import {
+  accrueResourcesWithBonusWindows, applyResourceGrant, buildingCost, buildingDuration, buildingTimeReduction, calcProductionRates, canAfford,
+  expeditionDuration, expeditionFuel, missingRequirement, RESOURCE_KEYS, researchCost, researchDuration
+} from './economy.js';
 import { HttpError } from './errors.js';
 import { welcomeTransmission } from './npc-policy.js';
 import { withoutSecretFields } from './public-rows.js';
@@ -13,10 +16,8 @@ const MAX_PLANETS_PER_SYSTEM = 8;
 const FALLBACK_SPAWN_ATTEMPTS = 20;
 
 function assertRequirementLevels(requirements, buildingLevels, techLevels = {}) {
-  for (const [key, needed] of Object.entries(requirements || {})) {
-    const actual = key in buildingLevels ? buildingLevels[key] : (techLevels[key] || 0);
-    if (actual < needed) throw new HttpError(409, 'PREREQUISITE_MISSING', `Requires ${key} level ${needed}.`, { key, required: needed, actual });
-  }
+  const missing = missingRequirement(requirements, buildingLevels, techLevels);
+  if (missing) throw new HttpError(409, 'PREREQUISITE_MISSING', `Requires ${missing.key} level ${missing.required}.`, missing);
 }
 
 /**
@@ -132,16 +133,15 @@ export async function createEmpire(userId, input) {
         [empire.id, npc.id, `welcome:${npc.id}`, message.subject, message.body, JSON.stringify({ isNpc: true, behaviorMode: 'scripted', presentationLabel: 'NPC · SCRIPTED', archetype: npc.archetype, systemX: npc.system_x, systemY: npc.system_y })]
       );
     }
-    const initialBuildings = [
-      ['deep_bore', 1], ['nanite_hive', 1], ['energy_core', 2], ['codex', 1], ['memory_core', 0]
-    ];
-    for (const [key, level] of initialBuildings) {
+    for (const [key, level] of Object.entries(STARTING_BUILDINGS)) {
       await client.query('INSERT INTO buildings(planet_id,building_key,level) VALUES($1,$2,$3)', [planet.id, key, level]);
     }
-    await client.query(
-      'INSERT INTO ship_inventory(empire_id,planet_id,ship_key,quantity) VALUES($1,$2,$3,$4)',
-      [empire.id, planet.id, 'spark', 2]
-    );
+    for (const [shipKey, quantity] of Object.entries(STARTING_SHIPS)) {
+      await client.query(
+        'INSERT INTO ship_inventory(empire_id,planet_id,ship_key,quantity) VALUES($1,$2,$3,$4)',
+        [empire.id, planet.id, shipKey, quantity]
+      );
+    }
     const walletMode = config.simulatedPayments ? 'DEMO' : 'LIVE';
     const initialOrbits = walletMode === 'DEMO' ? 400 : 0;
     await client.query('INSERT INTO wallets(user_id,balance,mode) VALUES($1,$2,$3)', [userId, initialOrbits, walletMode]);
@@ -210,7 +210,7 @@ export async function startBuilding(userId, planetIdInput, buildingKey) {
     const targetLevel = currentLevel + 1;
     const costs = buildingCost(definition.base, targetLevel);
     if (!canAfford(planet, costs)) throw new HttpError(409, 'INSUFFICIENT_RESOURCES', 'Not enough resources.', { costs });
-    const reduction = Math.min(0.50, (techs.alloy_science || 0) * 0.01);
+    const reduction = buildingTimeReduction(techs);
     const seconds = buildingDuration(definition.baseSeconds, currentLevel, reduction);
     await client.query(
       `UPDATE planets SET metal=metal-$2, nanite=nanite-$3, plasma=plasma-$4, data=data-$5 WHERE id=$1`,
@@ -251,7 +251,7 @@ export async function startResearch(userId, planetIdInput, technologyKey) {
     const costs = researchCost(definition.base, targetLevel);
     if (!canAfford(planet, costs)) throw new HttpError(409, 'INSUFFICIENT_RESOURCES', 'Not enough resources.', { costs });
     const labLevel = levels.codex || 0;
-    let durationSeconds = Math.max(30, Math.ceil(definition.baseSeconds * Math.pow(1.4, currentLevel) / (1 + labLevel * 0.10)));
+    let durationSeconds = researchDuration(definition.baseSeconds, currentLevel, labLevel);
     if (await hasPlanetMegaBonus(client, userId, planetId, 'research_array')) durationSeconds = applyMegaSpeedup(durationSeconds, 'research_array', 30);
     await client.query(
       `UPDATE planets SET metal=metal-$2, nanite=nanite-$3, plasma=plasma-$4, data=data-$5 WHERE id=$1`,
@@ -317,12 +317,12 @@ export async function startExpedition(userId, planetIdInput, missionType, destin
     const settled = (await settlePlanetEconomy(client, planet.rows[0])).planet;
     const inv = await client.query('SELECT quantity FROM ship_inventory WHERE empire_id=$1 AND planet_id=$2 AND ship_key=$3 FOR UPDATE', [planet.rows[0].empire_id, planetId, shipKey]);
     if (!inv.rowCount || Number(inv.rows[0].quantity) < shipCount) throw new HttpError(409, 'INSUFFICIENT_SHIPS', 'Not enough exploration ships.');
-    const fuel = 40 * shipCount * (missionType === 'anomaly_research' ? 2 : 1);
+    const fuel = expeditionFuel(missionType, shipCount);
     if (Number(settled.plasma) < fuel) throw new HttpError(409, 'INSUFFICIENT_FUEL', 'Not enough plasma for this expedition.', { fuel });
     await client.query('UPDATE ship_inventory SET quantity=quantity-$4,updated_at=now() WHERE empire_id=$1 AND planet_id=$2 AND ship_key=$3', [planet.rows[0].empire_id, planetId, shipKey, shipCount]);
     await client.query('UPDATE planets SET plasma=plasma-$2 WHERE id=$1', [planetId, fuel]);
     const seed = randomInt(1, 2_000_000_000);
-    const durationSeconds = mission.seconds * (shipKey === 'wayfarer' ? 0.9 : 1) * (shipCount > 1 ? 0.95 : 1);
+    const durationSeconds = expeditionDuration(mission.seconds, shipKey, shipCount);
     const expedition = await client.query(
       `INSERT INTO expeditions(empire_id,planet_id,mission_type,destination_code,ship_key,ship_count,seed,completes_at)
        VALUES($1,$2,$3,$4,$5,$6,$7,now()+($8 * interval '1 second')) RETURNING *`,

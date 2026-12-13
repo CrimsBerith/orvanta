@@ -20,6 +20,46 @@ export function researchCost(base, targetLevel) {
   return Object.fromEntries(Object.entries(base).map(([key, value]) => [key, Math.ceil(value * scale)]));
 }
 
+// Build-time reduction from Alloy Science: 1% per level, at most 50%.
+export function buildingTimeReduction(techLevels = {}) {
+  return Math.min(0.50, (Number(techLevels.alloy_science) || 0) * 0.01);
+}
+
+// Research time shrinks 10% per Codex level and grows 40% per technology level.
+export function researchDuration(baseSeconds, currentLevel, codexLevel = 0) {
+  return Math.max(30, Math.ceil(baseSeconds * Math.pow(1.4, currentLevel) / (1 + codexLevel * 0.10)));
+}
+
+// A requirement names a building or a technology and the level it needs.
+export function missingRequirement(requirements, buildingLevels = {}, techLevels = {}) {
+  for (const [key, needed] of Object.entries(requirements || {})) {
+    const actual = key in buildingLevels ? buildingLevels[key] : (techLevels[key] || 0);
+    if (actual < needed) return { key, required: needed, actual };
+  }
+  return null;
+}
+
+// Expedition fuel is paid in plasma: 40 per ship, doubled for anomaly research.
+export function expeditionFuel(missionType, shipCount) {
+  return 40 * shipCount * (missionType === 'anomaly_research' ? 2 : 1);
+}
+
+// Wayfarers fly 10% faster and a group of two or more ships 5% faster.
+export function expeditionDuration(missionSeconds, shipKey, shipCount) {
+  return Math.ceil(missionSeconds * (shipKey === 'wayfarer' ? 0.9 : 1) * (shipCount > 1 ? 0.95 : 1));
+}
+
+// Picks one weighted outcome from a seed, the same way for expeditions everywhere.
+export function chooseWeightedOutcome(seed, outcomes) {
+  const total = outcomes.reduce((sum, item) => sum + item.weight, 0);
+  let cursor = Math.abs(Number(seed)) % total;
+  for (const item of outcomes) {
+    if (cursor < item.weight) return item;
+    cursor -= item.weight;
+  }
+  return outcomes[outcomes.length - 1];
+}
+
 export function calcProductionRates({ buildings, planetType, techLevels = {}, activeBonuses = [] }) {
   const type = PLANET_TYPES[planetType];
   if (!type) throw new Error('Unknown planet type');
