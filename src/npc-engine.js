@@ -1,7 +1,7 @@
 import { withTransaction } from './db.js';
 import { HttpError } from './errors.js';
 import { settlePlanetEconomy } from './game.js';
-import { calculateEscrowRefund } from './npc-market-policy.js';
+import { calculateEscrowRefund, npcPaymentCredit } from './npc-market-policy.js';
 import { NPC_PRESENTATION_LABEL } from './npc-roster.js';
 
 async function writeNpcEvent(client, empireId, eventType, headline, narrative, metadata = {}) {
@@ -78,7 +78,8 @@ async function replenishNpcMarket(client, limit = 20) {
     const reserve = lots * Number(offer.give_amount);
     await client.query(`UPDATE planets SET ${resource}=${resource}-$2 WHERE id=$1`, [planet.id, reserve]);
     await client.query(
-      `UPDATE npc_market_offers SET stock_remaining=$2,escrow_remaining=$3,
+      // Add to any escrow still waiting for a refund; overwriting it would destroy that reserve.
+      `UPDATE npc_market_offers SET stock_remaining=$2,escrow_remaining=escrow_remaining+$3,
        restock_at=now()+interval '6 hours',expires_at=now()+interval '90 days' WHERE id=$1`,
       [offer.id, lots, reserve]
     );
@@ -104,13 +105,19 @@ export async function interactWithNpc(userId, npcEmpireId, input, idempotencyKey
     throw new HttpError(400, 'IDEMPOTENCY_KEY_REQUIRED', 'Idempotency-Key header is required.');
   }
   return withTransaction(async (client) => {
-    const player = await client.query(`SELECT id FROM empires WHERE user_id=$1 AND owner_type='player' FOR UPDATE`, [userId]);
+    const player = await client.query(`SELECT id FROM empires WHERE user_id=$1 AND owner_type='player' FOR NO KEY UPDATE`, [userId]);
     if (!player.rowCount) {
       throw new HttpError(409, 'EMPIRE_REQUIRED', 'Create your empire first.');
     }
     const playerEmpireId = player.rows[0].id;
     const prior = await client.query(`SELECT * FROM npc_interactions WHERE player_empire_id=$1 AND idempotency_key=$2`, [playerEmpireId, idempotencyKey]);
-    if (prior.rowCount) return { replayed: true, interaction: prior.rows[0], speakerType: 'NPC', isNpc: true, behaviorMode: 'scripted', ownerLabel: NPC_PRESENTATION_LABEL };
+    if (prior.rowCount) {
+      const interaction = prior.rows[0];
+      if (String(interaction.npc_empire_id) !== String(npcEmpireId) || interaction.interaction_type !== interactionType) {
+        throw new HttpError(409, 'IDEMPOTENCY_CONFLICT', 'Idempotency key was already used for a different NPC contact.');
+      }
+      return { replayed: true, interaction, speakerType: 'NPC', isNpc: true, behaviorMode: 'scripted', ownerLabel: NPC_PRESENTATION_LABEL };
+    }
     const npc = await client.query(
       `SELECT e.id,e.name,np.handle,np.archetype,np.tagline
          FROM empires e JOIN npc_profiles np ON np.empire_id=e.id
@@ -182,13 +189,20 @@ export async function acceptNpcMarketOffer(userId, offerId, quantity, idempotenc
   const columns = new Set(['metal', 'crystal', 'isotope', 'data']);
   const capacities = { metal: 'metal_capacity', crystal: 'crystal_capacity', isotope: 'isotope_capacity', data: 'data_capacity' };
   return withTransaction(async (client) => {
-    const player = await client.query(`SELECT id,home_planet_id FROM empires WHERE user_id=$1 AND owner_type='player' FOR UPDATE`, [userId]);
+    const player = await client.query(`SELECT id,home_planet_id FROM empires WHERE user_id=$1 AND owner_type='player' FOR NO KEY UPDATE`, [userId]);
     if (!player.rowCount || !player.rows[0].home_planet_id) {
       throw new HttpError(409, 'EMPIRE_REQUIRED', 'Create your empire first.');
     }
     const playerEmpireId = player.rows[0].id;
     const replay = await client.query(`SELECT * FROM npc_trade_receipts WHERE player_empire_id=$1 AND idempotency_key=$2`, [playerEmpireId, idempotencyKey]);
-    if (replay.rowCount) return { replayed: true, receipt: replay.rows[0] };
+    if (replay.rowCount) {
+      // A replay must be the same request; a reused key for another offer or quantity is a client bug, not a repeat.
+      const receipt = replay.rows[0];
+      if (String(receipt.npc_offer_id) !== String(offerId) || Number(receipt.quantity) !== quantity) {
+        throw new HttpError(409, 'IDEMPOTENCY_CONFLICT', 'Idempotency key was already used for a different market trade.');
+      }
+      return { replayed: true, receipt };
+    }
     const offerResult = await client.query(`SELECT o.* FROM npc_market_offers o JOIN npc_profiles np ON np.empire_id=o.npc_empire_id
        WHERE o.id=$1 AND o.active=TRUE AND o.expires_at>now() AND np.enabled=TRUE AND np.is_starter_npc=TRUE FOR UPDATE OF o`, [offerId]);
     if (!offerResult.rowCount) {
@@ -216,16 +230,19 @@ export async function acceptNpcMarketOffer(userId, offerId, quantity, idempotenc
     if (Number(offer.escrow_remaining) < receiveAmount) {
       throw new HttpError(409, 'NPC_ESCROW_LOW', 'This NPC offer no longer has enough reserved stock.');
     }
-    const sellerPayCapacity = Number(seller[capacities[payKey]]) - Number(seller[payKey]);
     const buyerReceiveCapacity = Number(buyer[capacities[giveKey]]) - Number(buyer[giveKey]);
-    if (sellerPayCapacity < payAmount || buyerReceiveCapacity < receiveAmount) {
+    if (buyerReceiveCapacity < receiveAmount) {
       throw new HttpError(409, 'STORAGE_CAPACITY_LOW', 'Storage capacity is insufficient for this trade.');
     }
     // NPC sale inventory lives in escrow; the NPC planet only receives the player's payment resource.
-    await client.query(
-      `UPDATE planets SET ${payKey}=${payKey}+$2 WHERE id=$1`,
-      [seller.id, payAmount]
-    );
+    // The NPC keeps what fits in its storage and consumes the rest, so a full NPC store never closes the market.
+    const npcCredited = npcPaymentCredit(seller[payKey], seller[capacities[payKey]], payAmount);
+    if (npcCredited > 0) {
+      await client.query(
+        `UPDATE planets SET ${payKey}=${payKey}+$2 WHERE id=$1`,
+        [seller.id, npcCredited]
+      );
+    }
     await client.query(
       `UPDATE planets SET ${payKey}=${payKey}-$2,${giveKey}=${giveKey}+$3 WHERE id=$1`,
       [buyer.id, payAmount, receiveAmount]

@@ -162,6 +162,86 @@ try {
   if (!homeworld) throw new Error('Homeworld did not render after empire creation.');
   record('Desktop: empire creation opens the game dashboard', { homeworld });
 
+  // A toast that is not an error, containing the expected words, means the server accepted the action.
+  const expectToast = async (expected, label) => {
+    await waitFor(async () => {
+      const toast = await evaluate('(() => { const t=document.querySelector("#toast"); return t ? { text: t.textContent || "", error: t.classList.contains("error") } : null; })()');
+      if (toast?.error) throw new Error(label + ' failed in the browser: ' + toast.text);
+      return Boolean(toast?.text.includes(expected));
+    }, label);
+  };
+  const openTab = async (tab) => {
+    await click('[data-tab="' + tab + '"]');
+    await waitFor(() => visible('[data-panel="' + tab + '"]'), tab + ' panel');
+  };
+  const fieldText = (selector) => evaluate('document.querySelector(' + JSON.stringify(selector) + ')?.textContent || ""');
+
+  await openTab('buildings');
+  await waitFor(() => evaluate('Boolean(document.querySelector("[data-build=\\"metal_extractor\\"]:not([disabled])"))'), 'metal extractor upgrade button');
+  await click('[data-build="metal_extractor"]');
+  await expectToast('Construction started', 'building upgrade');
+  await waitFor(() => evaluate('Boolean(document.querySelector("[data-build=\\"metal_extractor\\"][disabled]"))'), 'construction queue shown as busy');
+  record('Desktop: a building upgrade starts and the queue shows it');
+
+  await openTab('explore');
+  await fill('#missionType', 'resource_survey');
+  await fill('#expeditionShip', 'scout');
+  await fill('#shipCount', '1');
+  await click('#sendExpeditionBtn');
+  await expectToast('Expedition launched', 'expedition launch');
+  // The overview's expedition list is the one the client fills after a refresh.
+  await waitFor(async () => (await fieldText('#expeditionList')).includes('resource_survey'), 'expedition listed');
+  record('Desktop: a scout expedition launches and is listed');
+
+  await openTab('community');
+  await fill('#tradeGiveResource', 'metal');
+  await fill('#tradeGiveAmount', '100');
+  await fill('#tradeWantResource', 'crystal');
+  await fill('#tradeWantAmount', '50');
+  await click('#createTradeBtn');
+  await expectToast('Trade offer published', 'trade offer');
+  await waitFor(async () => (await fieldText('#myPlayerTradeOffers')).includes('100'), 'own trade offer listed');
+  record('Desktop: a player trade offer is published and listed');
+
+  if (process.env.E2E_DATABASE_URL) {
+    // New empires are protected for 72 hours. A second disposable empire is created through the API and both
+    // protections are lifted directly in the disposable database so the attack form can be used.
+    const defenderName = ('e2e_def_' + runId).slice(0, 24);
+    const api = async (path, body, cookie) => fetch(base.origin + path, {
+      method: 'POST', headers: { 'content-type': 'application/json', origin: base.origin, ...(cookie ? { cookie } : {}) }, body: JSON.stringify(body)
+    });
+    const defenderBody = { email: defenderName + '@example.test', username: defenderName, password: randomBytes(36).toString('base64url') };
+    let registered = await api('/api/auth/register', defenderBody);
+    // Registration allows a few accounts per minute per address; wait out the window once if earlier steps used it.
+    if (registered.status === 429) {
+      const waitSeconds = Math.min(65, Number(registered.headers.get('retry-after')) || 61);
+      await new Promise((resolve) => setTimeout(resolve, waitSeconds * 1000));
+      registered = await api('/api/auth/register', defenderBody);
+    }
+    if (registered.status !== 201) throw new Error('Defender registration failed with ' + registered.status);
+    const defenderCookie = (registered.headers.getSetCookie?.() || []).find((value) => value.startsWith('orvanta_session='))?.split(';', 1)[0];
+    const defenderEmpire = await api('/api/empire', { name: 'E2E Target ' + runId.slice(-6), planetType: 'terran' }, defenderCookie);
+    if (defenderEmpire.status !== 201) throw new Error('Defender empire creation failed with ' + defenderEmpire.status);
+    const { default: pg } = await import('pg');
+    const db = new pg.Client({ connectionString: process.env.E2E_DATABASE_URL });
+    await db.connect();
+    try {
+      await db.query("UPDATE empires e SET pvp_protection_until=now()-interval '1 second' FROM users u WHERE u.id=e.user_id AND u.username=ANY($1)", [[username, defenderName]]);
+    } finally {
+      await db.end();
+    }
+    await openTab('combat');
+    await waitFor(() => evaluate('[...document.querySelectorAll("#combatTarget option")].some((o) => o.value && o.textContent.includes(' + JSON.stringify(defenderName) + '))'), 'defender listed as an eligible target');
+    await evaluate('(() => { const select=document.querySelector("#combatTarget"); const option=[...select.options].find((o) => o.textContent.includes(' + JSON.stringify(defenderName) + ')); select.value=option.value; select.dispatchEvent(new Event("change",{bubbles:true})); return true; })()');
+    await fill('#attackScout', '1');
+    await click('#launchAttackBtn');
+    await expectToast('Fleet dispatched', 'attack launch');
+    await waitFor(async () => (await fieldText('#combatFleets')).includes('outbound'), 'outbound fleet listed');
+    record('Desktop: an attack fleet is dispatched at another player and listed as outbound', { defender: defenderName });
+  } else {
+    steps.push({ name: 'Desktop: attack flow', status: 'SKIPPED', reason: 'set E2E_DATABASE_URL to lift new-empire protection in the disposable database' });
+  }
+
   for (const tab of ['buildings', 'research', 'fleet', 'sectors', 'community']) {
     await click('[data-tab="' + tab + '"]');
     const panelSelector = JSON.stringify('[data-panel="' + tab + '"]');
@@ -177,6 +257,13 @@ try {
   await click('[data-tab="buildings"]');
   await waitFor(() => visible('[data-panel="buildings"]'), 'mobile buildings panel');
   record('Mobile: 390px responsive layout and navigation have no horizontal overflow', mobile);
+  for (const tab of ['explore', 'community', 'combat']) {
+    await click('[data-tab="' + tab + '"]');
+    await waitFor(() => visible('[data-panel="' + tab + '"]'), 'mobile ' + tab + ' panel');
+    const width = await evaluate('document.documentElement.scrollWidth');
+    if (width > 391) throw new Error('Mobile ' + tab + ' panel overflows horizontally: ' + width + 'px');
+  }
+  record('Mobile: exploration, community and combat panels fit 390px');
   await captureScreenshot?.();
 
   const reloaded = waitEvent('Page.loadEventFired');
