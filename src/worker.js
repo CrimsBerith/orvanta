@@ -2,7 +2,9 @@ import { randomUUID } from 'node:crypto';
 import { hostname } from 'node:os';
 import { pool, withTransaction } from './db.js';
 import { EXPEDITION_TYPES } from './catalog.js';
-import { empireTechLevels, settlePlanetEconomy } from './game.js';
+import { empireTechLevels, rescheduleConstructionQueue, settlePlanetEconomy } from './game.js';
+import { awardEmpireXp } from './empire-progress.js';
+import { empireXpFor, empireXpForHours, expeditionHours } from './empire-level.js';
 import { scaleExpeditionReward } from './research-tree.js';
 import { applyResourceGrant, chooseWeightedOutcome, storageCapacity } from './economy.js';
 import { processNpcMarketMaintenance } from './npc-engine.js';
@@ -23,7 +25,16 @@ const WORKER_LOCK_ID = 1;
 async function lockAndSettlePlanetUntil(client, planetId, until) {
   const planetResult = await client.query('SELECT * FROM planets WHERE id=$1 FOR UPDATE', [planetId]);
   if (!planetResult.rowCount) return null;
-  return (await settlePlanetEconomy(client, planetResult.rows[0], { until })).planet;
+  return settlePlanetEconomy(client, planetResult.rows[0], { until });
+}
+
+/** Adds up the output per hour of several settled planets. */
+function totalRates(productions) {
+  const total = {};
+  for (const production of productions) {
+    for (const [key, value] of Object.entries(production?.ratesPerHour || {})) total[key] = (total[key] || 0) + Number(value || 0);
+  }
+  return total;
 }
 
 /** How many times one cycle looks for due construction, so a queue that finished while the worker was down catches up. */
@@ -46,7 +57,7 @@ async function processConstruction(client, guard) {
 
 async function completeConstructionJob(client, job) {
   // Production up to the completion time is earned at the old level; the new level applies only afterwards.
-  await lockAndSettlePlanetUntil(client, job.planet_id, job.completes_at);
+  const settled = await lockAndSettlePlanetUntil(client, job.planet_id, job.completes_at);
   await client.query(
     `INSERT INTO buildings(planet_id,building_key,level) VALUES($1,$2,$3)
      ON CONFLICT(planet_id,building_key) DO UPDATE SET level=EXCLUDED.level,updated_at=now()`,
@@ -62,12 +73,16 @@ async function completeConstructionJob(client, job) {
     );
   }
   await client.query("UPDATE building_jobs SET status='completed' WHERE id=$1", [job.id]);
-  // The next queued job starts when this one finished, not when the worker noticed, so a restart loses no time.
-  await client.query(
-    `UPDATE building_jobs SET status='active', started_at=$2, completes_at=$2::timestamptz + (duration_seconds * interval '1 second')
-      WHERE id=(SELECT id FROM building_jobs WHERE planet_id=$1 AND status='queued' ORDER BY queue_position, created_at LIMIT 1 FOR UPDATE)`,
-    [job.planet_id, job.completes_at]
-  );
+  // Build points (plan item C1): the cost in hours of this planet's output.
+  if (settled) {
+    await awardEmpireXp(client, {
+      empireId: settled.planet.empire_id, path: 'build', sourceType: 'building_job', sourceId: job.id,
+      points: empireXpFor('build', job.costs, settled.production?.ratesPerHour)
+    });
+  }
+  // The next queued jobs start when this one finished, not when the worker noticed, so a restart loses no time.
+  // The points come first: a level reached here may open the second build line at once.
+  await rescheduleConstructionQueue(client, job.planet_id, { now: job.completes_at });
 }
 
 async function processResearch(client, guard) {
@@ -79,13 +94,19 @@ async function processResearch(client, guard) {
     await guard.run(client, `research_job ${job.id}`, async () => {
       // Technologies change production on every planet of the empire, so settle them all at the old level first.
       const planets = await client.query('SELECT * FROM planets WHERE empire_id=$1 ORDER BY id FOR UPDATE', [job.empire_id]);
-      for (const planet of planets.rows) await settlePlanetEconomy(client, planet, { until: job.completes_at });
+      const productions = [];
+      for (const planet of planets.rows) productions.push((await settlePlanetEconomy(client, planet, { until: job.completes_at })).production);
       await client.query(
         `INSERT INTO technologies(empire_id,technology_key,level) VALUES($1,$2,$3)
          ON CONFLICT(empire_id,technology_key) DO UPDATE SET level=EXCLUDED.level,updated_at=now()`,
         [job.empire_id, job.technology_key, job.target_level]
       );
       await client.query("UPDATE research_jobs SET status='completed' WHERE id=$1", [job.id]);
+      // Research counts for the build path, in hours of the whole empire's output.
+      await awardEmpireXp(client, {
+        empireId: job.empire_id, path: 'build', sourceType: 'research_job', sourceId: job.id,
+        points: empireXpFor('build', job.costs, totalRates(productions))
+      });
     });
   }
 }
@@ -125,7 +146,7 @@ async function resolveExpedition(client, mission) {
   // Far Listening (plan item B6) brings back more from every expedition.
   const outcome = { ...picked, reward: scaleExpeditionReward(picked.reward, await empireTechLevels(client, mission.empire_id)) };
   // Settle production before adding the reward so storage caps are checked against current stock.
-  const planet = await lockAndSettlePlanetUntil(client, mission.planet_id);
+  const planet = (await lockAndSettlePlanetUntil(client, mission.planet_id))?.planet;
   if (!planet) return;
   const applied = applyResourceGrant(planet, outcome.reward);
   const overflowTotal = Object.values(applied.overflow).reduce((sum, value) => sum + value, 0);
@@ -153,6 +174,12 @@ async function resolveExpedition(client, mission) {
     `UPDATE expeditions SET status='completed',outcome=$2,resolved_at=now() WHERE id=$1`,
     [mission.id, JSON.stringify(finalOutcome)]
   );
+  // Quest points: the hours the expedition was out, so many short trips are worth no more than one long one.
+  const hoursOut = expeditionHours((new Date(mission.completes_at) - new Date(mission.started_at)) / 1000);
+  await awardEmpireXp(client, {
+    empireId: mission.empire_id, path: 'quest', sourceType: 'expedition', sourceId: mission.id,
+    points: empireXpForHours('quest', hoursOut)
+  });
   if (mission.owner_type === 'npc') {
     await client.query(
       `INSERT INTO npc_activity_events(empire_id,event_type,headline,narrative,metadata)

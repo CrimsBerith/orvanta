@@ -15,8 +15,8 @@ All JSON routes are same-origin. Authentication uses the `orvanta_session` HttpO
 
 - `GET /api/me`.
 - `POST /api/empire` — `{ name, planetType }`; one empire per account.
-- `GET /api/empire` — settles and returns owned empire state.
-- `POST /api/planets/:planetId/buildings` — `{ buildingKey }`. Adds the next level to the planet's construction queue (3 jobs) and pays for it now. Jobs run one after another; a full queue answers `409 BUILD_QUEUE_FULL`. The empire snapshot lists each planet's `buildQueue`.
+- `GET /api/empire` — settles and returns owned empire state. `empireProgress` holds the Empire Level: `level`, `xp`, `levelStartXp`, `nextLevelXp` (null at the top level), points per path in `byPath` (`combat`, `build`, `quest`), `unlocked`, `next` and the current `buildLines`, `queueSlots`, `colonyRights` and `attackFleetSlots`. Each planet has `buildLines` and `buildQueueSlots`.
+- `POST /api/planets/:planetId/buildings` — `{ buildingKey }`. Adds the next level to the planet's construction queue (3 jobs, 5 from Empire Level 10) and pays for it now. Jobs run one after another, on two lines at once from Empire Level 5; a full queue answers `409 BUILD_QUEUE_FULL` with `details.slots`. The empire snapshot lists each planet's `buildQueue`.
 - `POST /api/planets/:planetId/building-jobs/:jobId/cancel` — cancels an active or queued job and refunds all it cost. Later jobs that depend on it are cancelled and refunded too. If the refund does not fit in storage the answer is `409 REFUND_STORAGE_FULL` and nothing changes.
 - `POST /api/colonies` — body `{originPlanetId, systemX, systemY, slot, name, role}`. Sends a Seed Ark from the origin planet to found a colony. Errors: `409 COLONY_LIMIT_REACHED`, `404 SYSTEM_NOT_FOUND`, `409 SLOT_TAKEN`, `409 SEED_ARK_REQUIRED`, `409 INSUFFICIENT_FUEL`, `400 INVALID_COLONY_ROLE`. The empire snapshot lists `colonyMissions` and `colonyRights`, and each planet has `isHome`, `colony_role`, `pending_role` and `role_change_at`.
 - `POST /api/planets/:planetId/role` — body `{role}` (`mining`, `research`, `shipyard`, `trade`). The change lands after the wait in `changeSeconds`. Errors: `409 HOME_PLANET_HAS_NO_ROLE`, `409 ROLE_CHANGE_PENDING`, `400 ROLE_UNCHANGED`.
@@ -128,7 +128,7 @@ All combat state is server-authoritative. Ship counts, fuel, target eligibility,
 - A defender can receive up to 12 incoming attack launches in a rolling 24-hour window, including fleets still in transit. A target-scoped PostgreSQL advisory transaction lock serializes this limit.
 - Empire power score includes ships in outbound/returning combat missions, so a dispatched fleet does not temporarily lower the owner's power score.
 - Public empire/profile visibility, active account status, new-player protection, alliance status and the current power band are checked again when the fleet arrives. If the target is no longer eligible, surviving ships return without battle and an unexpired Combat Protocol charge is refunded.
-- An attacker can have five active combat fleets.
+- An attacker can have five active combat fleets, six from Empire Level 8 (`409 ACTIVE_FLEET_LIMIT` with `details.slots`).
 - Fleet size is 1–1,000 ships, maximum 500 of one type. Defender deployment is capped at 1,000, with excess ships held in reserve.
 
 ### Main combat error codes

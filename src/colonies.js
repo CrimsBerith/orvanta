@@ -5,9 +5,11 @@ import { HttpError } from './errors.js';
 import { STARTING_BUILDINGS } from './catalog.js';
 import { calculateFleetTravel } from './combat-engine.js';
 import { settlePlanetEconomy } from './game.js';
+import { EVENT_HOURS, colonyRightsForLevel, empireXpForHours } from './empire-level.js';
+import { awardEmpireXp } from './empire-progress.js';
 import { integerField, stringField, uuidField } from './validation.js';
 import {
-  BASE_COLONY_RIGHTS, COLONY_ROLES, FIRST_WEEK_FLIGHT_CAP_SECONDS, colonyPlanetType, isFirstWeek, roleChangeSeconds
+  COLONY_ROLES, FIRST_WEEK_FLIGHT_CAP_SECONDS, colonyPlanetType, isFirstWeek, roleChangeSeconds
 } from './colony-rules.js';
 
 export const MAX_COLONY_SLOT = 8;
@@ -26,7 +28,7 @@ export async function colonyRightsUsage(client, empire) {
     'SELECT count(*)::int AS count FROM planets WHERE empire_id=$1 AND id IS DISTINCT FROM $2', [empire.id, empire.home_planet_id]
   );
   const flying = await client.query("SELECT count(*)::int AS count FROM colony_missions WHERE empire_id=$1 AND status='outbound'", [empire.id]);
-  return { used: held.rows[0].count + flying.rows[0].count, total: BASE_COLONY_RIGHTS };
+  return { used: held.rows[0].count + flying.rows[0].count, total: colonyRightsForLevel(Number(empire.empire_level || 1)) };
 }
 
 /** The flight a Seed Ark makes over a distance. In an account's first week it takes at most 30 minutes. */
@@ -49,7 +51,7 @@ export async function launchColony(userId, input = {}) {
     const empire = empireResult.rows[0];
     const usage = await colonyRightsUsage(client, empire);
     if (usage.used >= usage.total) {
-      throw new HttpError(409, 'COLONY_LIMIT_REACHED', `Your empire can hold ${usage.total} colony right now.`, usage);
+      throw new HttpError(409, 'COLONY_LIMIT_REACHED', `All ${usage.total} of your colony rights are in use.${usage.total < 2 ? ' Empire Level 7 opens a second.' : ''}`, usage);
     }
     const originResult = await client.query('SELECT * FROM planets WHERE id=$1 AND empire_id=$2 FOR UPDATE', [originPlanetId, empire.id]);
     if (!originResult.rowCount) throw new HttpError(404, 'ORIGIN_PLANET_NOT_FOUND', 'Origin planet does not belong to your empire.');
@@ -138,7 +140,7 @@ async function resolveColonyMission(client, mission) {
   if (!empire) return null;
   // This flight already counts as one right in use, so the colonies held must stay below the total.
   const held = await client.query('SELECT count(*)::int AS count FROM planets WHERE empire_id=$1 AND id IS DISTINCT FROM $2', [empire.id, empire.home_planet_id]);
-  if (held.rows[0].count >= BASE_COLONY_RIGHTS) return returnArk(client, mission, 'COLONY_LIMIT_REACHED');
+  if (held.rows[0].count >= colonyRightsForLevel(Number(empire.empire_level || 1))) return returnArk(client, mission, 'COLONY_LIMIT_REACHED');
 
   const planet = await client.query(
     `INSERT INTO planets(empire_id,name,planet_type,system_x,system_y,planet_slot,colony_role,last_economy_at)
@@ -154,6 +156,11 @@ async function resolveColonyMission(client, mission) {
     "UPDATE colony_missions SET status='founded',planet_id=$2,outcome=$3 WHERE id=$1",
     [mission.id, planetId, JSON.stringify({ reason: 'FOUNDED' })]
   );
+  // A new colony is a large step on the build path (plan item C1).
+  await awardEmpireXp(client, {
+    empireId: empire.id, path: 'build', sourceType: 'colony', sourceId: mission.id,
+    points: empireXpForHours('build', EVENT_HOURS.colony)
+  });
   if (empire.user_id) {
     await client.query(
       'INSERT INTO audit_events(user_id,event_type,entity_type,entity_id,metadata) VALUES($1,$2,$3,$4,$5)',

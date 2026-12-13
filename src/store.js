@@ -52,7 +52,7 @@ export async function purchaseStoreProduct(userId, input) {
     } else if (effect.type === 'build_reduction') {
       const job = await client.query(
         `SELECT bj.id,bj.completes_at FROM building_jobs bj JOIN planets p ON p.id=bj.planet_id JOIN empires e ON e.id=p.empire_id
-          WHERE p.id=$1 AND e.user_id=$2 AND bj.status='active' FOR UPDATE OF bj`, [planetId, userId]
+          WHERE p.id=$1 AND e.user_id=$2 AND bj.status='active' ORDER BY bj.completes_at LIMIT 1 FOR UPDATE OF bj`, [planetId, userId]
       );
       if (!job.rowCount) throw new HttpError(409, 'NO_ACTIVE_BUILD', 'There is no active construction job on this planet.');
       const updated = await client.query(

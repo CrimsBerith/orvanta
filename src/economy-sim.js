@@ -1,6 +1,7 @@
 // Economy simulator (plan item A3). Bots play the real formulas from economy.js, the catalog, the
 // NPC contract catalog and the combat engine, without a database. One minute is one step.
 import { scaleExpeditionReward, shipBuildTimeMultiplier } from './research-tree.js';
+import { EMPIRE_UNLOCKS, EVENT_HOURS, buildLines, contractPath, empireLevelForXp, empireXpFor, empireXpForHours, expeditionHours, queueSlots, resourceValue } from './empire-level.js';
 import { BUILDINGS, EXPEDITION_TYPES, SHIPS, STARTING_BUILDINGS, STARTING_PLANET, STARTING_SHIPS, TECHNOLOGIES } from './catalog.js';
 import {
   RESOURCE_CAPACITY_KEYS, RESOURCE_KEYS, STARTING_POPULATION, accrueResources, applyResourceGrant, buildingCost, buildingDuration, buildingTimeReduction,
@@ -8,11 +9,11 @@ import {
   researchDuration, STORAGE_TARGET_HOURS, storageCapacity, storageHours
 } from './economy.js';
 import { MAX_PVE_FLEET, NPC_CONTRACTS, evaluateNpcContract } from './npc-contract-catalog.js';
-import { BUILD_QUEUE_SLOTS } from './build-queue.js';
+import { scheduleQueue } from './build-queue.js';
 import { calculateFleetTravel } from './combat-engine.js';
 
 /** Resource equivalent (KE) weights from the plan: 1 metal = 1, nanite = 1.5, plasma = 2, data = 3. */
-export const RESOURCE_VALUE = Object.freeze({ metal: 1, nanite: 1.5, plasma: 2, data: 3 });
+export { RESOURCE_VALUE } from './empire-level.js';
 export const DAY_SECONDS = 86_400;
 const STEP_SECONDS = 60;
 const START_MS = Date.UTC(2026, 0, 5); // a Monday, midnight in the bot's own clock
@@ -25,6 +26,8 @@ export const SCHEDULES = Object.freeze({
 });
 
 /** Targets from the plan. The report checks them; nothing fails the build on them yet. */
+const LAST_UNLOCK_LEVEL = Math.max(...EMPIRE_UNLOCKS.map((unlock) => unlock.level));
+
 export const TARGETS = Object.freeze({ firstWeekMaxWaitSeconds: 30 * 60, activeSpread: 0.15, passiveShare: [0.40, 0.60] });
 
 /** A day can end just before a Storage Sphere upgrade finishes, so the lowest day-end value only has to cover a night. */
@@ -32,9 +35,7 @@ const STORAGE_FLOOR_HOURS = 12;
 
 const PRODUCTION_BUILDINGS = ['deep_bore', 'nanite_hive', 'star_siphon', 'memory_core'];
 
-export function resourceValue(resources) {
-  return RESOURCE_KEYS.reduce((sum, key) => sum + Number(resources?.[key] || 0) * RESOURCE_VALUE[key], 0);
-}
+export { resourceValue };
 
 function mulberry32(seed) {
   let state = seed >>> 0;
@@ -66,6 +67,7 @@ function createState(profile, seed) {
     levels: { ...STARTING_BUILDINGS }, techs: {}, ships: { ...STARTING_SHIPS },
     buildQueue: [], research: null, shipJobs: [], missions: [], contractStarts: {}, claims: [],
     waiting: null,
+    xp: { combat: 0, build: 0, quest: 0 },
     totals: { buildingValue: 0, researchValue: 0, expeditions: 0, contracts: 0, contractWins: 0, shipsLost: 0, rewardValue: 0, overflowValue: 0 },
     day: null, days: []
   };
@@ -93,6 +95,19 @@ function grant(state, reward) {
   const overflow = Object.fromEntries(RESOURCE_KEYS.map((key) => [key, applied.overflow[key] || 0]));
   if (resourceValue(overflow) > 0) state.claims.push(overflow);
   state.totals.rewardValue += resourceValue(reward);
+}
+
+/** Plan item C1: every path writes Empire points. */
+function addXp(state, path, resources) {
+  state.xp[path] += empireXpFor(path, resources, production(state).ratesPerHour);
+}
+
+function empireXp(state) {
+  return state.xp.combat + state.xp.build + state.xp.quest;
+}
+
+function empireLevel(state) {
+  return empireLevelForXp(empireXp(state));
 }
 
 function addShips(state, manifest) {
@@ -180,7 +195,7 @@ export const PROFILES = Object.freeze({
     nextBuilding: (state) => ((state.levels.deep_bore || 0) >= 4 && (state.levels.slipway || 0) < 2 && canBuildNext(state, 'slipway') ? 'slipway' : growthBuilding(state)),
     nextResearch: (state) => firstResearch(state, ['drydock_doctrine', 'alloy_science']),
     // Trains the three Lances that contracts need first; after that only with spare resources, while the build queue is full.
-    nextShips: (state) => ((state.levels.slipway || 0) >= 1 && (ownedShips(state, 'lance') < 3 || state.buildQueue.length >= BUILD_QUEUE_SLOTS) ? { key: 'lance', quantity: 1 } : null),
+    nextShips: (state) => ((state.levels.slipway || 0) >= 1 && (ownedShips(state, 'lance') < 3 || state.buildQueue.length >= queueSlots(empireLevel(state))) ? { key: 'lance', quantity: 1 } : null),
     missions: (state) => (state.ships.lance || 0) >= 3
       ? ['asterion_pirate_checkpoint', 'helion_raider_intercept'].map((contract) => ({ contract, ships: { lance: Math.min(state.ships.lance, MAX_PVE_FLEET) } }))
       : []
@@ -212,13 +227,17 @@ export const PROFILES = Object.freeze({
 });
 
 function completeJobs(state) {
-  while (state.buildQueue.length && state.buildQueue[0].completesAt <= state.t) {
-    const job = state.buildQueue.shift();
-    state.levels[job.key] = job.target;
+  // With two build lines (Empire Level 5) jobs can finish out of queue order.
+  const due = state.buildQueue.filter((job) => job.completesAt <= state.t).sort((a, b) => a.completesAt - b.completesAt);
+  state.buildQueue = state.buildQueue.filter((job) => job.completesAt > state.t);
+  for (const job of due) {
+    state.levels[job.key] = Math.max(state.levels[job.key] || 0, job.target);
+    addXp(state, 'build', job.costs);
     if (job.key === 'storage_sphere') Object.assign(state.planet, storageCapacity(job.target));
   }
   if (state.research && state.research.completesAt <= state.t) {
     state.techs[state.research.key] = state.research.target;
+    addXp(state, 'build', state.research.costs);
     state.research = null;
   }
   state.shipJobs = state.shipJobs.filter((job) => {
@@ -230,6 +249,10 @@ function completeJobs(state) {
     if (mission.completesAt > state.t) return true;
     addShips(state, mission.returning);
     grant(state, mission.reward);
+    // A contract is worth a set number of output hours; an expedition its reward or its flight time.
+    state.xp[mission.path] += mission.contract
+      ? empireXpForHours(mission.path, EVENT_HOURS.contract)
+      : empireXpForHours(mission.path, expeditionHours(mission.seconds));
     return false;
   });
 }
@@ -269,9 +292,9 @@ function planView(state) {
   return { ...state, levels, planet };
 }
 
-/** Fills the construction queue (BUILD_QUEUE_SLOTS jobs, one after another) while the bot can pay. */
+/** Fills the construction queue (three jobs, five from Empire Level 10) while the bot can pay. */
 function tryBuild(state, onlineStep) {
-  while (state.buildQueue.length < BUILD_QUEUE_SLOTS) {
+  while (state.buildQueue.length < queueSlots(empireLevel(state))) {
     const plan = planView(state);
     const key = withSupply(plan, state.profile.nextBuilding(plan));
     const level = plan.levels[key] || 0;
@@ -294,8 +317,13 @@ function tryBuild(state, onlineStep) {
     state.totals.buildingValue += resourceValue(costs);
     const seconds = buildingDuration(BUILDINGS[key].baseSeconds, level, buildingTimeReduction(state.techs));
     state.day.maxTimerSeconds = Math.max(state.day.maxTimerSeconds, seconds);
-    const startsAt = state.buildQueue.length ? state.buildQueue[state.buildQueue.length - 1].completesAt : state.t;
-    state.buildQueue.push({ key, target: level + 1, completesAt: startsAt + seconds });
+    // The jobs already queued keep their times; the new one takes the build line where it can start soonest.
+    state.jobCounter = (state.jobCounter || 0) + 1;
+    const asJob = (job) => ({ id: job.id, building_key: job.key, duration_seconds: job.seconds, started_at: job.startsAt * 1000, completes_at: job.completesAt * 1000 });
+    const fresh = { id: state.jobCounter, key, seconds };
+    const times = scheduleQueue([...state.buildQueue.map(asJob), asJob(fresh)], state.t * 1000, { lines: buildLines(empireLevel(state)), isRunning: (job) => job.id !== fresh.id });
+    const time = times.at(-1);
+    state.buildQueue.push({ id: fresh.id, key, target: level + 1, costs, seconds, startsAt: time.startsAt.getTime() / 1000, completesAt: time.completesAt.getTime() / 1000 });
     state.day.builds += 1;
   }
 }
@@ -312,7 +340,7 @@ function tryResearch(state) {
   state.totals.researchValue += resourceValue(costs);
   const seconds = researchDuration(TECHNOLOGIES[key].baseSeconds, level, state.levels.codex || 0, state.techs);
   state.day.maxTimerSeconds = Math.max(state.day.maxTimerSeconds, seconds);
-  state.research = { key, target: level + 1, completesAt: state.t + seconds };
+  state.research = { key, target: level + 1, costs, completesAt: state.t + seconds };
 }
 
 function tryShips(state) {
@@ -347,7 +375,7 @@ function startContract(state, request) {
   const evaluation = evaluateNpcContract(contract.key, { ships, seed: Math.floor(state.random() * 2_000_000_000) + 1 });
   const reward = Object.fromEntries(RESOURCE_KEYS.map((key) => [key, Math.max(0, Math.floor(Number(contract.rewards[key] || 0) * evaluation.rewardFactor))]));
   state.totals.shipsLost += Object.values(evaluation.losses).reduce((sum, n) => sum + n, 0);
-  state.missions.push({ ships, returning: evaluation.survivors, reward, completesAt: state.t + travel.flightSeconds * 2 + contract.operationSeconds });
+  state.missions.push({ path: contractPath(contract.category), contract: contract.key, ships, returning: evaluation.survivors, reward, completesAt: state.t + travel.flightSeconds * 2 + contract.operationSeconds });
   state.contractStarts[contract.key].push(state.t);
   state.totals.contracts += 1;
   if (evaluation.success) state.totals.contractWins += 1;
@@ -363,7 +391,7 @@ function startExpedition(state, request) {
   state.ships[shipKey] -= shipCount;
   const outcome = chooseWeightedOutcome(Math.floor(state.random() * 2_000_000_000) + 1, EXPEDITION_TYPES[expedition].outcomes);
   state.missions.push({
-    ships: { [shipKey]: shipCount }, returning: { [shipKey]: shipCount }, reward: scaleExpeditionReward(outcome.reward, state.techs),
+    path: 'quest', seconds: expeditionDuration(EXPEDITION_TYPES[expedition].seconds, shipKey, shipCount, state.techs), ships: { [shipKey]: shipCount }, returning: { [shipKey]: shipCount }, reward: scaleExpeditionReward(outcome.reward, state.techs),
     completesAt: state.t + expeditionDuration(EXPEDITION_TYPES[expedition].seconds, shipKey, shipCount, state.techs)
   });
   state.totals.expeditions += 1;
@@ -393,6 +421,9 @@ function closeDay(state) {
     ...state.day,
     storageHours: Math.min(hours.metal, hours.nanite, hours.plasma),
     score: score(state),
+    empireXp: empireXp(state),
+    empireLevel: empireLevelForXp(empireXp(state)),
+    xp: { ...state.xp },
     buildingLevels: Object.values(state.levels).reduce((sum, level) => sum + level, 0),
     levels: { ...state.levels },
     techs: { ...state.techs },
@@ -437,6 +468,12 @@ export function runEconomySimulation({ days = 14, seed = 1 } = {}) {
   const activeSpread = (Math.max(...active) - Math.min(...active)) / Math.max(...active);
   const activeAverage = active.reduce((sum, value) => sum + value, 0) / active.length;
   const passiveShare = finalScore.passive / activeAverage;
+  const finalLevel = ['warrior', 'architect', 'explorer'].map((key) => results.find((r) => r.profile === key).days.at(-1).empireLevel);
+  const levelSpread = (Math.max(...finalLevel) - Math.min(...finalLevel)) / Math.max(...finalLevel);
+  // The day each play style first stands at the last unlock's level (null when it never gets there).
+  const unlockDays = Object.fromEntries(['warrior', 'architect', 'explorer'].map((key) => [
+    key, results.find((r) => r.profile === key).days.find((day) => day.empireLevel >= LAST_UNLOCK_LEVEL)?.day ?? null
+  ]));
   const firstWeekMaxWait = Math.max(...results.filter((r) => r.schedule === 'active')
     .flatMap((r) => r.days.slice(0, 7).map((day) => day.maxWaitSeconds)));
   const firstWeekMaxTimer = Math.max(...results.flatMap((r) => r.days.slice(0, 7).map((day) => day.maxTimerSeconds)));
@@ -445,6 +482,8 @@ export function runEconomySimulation({ days = 14, seed = 1 } = {}) {
     { key: 'first_week_timers', label: 'First 7 days: no build or research over 30 min', value: firstWeekMaxTimer, pass: firstWeekMaxTimer <= TARGETS.firstWeekMaxWaitSeconds },
     { key: 'active_spread', label: 'Warrior, architect and explorer within 15%', value: activeSpread, pass: activeSpread <= TARGETS.activeSpread },
     { key: 'passive_share', label: 'Passive player at 40–60% of active pace', value: passiveShare, pass: passiveShare >= TARGETS.passiveShare[0] && passiveShare <= TARGETS.passiveShare[1] },
+    { key: 'empire_level_spread', label: 'Warrior, architect and explorer Empire Level within 15%', value: levelSpread, pass: levelSpread <= TARGETS.activeSpread },
+    { key: 'path_unlocks', label: `Each play style reaches every Empire unlock (level ${LAST_UNLOCK_LEVEL}) in ${days} days`, value: unlockDays, pass: Object.values(unlockDays).every((day) => day !== null) },
     { key: 'invariants', label: 'Stock never negative or over storage', value: results.reduce((sum, r) => sum + r.invariantErrors.length, 0), pass: results.every((r) => r.invariantErrors.length === 0) }
   ];
   const dayEndHours = results.flatMap((r) => r.days.map((day) => day.storageHours));
@@ -486,6 +525,8 @@ export function formatSimulationReport(report) {
   const header = ['Day', ...report.results.map((r) => r.label)];
   lines.push('Score by day', `| ${header.join(' | ')} |`, `|${header.map(() => '---').join('|')}|`);
   for (let i = 0; i < report.days; i += 1) lines.push(`| ${i + 1} | ${report.results.map((r) => formatNumber(r.days[i].score)).join(' | ')} |`);
+  lines.push('', 'Empire Level by day (points in brackets; plan item C1)', `| ${header.join(' | ')} |`, `|${header.map(() => '---').join('|')}|`);
+  for (let i = 0; i < report.days; i += 1) lines.push(`| ${i + 1} | ${report.results.map((r) => `${r.days[i].empireLevel} (${formatNumber(r.days[i].empireXp)})`).join(' | ')} |`);
   lines.push('', 'Longest wait for the next upgrade while online', `| ${header.join(' | ')} |`, `|${header.map(() => '---').join('|')}|`);
   for (let i = 0; i < report.days; i += 1) lines.push(`| ${i + 1} | ${report.results.map((r) => formatDuration(r.days[i].maxWaitSeconds)).join(' | ')} |`);
   for (const result of report.results) {
@@ -499,7 +540,7 @@ export function formatSimulationReport(report) {
   }
   lines.push('', 'Plan targets (reported only; not a CI gate yet)');
   for (const check of report.checks) {
-    const value = ['first_week_wait', 'first_week_timers'].includes(check.key) ? formatDuration(check.value) : check.key === 'invariants' ? `${check.value} errors` : check.key === 'nanite_growth_cap' ? `${formatNumber(check.value)} over` : check.key === 'storage_hours' ? `${check.value.average.toFixed(1)} h on average, lowest ${check.value.lowest.toFixed(1)} h` : `${(check.value * 100).toFixed(1)}%`;
+    const value = ['first_week_wait', 'first_week_timers'].includes(check.key) ? formatDuration(check.value) : check.key === 'invariants' ? `${check.value} errors` : check.key === 'nanite_growth_cap' ? `${formatNumber(check.value)} over` : check.key === 'path_unlocks' ? Object.entries(check.value).map(([key, day]) => `${key} day ${day ?? 'never'}`).join(', ') : check.key === 'storage_hours' ? `${check.value.average.toFixed(1)} h on average, lowest ${check.value.lowest.toFixed(1)} h` : `${(check.value * 100).toFixed(1)}%`;
     lines.push(`- ${check.pass ? 'PASS' : 'MISS'} ${check.label}: ${value}`);
   }
   return lines.join('\n');
