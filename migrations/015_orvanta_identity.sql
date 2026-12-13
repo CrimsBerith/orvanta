@@ -6,18 +6,33 @@ BEGIN;
 -- Every stored row is converted in place, so an existing database keeps every planet, ship and claim.
 
 CREATE FUNCTION pg_temp.orvanta_key_map() RETURNS jsonb LANGUAGE sql IMMUTABLE AS $map$
-  SELECT '{
-    "crystal": "nanite", "isotope": "plasma", "energy": "flux",
-    "metal_extractor": "deep_bore", "crystal_synthesizer": "nanite_hive", "isotope_extractor": "star_siphon",
-    "solar_array": "flux_core", "research_lab": "codex", "shipyard": "slipway", "data_archive": "memory_core",
-    "orbital_dock": "orbital_ring",
-    "scout": "spark", "interceptor": "falcon", "fighter": "lance", "frigate": "bastion", "explorer": "wayfarer",
-    "missile_battery": "thorn_battery", "orbital_turret": "sentinel", "shield_generator": "aegis_dome",
-    "drone_swarm": "swarm_drones",
-    "advanced_metallurgy": "alloy_science", "stellar_cartography": "star_atlas",
-    "deep_space_scanning": "far_listening", "quantum_computing": "quantum_mind",
-    "fusion_technology": "plasma_containment"
-  }'::jsonb
+  SELECT jsonb_build_object(
+    'crystal', 'nanite',
+    'isotope', 'plasma',
+    'energy', 'flux',
+    'metal_extractor', 'deep_bore',
+    'crystal_synthesizer', 'nanite_hive',
+    'isotope_extractor', 'star_siphon',
+    'solar_array', 'flux_core',
+    'research_lab', 'codex',
+    'shipyard', 'slipway',
+    'data_archive', 'memory_core',
+    'orbital_dock', 'orbital_ring',
+    'scout', 'spark',
+    'interceptor', 'falcon',
+    'fighter', 'lance',
+    'frigate', 'bastion',
+    'explorer', 'wayfarer',
+    'missile_battery', 'thorn_battery',
+    'orbital_turret', 'sentinel',
+    'shield_generator', 'aegis_dome',
+    'drone_swarm', 'swarm_drones',
+    'advanced_metallurgy', 'alloy_science',
+    'stellar_cartography', 'star_atlas',
+    'deep_space_scanning', 'far_listening',
+    'quantum_computing', 'quantum_mind',
+    'fusion_technology', 'plasma_containment'
+  )
 $map$;
 
 -- Renames object keys at every depth. String values are left alone: free text and NPC archetypes
@@ -139,7 +154,8 @@ ALTER TABLE planetary_defense_jobs ADD CONSTRAINT planetary_defense_jobs_defense
   CHECK (defense_key IN ('thorn_battery','sentinel','aegis_dome','swarm_drones'));
 
 -- NPC behaviour lists hold building, technology and ship keys as values.
-UPDATE npc_profiles SET behavior_config = pg_temp.orvanta_rename_values(behavior_config, pg_temp.orvanta_key_map());
+UPDATE npc_profiles SET behavior_config = pg_temp.orvanta_rename_values(behavior_config, pg_temp.orvanta_key_map())
+  WHERE behavior_config IS NOT NULL;
 
 -- 4. Every JSON document: costs, cargo, manifests, rewards, remainders, report summaries.
 DO $json$
