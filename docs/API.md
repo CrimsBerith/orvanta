@@ -122,6 +122,9 @@ All combat state is server-authoritative. Ship counts, fuel, target eligibility,
 ```
 
   A valid `useCombatBoost: true` consumes one unexpired `combat_protocol_charge` and adds at most +5% attack for that one battle. If the fleet is recalled or the target becomes unavailable before battle because of protection, alliance, visibility or account-status changes, the charge is refunded while the entitlement remains valid. Reusing the same idempotency key with a different payload returns `409 IDEMPOTENCY_CONFLICT`.
+- `GET /api/combat/peace` — peace mode status: `{ inPeace, peaceSince, canEnter, blockedReason, availableAt, reentryHours }`.
+- `POST /api/combat/peace/enter` — enters peace mode. Needs newcomer protection ended, no attack of yours in flight and none heading for you (`FLEETS_IN_FLIGHT`), no active sector operation, and 24 hours since you last left (`PEACE_COOLDOWN`). In peace mode attacks from you return `ATTACKER_IN_PEACE`, attacks on you return `TARGET_IN_PEACE`, sector operations return `PEACE_MODE`, and you earn no personal season points and leave the season player ranking.
+- `POST /api/combat/peace/leave` — leaves peace mode at once.
 - `GET /api/combat/fleet-templates` — the commander rank (`{ key, title, templateSlots, points, next }`) and the saved fleet templates.
 - `POST /api/combat/fleet-templates` — body `{ "name": "Raiders", "ships": { "falcon": 4 } }`; saves a template, replacing one with the same name. Ships are checked like an attack fleet. Returns `409 TEMPLATE_SLOTS_FULL` when the rank's slots are used: Ensign 1, Lieutenant 2, Commander 3, Captain 4, Commodore 5, Admiral 6. The rank comes from combat points and adds no combat strength.
 - `DELETE /api/combat/fleet-templates/:templateId` — deletes one of your templates.
