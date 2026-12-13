@@ -191,6 +191,32 @@ try {
     await waitFor(() => visible('[data-panel="' + tab + '"]'), tab + ' panel');
   };
   const fieldText = (selector) => evaluate('document.querySelector(' + JSON.stringify(selector) + ')?.textContent || ""');
+  // One short-lived client per statement on the disposable database; only used when E2E_DATABASE_URL is set.
+  const sql = async (text, params = []) => {
+    const { default: pg } = await import('pg');
+    const db = new pg.Client({ connectionString: process.env.E2E_DATABASE_URL });
+    await db.connect();
+    try { return await db.query(text, params); } finally { await db.end(); }
+  };
+  // Waits for something the separate worker finishes, reloading the game state between looks.
+  const refreshUntil = (check, label) => waitFor(async () => { await evaluate('refresh().then(() => true)'); return check(); }, label, 30_000);
+  const OWN_EMPIRE = 'FROM empires e JOIN users u ON u.id=e.user_id WHERE u.username=$1';
+  // Plan item F2: claims the open guide step once the worker has finished what it asked for.
+  const claimGuideStep = async (nextStep) => {
+    await openTab('overview');
+    await refreshUntil(() => evaluate('Boolean(document.querySelector("#guideClaimBtn:not([disabled])"))'), 'guide step ready to claim');
+    await click('#guideClaimBtn');
+    await expectToast('Guide reward', 'guide step claim');
+    await waitFor(async () => (await fieldText('#guideCard')).includes('First steps · ' + nextStep + ' / 4'), 'guide step ' + nextStep);
+  };
+  const awayForTwoHours = () => sql(
+    `UPDATE empire_return_reports r SET seen_at=now()-interval '2 hours',last_visit_at=now()-interval '2 hours',resources='{}'::jsonb
+       FROM empires e JOIN users u ON u.id=e.user_id WHERE r.empire_id=e.id AND u.username=$1`, [username]
+  );
+  const noOverflow = async (label) => {
+    const width = await evaluate('document.documentElement.scrollWidth');
+    if (width > 391) throw new Error(label + ' overflows horizontally: ' + width + 'px');
+  };
 
   await openTab('buildings');
   await waitFor(() => evaluate('Boolean(document.querySelector("[data-build=\\"deep_bore\\"]:not([disabled])"))'), 'metal extractor upgrade button');
@@ -200,19 +226,17 @@ try {
   await waitFor(async () => (await fieldText('#buildStatus')).includes('1 / 3 queue slots'), 'construction queue shown as busy');
   record('Desktop: a building upgrade starts and the queue shows it');
   if (process.env.E2E_DATABASE_URL) {
-    const { default: pg } = await import('pg');
-    const db = new pg.Client({ connectionString: process.env.E2E_DATABASE_URL });
-    await db.connect();
-    try {
-      const job = await db.query(
-        `SELECT bj.duration_seconds FROM building_jobs bj JOIN planets p ON p.id=bj.planet_id JOIN empires e ON e.id=p.empire_id
-          JOIN users u ON u.id=e.user_id WHERE u.username=$1 AND bj.building_key='deep_bore' ORDER BY bj.created_at LIMIT 1`, [username]
-      );
-      if (Number(job.rows[0]?.duration_seconds) !== 60) throw new Error('The guided Deep Bore should take 60 seconds, not ' + job.rows[0]?.duration_seconds);
-    } finally {
-      await db.end();
-    }
+    const job = await sql(
+      `SELECT bj.duration_seconds FROM building_jobs bj JOIN planets p ON p.id=bj.planet_id JOIN empires e ON e.id=p.empire_id
+        JOIN users u ON u.id=e.user_id WHERE u.username=$1 AND bj.building_key='deep_bore' ORDER BY bj.created_at LIMIT 1`, [username]
+    );
+    if (Number(job.rows[0]?.duration_seconds) !== 60) throw new Error('The guided Deep Bore should take 60 seconds, not ' + job.rows[0]?.duration_seconds);
     record('Desktop: the guided Deep Bore upgrade takes one minute');
+    // The minute is skipped in the disposable database; the worker finishes the job and the guide's Claim opens.
+    await sql(`UPDATE building_jobs bj SET completes_at=now() FROM planets p, empires e, users u
+      WHERE p.id=bj.planet_id AND e.id=p.empire_id AND u.id=e.user_id AND u.username=$1 AND bj.building_key='deep_bore'`, [username]);
+    await claimGuideStep(2);
+    record('Desktop: the finished Deep Bore opens the guide reward and the second step');
   }
 
   await openTab('explore');
@@ -224,6 +248,11 @@ try {
   // The overview's expedition list is the one the client fills after a refresh.
   await waitFor(async () => (await fieldText('#expeditionList')).includes('resource_survey'), 'expedition listed');
   record('Desktop: a spark expedition launches and is listed');
+  if (process.env.E2E_DATABASE_URL) {
+    await sql(`UPDATE expeditions x SET completes_at=now() ${OWN_EMPIRE} AND x.empire_id=e.id AND x.status='active'`, [username]);
+    await claimGuideStep(3);
+    record('Desktop: the returned Spark opens the guide reward and the third step');
+  }
 
   // Plan item D1: a discovery chain starts on the Explore screen and its first leg flies with the other Spark.
   await openTab('explore');
@@ -241,17 +270,10 @@ try {
   await waitFor(async () => (await fieldText('[data-artifact-card="echo_lens"]')).includes('NOT FOUND'), 'an artifact not found yet');
   record('Desktop: the seven artifacts are listed with three free slots');
   if (process.env.E2E_DATABASE_URL) {
-    const { default: pg } = await import('pg');
-    const db = new pg.Client({ connectionString: process.env.E2E_DATABASE_URL });
-    await db.connect();
-    try {
-      await db.query(
-        `UPDATE empire_discovery_chains c SET leg_completes_at=now()-interval '1 second' FROM empires e JOIN users u ON u.id=e.user_id
-          WHERE c.empire_id=e.id AND u.username=$1 AND c.chain_key='whispering_signal'`, [username]
-      );
-    } finally {
-      await db.end();
-    }
+    await sql(
+      `UPDATE empire_discovery_chains c SET leg_completes_at=now()-interval '1 second' FROM empires e JOIN users u ON u.id=e.user_id
+        WHERE c.empire_id=e.id AND u.username=$1 AND c.chain_key='whispering_signal'`, [username]
+    );
     await evaluate('renderChains()');
     await waitFor(() => evaluate('Boolean(document.querySelector(\'[data-chain-choose="whispering_signal"][data-choice="careful"]\'))'), 'chain step answers');
     await click('[data-chain-choose="whispering_signal"][data-choice="careful"]');
@@ -272,12 +294,6 @@ try {
   await waitFor(async () => (await fieldText('#myPlayerTradeOffers')).includes('100'), 'own trade offer listed');
   record('Desktop: a player trade offer is published and listed');
 
-  await openTab('overview');
-  await click('#guideSkipBtn');
-  await expectToast('Guide skipped', 'guide skip');
-  await waitFor(async () => !(await evaluate('Boolean(document.querySelector("#guideCard"))')), 'guide card removed after skipping');
-  record('Desktop: the guide can be skipped and its card goes away');
-
   if (process.env.E2E_DATABASE_URL) {
     // New empires are protected for 7 days. A second disposable empire is created through the API and both
     // protections are lifted directly in the disposable database so the attack form can be used.
@@ -297,14 +313,7 @@ try {
     const defenderCookie = (registered.headers.getSetCookie?.() || []).find((value) => value.startsWith('orvanta_session='))?.split(';', 1)[0];
     const defenderEmpire = await api('/api/empire', { name: 'E2E Target ' + runId.slice(-6), planetType: 'terran' }, defenderCookie);
     if (defenderEmpire.status !== 201) throw new Error('Defender empire creation failed with ' + defenderEmpire.status);
-    const { default: pg } = await import('pg');
-    const db = new pg.Client({ connectionString: process.env.E2E_DATABASE_URL });
-    await db.connect();
-    try {
-      await db.query("UPDATE empires e SET pvp_protection_until=now()-interval '1 second' FROM users u WHERE u.id=e.user_id AND u.username=ANY($1)", [[username, defenderName]]);
-    } finally {
-      await db.end();
-    }
+    await sql("UPDATE empires e SET pvp_protection_until=now()-interval '1 second' FROM users u WHERE u.id=e.user_id AND u.username=ANY($1)", [[username, defenderName]]);
     await openTab('combat');
     await waitFor(() => evaluate('[...document.querySelectorAll("#combatTarget option")].some((o) => o.value && o.textContent.includes(' + JSON.stringify(defenderName) + '))'), 'defender listed as an eligible target');
     await evaluate('(() => { const select=document.querySelector("#combatTarget"); const option=[...select.options].find((o) => o.textContent.includes(' + JSON.stringify(defenderName) + ')); select.value=option.value; select.dispatchEvent(new Event("change",{bubbles:true})); return true; })()');
@@ -319,17 +328,7 @@ try {
 
   if (process.env.E2E_DATABASE_URL) {
     // Plan item C4: two hours away in the disposable database, then the overview shows the return report card.
-    const { default: pg } = await import('pg');
-    const db = new pg.Client({ connectionString: process.env.E2E_DATABASE_URL });
-    await db.connect();
-    try {
-      await db.query(
-        `UPDATE empire_return_reports r SET seen_at=now()-interval '2 hours',last_visit_at=now()-interval '2 hours',resources='{}'::jsonb
-           FROM empires e JOIN users u ON u.id=e.user_id WHERE r.empire_id=e.id AND u.username=$1`, [username]
-      );
-    } finally {
-      await db.end();
-    }
+    await awayForTwoHours();
     await openTab('overview');
     await evaluate('refresh().then(() => true)');
     await waitFor(async () => (await visible('#returnReport')) && (await fieldText('#returnReport')).includes('While you were away'), 'return report card');
@@ -363,6 +362,71 @@ try {
   if (!thirdNest.includes('Opens at Empire level')) throw new Error('The tier-3 nest is not shown as locked: ' + thirdNest);
   record('Desktop: pirate nests show five tiers and keep the tier-3 nest closed');
 
+  // Plan item F2: the six paths. Y4 offers new players a taster task from the paths they have not tried.
+  await openTab('overview');
+  await refreshUntil(async () => (await fieldText('#taskBoard')).includes('NEW PATH'), 'a NEW PATH taster on the task board');
+  record('Desktop: the task board offers a NEW PATH taster task');
+
+  if (process.env.E2E_DATABASE_URL) {
+    // Science (Y3): a scan spends data, and the worker stores what it found once the scan is due.
+    await openTab('science');
+    await waitFor(() => evaluate('Boolean(document.querySelector("#scienceScanBtn:not([disabled])"))'), 'scan button');
+    await click('#scienceScanBtn');
+    await expectToast('Scan started', 'science scan');
+    await sql(`UPDATE science_scans s SET completes_at=now() ${OWN_EMPIRE} AND s.empire_id=e.id AND s.status='active'`, [username]);
+    await waitFor(async () => { await evaluate('renderScience().then(() => true)'); return (await evaluate('document.querySelectorAll("[data-science-study]").length')) > 0; }, 'a stored anomaly after the scan', 30_000);
+    record('Desktop: a science scan returns an anomaly ready to study');
+
+    // Diplomacy (Y2): a goodwill envoy leaves for Helion and is listed as out.
+    await openTab('diplomacy');
+    await waitFor(() => evaluate('Boolean(document.querySelector(\'[data-diplo-goodwill="helion_exchange"]\'))'), 'goodwill envoy button');
+    await click('[data-diplo-goodwill="helion_exchange"]');
+    await expectToast('Envoy sent', 'goodwill envoy');
+    await waitFor(async () => (await fieldText('#diploEnvoys')).includes('ACTIVE'), 'envoy listed as out');
+    record('Desktop: a goodwill envoy leaves for an NPC and is listed');
+
+    // Trade (Y1): two Wayfarers are placed in the disposable database, then a quoted convoy leaves.
+    const giveShips = (shipKey, quantity) => sql(
+      `INSERT INTO ship_inventory(empire_id,planet_id,ship_key,quantity) SELECT e.id,e.home_planet_id,$2,$3 ${OWN_EMPIRE}
+        ON CONFLICT (empire_id,planet_id,ship_key) DO UPDATE SET quantity=ship_inventory.quantity+EXCLUDED.quantity,updated_at=now()`,
+      [username, shipKey, quantity]
+    );
+    await giveShips('wayfarer', 2);
+    await evaluate('refresh().then(() => true)');
+    await openTab('trade');
+    await waitFor(async () => (await evaluate('document.querySelectorAll("[data-trade-market]").length')) === 4, 'four trade markets');
+    await waitFor(() => evaluate('Number(document.querySelector(\'[data-trade-ship="wayfarer"]\')?.value || 0) === 2'), 'Wayfarers in the convoy form');
+    await fill('#tradeQuantity', '20');
+    await click('#tradeQuoteBtn');
+    await waitFor(async () => (await fieldText('#tradeQuote')).includes('Buy 20'), 'convoy quote');
+    await click('#tradeLaunchBtn');
+    await expectToast('Convoy sent', 'trade convoy');
+    await waitFor(async () => (await fieldText('#tradeConvoys')).includes('ACTIVE'), 'convoy listed as under way');
+    record('Desktop: a quoted trade convoy leaves between two markets and is listed');
+
+    // Colony (B4): a Seed Ark founds a colony on a free slot of the home system.
+    await giveShips('seed_ark', 1);
+    await evaluate('refresh().then(() => true)');
+    await openTab('fleet');
+    await waitFor(() => evaluate('Boolean(document.querySelector("#launchColonyBtn:not([disabled])"))'), 'Seed Ark launch button');
+    const freeSlot = await sql(
+      `SELECT s.slot FROM generate_series(1,8) AS s(slot), planets home ${OWN_EMPIRE} AND home.id=e.home_planet_id
+        AND NOT EXISTS (SELECT 1 FROM planets p WHERE p.system_x=home.system_x AND p.system_y=home.system_y AND p.planet_slot=s.slot)
+        AND NOT EXISTS (SELECT 1 FROM colony_missions m WHERE m.system_x=home.system_x AND m.system_y=home.system_y AND m.planet_slot=s.slot AND m.status='outbound')
+        ORDER BY s.slot LIMIT 1`, [username]
+    );
+    if (!freeSlot.rowCount) throw new Error('The home system has no free slot for the colony test.');
+    await fill('#colonySlot', String(freeSlot.rows[0].slot));
+    await fill('#colonyName', 'E2E Colony');
+    await click('#launchColonyBtn');
+    await expectToast('Seed Ark launched', 'colony launch');
+    await sql(`UPDATE colony_missions m SET arrives_at=now() ${OWN_EMPIRE} AND m.empire_id=e.id AND m.status='outbound'`, [username]);
+    await refreshUntil(async () => (await fieldText('#colonyPanel')).includes('E2E Colony'), 'founded colony listed');
+    record('Desktop: a Seed Ark founds a colony that is listed with its role');
+  } else {
+    steps.push({ name: 'Desktop: science, diplomacy, trade and colony flows', status: 'SKIPPED', reason: 'set E2E_DATABASE_URL to give ships and skip timers in the disposable database' });
+  }
+
   await command('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
   await click('[data-tab="overview"]');
   const mobile = await evaluate('({width:window.innerWidth,documentWidth:document.documentElement.scrollWidth})');
@@ -371,13 +435,29 @@ try {
   await click('[data-tab="buildings"]');
   await waitFor(() => visible('[data-panel="buildings"]'), 'mobile buildings panel');
   record('Mobile: 390px responsive layout and navigation have no horizontal overflow', mobile);
-  for (const tab of ['explore', 'community', 'combat']) {
+  for (const tab of ['explore', 'community', 'combat', 'trade', 'diplomacy', 'science', 'fleet', 'pirates']) {
     await click('[data-tab="' + tab + '"]');
     await waitFor(() => visible('[data-panel="' + tab + '"]'), 'mobile ' + tab + ' panel');
-    const width = await evaluate('document.documentElement.scrollWidth');
-    if (width > 391) throw new Error('Mobile ' + tab + ' panel overflows horizontally: ' + width + 'px');
+    await noOverflow('Mobile ' + tab + ' panel');
   }
-  record('Mobile: exploration, community and combat panels fit 390px');
+  record('Mobile: exploration, community, combat and the six path panels fit 390px');
+
+  // Plan item F2: the guide card and the return report on a phone.
+  await openTab('overview');
+  await waitFor(() => visible('#guideCard'), 'mobile guide card');
+  await noOverflow('Mobile guide card');
+  await click('#guideSkipBtn');
+  await expectToast('Guide skipped', 'guide skip');
+  await waitFor(async () => !(await evaluate('Boolean(document.querySelector("#guideCard"))')), 'guide card removed after skipping');
+  record('Mobile: the guide card fits 390px and can be skipped');
+  if (process.env.E2E_DATABASE_URL) {
+    await awayForTwoHours();
+    await refreshUntil(async () => (await visible('#returnReport')) && (await fieldText('#returnReport')).includes('While you were away'), 'mobile return report card');
+    await noOverflow('Mobile return report');
+    await click('#returnReportSeenBtn');
+    await waitFor(async () => !(await visible('#returnReport')), 'mobile return report closes once read');
+    record('Mobile: the return report fits 390px and closes once read');
+  }
   await captureScreenshot?.();
 
   const reloaded = waitEvent('Page.loadEventFired');
