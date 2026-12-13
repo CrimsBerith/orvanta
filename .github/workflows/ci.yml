@@ -56,6 +56,9 @@ jobs:
       - name: Static checks and unit suite
         run: npm run verify
 
+      - name: Balance gate (simulation targets, plan item F1)
+        run: npm run sim:gate
+
       - name: Apply all PostgreSQL migrations
         run: npm run db:migrate
 

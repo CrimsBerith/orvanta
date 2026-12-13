@@ -85,9 +85,18 @@ npm run sim:economy                 # 14 game days, seed 1
 npm run sim:economy -- --days 7 --seed 3 --json
 ```
 
-Seven bots play: one for each of the six paths (warrior, architect, explorer, trader, diplomat, scientist) and a passive player who logs in twice a day. They play the real formulas from `src/economy.js`, the catalog, the NPC contract catalog and the combat engine, with no database. The report shows each bot's score curve, the longest online wait for its next upgrade, end-of-day stock and the plan's balance targets, including that all six path bots end within 15% of each other on Empire Level. The targets are reported only; they become a CI gate once the Empire Level exists. Runs are deterministic for a given seed, so a balance change shows up as a different report.
+Seven bots play: one for each of the six paths (warrior, architect, explorer, trader, diplomat, scientist) and a passive player who logs in twice a day. They play the real formulas from `src/economy.js`, the catalog, the NPC contract catalog and the combat engine, with no database. The report shows each bot's score curve, the longest online wait for its next upgrade, end-of-day stock and the plan's balance targets, including that all six path bots end within 15% of each other on Empire Level. The targets are a CI gate (see Balance gate below). Runs are deterministic for a given seed, so a balance change shows up as a different report.
 
 A bot that has nothing it can build (every next level is locked or larger than storage) counts as waiting, so a storage wall shows up as a long wait instead of hiding as zero.
+
+## Balance gate
+
+```bash
+npm run sim:gate                    # economy on seeds 1–3 plus the combat matrix
+npm run sim:gate -- --seeds 5
+```
+
+CI runs this after the unit suite and turns red when a balance change breaks a target: a wait over 30 minutes in the first week, path bots more than 15% apart, an Empire unlock a play style never reaches, stock outside storage, too little storage, nanite past hive capacity, a broken role triangle or a ship that beats every other. Two targets are printed as TRACK and do not fail CI yet, because they miss today and need a balance decision first: first-week build and research timers under 30 minutes, and the passive player at 40–60% of active pace. `TRACKED_ONLY` in `src/economy-sim.js` gives the reason for each, and a unit test fails once one of them passes, so it moves back to the gate.
 
 ## Combat matrix
 
