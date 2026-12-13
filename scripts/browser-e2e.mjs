@@ -411,7 +411,8 @@ try {
     await openTab('fleet');
     await waitFor(() => evaluate('Boolean(document.querySelector("#launchColonyBtn:not([disabled])"))'), 'Seed Ark launch button');
     const freeSlot = await sql(
-      `SELECT s.slot FROM generate_series(1,8) AS s(slot), planets home ${OWN_EMPIRE} AND home.id=e.home_planet_id
+      `SELECT s.slot FROM generate_series(1,8) AS s(slot) CROSS JOIN empires e JOIN users u ON u.id=e.user_id JOIN planets home ON home.id=e.home_planet_id
+        WHERE u.username=$1
         AND NOT EXISTS (SELECT 1 FROM planets p WHERE p.system_x=home.system_x AND p.system_y=home.system_y AND p.planet_slot=s.slot)
         AND NOT EXISTS (SELECT 1 FROM colony_missions m WHERE m.system_x=home.system_x AND m.system_y=home.system_y AND m.planet_slot=s.slot AND m.status='outbound')
         ORDER BY s.slot LIMIT 1`, [username]
