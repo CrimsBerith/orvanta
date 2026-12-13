@@ -1,12 +1,12 @@
 // ORVANTA client · Combat fleets, battle reports and the NPC inbox.
 // Classic script: shares globals with the other client scripts, loaded in index.html order (plan item C5).
-function targetTag(t){if(!t.canAttack)return t.reason||'PROTECTED';return t.softPeriod?'SOFT PERIOD':'ELIGIBLE'}
+function targetTag(t){if(t.inPeace)return 'PEACE MODE';if(!t.canAttack)return t.reason||'PROTECTED';return t.softPeriod?'SOFT PERIOD':'ELIGIBLE'}
 async function renderCombat(){
   try{
-    const [targets, fleets, reports, claims, notifications, templates] = await Promise.all([
-      api('/api/combat/targets?limit=60'),api('/api/combat/fleets?limit=30'),api('/api/combat/reports?limit=30'),api('/api/combat/cargo-claims'),api('/api/combat/notifications?limit=30'),api('/api/combat/fleet-templates')
+    const [targets, fleets, reports, claims, notifications, templates, peace] = await Promise.all([
+      api('/api/combat/targets?limit=60'),api('/api/combat/fleets?limit=30'),api('/api/combat/reports?limit=30'),api('/api/combat/cargo-claims'),api('/api/combat/notifications?limit=30'),api('/api/combat/fleet-templates'),api('/api/combat/peace')
     ]);
-    renderFleetTemplates(templates);
+    renderFleetTemplates(templates);renderPeace(peace.peace);
     const list=targets.targets||[];state.combatTargets=list;
     $('combatTarget').innerHTML='<option value="">Choose an eligible target…</option>'+list.filter(t=>t.canAttack).map(t=>`<option value="${esc(t.planetId)}">${esc(t.displayName)} · ${esc(t.empireName)} — ${esc(t.planetName)} (${t.x}:${t.y}:${t.slot}) · distance ${t.distance}</option>`).join('');
     $('combatTargetInfo').textContent=list.length?`${list.filter(t=>t.canAttack).length} eligible of ${list.length} nearby player planets. Protected, allied or out-of-range targets cannot be selected.${list.some(t=>t.endsYourProtection)?' Attacking now ends your own newcomer protection.':''}`:'No nearby player targets are available yet.';
@@ -27,6 +27,9 @@ function renderFleetTemplates(data){state.fleetTemplates=data.templates||[];cons
 function applyFleetTemplate(){const t=(state.fleetTemplates||[]).find(x=>x.id===$('fleetTemplateSelect').value);if(!t)return;for(const [key,id] of Object.entries(ATTACK_SHIP_INPUTS))$(id).value=Number(t.ships?.[key]||0);$('fleetTemplateName').value=t.name}
 async function saveFleetTemplate(){try{const name=$('fleetTemplateName').value.trim();if(!name)throw new Error('Name the template first.');const ships=Object.fromEntries(Object.entries(attackFormShips()).filter(([,n])=>n>0));if(!Object.keys(ships).length)throw new Error('Select at least one ship.');renderFleetTemplates(await api('/api/combat/fleet-templates',{method:'POST',body:JSON.stringify({name,ships})}));toast(`Template "${name}" saved.`)}catch(e){toast(e.message,true)}}
 async function deleteFleetTemplate(){try{const id=$('fleetTemplateSelect').value;if(!id)throw new Error('Choose a template to delete.');renderFleetTemplates(await api(`/api/combat/fleet-templates/${id}`,{method:'DELETE'}));$('fleetTemplateName').value='';toast('Template deleted.')}catch(e){toast(e.message,true)}}
+const PEACE_BLOCKS={STILL_PROTECTED:'Peace mode opens once newcomer protection has ended.',PEACE_COOLDOWN:'You can enter peace mode again 24 hours after leaving it.'};
+function renderPeace(p){state.peace=p||{};const b=$('peaceToggleBtn');if(state.peace.inPeace){$('peaceStatus').textContent=`Your empire is in peace mode since ${new Date(state.peace.peaceSince).toLocaleString()}.`;b.textContent='Leave peace mode';b.disabled=false;return}const why=PEACE_BLOCKS[state.peace.blockedReason];$('peaceStatus').textContent=state.peace.canEnter?'Your empire takes part in PvP.':`${why||'Peace mode is not available now.'}${state.peace.availableAt?' Available from '+new Date(state.peace.availableAt).toLocaleString()+'.':''}`;b.textContent='Enter peace mode';b.disabled=!state.peace.canEnter}
+async function togglePeaceMode(){try{const leaving=Boolean(state.peace?.inPeace);if(!leaving&&!confirm('Enter peace mode? You cannot attack or be attacked, and sector operations and the season ranking close for you. After leaving, you must wait 24 hours to enter again.'))return;const r=await api(`/api/combat/peace/${leaving?'leave':'enter'}`,{method:'POST',body:'{}'});renderPeace(r.peace);toast(leaving?'You left peace mode.':'Peace mode is on.');await renderCombat()}catch(e){toast(e.message,true)}}
 async function launchPvpAttack(){
   try{
     const p=home();const targetPlanetId=$('combatTarget').value;if(!targetPlanetId)throw new Error('Choose an eligible player planet.');

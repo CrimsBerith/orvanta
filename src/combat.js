@@ -16,6 +16,7 @@ import { recordGameEvent } from './game-events.js';
 import { attackFleetSlots } from './empire-level.js';
 import { awardBattleXp } from './empire-progress.js';
 import { defeatLine, defeatSummary, splitDefenderShare } from './battle-aftermath.js';
+import { inPeace } from './peace-mode.js';
 import { dailyIncomingLimit, hasOutgrownProtection, isProtected, plunderRate, protectionPhase } from './protection.js';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -123,7 +124,7 @@ async function endProtection(client, empire, reason) {
 export async function getCombatTargets(userId, limit = 60) {
   const safeLimit = Math.max(5, Math.min(100, Number(limit) || 60));
   const home = await pool.query(
-    `SELECT e.id AS empire_id,e.pvp_protection_until,p.system_x,p.system_y FROM empires e
+    `SELECT e.id AS empire_id,e.pvp_protection_until,e.peace_since,p.system_x,p.system_y FROM empires e
        JOIN planets p ON p.id=e.home_planet_id
       WHERE e.user_id=$1 AND e.owner_type='player'`, [userId]
   );
@@ -131,7 +132,7 @@ export async function getCombatTargets(userId, limit = 60) {
   const center = home.rows[0];
   const result = await pool.query(
     `SELECT p.id AS planet_id,p.name AS planet_name,p.planet_type,p.system_x,p.system_y,p.planet_slot,
-            e.id AS empire_id,e.name AS empire_name,e.created_at,e.pvp_protection_until,e.prestige_points,
+            e.id AS empire_id,e.name AS empire_name,e.created_at,e.pvp_protection_until,e.prestige_points,e.peace_since,
             u.username,COALESCE(pp.display_name,u.username) AS display_name,
             GREATEST(1,e.prestige_points
               + COALESCE((SELECT sum(b.level)*100 FROM buildings b JOIN planets p2 ON p2.id=b.planet_id WHERE p2.empire_id=e.id),0)
@@ -211,7 +212,9 @@ export async function getCombatTargets(userId, limit = 60) {
       attackerScore: score,
       defenderScore: Number(row.power_score),
       defenderProtectionUntil: row.pvp_protection_until,
-      sameAlliance: row.is_allied
+      sameAlliance: row.is_allied,
+      attackerInPeace: inPeace(center.peace_since),
+      defenderInPeace: inPeace(row.peace_since)
     });
     const phase = protectionPhase({ protectionUntil: row.pvp_protection_until, powerScore: row.power_score });
     return {
@@ -220,6 +223,7 @@ export async function getCombatTargets(userId, limit = 60) {
       displayName: row.display_name, x: Number(row.system_x), y: Number(row.system_y), slot: Number(row.planet_slot),
       distance, powerScore: Number(row.power_score), isAllied: Boolean(row.is_allied),
       protectionUntil: row.pvp_protection_until, protected: phase.phase === 'protected', softPeriod: phase.phase === 'soft',
+      inPeace: inPeace(row.peace_since),
       // Attacking while protected is allowed, but it ends the attacker's own protection (plan item E3).
       canAttack: eligibility.allowed && distance <= 40,
       endsYourProtection: Boolean(attackerProtected),
@@ -262,7 +266,7 @@ export async function launchAttack(userId, input, idempotencyHeader) {
 
     const targetResult = await client.query(
       `SELECT p.*,e.id AS target_empire_id,e.name AS target_empire_name,e.user_id AS target_user_id,
-              e.owner_type,e.pvp_protection_until,e.prestige_points
+              e.owner_type,e.pvp_protection_until,e.prestige_points,e.peace_since
          FROM planets p JOIN empires e ON e.id=p.empire_id
          JOIN users u ON u.id=e.user_id AND u.status='active'
         WHERE p.id=$1 AND e.public_visibility=TRUE
@@ -278,6 +282,8 @@ export async function launchAttack(userId, input, idempotencyHeader) {
     const distance = Math.max(1, dx + dy);
     const travel = calculateFleetTravel(distance, manifest);
 
+    if (inPeace(attackerEmpire.peace_since)) throw new HttpError(409, 'ATTACKER_IN_PEACE', 'Your empire is in peace mode. Leave peace mode to attack.');
+    if (inPeace(target.peace_since)) throw new HttpError(409, 'TARGET_IN_PEACE', 'This empire is in peace mode and cannot be attacked.');
     const attackerScore = await empirePowerScore(client, attackerEmpire.id);
     const defenderScore = await empirePowerScore(client, target.target_empire_id);
     if (isProtected({ protectionUntil: attackerEmpire.pvp_protection_until, powerScore: attackerScore })) {
@@ -437,7 +443,7 @@ async function resolveOutboundMission(client, mission) {
     );
   }
   const targetResult = mission.target_planet_id ? await client.query(
-    `SELECT p.*,e.id AS defender_empire_id,e.user_id AS defender_user_id,e.owner_type,e.pvp_protection_until,
+    `SELECT p.*,e.id AS defender_empire_id,e.user_id AS defender_user_id,e.owner_type,e.pvp_protection_until,e.peace_since,
             e.public_visibility,e.name AS defender_empire_name,u.status AS defender_user_status,
             COALESCE((SELECT pp.is_public FROM player_profiles pp WHERE pp.user_id=e.user_id),TRUE) AS defender_profile_public
        FROM planets p JOIN empires e ON e.id=p.empire_id
@@ -466,7 +472,8 @@ async function resolveOutboundMission(client, mission) {
     attackerScore: await empirePowerScore(client, mission.owner_empire_id),
     defenderScore,
     defenderProtectionUntil: target.pvp_protection_until,
-    sameAlliance: allied
+    sameAlliance: allied,
+    defenderInPeace: inPeace(target.peace_since)
   });
   // The defender's empire row is locked above, so an outgrown protection is written back here.
   if (protection.allowed && hasOutgrownProtection({ protectionUntil: target.pvp_protection_until, powerScore: defenderScore })) {
@@ -476,7 +483,7 @@ async function resolveOutboundMission(client, mission) {
     await returnMission(client, mission, normalizeManifest(mission.ship_manifest), {}, { refundCombatBoost: true });
     await client.query(
       `INSERT INTO player_notifications(user_id,notification_type,title,body,metadata)
-       VALUES($1,'attack_aborted','Fleet recalled before combat','The target became protected or allied before arrival. Your fleet is returning.',$2::jsonb)`,
+       VALUES($1,'attack_aborted','Fleet recalled before combat','The target became protected, allied or peaceful before arrival. Your fleet is returning.',$2::jsonb)`,
       [mission.owner_user_id, JSON.stringify({ missionId: mission.id, reason: protection.reason })]
     );
     return;

@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { pool, withTransaction } from './db.js';
 import { HttpError } from './errors.js';
+import { inPeace } from './peace-mode.js';
 import { applyMegaSpeedup, hasSectorMegaBonus } from './mega-bonuses.js';
 import { settlePlanetEconomy } from './game.js';
 import { COMBAT_SHIPS, calculateFleetTravel, validateFleetManifest } from './combat-engine.js';
@@ -36,9 +37,11 @@ function normalizeResources(input) {
   return result;
 }
 
-async function getUserEmpire(client, userId) {
-  const result = await client.query("SELECT id FROM empires WHERE user_id=$1 AND owner_type='player' FOR NO KEY UPDATE", [userId]);
+async function getUserEmpire(client, userId, { refusePeace = false } = {}) {
+  const result = await client.query("SELECT id,peace_since FROM empires WHERE user_id=$1 AND owner_type='player' FOR NO KEY UPDATE", [userId]);
   if (!result.rowCount) throw new HttpError(409, 'EMPIRE_REQUIRED', 'Create your empire first.');
+  // Peace mode keeps an empire out of the sector war (plan item E6).
+  if (refusePeace && inPeace(result.rows[0].peace_since)) throw new HttpError(409, 'PEACE_MODE', 'Sector operations are closed in peace mode. Leave peace mode to join them.');
   return result.rows[0].id;
 }
 
@@ -50,7 +53,9 @@ async function getActiveSeason(client) {
 async function addSeasonScores(client, { userId, allianceId, personalPoints, alliancePoints }) {
   const season = await getActiveSeason(client);
   if (!season) return;
-  if (personalPoints > 0) {
+  // An empire in peace mode earns no personal season war points (plan item E6).
+  const peaceful = await client.query("SELECT 1 FROM empires WHERE user_id=$1 AND owner_type='player' AND peace_since IS NOT NULL", [userId]);
+  if (personalPoints > 0 && !peaceful.rowCount) {
     await client.query(
       `INSERT INTO season_player_scores(season_id,user_id,score) VALUES($1,$2,$3)
        ON CONFLICT(season_id,user_id) DO UPDATE SET score=season_player_scores.score+EXCLUDED.score,updated_at=now()`,
@@ -183,7 +188,7 @@ export async function startSectorOperation(userId, input, idempotencyHeader) {
   const requestHash = hashRequest(originPlanetId, sectorKey, operationType, manifest);
 
   return withTransaction(async (client) => {
-    const empireId = await getUserEmpire(client, userId);
+    const empireId = await getUserEmpire(client, userId, { refusePeace: true });
     const replay = await client.query('SELECT * FROM sector_operations WHERE owner_user_id=$1 AND idempotency_key=$2', [userId, key]);
     if (replay.rowCount) {
       if (replay.rows[0].request_hash !== requestHash) throw new HttpError(409, 'IDEMPOTENCY_CONFLICT', 'This key was already used for a different sector operation.');
@@ -492,7 +497,7 @@ export async function getSeasonLeaderboard(userId, category = 'players', limit =
               row_number() OVER (ORDER BY s.score DESC,s.updated_at ASC) AS rank
          FROM season_player_scores s JOIN users u ON u.id=s.user_id
          LEFT JOIN player_profiles pp ON pp.user_id=u.id LEFT JOIN empires e ON e.user_id=u.id AND e.owner_type='player'
-        WHERE s.season_id=$1 AND u.status='active' ORDER BY s.score DESC,s.updated_at ASC LIMIT $2`, [season.id,safeLimit]
+        WHERE s.season_id=$1 AND u.status='active' AND e.peace_since IS NULL ORDER BY s.score DESC,s.updated_at ASC LIMIT $2`, [season.id,safeLimit]
     );
     return { season, category, entries: result.rows.map((row)=>({...row,isMe:row.user_id===userId})) };
   }

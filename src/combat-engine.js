@@ -258,10 +258,13 @@ export function calculateBattleCargo({ defenderResources, attackerSurvivors, att
   return { cargo, plunder, wreckage, salvaged, cargoCapacityUsed: Object.values(cargo).reduce((sum, value) => sum + value, 0) };
 }
 
-export function calculatePvpEligibility({ attackerScore, defenderScore, defenderProtectionUntil, now = new Date(), sameAlliance = false }) {
+export function calculatePvpEligibility({ attackerScore, defenderScore, defenderProtectionUntil, now = new Date(), sameAlliance = false, attackerInPeace = false, defenderInPeace = false }) {
   const attacker = Math.max(1, Number(attackerScore) || 1);
   const defender = Math.max(1, Number(defenderScore) || 1);
   if (sameAlliance) return { allowed: false, reason: 'ALLIED_TARGET' };
+  // Peace mode (plan item E6): an empire in peace neither attacks nor is attacked.
+  if (attackerInPeace) return { allowed: false, reason: 'ATTACKER_IN_PEACE' };
+  if (defenderInPeace) return { allowed: false, reason: 'TARGET_IN_PEACE' };
   // Protection ends at 7 days or once the defender outgrows it (plan item E3).
   if (isProtected({ protectionUntil: defenderProtectionUntil, powerScore: defender, now })) return { allowed: false, reason: 'NEW_PLAYER_PROTECTION' };
   if (attacker > defender * 3) return { allowed: false, reason: 'TARGET_TOO_WEAK' };

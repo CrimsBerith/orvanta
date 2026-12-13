@@ -49,6 +49,7 @@ import { listNearbyWreckage, listMySalvageMissions, startSalvageMission, listSal
 import { deployAllianceDefense, listEligibleAllianceDefensePlanets, listAllianceDefenseDeployments, recallAllianceDefense } from './alliance-defense.js';
 import { recordSessionStart } from './metrics.js';
 import { deleteFleetTemplate, listFleetTemplates, saveFleetTemplate } from './fleet-templates.js';
+import { enterPeace, getPeaceStatus, leavePeace } from './peace.js';
 import { listSectors, getSectorDetail, listSectorOperations, startSectorOperation, listMegaProjects, createMegaProject, contributeToMegaProject, getCurrentSeason, getSeasonLeaderboard } from './sectors.js';
 
 const root = resolve(fileURLToPath(new URL('..', import.meta.url)));
@@ -214,6 +215,15 @@ async function handleApi(req, res, url) {
     const body = await readJson(req);
     const result = await launchAttack(user.id, body, req.headers['idempotency-key']);
     return sendJson(res, result.replayed ? 200 : 201, result);
+  }
+  // Peace mode (plan item E6).
+  if (method === 'GET' && path === '/api/combat/peace') {
+    return sendJson(res, 200, { peace: await getPeaceStatus(user.id) });
+  }
+  if (method === 'POST' && (path === '/api/combat/peace/enter' || path === '/api/combat/peace/leave')) {
+    await rateLimit(req, 'combat-peace', 10, 60_000);
+    await readJson(req);
+    return sendJson(res, 200, { peace: path.endsWith('/enter') ? await enterPeace(user.id) : await leavePeace(user.id) });
   }
   // Fleet templates and the commander rank (plan item E5).
   if (method === 'GET' && path === '/api/combat/fleet-templates') {
