@@ -270,6 +270,29 @@ try {
     steps.push({ name: 'Desktop: attack flow', status: 'SKIPPED', reason: 'set E2E_DATABASE_URL to lift new-empire protection in the disposable database' });
   }
 
+  if (process.env.E2E_DATABASE_URL) {
+    // Plan item C4: two hours away in the disposable database, then the overview shows the return report card.
+    const { default: pg } = await import('pg');
+    const db = new pg.Client({ connectionString: process.env.E2E_DATABASE_URL });
+    await db.connect();
+    try {
+      await db.query(
+        `UPDATE empire_return_reports r SET seen_at=now()-interval '2 hours',last_visit_at=now()-interval '2 hours',resources='{}'::jsonb
+           FROM empires e JOIN users u ON u.id=e.user_id WHERE r.empire_id=e.id AND u.username=$1`, [username]
+      );
+    } finally {
+      await db.end();
+    }
+    await openTab('overview');
+    await evaluate('refresh().then(() => true)');
+    await waitFor(async () => (await visible('#returnReport')) && (await fieldText('#returnReport')).includes('While you were away'), 'return report card');
+    await click('#returnReportSeenBtn');
+    await waitFor(async () => !(await visible('#returnReport')), 'return report card closes once read');
+    record('Desktop: the return report shows what happened while away and closes once read');
+  } else {
+    steps.push({ name: 'Desktop: return report', status: 'SKIPPED', reason: 'set E2E_DATABASE_URL to move the last visit back in the disposable database' });
+  }
+
   for (const tab of ['buildings', 'research', 'fleet', 'sectors', 'community']) {
     await click('[data-tab="' + tab + '"]');
     const panelSelector = JSON.stringify('[data-panel="' + tab + '"]');
