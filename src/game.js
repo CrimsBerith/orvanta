@@ -6,6 +6,7 @@ import { accrueResourcesWithBonusWindows, applyResourceGrant, buildingCost, buil
 import { HttpError } from './errors.js';
 import { welcomeTransmission } from './npc-policy.js';
 import { withoutSecretFields } from './public-rows.js';
+import { uuidField } from './validation.js';
 
 const MAX_PLANETS_PER_SYSTEM = 8;
 const FALLBACK_SPAWN_ATTEMPTS = 20;
@@ -24,14 +25,12 @@ function assertRequirementLevels(requirements, buildingLevels, techLevels = {}) 
  * past now), for example a construction job's completion time.
  */
 export async function settlePlanetEconomy(client, planet, { until } = {}) {
-  const [buildingRows, techRows, bonusRows] = await Promise.all([
-    client.query('SELECT building_key, level FROM buildings WHERE planet_id = $1', [planet.id]),
-    client.query('SELECT technology_key, level FROM technologies WHERE empire_id = $1', [planet.empire_id]),
-    client.query(`SELECT (metadata->>'percent')::numeric AS percent, starts_at, expires_at FROM entitlements
-                   WHERE user_id = (SELECT user_id FROM empires WHERE id = $1)
-                     AND entitlement_key IN ('industrial_overdrive','frontier_membership')
-                     AND starts_at < now() AND (expires_at IS NULL OR expires_at > $2)`, [planet.empire_id, planet.last_economy_at])
-  ]);
+  const buildingRows = await client.query('SELECT building_key, level FROM buildings WHERE planet_id = $1', [planet.id]);
+  const techRows = await client.query('SELECT technology_key, level FROM technologies WHERE empire_id = $1', [planet.empire_id]);
+  const bonusRows = await client.query(`SELECT (metadata->>'percent')::numeric AS percent, starts_at, expires_at FROM entitlements
+    WHERE user_id = (SELECT user_id FROM empires WHERE id = $1)
+    AND entitlement_key IN ('industrial_overdrive','frontier_membership')
+    AND starts_at < now() AND (expires_at IS NULL OR expires_at > $2)`, [planet.empire_id, planet.last_economy_at]);
   const techLevels = Object.fromEntries(techRows.rows.map((row) => [row.technology_key, Number(row.level)]));
   // Calculate base production once; bonus time windows are applied only to the intervals they cover.
   const baseProduction = calcProductionRates({ buildings: buildingRows.rows, planetType: planet.planet_type, techLevels, activeBonuses: [] });
@@ -169,11 +168,9 @@ export async function getEmpireSnapshot(userId) {
     const planets = [];
     for (const planet of planetResult.rows) {
       const settled = await settlePlanetEconomy(client, planet);
-      const [buildings, buildingJob, ships] = await Promise.all([
-        client.query('SELECT building_key,level FROM buildings WHERE planet_id=$1 ORDER BY building_key', [planet.id]),
-        client.query("SELECT id,building_key,target_level,started_at,completes_at,status FROM building_jobs WHERE planet_id=$1 AND status='active'", [planet.id]),
-        client.query('SELECT ship_key,quantity FROM ship_inventory WHERE planet_id=$1 ORDER BY ship_key', [planet.id])
-      ]);
+      const buildings = await client.query('SELECT building_key,level FROM buildings WHERE planet_id=$1 ORDER BY building_key', [planet.id]);
+      const buildingJob = await client.query("SELECT id,building_key,target_level,started_at,completes_at,status FROM building_jobs WHERE planet_id=$1 AND status='active'", [planet.id]);
+      const ships = await client.query('SELECT ship_key,quantity FROM ship_inventory WHERE planet_id=$1 ORDER BY ship_key', [planet.id]);
       planets.push({
         ...settled.planet,
         buildings: buildings.rows,
@@ -182,17 +179,16 @@ export async function getEmpireSnapshot(userId) {
         production: settled.production
       });
     }
-    const [technologies, researchJob, expeditions, wallet] = await Promise.all([
-      client.query('SELECT technology_key,level FROM technologies WHERE empire_id=$1 ORDER BY technology_key', [empire.id]),
-      client.query("SELECT id,technology_key,target_level,started_at,completes_at,status FROM research_jobs WHERE empire_id=$1 AND status='active'", [empire.id]),
-      client.query('SELECT id,mission_type,destination_code,started_at,completes_at,status,outcome FROM expeditions WHERE empire_id=$1 ORDER BY started_at DESC LIMIT 20', [empire.id]),
-      client.query('SELECT balance,mode FROM wallets WHERE user_id=$1', [userId])
-    ]);
+    const technologies = await client.query('SELECT technology_key,level FROM technologies WHERE empire_id=$1 ORDER BY technology_key', [empire.id]);
+    const researchJob = await client.query("SELECT id,technology_key,target_level,started_at,completes_at,status FROM research_jobs WHERE empire_id=$1 AND status='active'", [empire.id]);
+    const expeditions = await client.query('SELECT id,mission_type,destination_code,started_at,completes_at,status,outcome FROM expeditions WHERE empire_id=$1 ORDER BY started_at DESC LIMIT 20', [empire.id]);
+    const wallet = await client.query('SELECT balance,mode FROM wallets WHERE user_id=$1', [userId]);
     return { empire, planets, technologies: technologies.rows, activeResearchJob: researchJob.rows[0] || null, expeditions: expeditions.rows, wallet: wallet.rows[0] || { balance: 0, mode: 'LIVE' } };
   });
 }
 
-export async function startBuilding(userId, planetId, buildingKey) {
+export async function startBuilding(userId, planetIdInput, buildingKey) {
+  const planetId = uuidField(planetIdInput, 'planetId');
   const definition = BUILDINGS[buildingKey];
   if (!definition) throw new HttpError(404, 'BUILDING_NOT_FOUND', 'Unknown building.');
   return withTransaction(async (client) => {
@@ -204,10 +200,8 @@ export async function startBuilding(userId, planetId, buildingKey) {
     const planet = (await settlePlanetEconomy(client, planetResult.rows[0])).planet;
     const active = await client.query("SELECT id FROM building_jobs WHERE planet_id=$1 AND status='active'", [planetId]);
     if (active.rowCount) throw new HttpError(409, 'BUILD_QUEUE_BUSY', 'This planet already has an active construction job.');
-    const [buildingRows, techRows] = await Promise.all([
-      client.query('SELECT building_key,level FROM buildings WHERE planet_id=$1', [planetId]),
-      client.query('SELECT technology_key,level FROM technologies WHERE empire_id=$1', [planet.empire_id])
-    ]);
+    const buildingRows = await client.query('SELECT building_key,level FROM buildings WHERE planet_id=$1', [planetId]);
+    const techRows = await client.query('SELECT technology_key,level FROM technologies WHERE empire_id=$1', [planet.empire_id]);
     const levels = Object.fromEntries(buildingRows.rows.map((r) => [r.building_key, Number(r.level)]));
     const techs = Object.fromEntries(techRows.rows.map((r) => [r.technology_key, Number(r.level)]));
     assertRequirementLevels(definition.requirements, levels, techs);
@@ -230,7 +224,8 @@ export async function startBuilding(userId, planetId, buildingKey) {
   });
 }
 
-export async function startResearch(userId, planetId, technologyKey) {
+export async function startResearch(userId, planetIdInput, technologyKey) {
+  const planetId = uuidField(planetIdInput, 'planetId');
   const definition = TECHNOLOGIES[technologyKey];
   if (!definition) throw new HttpError(404, 'TECH_NOT_FOUND', 'Unknown technology.');
   return withTransaction(async (client) => {
@@ -240,15 +235,13 @@ export async function startResearch(userId, planetId, technologyKey) {
     );
     if (!empireResult.rowCount) throw new HttpError(404, 'PLANET_NOT_FOUND', 'Planet not found.');
     const empire = empireResult.rows[0];
-    await client.query('SELECT id FROM empires WHERE id=$1 FOR UPDATE', [empire.id]);
+    await client.query('SELECT id FROM empires WHERE id=$1 FOR NO KEY UPDATE', [empire.id]);
     const active = await client.query("SELECT id FROM research_jobs WHERE empire_id=$1 AND status='active'", [empire.id]);
     if (active.rowCount) throw new HttpError(409, 'RESEARCH_QUEUE_BUSY', 'The research queue is busy.');
     const planetResult = await client.query('SELECT * FROM planets WHERE id=$1 FOR UPDATE', [planetId]);
     const planet = (await settlePlanetEconomy(client, planetResult.rows[0])).planet;
-    const [buildingRows, techRows] = await Promise.all([
-      client.query('SELECT building_key,level FROM buildings WHERE planet_id=$1', [planetId]),
-      client.query('SELECT technology_key,level FROM technologies WHERE empire_id=$1', [empire.id])
-    ]);
+    const buildingRows = await client.query('SELECT building_key,level FROM buildings WHERE planet_id=$1', [planetId]);
+    const techRows = await client.query('SELECT technology_key,level FROM technologies WHERE empire_id=$1', [empire.id]);
     const levels = Object.fromEntries(buildingRows.rows.map((r) => [r.building_key, Number(r.level)]));
     const techs = Object.fromEntries(techRows.rows.map((r) => [r.technology_key, Number(r.level)]));
     assertRequirementLevels(definition.requirements, levels, techs);
@@ -279,7 +272,8 @@ export async function startResearch(userId, planetId, technologyKey) {
   });
 }
 
-export async function startShipJob(userId, planetId, shipKey, quantity) {
+export async function startShipJob(userId, planetIdInput, shipKey, quantity) {
+  const planetId = uuidField(planetIdInput, 'planetId');
   const definition = SHIPS[shipKey];
   if (!definition) throw new HttpError(404, 'SHIP_NOT_FOUND', 'Unknown ship type.');
   if (!Number.isInteger(quantity) || quantity < 1 || quantity > 100) throw new HttpError(400, 'INVALID_QUANTITY', 'Quantity must be 1–100.');
@@ -294,10 +288,8 @@ export async function startShipJob(userId, planetId, shipKey, quantity) {
     if (!shipyard.rowCount || Number(shipyard.rows[0].level) < 1) throw new HttpError(409, 'SHIPYARD_REQUIRED', 'Build a Shipyard first.');
     const costs = Object.fromEntries(Object.entries(definition.costs).map(([key, value]) => [key, value * quantity]));
     if (!canAfford(planet, costs)) throw new HttpError(409, 'INSUFFICIENT_RESOURCES', 'Not enough resources.', { costs });
-    const [jobCount, empire] = await Promise.all([
-      client.query("SELECT count(*)::int AS count FROM ship_jobs WHERE planet_id=$1 AND status='active'", [planetId]),
-      client.query('SELECT id FROM empires WHERE user_id=$1', [userId])
-    ]);
+    const jobCount = await client.query("SELECT count(*)::int AS count FROM ship_jobs WHERE planet_id=$1 AND status='active'", [planetId]);
+    const empire = await client.query('SELECT id FROM empires WHERE user_id=$1', [userId]);
     if (jobCount.rows[0].count >= Math.max(1, Number(shipyard.rows[0].level))) throw new HttpError(409, 'SHIP_QUEUE_FULL', 'Shipyard production lanes are full.');
     let durationSeconds = definition.buildSeconds * quantity;
     const orbitalShipyard = await client.query(
@@ -321,7 +313,8 @@ export async function startShipJob(userId, planetId, shipKey, quantity) {
   });
 }
 
-export async function startExpedition(userId, planetId, missionType, destinationCode, shipKey = 'scout', shipCount = 1) {
+export async function startExpedition(userId, planetIdInput, missionType, destinationCode, shipKey = 'scout', shipCount = 1) {
+  const planetId = uuidField(planetIdInput, 'planetId');
   const mission = EXPEDITION_TYPES[missionType];
   if (!mission) throw new HttpError(400, 'INVALID_MISSION', 'Unknown expedition mission.');
   if (!['scout', 'explorer'].includes(shipKey)) throw new HttpError(400, 'INVALID_EXPEDITION_SHIP', 'This ship cannot perform exploration missions.');
