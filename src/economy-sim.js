@@ -3,7 +3,8 @@
 import { BUILDINGS, EXPEDITION_TYPES, SHIPS, STARTING_BUILDINGS, STARTING_PLANET, STARTING_SHIPS, TECHNOLOGIES } from './catalog.js';
 import {
   RESOURCE_CAPACITY_KEYS, RESOURCE_KEYS, accrueResources, applyResourceGrant, buildingCost, buildingDuration, buildingTimeReduction,
-  calcProductionRates, canAfford, chooseWeightedOutcome, expeditionDuration, expeditionFuel, missingRequirement, researchCost, researchDuration
+  calcProductionRates, canAfford, chooseWeightedOutcome, expeditionDuration, expeditionFuel, integrateNaniteStock, missingRequirement, researchCost,
+  researchDuration
 } from './economy.js';
 import { NPC_CONTRACTS, evaluateNpcContract } from './npc-contract-catalog.js';
 import { calculateFleetTravel } from './combat-engine.js';
@@ -64,9 +65,12 @@ function createState(profile, seed) {
   };
 }
 
-function production(state) {
-  const buildings = Object.entries(state.levels).map(([building_key, level]) => ({ building_key, level }));
-  return calcProductionRates({ buildings, planetType: state.planet.planet_type, techLevels: state.techs });
+/** The simulated home world sits in a middle orbit of a G star, the most common case. */
+export const SIM_LOCATION = Object.freeze({ planetSlot: 4, starClass: 'G' });
+
+function production(state, levels = state.levels) {
+  const buildings = Object.entries(levels).map(([building_key, level]) => ({ building_key, level }));
+  return calcProductionRates({ buildings, planetType: state.planet.planet_type, techLevels: state.techs, ...SIM_LOCATION });
 }
 
 function settle(state) {
@@ -135,10 +139,7 @@ function growthBuilding(state, extra = []) {
   if (!options.length) return null;
   const cheapest = options.sort((a, b) => resourceValue(nextBuildingCost(state, a)) - resourceValue(nextBuildingCost(state, b)))[0];
   const now = production(state);
-  const after = calcProductionRates({
-    buildings: Object.entries({ ...state.levels, [cheapest]: (state.levels[cheapest] || 0) + 1 }).map(([building_key, level]) => ({ building_key, level })),
-    planetType: state.planet.planet_type, techLevels: state.techs
-  });
+  const after = production(state, { ...state.levels, [cheapest]: (state.levels[cheapest] || 0) + 1 });
   if (after.energyDemand > now.energyProduction && canBuildNext(state, 'energy_core')) return 'energy_core';
   return cheapest;
 }
@@ -382,7 +383,7 @@ export function simulateProfile(profileKey, { days = 14, seed = 1 } = {}) {
       if (t < days * DAY_SECONDS) openDay(state, t / DAY_SECONDS);
     }
   }
-  return { profile: profileKey, label: profile.label, schedule: profile.schedule, days: state.days, totals: state.totals, invariantErrors: invariantErrors.slice(0, 20) };
+  return { profile: profileKey, label: profile.label, schedule: profile.schedule, planetType: state.planet.planet_type, days: state.days, totals: state.totals, invariantErrors: invariantErrors.slice(0, 20) };
 }
 
 /** Runs every profile and checks the plan's targets on the result. */
@@ -401,7 +402,30 @@ export function runEconomySimulation({ days = 14, seed = 1 } = {}) {
     { key: 'passive_share', label: 'Passive player at 40–60% of active pace', value: passiveShare, pass: passiveShare >= TARGETS.passiveShare[0] && passiveShare <= TARGETS.passiveShare[1] },
     { key: 'invariants', label: 'Stock never negative or over storage', value: results.reduce((sum, r) => sum + r.invariantErrors.length, 0), pass: results.every((r) => r.invariantErrors.length === 0) }
   ];
+  checks.push({ key: 'nanite_growth_cap', label: `Nanite growth never past hive capacity over ${days} days`, value: naniteGrowthOvershoot(results, days), pass: naniteGrowthOvershoot(results, days) === 0 });
   return { days, seed, results, checks };
+}
+
+/**
+ * Runs each bot's final hive through `days` of pure growth (no base output, unlimited storage), once from
+ * almost empty and once from full, and returns the largest amount by which stock ever passed hive capacity.
+ */
+export function naniteGrowthOvershoot(results, days) {
+  let worst = 0;
+  for (const result of results) {
+    const last = result.days[result.days.length - 1];
+    const buildings = Object.entries(last.levels).map(([building_key, level]) => ({ building_key, level }));
+    const growth = calcProductionRates({ buildings, planetType: result.planetType, ...SIM_LOCATION }).naniteGrowth;
+    if (!growth) continue;
+    for (const start of [1, growth.hiveCapacity]) {
+      let stock = start;
+      for (let hour = 0; hour < days * 24; hour += 1) {
+        stock = integrateNaniteStock(stock, 0, growth, 1);
+        worst = Math.max(worst, stock - growth.hiveCapacity);
+      }
+    }
+  }
+  return worst;
 }
 
 const formatDuration = (seconds) => !Number.isFinite(seconds) ? 'never' : seconds >= 3600 ? `${(seconds / 3600).toFixed(1)} h` : `${Math.round(seconds / 60)} min`;
@@ -427,7 +451,7 @@ export function formatSimulationReport(report) {
   }
   lines.push('', 'Plan targets (reported only; not a CI gate yet)');
   for (const check of report.checks) {
-    const value = check.key === 'first_week_wait' ? formatDuration(check.value) : check.key === 'invariants' ? `${check.value} errors` : `${(check.value * 100).toFixed(1)}%`;
+    const value = check.key === 'first_week_wait' ? formatDuration(check.value) : check.key === 'invariants' ? `${check.value} errors` : check.key === 'nanite_growth_cap' ? `${formatNumber(check.value)} over` : `${(check.value * 100).toFixed(1)}%`;
     lines.push(`- ${check.pass ? 'PASS' : 'MISS'} ${check.label}: ${value}`);
   }
   return lines.join('\n');

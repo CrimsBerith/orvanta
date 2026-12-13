@@ -16,7 +16,7 @@ import {
   isLoginLocked, recordFailedLogin, setSessionCookie, verifyPassword
 } from './security.js';
 import { resolveClientIp } from './client-ip.js';
-import { createEmpire, getEmpireSnapshot, startBuilding, startResearch, startShipJob, startExpedition, listExpeditionRewardClaims, claimExpeditionReward, listStoreCatalog, getWallet } from './game.js';
+import { createEmpire, getEmpireSnapshot, setEnergyPriority, startBuilding, startResearch, startShipJob, startExpedition, listExpeditionRewardClaims, claimExpeditionReward, listStoreCatalog, getWallet } from './game.js';
 import { purchaseStoreProduct, simulateTopup, createCheckoutOrder } from './store.js';
 import { startWorker } from './worker.js';
 import { getNearbyGalaxy, getNpcDirectory, getGalaxyFeed, getNpcMarketOffers, getPlayerDirectory, getNpcInbox, markNpcInboxMessageRead } from './galaxy.js';
@@ -593,6 +593,12 @@ async function handleApi(req, res, url) {
     await rateLimit(req, 'building-start', 30, 60_000);
     const body = await readJson(req);
     return sendJson(res, 201, await startBuilding(user.id, buildMatch[1], stringField(body.buildingKey, 'buildingKey', { max: 60 })));
+  }
+  const energyPriorityMatch = path.match(/^\/api\/planets\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/energy-priority$/i);
+  if (method === 'POST' && energyPriorityMatch) {
+    await rateLimit(req, 'energy-priority', 30, 60_000);
+    const body = await readJson(req);
+    return sendJson(res, 200, await setEnergyPriority(user.id, energyPriorityMatch[1], body.order));
   }
   const shipMatch = path.match(/^\/api\/planets\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/ship-jobs$/i);
   if (method === 'POST' && shipMatch) {

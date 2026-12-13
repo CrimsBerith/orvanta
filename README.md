@@ -105,6 +105,15 @@ npm run metrics -- --days 30 --json
 
 The server writes the events these metrics need to `game_events`: every sign-in (with whether the player had nothing to do: no construction, research or fleet running and no unlocked building affordable), every attack a player receives (with when their protection ended) and guide steps. The report shows next-day and day-7 return, sign-ins with nothing to do, attacks per player-day in the first week after protection, the share of power held by the top 10% and guide completion, each against the plan's target. A metric with no data shows a dash. Recording a sign-in never blocks the sign-in itself.
 
+## Resource mechanics
+
+- **Energy grid:** the Energy Core is the only source. Deep Bore, Nanite Hive, Star Siphon and Memory Core draw 4, 5, 3 and 2 energy per level. Each planet keeps a priority order (`POST /api/planets/:id/energy-priority` with `{"order": [...]}`, default deep_bore, nanite_hive, star_siphon, memory_core). When power is short, buildings stop from the bottom of the order until the rest fit; every powered building runs at full output. Energy is not stored.
+- **Nanite:** the hive gives base output, and stock grows 4% per hour on top of it, slowing to nothing at hive capacity (80 hours of the hive's base output). Growth never carries stock past hive capacity and stock never passes storage; base output keeps running at zero stock.
+- **Plasma:** yield scales with orbit (about 1.5x in slot 1 down to 0.6x in slot 8) and star class (O 1.4, B 1.3, A 1.2, F 1.1, G 1.0, K 0.85, M 0.7). Slots 6 to 8 get 5% more metal per slot past 5.
+- **Data:** the Memory Core gives only 2 per level per hour; battles, exploration and missions are the main source.
+
+`npm run sim:economy` also checks that nanite growth stays within hive capacity over the simulated days.
+
 ## World invariants
 
 `src/invariants.js` lists the facts every worker cycle must leave true: no negative or over-capacity stock, no negative ship counts, a returning fleet never larger than what it sent, battle losses plus survivors equal to the ships sent, wallets equal to their ledger and never negative, closed reward claims fully paid out (so nothing is paid twice) and no negative wreckage. With `ORVANTA_CHECK_INVARIANTS=true` the worker checks them after each cycle and fails the cycle, rolling it back, when one breaks. The PostgreSQL test suites turn this on, so a bug that breaks the world fails the test that caused it. Production leaves it off.

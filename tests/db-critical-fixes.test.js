@@ -107,15 +107,16 @@ if (!database) {
        VALUES($1,'deep_bore',5,'{}'::jsonb,now()-interval '30 minutes') RETURNING completes_at`, [player.planetId]
     );
     const before = await pool.query('SELECT building_key,level FROM buildings WHERE planet_id=$1', [player.planetId]);
-    const planetRow = await pool.query('SELECT planet_type,last_economy_at FROM planets WHERE id=$1', [player.planetId]);
+    const planetRow = await pool.query('SELECT planet_type,planet_slot,last_economy_at FROM planets WHERE id=$1', [player.planetId]);
     const start = new Date(planetRow.rows[0].last_economy_at).getTime();
     await runWorkerCycle('regress-worker-economy', { logger: quiet });
     const after = await pool.query('SELECT building_key,level FROM buildings WHERE planet_id=$1', [player.planetId]);
     const planet = (await pool.query('SELECT metal,last_economy_at FROM planets WHERE id=$1', [player.planetId])).rows[0];
     const completes = new Date(job.rows[0].completes_at).getTime();
     const end = new Date(planet.last_economy_at).getTime();
-    const oldRate = calcProductionRates({ buildings: before.rows, planetType: planetRow.rows[0].planet_type }).ratesPerHour.metal;
-    const newRate = calcProductionRates({ buildings: after.rows, planetType: planetRow.rows[0].planet_type }).ratesPerHour.metal;
+    const location = { planetType: planetRow.rows[0].planet_type, planetSlot: planetRow.rows[0].planet_slot };
+    const oldRate = calcProductionRates({ buildings: before.rows, ...location }).ratesPerHour.metal;
+    const newRate = calcProductionRates({ buildings: after.rows, ...location }).ratesPerHour.metal;
     assert.ok(newRate > oldRate * 3, 'the upgrade materially raises production');
     const expected = oldRate * (completes - start) / 3_600_000 + newRate * (end - completes) / 3_600_000;
     const retroactive = newRate * (end - start) / 3_600_000;
