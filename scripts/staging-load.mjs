@@ -67,7 +67,10 @@ async function createAccount(index) {
       await sleep(Math.max(1, Number(response.headers.get('retry-after') || 10)) * 1000);
       continue;
     }
-    assert.equal(response.status, 201, `load test account registration failed with ${response.status}`);
+    if (response.status !== 201) {
+      const detail = (await response.text()).slice(0, 300);
+      assert.fail(`load test account registration failed with ${response.status}: ${detail}`);
+    }
     const cookieList = typeof response.headers.getSetCookie === 'function' ? response.headers.getSetCookie() : [response.headers.get('set-cookie') || ''];
     const setCookie = cookieList.find((value) => value.startsWith('orvanta_session='));
     assert.ok(setCookie, 'registration did not set a session cookie');

@@ -163,7 +163,8 @@ jobs:
           REPORT_PATH: artifacts/ci-load-200.json
         # Each account signs up from its own 198.18.x.y benchmark address, so this step
         # does not use up the sign-up limit of the loopback address that later steps share.
-        run: INVARIANT_DATABASE_URL="$DATABASE_URL" npm run test:load
+        run: |
+          INVARIANT_DATABASE_URL="$DATABASE_URL" npm run test:load || { echo '--- API log (last 60 lines) ---'; tail -n 60 /tmp/orvanta-api.log; exit 1; }
 
       - name: Configure PostgreSQL 16 client tools
         shell: bash
