@@ -4,7 +4,8 @@ const CHAIN_NPC_NAMES={asterion_compact:'Asterion Compact',helion_exchange:'Heli
 function chainMinutes(seconds){return seconds>=60?`${Math.round(seconds/60)} min`:`${seconds} s`}
 function chainRewardText(reward){return Object.entries(reward||{}).filter(([,v])=>Number(v)>0).map(([k,v])=>`${fmt(v)} ${k}`).join(' · ')}
 function chainCard(c){
-  const head=`<div class="row"><h3>${esc(c.title)}</h3><span class="tag">${c.status==='done'?'DONE':`STEP ${Math.min(c.step+1,c.totalSteps)} / ${c.totalSteps}`}</span></div><div class="small muted">${esc(CHAIN_NPC_NAMES[c.npc]||c.npc)} · tier ${c.tier}</div>`;
+  const tag=c.status==='done'?'DONE':'STEP '+Math.min(c.step+1,c.totalSteps)+' / '+c.totalSteps;
+  const head=`<div class="row"><h3>${esc(c.title)}</h3><span class="tag">${tag}</span></div><div class="small muted">${esc(CHAIN_NPC_NAMES[c.npc]||c.npc)} · tier ${c.tier}</div>`;
   const last=c.history&&c.history.length?c.history[c.history.length-1]:null;
   const lastLine=last?`<p class="small">${esc(last.text)} <span class="green">+${esc(chainRewardText(last.reward))}</span></p>`:'';
   let body='';
