@@ -180,7 +180,8 @@ try {
   await waitFor(() => evaluate('Boolean(document.querySelector("[data-build=\\"deep_bore\\"]:not([disabled])"))'), 'metal extractor upgrade button');
   await click('[data-build="deep_bore"]');
   await expectToast('Construction started', 'building upgrade');
-  await waitFor(() => evaluate('Boolean(document.querySelector("[data-build=\\"deep_bore\\"][disabled]"))'), 'construction queue shown as busy');
+  // The queue holds three jobs, so one build leaves the buttons enabled and shows the job in the queue list.
+  await waitFor(async () => (await fieldText('#buildStatus')).includes('1 / 3 queue slots'), 'construction queue shown as busy');
   record('Desktop: a building upgrade starts and the queue shows it');
 
   await openTab('explore');
