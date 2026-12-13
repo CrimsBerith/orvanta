@@ -15,11 +15,11 @@ import { withSavepoint } from './savepoint.js';
 import { recordGameEvent } from './game-events.js';
 import { attackFleetSlots } from './empire-level.js';
 import { awardBattleXp } from './empire-progress.js';
+import { dailyIncomingLimit, hasOutgrownProtection, isProtected, plunderRate, protectionPhase } from './protection.js';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const RESOURCE_KEYS = ['metal', 'nanite', 'plasma', 'data'];
 const ATTACK_PAIR_COOLDOWN_MINUTES = 30;
-const DEFENDER_DAILY_ATTACK_LIMIT = 12;
 
 function validateId(value, name) {
   if (typeof value !== 'string' || !UUID_RE.test(value)) throw new HttpError(400, 'INVALID_FIELD', `${name} is invalid.`);
@@ -101,6 +101,22 @@ async function consumeCombatCharge(client, userId, requested) {
   await client.query('UPDATE entitlements SET quantity=quantity-1 WHERE id=$1', [charge.rows[0].id]);
   const bonus = Math.max(0, Math.min(0.05, Number(charge.rows[0].metadata?.attackBonus || 0.05)));
   return { bonus, entitlementId: charge.rows[0].id };
+}
+
+/** Ends an empire's newcomer protection now; the soft period starts from this moment. */
+async function endProtection(client, empire, reason) {
+  const ended = await client.query(
+    'UPDATE empires SET pvp_protection_until=now() WHERE id=$1 AND pvp_protection_until>now() RETURNING pvp_protection_until', [empire.id]
+  );
+  if (!ended.rowCount || !empire.user_id) return;
+  await client.query(
+    `INSERT INTO player_notifications(user_id,notification_type,title,body,metadata) VALUES($1,'protection_ended',$2,$3,$4::jsonb)`,
+    [empire.user_id, 'Newcomer protection ended',
+      reason === 'pvp_attack'
+        ? 'You launched a PvP attack, so your protection has ended. For the next 7 days you can be attacked half as often and lose half the usual plunder.'
+        : 'Your empire has grown strong enough to leave protection. For the next 7 days you can be attacked half as often and lose half the usual plunder.',
+      JSON.stringify({ reason, endedAt: ended.rows[0].pvp_protection_until })]
+  );
 }
 
 export async function getCombatTargets(userId, limit = 60) {
@@ -189,22 +205,24 @@ export async function getCombatTargets(userId, limit = 60) {
   const score = Number(attackerScore.rows[0]?.score || 1);
   return result.rows.map((row) => {
     const distance = Math.max(1, Math.abs(Number(row.system_x) - Number(center.system_x)) + Math.abs(Number(row.system_y) - Number(center.system_y)));
-    const attackerProtected = center.pvp_protection_until && new Date(center.pvp_protection_until).getTime() > Date.now();
+    const attackerProtected = isProtected({ protectionUntil: center.pvp_protection_until, powerScore: score });
     const eligibility = calculatePvpEligibility({
       attackerScore: score,
       defenderScore: Number(row.power_score),
       defenderProtectionUntil: row.pvp_protection_until,
       sameAlliance: row.is_allied
     });
-    const protectionActive = row.pvp_protection_until && new Date(row.pvp_protection_until).getTime() > Date.now();
+    const phase = protectionPhase({ protectionUntil: row.pvp_protection_until, powerScore: row.power_score });
     return {
       planetId: row.planet_id, planetName: row.planet_name, planetType: row.planet_type,
       empireId: row.empire_id, empireName: row.empire_name, username: row.username,
       displayName: row.display_name, x: Number(row.system_x), y: Number(row.system_y), slot: Number(row.planet_slot),
       distance, powerScore: Number(row.power_score), isAllied: Boolean(row.is_allied),
-      protectionUntil: row.pvp_protection_until, protected: Boolean(protectionActive),
-      canAttack: !attackerProtected && eligibility.allowed && distance <= 40,
-      reason: attackerProtected ? 'YOUR_PROTECTION_ACTIVE' : distance > 40 ? 'OUT_OF_RANGE' : eligibility.reason
+      protectionUntil: row.pvp_protection_until, protected: phase.phase === 'protected', softPeriod: phase.phase === 'soft',
+      // Attacking while protected is allowed, but it ends the attacker's own protection (plan item E3).
+      canAttack: eligibility.allowed && distance <= 40,
+      endsYourProtection: Boolean(attackerProtected),
+      reason: distance > 40 ? 'OUT_OF_RANGE' : eligibility.reason
     };
   });
 }
@@ -221,6 +239,9 @@ export async function launchAttack(userId, input, idempotencyHeader) {
   if (input.useCombatBoost !== undefined && typeof input.useCombatBoost !== 'boolean') {
     throw new HttpError(400, 'INVALID_FIELD', 'useCombatBoost must be a boolean.');
   }
+  if (input.endProtection !== undefined && typeof input.endProtection !== 'boolean') {
+    throw new HttpError(400, 'INVALID_FIELD', 'endProtection must be a boolean.');
+  }
 
   return withTransaction(async (client) => {
     const previous = await client.query('SELECT * FROM fleet_missions WHERE owner_user_id=$1 AND idempotency_key=$2 FOR UPDATE', [userId, idempotencyKey]);
@@ -232,9 +253,6 @@ export async function launchAttack(userId, input, idempotencyHeader) {
     const attackerResult = await client.query("SELECT * FROM empires WHERE user_id=$1 AND owner_type='player' FOR NO KEY UPDATE", [userId]);
     if (!attackerResult.rowCount) throw new HttpError(409, 'EMPIRE_REQUIRED', 'Create your empire before launching an attack.');
     const attackerEmpire = attackerResult.rows[0];
-    if (attackerEmpire.pvp_protection_until && new Date(attackerEmpire.pvp_protection_until).getTime() > Date.now()) {
-      throw new HttpError(409, 'ATTACKER_PROTECTED', 'Your empire is under its 72-hour protection. PvP attacks unlock when protection expires.');
-    }
     const originResult = await client.query(
       'SELECT * FROM planets WHERE id=$1 AND empire_id=$2 FOR UPDATE', [originPlanetId, attackerEmpire.id]
     );
@@ -261,6 +279,14 @@ export async function launchAttack(userId, input, idempotencyHeader) {
 
     const attackerScore = await empirePowerScore(client, attackerEmpire.id);
     const defenderScore = await empirePowerScore(client, target.target_empire_id);
+    if (isProtected({ protectionUntil: attackerEmpire.pvp_protection_until, powerScore: attackerScore })) {
+      if (input.endProtection !== true) {
+        throw new HttpError(409, 'ATTACKER_PROTECTED', 'Launching a PvP attack ends your newcomer protection. Confirm with endProtection to go ahead.');
+      }
+      await endProtection(client, attackerEmpire, 'pvp_attack');
+    } else if (hasOutgrownProtection({ protectionUntil: attackerEmpire.pvp_protection_until, powerScore: attackerScore })) {
+      await endProtection(client, attackerEmpire, 'outgrown');
+    }
     const allied = await areAllied(client, attackerEmpire.id, target.target_empire_id);
     const eligibility = calculatePvpEligibility({
       attackerScore, defenderScore, defenderProtectionUntil: target.pvp_protection_until, sameAlliance: allied
@@ -268,7 +294,7 @@ export async function launchAttack(userId, input, idempotencyHeader) {
     if (!eligibility.allowed) {
       const messages = {
         ALLIED_TARGET: 'You cannot attack a member of your own alliance.',
-        NEW_PLAYER_PROTECTION: 'This empire is protected during its first 72 hours.',
+        NEW_PLAYER_PROTECTION: 'This empire is still under newcomer protection.',
         TARGET_TOO_WEAK: 'This target is outside the permitted power range.',
         TARGET_TOO_STRONG: 'This target is outside the permitted power range.'
       };
@@ -289,7 +315,8 @@ export async function launchAttack(userId, input, idempotencyHeader) {
       `SELECT count(*)::int AS count FROM pvp_attack_history
         WHERE defender_empire_id=$1 AND created_at>now()-interval '24 hours'`, [target.target_empire_id]
     );
-    if (dailyIncoming.rows[0].count >= DEFENDER_DAILY_ATTACK_LIMIT) {
+    const targetPhase = protectionPhase({ protectionUntil: target.pvp_protection_until, powerScore: defenderScore });
+    if (dailyIncoming.rows[0].count >= dailyIncomingLimit(targetPhase.phase)) {
       throw new HttpError(429, 'DEFENDER_DAILY_LIMIT', 'This player has reached the daily incoming attack launch limit.');
     }
     const activeFleets = await client.query(
@@ -433,12 +460,17 @@ async function resolveOutboundMission(client, mission) {
   const targetEconomy = await settlePlanetEconomy(client, targetRow);
   const target = { ...targetRow, ...targetEconomy.planet };
   const allied = await areAllied(client, mission.owner_empire_id, target.defender_empire_id);
+  const defenderScore = await empirePowerScore(client, target.defender_empire_id);
   const protection = calculatePvpEligibility({
     attackerScore: await empirePowerScore(client, mission.owner_empire_id),
-    defenderScore: await empirePowerScore(client, target.defender_empire_id),
+    defenderScore,
     defenderProtectionUntil: target.pvp_protection_until,
     sameAlliance: allied
   });
+  // The defender's empire row is locked above, so an outgrown protection is written back here.
+  if (protection.allowed && hasOutgrownProtection({ protectionUntil: target.pvp_protection_until, powerScore: defenderScore })) {
+    await endProtection(client, { id: target.defender_empire_id, user_id: target.defender_user_id }, 'outgrown');
+  }
   if (!protection.allowed) {
     await returnMission(client, mission, normalizeManifest(mission.ship_manifest), {}, { refundCombatBoost: true });
     await client.query(
@@ -536,7 +568,9 @@ async function resolveOutboundMission(client, mission) {
       defenderResources: target,
       attackerSurvivors: battle.attackerSurvivors,
       attackerLosses: battle.attackerLosses,
-      defenderLosses: battle.defenderLosses
+      defenderLosses: battle.defenderLosses,
+      // Half the plunder in the defender's soft period (plan item E3).
+      plunderShare: plunderRate(protectionPhase({ protectionUntil: target.pvp_protection_until, powerScore: defenderScore }).phase)
     });
     await client.query(
       `UPDATE planets SET metal=GREATEST(0,metal-$2),nanite=GREATEST(0,nanite-$3),

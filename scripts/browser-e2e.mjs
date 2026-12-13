@@ -279,7 +279,7 @@ try {
   record('Desktop: the guide can be skipped and its card goes away');
 
   if (process.env.E2E_DATABASE_URL) {
-    // New empires are protected for 72 hours. A second disposable empire is created through the API and both
+    // New empires are protected for 7 days. A second disposable empire is created through the API and both
     // protections are lifted directly in the disposable database so the attack form can be used.
     const defenderName = ('e2e_def_' + runId).slice(0, 24);
     const api = async (path, body, cookie) => fetch(base.origin + path, {

@@ -1,14 +1,15 @@
 // ORVANTA client · Combat fleets, battle reports and the NPC inbox.
 // Classic script: shares globals with the other client scripts, loaded in index.html order (plan item C5).
+function targetTag(t){if(!t.canAttack)return t.reason||'PROTECTED';return t.softPeriod?'SOFT PERIOD':'ELIGIBLE'}
 async function renderCombat(){
   try{
     const [targets, fleets, reports, claims, notifications] = await Promise.all([
       api('/api/combat/targets?limit=60'),api('/api/combat/fleets?limit=30'),api('/api/combat/reports?limit=30'),api('/api/combat/cargo-claims'),api('/api/combat/notifications?limit=30')
     ]);
-    const list=targets.targets||[];
+    const list=targets.targets||[];state.combatTargets=list;
     $('combatTarget').innerHTML='<option value="">Choose an eligible target…</option>'+list.filter(t=>t.canAttack).map(t=>`<option value="${esc(t.planetId)}">${esc(t.displayName)} · ${esc(t.empireName)} — ${esc(t.planetName)} (${t.x}:${t.y}:${t.slot}) · distance ${t.distance}</option>`).join('');
-    $('combatTargetInfo').textContent=list.length?`${list.filter(t=>t.canAttack).length} eligible of ${list.length} nearby player planets. Protected, allied or out-of-range targets cannot be selected.`:'No nearby player targets are available yet.';
-    $('combatTargetList').innerHTML=list.map(t=>`<div class="row"><span><b>${esc(t.displayName)}</b> · ${esc(t.empireName)}<br><span class="muted">${esc(t.planetName)} · ${t.x}:${t.y}:${t.slot} · score ${fmt(t.powerScore)}</span></span><span class="tag">${t.canAttack?'ELIGIBLE':esc(t.reason||'PROTECTED')}</span></div>`).join('')||'<p class="muted">No nearby player empires yet.</p>';
+    $('combatTargetInfo').textContent=list.length?`${list.filter(t=>t.canAttack).length} eligible of ${list.length} nearby player planets. Protected, allied or out-of-range targets cannot be selected.${list.some(t=>t.endsYourProtection)?' Attacking now ends your own newcomer protection.':''}`:'No nearby player targets are available yet.';
+    $('combatTargetList').innerHTML=list.map(t=>`<div class="row"><span><b>${esc(t.displayName)}</b> · ${esc(t.empireName)}<br><span class="muted">${esc(t.planetName)} · ${t.x}:${t.y}:${t.slot} · score ${fmt(t.powerScore)}</span></span><span class="tag">${esc(targetTag(t))}</span></div>`).join('')||'<p class="muted">No nearby player empires yet.</p>';
     $('combatFleets').innerHTML=(fleets.fleets||[]).map(f=>`<div class="card"><div class="row"><b>${esc(f.target_empire||'Unknown target')} · ${esc(f.target_planet||'Planet')}</b><span class="tag">${esc(f.status)}</span></div><p class="muted">Ships: ${esc(JSON.stringify(f.ship_manifest))}<br>Next event: ${new Date(f.next_event_at).toLocaleString()}</p>${f.status==='outbound'?`<button data-recall-fleet="${esc(f.id)}">Recall fleet</button>`:''}${f.battle_report_id?`<button data-open-battle="${esc(f.battle_report_id)}">View report · ${esc(f.outcome||'resolved')}</button>`:''}</div>`).join('')||'<p class="muted">No combat fleets yet.</p>';
     $('battleReports').innerHTML=(reports.reports||[]).map(r=>`<div class="row"><span><b>${esc(r.outcome.replaceAll('_',' '))}</b><br><span class="muted">${esc(r.attacker_empire)} → ${esc(r.defender_empire)} · ${new Date(r.created_at).toLocaleString()}</span></span><button data-open-battle="${esc(r.id)}">Open</button></div>`).join('')||'<p class="muted">No battles yet.</p>';
     $('combatNotifications').innerHTML=(notifications.notifications||[]).map(n=>`<div class="row"><span><b>${esc(n.title)}</b><br><span class="muted">${esc(n.body)}</span></span>${n.read_at?'':'<button data-read-combat-note="'+esc(n.id)+'">Read</button>'}</div>`).join('')||'<p class="muted">No notifications.</p>';
@@ -24,7 +25,10 @@ async function launchPvpAttack(){
     const p=home();const targetPlanetId=$('combatTarget').value;if(!targetPlanetId)throw new Error('Choose an eligible player planet.');
     const ships={spark:Number($('attackSpark').value||0),falcon:Number($('attackFalcon').value||0),lance:Number($('attackLance').value||0),bastion:Number($('attackBastion').value||0),wayfarer:Number($('attackWayfarer').value||0)};
     if(!Object.values(ships).some(n=>n>0))throw new Error('Select at least one ship.');
-    const result=await api('/api/combat/attacks',{method:'POST',headers:{'Idempotency-Key':idempotency()},body:JSON.stringify({originPlanetId:p.id,targetPlanetId,ships,useCombatBoost:$('useCombatBoost').checked})});
+    const endsProtection=Boolean(state.combatTargets?.find(t=>t.planetId===targetPlanetId)?.endsYourProtection);
+    if(endsProtection&&!confirm('This attack ends your newcomer protection. Other players can then attack you, at half the usual rate and plunder for 7 days. Attack anyway?'))return;
+    const body={originPlanetId:p.id,targetPlanetId,ships,useCombatBoost:$('useCombatBoost').checked};if(endsProtection)body.endProtection=true;
+    const result=await api('/api/combat/attacks',{method:'POST',headers:{'Idempotency-Key':idempotency()},body:JSON.stringify(body)});
     toast(`Fleet dispatched · ${result.flightSeconds}s · fuel ${fmt(result.fuelCost)}`);log(`PvP fleet dispatched toward ${targetPlanetId}`);$('useCombatBoost').checked=false;await refresh();await renderCombat();
   }catch(e){toast(e.message,true)}
 }

@@ -2,6 +2,7 @@ import { HttpError } from './errors.js';
 import { DEFENSE_STRUCTURES, validateDefenseManifest } from './defense-catalog.js';
 import { SHIPS } from './catalog.js';
 import { calculateWreckageFromLosses, planSalvageReservation } from './wreckage-engine.js';
+import { PLUNDER_RATE, isProtected } from './protection.js';
 
 // v0.6 combat values are server-owned balance data, not client input.
 // Combat reads the single ship catalog; this name stays for the modules that import it.
@@ -225,16 +226,17 @@ export function simulateBattle({ attackerShips, defenderShips, defenderStructure
   };
 }
 
-export function calculateBattleCargo({ defenderResources, attackerSurvivors, attackerLosses, defenderLosses }) {
+export function calculateBattleCargo({ defenderResources, attackerSurvivors, attackerLosses, defenderLosses, plunderShare = PLUNDER_RATE }) {
   const survivors = attackerSurvivors || {};
   let cargoCapacity = Object.entries(survivors).reduce((sum, [key, count]) => sum + (COMBAT_SHIPS[key]?.cargo || 0) * count, 0);
   const cargo = { metal: 0, nanite: 0, plasma: 0, data: 0 };
   const plunder = { metal: 0, nanite: 0, plasma: 0, data: 0 };
 
-  // A maximum of 10% of each stored resource can be plundered. Cargo space is also required.
+  // At most 10% of each stored resource can be plundered, 5% in the defender's soft period. Cargo space is also required.
+  const share = Math.max(0, Math.min(PLUNDER_RATE, Number(plunderShare) || 0));
   for (const resource of ['metal', 'nanite', 'plasma', 'data']) {
     const stored = Math.max(0, Number(defenderResources?.[resource] || 0));
-    const available = Math.floor(stored * 0.10);
+    const available = Math.floor(stored * share);
     const amount = Math.min(available, cargoCapacity);
     plunder[resource] = amount;
     cargo[resource] += amount;
@@ -260,8 +262,8 @@ export function calculatePvpEligibility({ attackerScore, defenderScore, defender
   const attacker = Math.max(1, Number(attackerScore) || 1);
   const defender = Math.max(1, Number(defenderScore) || 1);
   if (sameAlliance) return { allowed: false, reason: 'ALLIED_TARGET' };
-  const protection = defenderProtectionUntil ? new Date(defenderProtectionUntil).getTime() : 0;
-  if (Number.isFinite(protection) && protection > new Date(now).getTime()) return { allowed: false, reason: 'NEW_PLAYER_PROTECTION' };
+  // Protection ends at 7 days or once the defender outgrows it (plan item E3).
+  if (isProtected({ protectionUntil: defenderProtectionUntil, powerScore: defender, now })) return { allowed: false, reason: 'NEW_PLAYER_PROTECTION' };
   if (attacker > defender * 3) return { allowed: false, reason: 'TARGET_TOO_WEAK' };
   if (defender > attacker * 3) return { allowed: false, reason: 'TARGET_TOO_STRONG' };
   return { allowed: true, reason: null };
