@@ -87,6 +87,15 @@ npm run sim:economy -- --days 7 --seed 3 --json
 
 Four bots (warrior, architect, explorer and a passive player who logs in twice a day) play the real formulas from `src/economy.js`, the catalog, the NPC contract catalog and the combat engine, with no database. The report shows each bot's score curve, the longest online wait for its next upgrade, end-of-day stock and the plan's balance targets. The targets are reported only; they become a CI gate once the Empire Level exists. Runs are deterministic for a given seed, so a balance change shows up as a different report.
 
+## Combat matrix
+
+```bash
+npm run sim:combat                  # 200 battles per pairing, 26000 KE per side
+npm run sim:combat -- --trials 500 --budget 50000 --seed 2 --json
+```
+
+Every ship fights every other ship with fleets of equal value (1 metal = 1, nanite 1.5, plasma 2) through the real combat engine. The report gives the attacker's win rate and the value exchange for each of the 25 pairings, checks the planned role triangle (Falcon > Lance, Lance > Bastion, Bastion > Falcon, at 60% or more) and names any ship that beats all others. The triangle is reported only for now.
+
 ## Strategic API routes
 
 ### Sectors
