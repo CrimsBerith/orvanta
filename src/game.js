@@ -15,6 +15,8 @@ import { planQueueCancel, projectedLevels, refundOf, scheduleQueue } from './bui
 import { buildLines, empireUnlocks, queueSlots } from './empire-level.js';
 import { empireProgressSummary, planetEmpireLevel } from './empire-progress.js';
 import { taskBoard } from './tasks.js';
+import { guideTimerCap, startGuide } from './guide-progress.js';
+import { applyGuideCap } from './guide.js';
 import { HttpError } from './errors.js';
 import { welcomeTransmission } from './npc-policy.js';
 import { withoutSecretFields } from './public-rows.js';
@@ -167,6 +169,7 @@ export async function createEmpire(userId, input) {
         [empire.id, planet.id, shipKey, quantity]
       );
     }
+    await startGuide(client, empire.id);
     const walletMode = config.simulatedPayments ? 'DEMO' : 'LIVE';
     const initialOrbits = walletMode === 'DEMO' ? 400 : 0;
     await client.query('INSERT INTO wallets(user_id,balance,mode) VALUES($1,$2,$3)', [userId, initialOrbits, walletMode]);
@@ -314,7 +317,8 @@ export async function startBuilding(userId, planetIdInput, buildingKey) {
     const costs = buildingCost(definition.base, targetLevel);
     if (!canAfford(planet, costs)) throw new HttpError(409, 'INSUFFICIENT_RESOURCES', 'Not enough resources.', { costs });
     const reduction = buildingTimeReduction(techs);
-    const seconds = buildingDuration(definition.baseSeconds, currentLevel, reduction);
+    // The first-ten-minutes guide (plan item C3) shortens the one build it asks for.
+    const seconds = applyGuideCap(buildingDuration(definition.baseSeconds, currentLevel, reduction), await guideTimerCap(client, planet.empire_id, 'building', buildingKey));
     await client.query(
       `UPDATE planets SET metal=metal-$2, nanite=nanite-$3, plasma=plasma-$4, data=data-$5 WHERE id=$1`,
       [planetId, costs.metal || 0, costs.nanite || 0, costs.plasma || 0, costs.data || 0]
@@ -396,6 +400,7 @@ export async function startResearch(userId, planetIdInput, technologyKey) {
     const labLevel = levels.codex || 0;
     let durationSeconds = researchDuration(definition.baseSeconds, currentLevel, labLevel, techs);
     if (await hasPlanetMegaBonus(client, userId, planetId, 'research_array')) durationSeconds = applyMegaSpeedup(durationSeconds, 'research_array', 30);
+    durationSeconds = applyGuideCap(durationSeconds, await guideTimerCap(client, empire.id, 'research'));
     await client.query(
       `UPDATE planets SET metal=metal-$2, nanite=nanite-$3, plasma=plasma-$4, data=data-$5 WHERE id=$1`,
       [planetId, costs.metal || 0, costs.nanite || 0, costs.plasma || 0, costs.data || 0]
@@ -474,7 +479,7 @@ export async function startExpedition(userId, planetIdInput, missionType, destin
     await client.query('UPDATE ship_inventory SET quantity=quantity-$4,updated_at=now() WHERE empire_id=$1 AND planet_id=$2 AND ship_key=$3', [planet.rows[0].empire_id, planetId, shipKey, shipCount]);
     await client.query('UPDATE planets SET plasma=plasma-$2 WHERE id=$1', [planetId, fuel]);
     const seed = randomInt(1, 2_000_000_000);
-    const durationSeconds = expeditionDuration(mission.seconds, shipKey, shipCount, techs);
+    const durationSeconds = applyGuideCap(expeditionDuration(mission.seconds, shipKey, shipCount, techs), await guideTimerCap(client, planet.rows[0].empire_id, 'expedition'));
     const expedition = await client.query(
       `INSERT INTO expeditions(empire_id,planet_id,mission_type,destination_code,ship_key,ship_count,seed,completes_at)
        VALUES($1,$2,$3,$4,$5,$6,$7,now()+($8 * interval '1 second')) RETURNING *`,

@@ -161,6 +161,12 @@ try {
   const homeworld = await evaluate('document.querySelector("#planetName")?.textContent?.trim() || ""');
   if (!homeworld) throw new Error('Homeworld did not render after empire creation.');
   record('Desktop: empire creation opens the game dashboard', { homeworld });
+  // Plan item C3: a new empire starts the first-ten-minutes guide as the top card of the task board.
+  await waitFor(async () => {
+    const card = await evaluate('document.querySelector("#guideCard")?.textContent || ""');
+    return card.includes('First steps · 1 / 4') && card.includes('Deep Bore');
+  }, 'first-ten-minutes guide card');
+  record('Desktop: the first-ten-minutes guide shows its first step');
 
   // A toast that is not an error, containing the expected words, means the server accepted the action.
   const expectToast = async (expected, label) => {
@@ -183,6 +189,21 @@ try {
   // The queue holds three jobs, so one build leaves the buttons enabled and shows the job in the queue list.
   await waitFor(async () => (await fieldText('#buildStatus')).includes('1 / 3 queue slots'), 'construction queue shown as busy');
   record('Desktop: a building upgrade starts and the queue shows it');
+  if (process.env.E2E_DATABASE_URL) {
+    const { default: pg } = await import('pg');
+    const db = new pg.Client({ connectionString: process.env.E2E_DATABASE_URL });
+    await db.connect();
+    try {
+      const job = await db.query(
+        `SELECT bj.duration_seconds FROM building_jobs bj JOIN planets p ON p.id=bj.planet_id JOIN empires e ON e.id=p.empire_id
+          JOIN users u ON u.id=e.user_id WHERE u.username=$1 AND bj.building_key='deep_bore' ORDER BY bj.created_at LIMIT 1`, [username]
+      );
+      if (Number(job.rows[0]?.duration_seconds) !== 60) throw new Error('The guided Deep Bore should take 60 seconds, not ' + job.rows[0]?.duration_seconds);
+    } finally {
+      await db.end();
+    }
+    record('Desktop: the guided Deep Bore upgrade takes one minute');
+  }
 
   await openTab('explore');
   await fill('#missionType', 'resource_survey');
@@ -203,6 +224,12 @@ try {
   await expectToast('Trade offer published', 'trade offer');
   await waitFor(async () => (await fieldText('#myPlayerTradeOffers')).includes('100'), 'own trade offer listed');
   record('Desktop: a player trade offer is published and listed');
+
+  await openTab('overview');
+  await click('#guideSkipBtn');
+  await expectToast('Guide skipped', 'guide skip');
+  await waitFor(async () => !(await evaluate('Boolean(document.querySelector("#guideCard"))')), 'guide card removed after skipping');
+  record('Desktop: the guide can be skipped and its card goes away');
 
   if (process.env.E2E_DATABASE_URL) {
     // New empires are protected for 72 hours. A second disposable empire is created through the API and both

@@ -8,6 +8,7 @@ import { HttpError } from './errors.js';
 import { applyResourceGrant } from './economy.js';
 import { settlePlanetEconomy } from './game.js';
 import { uuidField } from './validation.js';
+import { guideState } from './guide-progress.js';
 import { BOARD_MAX, TASK_CATALOG, TASK_INTERVAL_HOURS, pickTasks, taskReward, tasksToAdd } from './task-board.js';
 
 /** One query per task: the count of matching work by empire $1 since $2. */
@@ -67,7 +68,8 @@ export async function taskBoard(client, empireId) {
   // A new task arrives TASK_INTERVAL_HOURS after the newest one, while the board has room.
   const newest = (await client.query('SELECT max(created_at) AS last FROM empire_tasks WHERE empire_id=$1', [empireId])).rows[0].last;
   const nextTaskAt = tasks.length >= BOARD_MAX || !newest ? null : new Date(new Date(newest).getTime() + TASK_INTERVAL_HOURS * 3_600_000);
-  return { tasks, max: BOARD_MAX, nextTaskAt };
+  // The first-ten-minutes guide (plan item C3) is the board's top card while it is open.
+  return { tasks, max: BOARD_MAX, nextTaskAt, guide: await guideState(client, empireId) };
 }
 
 export async function getTaskBoard(userId) {
