@@ -191,6 +191,7 @@ try {
   await expectToast('Expedition launched', 'expedition launch');
   // The overview's expedition list is the one the client fills after a refresh.
   await waitFor(async () => (await fieldText('#expeditionList')).includes('resource_survey'), 'expedition listed');
+  await waitFor(async () => (await fieldText('#allExpeditions')).includes('resource_survey'), 'expedition in explore log');
   record('Desktop: a scout expedition launches and is listed');
 
   await openTab('community');
