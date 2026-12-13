@@ -136,14 +136,17 @@ test('Helion raider interception is winnable with the minimum fleet across a see
   assert.ok(totalLosses / 500 > 0, 'The mission should carry a meaningful but manageable fleet risk.');
 });
 
-test('NPC mission reward overflow is escrowed and can be claimed in partial amounts', () => {
+test('NPC mission reward overflow is escrowed and can be claimed in partial amounts', async () => {
   assert.match(claimMigration, /CREATE TABLE IF NOT EXISTS npc_pve_reward_claims/);
   assert.match(claimMigration, /UNIQUE/);
   assert.match(contractService, /INSERT INTO npc_pve_reward_claims/);
   assert.match(contractService, /export async function listNpcRewardClaims/);
-  assert.match(contractService, /export async function claimNpcReward/);
-  assert.match(contractService, /STORAGE_FULL/);
-  assert.match(contractService, /claimed_at=CASE WHEN \$7=0 THEN now\(\) ELSE NULL END/);
+  assert.match(contractService, /export function claimNpcReward/);
+  assert.match(contractService, /claimResourceGrant\(userId, claimId, planetId, \{\s*table: 'npc_pve_reward_claims'/);
+  const gameService = await readFile(new URL('../src/game.js', import.meta.url), 'utf8');
+  assert.match(gameService, /export async function claimResourceGrant/);
+  assert.match(gameService, /STORAGE_FULL/);
+  assert.match(gameService, /claimed_at=CASE WHEN \$7=0 THEN now\(\) ELSE NULL END/);
 });
 
 test('reward claim routes are authenticated and documented', () => {

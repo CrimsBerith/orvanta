@@ -16,3 +16,14 @@ export function calculateEscrowRefund({ escrowRemaining, currentAmount, capacity
     retryRequired: remaining > 0
   };
 }
+
+/** How much of a player's payment an NPC seller stores; the rest is consumed so a full store never blocks trade. */
+export function npcPaymentCredit(currentAmount, capacity, payment) {
+  const current = Number(currentAmount);
+  const cap = Number(capacity);
+  const pay = Number(payment);
+  if (![current, cap, pay].every(Number.isFinite) || pay < 0) {
+    throw new TypeError('Current amount, capacity and payment must be finite numbers, payment non-negative.');
+  }
+  return Math.max(0, Math.min(pay, cap - current));
+}

@@ -215,7 +215,7 @@ export async function launchAttack(userId, input, idempotencyHeader) {
       return { replayed: true, mission: withoutSecretFields(previous.rows[0]) };
     }
 
-    const attackerResult = await client.query("SELECT * FROM empires WHERE user_id=$1 AND owner_type='player' FOR UPDATE", [userId]);
+    const attackerResult = await client.query("SELECT * FROM empires WHERE user_id=$1 AND owner_type='player' FOR NO KEY UPDATE", [userId]);
     if (!attackerResult.rowCount) throw new HttpError(409, 'EMPIRE_REQUIRED', 'Create your empire before launching an attack.');
     const attackerEmpire = attackerResult.rows[0];
     if (attackerEmpire.pvp_protection_until && new Date(attackerEmpire.pvp_protection_until).getTime() > Date.now()) {
@@ -245,11 +245,9 @@ export async function launchAttack(userId, input, idempotencyHeader) {
     const distance = Math.max(1, dx + dy);
     const travel = calculateFleetTravel(distance, manifest);
 
-    const [attackerScore, defenderScore, allied] = await Promise.all([
-      empirePowerScore(client, attackerEmpire.id),
-      empirePowerScore(client, target.target_empire_id),
-      areAllied(client, attackerEmpire.id, target.target_empire_id)
-    ]);
+    const attackerScore = await empirePowerScore(client, attackerEmpire.id);
+    const defenderScore = await empirePowerScore(client, target.target_empire_id);
+    const allied = await areAllied(client, attackerEmpire.id, target.target_empire_id);
     const eligibility = calculatePvpEligibility({
       attackerScore, defenderScore, defenderProtectionUntil: target.pvp_protection_until, sameAlliance: allied
     });
@@ -386,6 +384,14 @@ async function returnMission(client, mission, survivorManifest, cargo = {}, { re
 }
 
 async function resolveOutboundMission(client, mission) {
+  // Lock order everywhere is empire first, then planet (launchAttack, research, trades). Lock the
+  // defender's empire on its own before the planet, so a defender launching from this planet at the
+  // same moment cannot deadlock with the worker.
+  if (mission.target_planet_id) {
+    await client.query(
+      'SELECT e.id FROM empires e WHERE e.id=(SELECT empire_id FROM planets WHERE id=$1) FOR NO KEY UPDATE', [mission.target_planet_id]
+    );
+  }
   const targetResult = mission.target_planet_id ? await client.query(
     `SELECT p.*,e.id AS defender_empire_id,e.user_id AS defender_user_id,e.owner_type,e.pvp_protection_until,
             e.public_visibility,e.name AS defender_empire_name,u.status AS defender_user_status,
