@@ -1,6 +1,7 @@
 // Orvanta's own names replaced the old resource, building, ship, defense and technology names in A0.
 // These checks keep the old names from creeping back into game code and the client.
 import test from 'node:test';
+import { clientFiles } from './helpers/client-source.js';
 import assert from 'node:assert/strict';
 import { readFile, readdir } from 'node:fs/promises';
 import { BUILDINGS, TECHNOLOGIES, SHIPS } from '../src/catalog.js';
@@ -11,7 +12,7 @@ const OLD_WORDS = /\b(crystal|isotope|metal_extractor|crystal_synthesizer|isotop
 
 async function sources() {
   const files = (await readdir(new URL('../src/', import.meta.url))).filter((name) => name.endsWith('.js')).map((name) => `src/${name}`);
-  return [...files, 'public/index.html'];
+  return [...files, ...(await clientFiles())];
 }
 
 test('catalogs use the Orvanta keys', () => {

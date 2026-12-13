@@ -1,11 +1,12 @@
 import test from 'node:test';
+import { clientSource } from './helpers/client-source.js';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 
 const migration = await readFile(new URL('../migrations/010_sector_control_megastructures_seasons.sql', import.meta.url), 'utf8');
 const server = await readFile(new URL('../src/server.js', import.meta.url), 'utf8');
 const worker = await readFile(new URL('../src/worker.js', import.meta.url), 'utf8');
-const frontend = await readFile(new URL('../public/index.html', import.meta.url), 'utf8');
+const frontend = await clientSource();
 const sectors = await readFile(new URL('../src/sectors.js', import.meta.url), 'utf8');
 
 test('migration creates nine sector control definitions', () => {

@@ -145,6 +145,16 @@ try {
   const title = await evaluate('document.title');
   if (!title.includes('ORVANTA')) throw new Error('Unexpected page title: ' + title);
   record('Desktop: application loads and displays authentication', { title });
+  // Plan item C5: the language picker switches the page text and keeps the choice.
+  const pickLanguage = (lang) => evaluate('(() => { const s=document.querySelector("#languageSelect"); s.value=' + JSON.stringify(lang) + '; s.dispatchEvent(new Event("change")); return true; })()');
+  const signInHeading = () => evaluate('document.querySelector("[data-i18n=\\"auth.signIn\\"]")?.textContent || ""');
+  await pickLanguage('tr');
+  await waitFor(async () => (await signInHeading()) === 'Giriş yap' && (await evaluate('document.documentElement.lang')) === 'tr', 'Turkish page text');
+  const savedLanguage = await evaluate('localStorage.getItem("orvanta.lang")');
+  if (savedLanguage !== 'tr') throw new Error('Language choice was not saved: ' + savedLanguage);
+  await pickLanguage('en');
+  await waitFor(async () => (await signInHeading()) === 'Sign in', 'English page text');
+  record('Desktop: the language picker switches between English and Turkish');
 
   await fill('#regEmail', email);
   await fill('#regUsername', username);

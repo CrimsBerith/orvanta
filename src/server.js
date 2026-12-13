@@ -700,7 +700,11 @@ async function serveStatic(req, res, url) {
         ? 'application/manifest+json'
         : extension === '.png'
           ? 'image/png'
-          : 'application/octet-stream';
+          : extension === '.js'
+            ? 'text/javascript; charset=utf-8'
+            : extension === '.css'
+              ? 'text/css; charset=utf-8'
+              : 'application/octet-stream';
     const cacheControl = extension === '.png' ? 'public, max-age=86400' : 'no-store';
     res.writeHead(200, { 'Content-Type': contentType, 'X-Content-Type-Options': 'nosniff', 'Cache-Control': cacheControl });
     if (req.method === 'HEAD') res.end(); else res.end(body);

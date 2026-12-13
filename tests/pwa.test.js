@@ -88,4 +88,14 @@ test('PWA manifest and icons are served with installable metadata and correct co
     assert.equal(png.readUInt32BE(16), dimension, `${path} width`);
     assert.equal(png.readUInt32BE(20), dimension, `${path} height`);
   }
+
+  // C5: the client is split into a stylesheet and classic scripts served with their own types.
+  assert.doesNotMatch(html, /<script>/i, 'no inline script is left in the page');
+  for (const [path, type] of [['/css/app.css', /^text\/css/], ['/js/i18n.js', /^text\/javascript/], ['/js/core.js', /^text\/javascript/], ['/js/app.js', /^text\/javascript/]]) {
+    assert.match(html, new RegExp(path.replace(/[./]/g, '\\$&')), `${path} is linked from the page`);
+    const response = await fetch(new URL(path, baseUrl));
+    assert.equal(response.status, 200, path);
+    assert.match(response.headers.get('content-type'), type, path);
+    assert.equal(response.headers.get('x-content-type-options'), 'nosniff');
+  }
 });

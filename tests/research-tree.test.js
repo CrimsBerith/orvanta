@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { clientSource } from './helpers/client-source.js';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { TECHNOLOGIES } from '../src/catalog.js';
@@ -59,7 +60,7 @@ test('rewards stay whole numbers and no technology changes the old defaults', ()
 });
 
 test('the research screen lists every technology', async () => {
-  const html = await readFile(new URL('../public/index.html', import.meta.url), 'utf8');
+  const html = await clientSource();
   const branchLine = html.split('\n').find((line) => line.startsWith('const researchBranches='));
   for (const key of Object.keys(TECHNOLOGIES)) assert.ok(branchLine.includes(`${key}:`), `${key} missing from the research screen`);
 });

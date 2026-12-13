@@ -1,11 +1,12 @@
 import test from 'node:test';
+import { clientSource } from './helpers/client-source.js';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 
 const migration = await readFile(new URL('../migrations/005_player_community.sql', import.meta.url), 'utf8');
 const server = await readFile(new URL('../src/server.js', import.meta.url), 'utf8');
 const social = await readFile(new URL('../src/social.js', import.meta.url), 'utf8');
-const html = await readFile(new URL('../public/index.html', import.meta.url), 'utf8');
+const html = await clientSource();
 
 test('community migration creates profile, friend, message, alliance and player escrow tables', () => {
   for (const table of ['player_profiles','player_relationships','player_messages','alliances','alliance_members','alliance_invites','player_trade_offers','player_trade_receipts','player_trade_refunds']) {
