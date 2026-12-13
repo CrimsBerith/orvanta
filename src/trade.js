@@ -308,7 +308,8 @@ export async function processDueTradeConvoys(client, batchSize = 25) {
     const reward = keBundle(sale.total + bonus);
     const loot = await grantLoot(client, { planet, reward, claimTable: 'trade_reward_claims', sourceId: convoy.id, userId: convoy.owner_user_id });
     await addShips(client, convoy.owner_empire_id, convoy.origin_planet_id, convoy.ship_manifest);
-    const hours = (new Date(convoy.completes_at).getTime() - new Date(convoy.started_at).getTime()) / 3_600_000;
+    // Points for the trip as planned, so a convoy that resolves late is worth no more than one on time.
+    const hours = (calculateFleetTravel(Number(convoy.distance), convoy.ship_manifest).flightSeconds + 2 * DOCK_SECONDS) / 3600;
     const award = await awardEmpireXp(client, {
       empireId: convoy.owner_empire_id, path: 'trade', sourceType: 'trade_run', sourceId: convoy.id, points: empireXpForHours('trade', hours)
     });
