@@ -72,6 +72,8 @@ test('in the first two days each newer path gets one taster task, two at most at
   const first = pickTasks('empire-c', 0, [], 3, { taster: true });
   assert.deepEqual(first.slice(0, 2).map((pick) => pick.key), ['make_trade', 'envoy_home']);
   assert.equal(first.filter((pick) => isTasterTask(pick.key)).length, MAX_OPEN_TASTERS);
+  const busy = pickTasks('empire-c', 0, [], BOARD_MAX, { taster: true });
+  assert.equal(busy.filter((pick) => isTasterTask(pick.key)).length, MAX_OPEN_TASTERS, 'never three tasters at once, even on a full board');
   assert.equal(new Set(first.map((pick) => TASK_CATALOG[pick.key].kind)).size, 3, 'the first board stays mixed');
   // After the trade taster is claimed, the science taster comes next; a taster is never offered twice.
   const open = first.map((pick) => pick.key).filter((key) => key !== 'make_trade');

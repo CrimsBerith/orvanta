@@ -85,7 +85,9 @@ export function pickTasks(empireId, nextSeq, openKeys, count, { taster = false, 
   const offered = new Set([...offeredKeys, ...openKeys]);
   for (let index = 0; index < count; index += 1) {
     const seq = nextSeq + index;
-    const key = (taster && nextTaster(onBoard, offered)) || nextMixed(empireId, seq, onBoard);
+    // In the window an unoffered taster waits for its own turn, so no more than MAX_OPEN_TASTERS stand at once.
+    const held = taster ? new Set(Object.values(TASTER_TASKS).filter((key) => !offered.has(key))) : new Set();
+    const key = (taster && nextTaster(onBoard, offered)) || nextMixed(empireId, seq, onBoard, held);
     if (!key) break;
     picked.push({ key, seq });
     onBoard.add(key);
@@ -100,9 +102,9 @@ function nextTaster(onBoard, offered) {
   return Object.values(TASTER_TASKS).find((key) => !offered.has(key)) || null;
 }
 
-function nextMixed(empireId, seq, onBoard) {
+function nextMixed(empireId, seq, onBoard, held) {
   const kinds = new Set([...onBoard].map((key) => TASK_CATALOG[key]?.kind));
-  const candidates = Object.keys(TASK_CATALOG).filter((key) => !onBoard.has(key));
+  const candidates = Object.keys(TASK_CATALOG).filter((key) => !onBoard.has(key) && !held.has(key));
   if (!candidates.length) return null;
   candidates.sort((a, b) => {
     const missing = Number(kinds.has(TASK_CATALOG[a].kind)) - Number(kinds.has(TASK_CATALOG[b].kind));
