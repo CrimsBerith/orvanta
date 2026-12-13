@@ -13,6 +13,9 @@ const CLAIM_SOURCES = Object.freeze({
   pirate_raid_reward_claims: 'raid_id'
 });
 
+/** Wreckage drifts one way from the battle: east, west, north or south. */
+const DRIFT_DIRECTIONS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+
 export function scaledRewards(rewards, factor) {
   return Object.fromEntries(RESOURCE_KEYS.map((key) => [key, Math.max(0, Math.floor(Number(rewards?.[key] || 0) * factor))]));
 }
@@ -86,9 +89,9 @@ export async function dropBattleWreckage(client, { sourceType, sourceId, planet,
   const wreckage = calculateWreckageFromLosses({ shipLosses: combinedLosses });
   if (wreckage.metal + wreckage.nanite + wreckage.plasma <= 0) return { wreckage, wreckageFieldId: null };
   const offset = Math.max(1, Number(distance) || 1);
-  const direction = Number(seed) % 4;
-  const targetX = Number(planet.system_x) + (direction === 0 ? offset : direction === 1 ? -offset : 0);
-  const targetY = Number(planet.system_y) + (direction === 2 ? offset : direction === 3 ? -offset : 0);
+  const [dx, dy] = DRIFT_DIRECTIONS[Math.abs(Number(seed) || 0) % DRIFT_DIRECTIONS.length];
+  const targetX = Number(planet.system_x) + dx * offset;
+  const targetY = Number(planet.system_y) + dy * offset;
   const nearest = await client.query(
     `SELECT system_x,system_y FROM galaxy_systems
       ORDER BY abs(system_x-$1)+abs(system_y-$2),system_x,system_y LIMIT 1`,

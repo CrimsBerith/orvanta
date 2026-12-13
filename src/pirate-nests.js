@@ -11,6 +11,7 @@ import { RESOURCE_KEYS } from './economy.js';
 export const MAX_ACTIVE_RAIDS = 3;
 export const MIN_NEST_SCALE = 1;
 export const MAX_NEST_SCALE = 2.5;
+const NEST_DIRECTIONS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 const RISK_SAMPLES = 12;
 
 export const PIRATE_NEST_TIERS = Object.freeze([
@@ -67,12 +68,12 @@ export function spawnNest(definition, playerStrength) {
 /** Where a nest sits: its tier's distance from home, in one of four directions drawn from the empire and tier. */
 export function nestPosition(home, empireId, tier, generation = 1) {
   let hash = 2166136261;
-  for (const char of `${empireId}:${tier}:${generation}`) hash = Math.imul(hash ^ char.charCodeAt(0), 16777619) >>> 0;
+  for (const char of `${empireId}:${tier}:${generation}`) hash = Math.imul(hash ^ char.codePointAt(0), 16777619) >>> 0;
   const distance = nestTier(tier).distance;
-  const direction = hash % 4;
+  const [dx, dy] = NEST_DIRECTIONS[hash % NEST_DIRECTIONS.length];
   return {
-    systemX: Number(home.system_x) + (direction === 0 ? distance : direction === 1 ? -distance : 0),
-    systemY: Number(home.system_y) + (direction === 2 ? distance : direction === 3 ? -distance : 0)
+    systemX: Number(home.system_x) + dx * distance,
+    systemY: Number(home.system_y) + dy * distance
   };
 }
 
@@ -94,11 +95,18 @@ export function riskLabel(winChance) {
   return 'extreme';
 }
 
+const RAID_RESULTS = {
+  attacker_won: { factor: 1, title: 'Nest cleared', narrative: 'The pirates broke and scattered. The nest is empty for now.' },
+  draw: { factor: 0.5, title: 'Nest damaged', narrative: 'Both sides pulled back. The nest is weaker, and its survivors are still there.' },
+  defender_won: { factor: 0, title: 'Raid repelled', narrative: 'The pirates held the nest. Your surviving ships are returning without loot.' }
+};
+
 /** The raid's result: a win pays in full and clears the nest, a draw pays half and leaves the survivors. */
 export function evaluateRaid({ ships, enemyShips, seed }) {
   const battle = simulateBattle({ attackerShips: ships, defenderShips: enemyShips, seed: (Math.abs(Number(seed)) >>> 0) || 0x6d2b79f5 });
   const won = battle.outcome === 'attacker_won';
-  const factor = won ? 1 : battle.outcome === 'draw' ? 0.5 : 0;
+  const result = RAID_RESULTS[battle.outcome] || RAID_RESULTS.defender_won;
+  const factor = result.factor;
   const enemyLeft = Object.fromEntries(Object.entries(battle.defenderSurvivors || {}).filter(([, quantity]) => Number(quantity) > 0));
   return {
     success: factor > 0,
@@ -110,11 +118,7 @@ export function evaluateRaid({ ships, enemyShips, seed }) {
     losses: battle.attackerLosses,
     enemyLosses: battle.defenderLosses,
     enemyLeft,
-    title: won ? 'Nest cleared' : factor > 0 ? 'Nest damaged' : 'Raid repelled',
-    narrative: won
-      ? 'The pirates broke and scattered. The nest is empty for now.'
-      : factor > 0
-        ? 'Both sides pulled back. The nest is weaker, and its survivors are still there.'
-        : 'The pirates held the nest. Your surviving ships are returning without loot.'
+    title: result.title,
+    narrative: result.narrative
   };
 }

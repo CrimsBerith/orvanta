@@ -117,7 +117,7 @@ export async function startPirateRaid(userId, tier, input, idempotencyHeader) {
   const planetId = String(input?.originPlanetId || '');
   if (!UUID_PATTERN.test(planetId)) throw new HttpError(400, 'INVALID_PLANET', 'A valid originPlanetId is required.');
   const { manifest } = validateFleetManifest(input?.ships);
-  const requestHash = createHash('sha256').update(JSON.stringify({ tier: definition.tier, planetId, ships: Object.entries(manifest).sort() })).digest('hex');
+  const requestHash = createHash('sha256').update(JSON.stringify({ tier: definition.tier, planetId, ships: Object.entries(manifest).sort(([a], [b]) => a.localeCompare(b)) })).digest('hex');
   const { travel, durationSeconds, fuelCost } = raidDuration(definition, manifest);
 
   return withTransaction(async (client) => {
