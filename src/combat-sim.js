@@ -116,3 +116,11 @@ export function formatCombatReport(report) {
       : 'No ship beats every other ship.'
   ].join('\n');
 }
+
+/** Plan item F1: what makes the combat matrix fail CI, as one line each; empty when it passes. */
+export function combatGateFailures(report) {
+  const lines = report.triangle.filter((t) => !t.pass)
+    .map((t) => `${t.stronger} beats ${t.weaker} in ${t.winRate === null ? 'no' : Math.round(t.winRate * 100) + '% of'} battles (target ${Math.round(COUNTER_WIN_RATE * 100)}%)`);
+  if (report.dominant.length) lines.push(`dominant ship: ${report.dominant.join(', ')}`);
+  return lines;
+}

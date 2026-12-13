@@ -1,0 +1,43 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import { gateFailures, runEconomySimulation, TRACKED_ONLY } from '../src/economy-sim.js';
+import { combatGateFailures, runCombatMatrix } from '../src/combat-sim.js';
+
+test('plan item F1: every gated economy target passes, and each tracked target still misses', () => {
+  const report = runEconomySimulation({ days: 14, seed: 1 });
+  assert.deepEqual(gateFailures(report.checks), []);
+  const keys = report.checks.map((check) => check.key);
+  for (const key of Object.keys(TRACKED_ONLY)) {
+    assert.ok(keys.includes(key), `${key} is a real check`);
+    const check = report.checks.find((c) => c.key === key);
+    assert.equal(check.gate, false);
+    assert.equal(check.pass, false, `${key} passes now, so move it back to the gate`);
+  }
+  assert.ok(report.checks.filter((check) => check.gate).length >= 7, 'most targets are gated');
+});
+
+test('gateFailures lists only gated misses', () => {
+  const checks = [
+    { key: 'a', gate: true, pass: true }, { key: 'b', gate: true, pass: false },
+    { key: 'c', gate: false, pass: false }, { key: 'd', gate: false, pass: true }
+  ];
+  assert.deepEqual(gateFailures(checks).map((check) => check.key), ['b']);
+});
+
+test('the combat gate passes today and names a broken counter or a dominant ship', () => {
+  assert.deepEqual(combatGateFailures(runCombatMatrix({ trials: 100, seed: 1 })), []);
+  const broken = {
+    triangle: [{ stronger: 'lance', weaker: 'bastion', winRate: 0.41, pass: false }, { stronger: 'spark', weaker: 'falcon', winRate: 0.7, pass: true }],
+    dominant: ['lance']
+  };
+  assert.deepEqual(combatGateFailures(broken), ['lance beats bastion in 41% of battles (target 60%)', 'dominant ship: lance']);
+});
+
+test('the gate script passes on the current balance and CI runs it', () => {
+  const out = execFileSync(process.execPath, ['scripts/sim-gate.mjs', '--seeds', '1'], { encoding: 'utf8' });
+  assert.match(out, /Balance gate passed\./);
+  assert.match(out, /\[TRACK\]/);
+  assert.match(readFileSync('.github/workflows/ci.yml', 'utf8'), /run: npm run sim:gate/);
+});

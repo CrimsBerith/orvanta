@@ -23,6 +23,7 @@
     "test:e2e": "node scripts/browser-e2e.mjs",
     "sim:economy": "node scripts/economy-sim.mjs",
     "sim:combat": "node scripts/combat-sim.mjs",
+    "sim:gate": "node scripts/sim-gate.mjs",
     "metrics": "node scripts/metrics-report.mjs"
   },
   "dependencies": {
