@@ -1,14 +1,11 @@
 import { HttpError } from './errors.js';
 import { DEFENSE_STRUCTURES, validateDefenseManifest } from './defense-catalog.js';
+import { SHIPS } from './catalog.js';
+import { calculateWreckageFromLosses, planSalvageReservation } from './wreckage-engine.js';
 
 // v0.6 combat values are server-owned balance data, not client input.
-export const COMBAT_SHIPS = Object.freeze({
-  spark:      { name: 'Spark',      hull: 120, shield: 25,  attack: 12,  speed: 180, cargo: 50,  fuel: 2, costs: { metal: 300, nanite: 180 } },
-  falcon:{ name: 'Falcon',hull: 180, shield: 60,  attack: 58,  speed: 160, cargo: 20,  fuel: 3, costs: { metal: 500, nanite: 250 } },
-  lance:    { name: 'Lance',    hull: 250, shield: 90,  attack: 78,  speed: 120, cargo: 30,  fuel: 4, costs: { metal: 650, nanite: 300 } },
-  bastion:    { name: 'Bastion',    hull: 760, shield: 260, attack: 158, speed: 90,  cargo: 100, fuel: 9, costs: { metal: 1200, nanite: 600 } },
-  wayfarer:  { name: 'Wayfarer',   hull: 230, shield: 120, attack: 15,  speed: 100, cargo: 200, fuel: 7, costs: { metal: 900, nanite: 1000 } }
-});
+// Combat reads the single ship catalog; this name stays for the modules that import it.
+export const COMBAT_SHIPS = SHIPS;
 
 const MAX_SHIPS_PER_TYPE = 500;
 const MAX_FLEET_SIZE = 1000;
@@ -240,28 +237,16 @@ export function calculateBattleCargo({ defenderResources, attackerSurvivors, att
 
   const destroyed = { ...attackerLosses };
   for (const [key, count] of Object.entries(defenderLosses || {})) destroyed[key] = (destroyed[key] || 0) + count;
-  let wreckageMetalValue = 0;
-  let wreckageNaniteValue = 0;
-  for (const [key, count] of Object.entries(destroyed)) {
-    const stats = COMBAT_SHIPS[key];
-    if (!stats) continue;
-    wreckageMetalValue += stats.costs.metal * count;
-    wreckageNaniteValue += stats.costs.nanite * count;
-  }
-  const wreckage = {
-    metal: Math.floor(wreckageMetalValue * 0.20),
-    nanite: Math.floor(wreckageNaniteValue * 0.20)
-  };
-  const explorerCount = Number(survivors.wayfarer || 0);
-  let salvageCapacity = Math.min(cargoCapacity, explorerCount * 200);
-  const salvaged = { metal: 0, nanite: 0 };
-  if (explorerCount > 0) {
-    salvaged.metal = Math.min(wreckage.metal, salvageCapacity);
-    salvageCapacity -= salvaged.metal;
-    salvaged.nanite = Math.min(wreckage.nanite, salvageCapacity);
-  }
+  const wreckage = calculateWreckageFromLosses({ shipLosses: destroyed });
+  const wayfarerCount = Number(survivors.wayfarer || 0);
+  const salvageCapacity = wayfarerCount > 0 ? Math.min(cargoCapacity, wayfarerCount * 200) : 0;
+  const reserved = planSalvageReservation({
+    availableMetal: wreckage.metal, availableNanite: wreckage.nanite, availablePlasma: wreckage.plasma, cargoCapacity: salvageCapacity
+  });
+  const salvaged = { metal: reserved.metal, nanite: reserved.nanite, plasma: reserved.plasma };
   cargo.metal += salvaged.metal;
   cargo.nanite += salvaged.nanite;
+  cargo.plasma += salvaged.plasma;
   return { cargo, plunder, wreckage, salvaged, cargoCapacityUsed: Object.values(cargo).reduce((sum, value) => sum + value, 0) };
 }
 

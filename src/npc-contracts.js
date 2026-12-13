@@ -259,7 +259,7 @@ export async function processDueNpcPveMissions(client, batchSize = 25) {
     for (const [key, value] of Object.entries(evaluation.enemyLosses || {})) combinedLosses[key] = (combinedLosses[key] || 0) + Number(value || 0);
     const wreckage = calculateWreckageFromLosses({ shipLosses: combinedLosses });
     let wreckageFieldId = null;
-    if (wreckage.metal + wreckage.nanite > 0) {
+    if (wreckage.metal + wreckage.nanite + wreckage.plasma > 0) {
       const offset = Math.max(1, Number(mission.distance) || 1);
       const direction = Number(mission.seed) % 4;
       const targetX = Number(planet.system_x) + (direction === 0 ? offset : direction === 1 ? -offset : 0);
@@ -274,7 +274,7 @@ export async function processDueNpcPveMissions(client, batchSize = 25) {
       const destinationY = nearest.rowCount ? Number(nearest.rows[0].system_y) : Number(planet.system_y);
       const field = await createWreckageField(client, {
         sourceType: 'npc_pve', sourceId: mission.id, planetId: null,
-        systemX: destinationX, systemY: destinationY, metal: wreckage.metal, nanite: wreckage.nanite
+        systemX: destinationX, systemY: destinationY, metal: wreckage.metal, nanite: wreckage.nanite, plasma: wreckage.plasma
       });
       wreckageFieldId = field?.id || null;
     }

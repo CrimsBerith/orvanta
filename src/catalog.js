@@ -26,12 +26,14 @@ export const TECHNOLOGIES = Object.freeze({
   plasma_containment: { name: 'Plasma Containment', base: { metal: 1000, nanite: 900, plasma: 400, data: 100 }, baseSeconds: 480, requirements: { codex: 2 } }
 });
 
+// The one ship catalog: build costs and time, travel, cargo and combat stats. Combat, wreckage,
+// contracts and the shipyard all read these entries.
 export const SHIPS = Object.freeze({
-  spark: { name: 'Spark', costs: { metal: 300, nanite: 180, plasma: 80 }, buildSeconds: 45, speed: 180, cargo: 50 },
-  falcon: { name: 'Falcon', costs: { metal: 500, nanite: 250, plasma: 120 }, buildSeconds: 75, speed: 160, cargo: 20 },
-  lance: { name: 'Lance', costs: { metal: 650, nanite: 300, plasma: 100 }, buildSeconds: 90, speed: 120, cargo: 30 },
-  bastion: { name: 'Bastion', costs: { metal: 1200, nanite: 600, plasma: 250 }, buildSeconds: 180, speed: 90, cargo: 100 },
-  wayfarer: { name: 'Wayfarer', costs: { metal: 900, nanite: 1000, plasma: 400 }, buildSeconds: 210, speed: 100, cargo: 200 }
+  spark: Object.freeze({ name: 'Spark', costs: Object.freeze({ metal: 300, nanite: 180, plasma: 80 }), buildSeconds: 45, speed: 180, cargo: 50, fuel: 2, hull: 120, shield: 25, attack: 12 }),
+  falcon: Object.freeze({ name: 'Falcon', costs: Object.freeze({ metal: 500, nanite: 250, plasma: 120 }), buildSeconds: 75, speed: 160, cargo: 20, fuel: 3, hull: 180, shield: 60, attack: 58 }),
+  lance: Object.freeze({ name: 'Lance', costs: Object.freeze({ metal: 650, nanite: 300, plasma: 100 }), buildSeconds: 90, speed: 120, cargo: 30, fuel: 4, hull: 250, shield: 90, attack: 78 }),
+  bastion: Object.freeze({ name: 'Bastion', costs: Object.freeze({ metal: 1200, nanite: 600, plasma: 250 }), buildSeconds: 180, speed: 90, cargo: 100, fuel: 9, hull: 760, shield: 260, attack: 158 }),
+  wayfarer: Object.freeze({ name: 'Wayfarer', costs: Object.freeze({ metal: 900, nanite: 1000, plasma: 400 }), buildSeconds: 210, speed: 100, cargo: 200, fuel: 7, hull: 230, shield: 120, attack: 15 })
 });
 
 export const STORE_PRODUCTS = Object.freeze({

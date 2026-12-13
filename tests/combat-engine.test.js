@@ -72,7 +72,8 @@ test('wreckage can only be salvaged by surviving explorers', () => {
     defenderResources: {}, attackerSurvivors: { lance: 1, wayfarer: 1 },
     attackerLosses: { bastion: 1 }, defenderLosses: { lance: 2 }
   });
-  assert.deepEqual(withoutWayfarer.salvaged, { metal: 0, nanite: 0 });
+  assert.deepEqual(withoutWayfarer.salvaged, { metal: 0, nanite: 0, plasma: 0 });
+  assert.ok(withoutWayfarer.wreckage.plasma > 0, 'destroyed ships leave plasma in the wreckage');
   assert.ok(withWayfarer.salvaged.metal + withWayfarer.salvaged.nanite > 0);
 });
 

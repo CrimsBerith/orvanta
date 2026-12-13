@@ -514,7 +514,7 @@ async function resolveOutboundMission(client, mission) {
       await client.query('UPDATE planetary_defense_inventory SET quantity=0,updated_at=now() WHERE empire_id=$1 AND planet_id=$2 AND defense_key=$3', [target.defender_empire_id, target.id, key]);
     }
   }
-  let cargoResult = { cargo: { metal: 0, nanite: 0, plasma: 0, data: 0 }, plunder: { metal: 0, nanite: 0, plasma: 0, data: 0 }, wreckage: { metal: 0, nanite: 0 }, salvaged: { metal: 0, nanite: 0 } };
+  let cargoResult = { cargo: { metal: 0, nanite: 0, plasma: 0, data: 0 }, plunder: { metal: 0, nanite: 0, plasma: 0, data: 0 }, wreckage: { metal: 0, nanite: 0, plasma: 0 }, salvaged: { metal: 0, nanite: 0, plasma: 0 } };
   if (battle.outcome === 'attacker_won') {
     cargoResult = calculateBattleCargo({
       defenderResources: target,
@@ -533,8 +533,7 @@ async function resolveOutboundMission(client, mission) {
   }
 
   const defenseWreckage = calculateWreckageFromLosses({ defenseLosses: battle.defenderStructureLosses });
-  cargoResult.wreckage.metal += defenseWreckage.metal;
-  cargoResult.wreckage.nanite += defenseWreckage.nanite;
+  for (const resource of ['metal', 'nanite', 'plasma']) cargoResult.wreckage[resource] += defenseWreckage[resource];
 
   const reportResult = await client.query(
     `INSERT INTO battle_reports(mission_id,attacker_empire_id,defender_empire_id,target_planet_id,outcome,rounds,
@@ -548,10 +547,9 @@ async function resolveOutboundMission(client, mission) {
       JSON.stringify({ attackerStrengthRemaining: battle.attackerStrengthRemaining, defenderStrengthRemaining: battle.defenderStrengthRemaining, attackerBonus: battle.attackerBonus, defenderStructureLosses: battle.defenderStructureLosses, supportLosses })]
   );
   const report = reportResult.rows[0];
-  const unclaimedWreckage = {
-    metal: Math.max(0, Number(cargoResult.wreckage.metal) - Number(cargoResult.salvaged.metal || 0)),
-    nanite: Math.max(0, Number(cargoResult.wreckage.nanite) - Number(cargoResult.salvaged.nanite || 0))
-  };
+  const unclaimedWreckage = Object.fromEntries(['metal', 'nanite', 'plasma'].map((resource) => [
+    resource, Math.max(0, Number(cargoResult.wreckage[resource]) - Number(cargoResult.salvaged[resource] || 0))
+  ]));
   await createWreckageField(client, { sourceType: 'pvp_battle', sourceId: report.id, planetId: target.id, systemX: target.system_x, systemY: target.system_y, ...unclaimedWreckage });
   await client.query(
     `INSERT INTO player_notifications(user_id,notification_type,title,body,metadata)
