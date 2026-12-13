@@ -1,14 +1,16 @@
 import { createServer } from 'node:http';
-import { randomBytes } from 'node:crypto';
+import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { resolve, extname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { config, validateRuntimeConfig } from './config.js';
 import { pool, withTransaction } from './db.js';
 import { HttpError } from './errors.js';
+import { errorResponse } from './http-errors.js';
 import { VERSION } from './version.js';
 import { listMigrationVersions } from './migrations.js';
-import { readJson, stringField, integerField } from './validation.js';
+import { readJson, stringField, integerField, uuidField } from './validation.js';
+import { consumeRateLimit } from './rate-limit.js';
 import {
   authenticateRequest, clearFailedLogins, clearSessionCookie, createSession, destroySession, hashPassword,
   isLoginLocked, recordFailedLogin, setSessionCookie, verifyPassword
@@ -43,26 +45,25 @@ const root = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const publicDir = resolve(root, 'public');
 // Readiness requires the newest migration shipped with this build, so a new migration needs no code change here.
 const REQUIRED_MIGRATION = listMigrationVersions().at(-1);
-const attempts = new Map();
-let lastRateLimitPrune = 0;
 
-function rateLimit(req, key, max = 30, windowMs = 60_000, { scope } = {}) {
+// Every limit is counted in PostgreSQL (see src/rate-limit.js), so all API instances share it.
+// Before sign-in the subject is the client address; after sign-in it is the account.
+async function rateLimit(req, key, max = 30, windowMs = 60_000, { scope } = {}) {
   // Behind a reverse proxy every socket comes from the proxy, so the client address is taken from
   // X-Forwarded-For, but only when the proxy is listed in TRUSTED_PROXY_IPS.
-  const subject = scope || resolveClientIp(req.socket.remoteAddress, req.headers['x-forwarded-for'], config.trustedProxies);
-  const id = `${subject}:${key}`;
-  const now = Date.now();
-  const current = attempts.get(id);
-  if (!current || current.until < now) {
-    attempts.set(id, { count: 1, until: now + windowMs });
-    if (now - lastRateLimitPrune > 60_000 || attempts.size > 5000) {
-      for (const [entry, value] of attempts) if (value.until <= now) attempts.delete(entry);
-      lastRateLimitPrune = now;
-    }
-    return;
-  }
-  current.count += 1;
-  if (current.count > max) throw new HttpError(429, 'RATE_LIMITED', 'Too many requests. Try again later.');
+  const subject = scope
+    || (req.rateLimitUserId ? `user:${req.rateLimitUserId}` : `ip:${resolveClientIp(req.socket.remoteAddress, req.headers['x-forwarded-for'], config.trustedProxies)}`);
+  await consumeRateLimit(pool, { subject, key, max, windowMs });
+}
+
+function healthDetailsAllowed(req) {
+  if (config.nodeEnv !== 'production') return true;
+  const expected = config.healthDetailsToken;
+  const given = req.headers['x-health-token'];
+  if (!expected || typeof given !== 'string') return false;
+  const a = Buffer.from(given);
+  const b = Buffer.from(expected);
+  return a.length === b.length && timingSafeEqual(a, b);
 }
 
 function sendJson(res, status, data) {
@@ -103,8 +104,11 @@ async function handleApi(req, res, url) {
       const workerFresh = Boolean(workerLastSuccess && Date.now() - new Date(workerLastSuccess).getTime() <= 30_000);
       const schemaCurrent = requiredSchema.rows[0]?.applied === true;
       const ready = schemaCurrent && workerFresh;
+      const summary = { status: ready ? 'ready' : 'not_ready', service: 'orvanta-api', version: VERSION, schemaCurrent, workerFresh };
+      // Public callers (load balancers, uptime checks) get the verdict only; operators send X-Health-Token.
+      if (!healthDetailsAllowed(req)) return sendJson(res, ready ? 200 : 503, summary);
       return sendJson(res, ready ? 200 : 503, {
-        status: ready ? 'ready' : 'not_ready', service: 'orvanta-api', version: VERSION,
+        ...summary,
         latestMigration, requiredMigration: REQUIRED_MIGRATION, schemaCurrent, workerFresh, workerLastSuccess,
         enabledNpcCivilizations: npcCount.rows[0].count, npcMode: 'scripted', externalAiConnected: false,
         pveContractCount: Object.keys(NPC_CONTRACTS).length,
@@ -116,7 +120,7 @@ async function handleApi(req, res, url) {
   }
 
   if (method === 'POST' && path === '/api/auth/register') {
-    rateLimit(req, 'register', 6, 60_000);
+    await rateLimit(req, 'register', 6, 60_000);
     const body = await readJson(req);
     const email = stringField(body.email, 'email', { min: 5, max: 254 }).toLowerCase();
     const username = stringField(body.username, 'username', { min: 3, max: 24, pattern: /^[a-zA-Z0-9_-]+$/ });
@@ -140,12 +144,12 @@ async function handleApi(req, res, url) {
   }
 
   if (method === 'POST' && path === '/api/auth/login') {
-    rateLimit(req, 'login', 12, 60_000);
+    await rateLimit(req, 'login', 12, 60_000);
     const body = await readJson(req);
     const email = stringField(body.email, 'email', { min: 5, max: 254 }).toLowerCase();
     const password = stringField(body.password, 'password', { min: 1, max: 128 });
     // A per-account budget that does not depend on the client address, so rotating addresses does not help.
-    rateLimit(req, 'login-account', 20, 15 * 60_000, { scope: `account:${email}` });
+    await rateLimit(req, 'login-account', 20, 15 * 60_000, { scope: `account:${email}` });
     const result = await pool.query(
       'SELECT id,email,username,password_hash,status,login_locked_until FROM users WHERE email=$1', [email]
     );
@@ -172,6 +176,7 @@ async function handleApi(req, res, url) {
   }
 
   const user = await authenticateRequest(req);
+  req.rateLimitUserId = user.id;
 
   if (method === 'GET' && path === '/api/me') {
     return sendJson(res, 200, { user: { id: user.id, email: user.email, username: user.username } });
@@ -187,14 +192,14 @@ async function handleApi(req, res, url) {
     return sendJson(res, 200, { fleets: await listMyFleets(user.id, limit) });
   }
   if (method === 'POST' && path === '/api/combat/attacks') {
-    rateLimit(req, 'combat-launch', 8, 60_000);
+    await rateLimit(req, 'combat-launch', 8, 60_000);
     const body = await readJson(req);
     const result = await launchAttack(user.id, body, req.headers['idempotency-key']);
     return sendJson(res, result.replayed ? 200 : 201, result);
   }
   const recallFleetMatch = path.match(/^\/api\/combat\/fleets\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/recall$/i);
   if (method === 'POST' && recallFleetMatch) {
-    rateLimit(req, 'combat-recall', 15, 60_000);
+    await rateLimit(req, 'combat-recall', 15, 60_000);
     await readJson(req);
     return sendJson(res, 200, await recallFleet(user.id, recallFleetMatch[1]));
   }
@@ -211,6 +216,7 @@ async function handleApi(req, res, url) {
   }
   const cargoClaimMatch = path.match(/^\/api\/combat\/cargo-claims\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/claim$/i);
   if (method === 'POST' && cargoClaimMatch) {
+    await rateLimit(req, 'cargo-claim', 30, 60_000);
     const body = await readJson(req);
     return sendJson(res, 200, await claimFleetCargo(user.id, cargoClaimMatch[1], stringField(body.planetId, 'planetId', { min: 36, max: 36, pattern: /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i })));
   }
@@ -219,6 +225,7 @@ async function handleApi(req, res, url) {
   }
   const combatNotificationMatch = path.match(/^\/api\/combat\/notifications\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/read$/i);
   if (method === 'POST' && combatNotificationMatch) {
+    await rateLimit(req, 'combat-notification-read', 60, 60_000);
     await readJson(req);
     return sendJson(res, 200, { notification: await markCombatNotificationRead(user.id, combatNotificationMatch[1]) });
   }
@@ -228,7 +235,7 @@ async function handleApi(req, res, url) {
     return sendJson(res, 200, { profile: await getMyProfile(user.id) });
   }
   if (method === 'PATCH' && path === '/api/social/me') {
-    rateLimit(req, 'profile-update', 20, 60_000);
+    await rateLimit(req, 'profile-update', 20, 60_000);
     const body = await readJson(req);
     return sendJson(res, 200, { profile: await updateMyProfile(user.id, body) });
   }
@@ -240,36 +247,38 @@ async function handleApi(req, res, url) {
     return sendJson(res, 200, await getFriendOverview(user.id));
   }
   if (method === 'POST' && path === '/api/social/friends/requests') {
-    rateLimit(req, 'friend-request', 15, 60_000);
+    await rateLimit(req, 'friend-request', 15, 60_000);
     const body = await readJson(req);
     return sendJson(res, 201, await requestFriend(user.id, stringField(body.username, 'username', { min: 3, max: 24 })));
   }
   if (method === 'POST' && path === '/api/social/friends/respond') {
-    rateLimit(req, 'friend-respond', 30, 60_000);
+    await rateLimit(req, 'friend-respond', 30, 60_000);
     const body = await readJson(req);
     return sendJson(res, 200, await respondFriendRequest(user.id, stringField(body.username, 'username', { min: 3, max: 24 }), stringField(body.action, 'action', { min: 4, max: 7 })));
   }
   const friendRemoveMatch = path.match(/^\/api\/social\/friends\/([^/]+)$/);
   if (method === 'DELETE' && friendRemoveMatch) {
+    await rateLimit(req, 'friend-remove', 20, 60_000);
     return sendJson(res, 200, await removeFriend(user.id, decodeURIComponent(friendRemoveMatch[1])));
   }
   if (method === 'GET' && path === '/api/social/blocks') {
     return sendJson(res, 200, { blockedPlayers: await getBlockedPlayers(user.id) });
   }
   if (method === 'POST' && path === '/api/social/blocks') {
-    rateLimit(req, 'player-block', 20, 60_000);
+    await rateLimit(req, 'player-block', 20, 60_000);
     const body = await readJson(req);
     return sendJson(res, 200, await blockPlayer(user.id, stringField(body.username, 'username', { min: 3, max: 24 })));
   }
   const unblockMatch = path.match(/^\/api\/social\/blocks\/([^/]+)$/);
   if (method === 'DELETE' && unblockMatch) {
+    await rateLimit(req, 'player-unblock', 20, 60_000);
     return sendJson(res, 200, await unblockPlayer(user.id, decodeURIComponent(unblockMatch[1])));
   }
   if (method === 'GET' && path === '/api/social/inbox') {
     return sendJson(res, 200, { conversations: await getConversationList(user.id) });
   }
   if (method === 'POST' && path === '/api/social/messages') {
-    rateLimit(req, 'player-message', 30, 60_000);
+    await rateLimit(req, 'player-message', 30, 60_000);
     const body = await readJson(req);
     const result = await sendPlayerMessage(user.id, body, req.headers['idempotency-key']);
     return sendJson(res, result.replayed ? 200 : 201, result);
@@ -279,6 +288,7 @@ async function handleApi(req, res, url) {
     return sendJson(res, 200, await getConversationMessages(user.id, decodeURIComponent(conversationMatch[1]), url.searchParams.get('limit')));
   }
   if (method === 'POST' && conversationMatch) {
+    await rateLimit(req, 'conversation-read', 60, 60_000);
     await readJson(req);
     return sendJson(res, 200, await markConversationRead(user.id, decodeURIComponent(conversationMatch[1])));
   }
@@ -292,7 +302,7 @@ async function handleApi(req, res, url) {
     return sendJson(res, 200, await getPlanetDefense(user.id, planetId));
   }
   if (method === 'POST' && path === '/api/defense/build') {
-    rateLimit(req, 'defense-build', 10, 60_000);
+    await rateLimit(req, 'defense-build', 10, 60_000);
     const body = await readJson(req);
     return sendJson(res, 201, await startDefenseBuild(user.id, body));
   }
@@ -307,7 +317,7 @@ async function handleApi(req, res, url) {
     return sendJson(res, 200, { missions: await listMySalvageMissions(user.id, limit) });
   }
   if (method === 'POST' && path === '/api/wreckage/salvage') {
-    rateLimit(req, 'wreckage-salvage', 8, 60_000);
+    await rateLimit(req, 'wreckage-salvage', 8, 60_000);
     const body = await readJson(req);
     const result = await startSalvageMission(user.id, body, req.headers['idempotency-key']);
     return sendJson(res, result.replayed ? 200 : 201, result);
@@ -317,6 +327,7 @@ async function handleApi(req, res, url) {
   }
   const salvageClaimMatch = path.match(/^\/api\/wreckage\/claims\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/claim$/i);
   if (method === 'POST' && salvageClaimMatch) {
+    await rateLimit(req, 'salvage-claim', 30, 60_000);
     const body = await readJson(req);
     return sendJson(res, 200, await claimSalvageRewards(user.id, salvageClaimMatch[1], stringField(body.planetId, 'planetId', { min: 36, max: 36, pattern: /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i })));
   }
@@ -330,7 +341,7 @@ async function handleApi(req, res, url) {
     return sendJson(res, 200, { operations: await listSectorOperations(user.id, limit) });
   }
   if (method === 'POST' && path === '/api/sectors/operations') {
-    rateLimit(req, 'sector-operation', 8, 60_000);
+    await rateLimit(req, 'sector-operation', 8, 60_000);
     const body = await readJson(req);
     const result = await startSectorOperation(user.id, body, req.headers['idempotency-key']);
     return sendJson(res, result.replayed ? 200 : 201, result);
@@ -344,13 +355,13 @@ async function handleApi(req, res, url) {
     return sendJson(res, 200, await listMegaProjects(user.id, sectorKey || null));
   }
   if (method === 'POST' && path === '/api/megastructures') {
-    rateLimit(req, 'mega-project-create', 3, 60_000);
+    await rateLimit(req, 'mega-project-create', 3, 60_000);
     const body = await readJson(req);
     return sendJson(res, 201, await createMegaProject(user.id, body));
   }
   const megaContributionMatch = path.match(/^\/api\/megastructures\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/contributions$/i);
   if (method === 'POST' && megaContributionMatch) {
-    rateLimit(req, 'mega-project-contribution', 20, 60_000);
+    await rateLimit(req, 'mega-project-contribution', 20, 60_000);
     const body = await readJson(req);
     const result = await contributeToMegaProject(user.id, megaContributionMatch[1], body, req.headers['idempotency-key']);
     return sendJson(res, result.replayed ? 200 : 201, result);
@@ -369,7 +380,7 @@ async function handleApi(req, res, url) {
     return sendJson(res, 200, { alliances: await listAlliances(url.searchParams.get('limit')) });
   }
   if (method === 'POST' && path === '/api/alliances') {
-    rateLimit(req, 'alliance-create', 4, 60_000);
+    await rateLimit(req, 'alliance-create', 4, 60_000);
     const body = await readJson(req);
     return sendJson(res, 201, await createAlliance(user.id, body));
   }
@@ -383,13 +394,14 @@ async function handleApi(req, res, url) {
     return sendJson(res, 200, { deployments: await listAllianceDefenseDeployments(user.id) });
   }
   if (method === 'POST' && path === '/api/alliances/defense-deployments') {
-    rateLimit(req, 'alliance-defense-deploy', 6, 60_000);
+    await rateLimit(req, 'alliance-defense-deploy', 6, 60_000);
     const body = await readJson(req);
     const result = await deployAllianceDefense(user.id, body, req.headers['idempotency-key']);
     return sendJson(res, result.replayed ? 200 : 201, result);
   }
   const allianceDefenseRecallMatch = path.match(/^\/api\/alliances\/defense-deployments\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/recall$/i);
   if (method === 'POST' && allianceDefenseRecallMatch) {
+    await rateLimit(req, 'alliance-defense-recall', 10, 60_000);
     await readJson(req);
     return sendJson(res, 200, await recallAllianceDefense(user.id, allianceDefenseRecallMatch[1]));
   }
@@ -398,17 +410,18 @@ async function handleApi(req, res, url) {
   }
   const allianceInviteRespondMatch = path.match(/^\/api\/alliances\/invitations\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/respond$/i);
   if (method === 'POST' && allianceInviteRespondMatch) {
-    rateLimit(req, 'alliance-invite-response', 30, 60_000);
+    await rateLimit(req, 'alliance-invite-response', 30, 60_000);
     const body = await readJson(req);
     return sendJson(res, 200, await respondAllianceInvite(user.id, allianceInviteRespondMatch[1], stringField(body.action, 'action', { min: 4, max: 7 })));
   }
   if (method === 'POST' && path === '/api/alliances/leave') {
+    await rateLimit(req, 'alliance-leave', 5, 60_000);
     await readJson(req);
     return sendJson(res, 200, await leaveAlliance(user.id));
   }
   const allianceInviteMatch = path.match(/^\/api\/alliances\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/invites$/i);
   if (method === 'POST' && allianceInviteMatch) {
-    rateLimit(req, 'alliance-invite', 20, 60_000);
+    await rateLimit(req, 'alliance-invite', 20, 60_000);
     const body = await readJson(req);
     return sendJson(res, 201, await inviteToAlliance(user.id, allianceInviteMatch[1], stringField(body.username, 'username', { min: 3, max: 24 })));
   }
@@ -418,7 +431,7 @@ async function handleApi(req, res, url) {
   }
   const allianceJoinMatch = path.match(/^\/api\/alliances\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/join$/i);
   if (method === 'POST' && allianceJoinMatch) {
-    rateLimit(req, 'alliance-join', 10, 60_000);
+    await rateLimit(req, 'alliance-join', 10, 60_000);
     await readJson(req);
     return sendJson(res, 200, await joinPublicAlliance(user.id, allianceJoinMatch[1]));
   }
@@ -431,7 +444,7 @@ async function handleApi(req, res, url) {
     return sendJson(res, 200, { offers: await listPlayerTradeOffers(user.id, url.searchParams.get('limit')) });
   }
   if (method === 'POST' && path === '/api/market/player-offers') {
-    rateLimit(req, 'player-trade-create', 12, 60_000);
+    await rateLimit(req, 'player-trade-create', 12, 60_000);
     const body = await readJson(req);
     body.planetId = stringField(body.planetId, 'planetId', { min: 36, max: 36, pattern: /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i });
     const result = await createPlayerTradeOffer(user.id, body, req.headers['idempotency-key']);
@@ -439,14 +452,14 @@ async function handleApi(req, res, url) {
   }
   const playerTradeAcceptMatch = path.match(/^\/api\/market\/player-offers\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/accept$/i);
   if (method === 'POST' && playerTradeAcceptMatch) {
-    rateLimit(req, 'player-trade-accept', 20, 60_000);
+    await rateLimit(req, 'player-trade-accept', 20, 60_000);
     const body = await readJson(req);
     const result = await acceptPlayerTradeOffer(user.id, playerTradeAcceptMatch[1], stringField(body.planetId, 'planetId', { min: 36, max: 36, pattern: /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i }), req.headers['idempotency-key']);
     return sendJson(res, result.replayed ? 200 : 201, result);
   }
   const playerTradeCancelMatch = path.match(/^\/api\/market\/player-offers\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/cancel$/i);
   if (method === 'POST' && playerTradeCancelMatch) {
-    rateLimit(req, 'player-trade-cancel', 20, 60_000);
+    await rateLimit(req, 'player-trade-cancel', 20, 60_000);
     await readJson(req);
     return sendJson(res, 200, await cancelPlayerTradeOffer(user.id, playerTradeCancelMatch[1]));
   }
@@ -455,7 +468,7 @@ async function handleApi(req, res, url) {
   }
   const playerTradeRefundMatch = path.match(/^\/api\/market\/player-refunds\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/claim$/i);
   if (method === 'POST' && playerTradeRefundMatch) {
-    rateLimit(req, 'player-trade-refund-claim', 30, 60_000);
+    await rateLimit(req, 'player-trade-refund-claim', 30, 60_000);
     const body = await readJson(req);
     return sendJson(res, 200, await claimPlayerTradeRefund(user.id, playerTradeRefundMatch[1], stringField(body.planetId, 'planetId', { min: 36, max: 36, pattern: /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i })));
   }
@@ -463,6 +476,7 @@ async function handleApi(req, res, url) {
     return sendJson(res, 200, await getRankings(url.searchParams.get('category') || 'empire', url.searchParams.get('limit')));
   }
   if (method === 'POST' && path === '/api/empire') {
+    await rateLimit(req, 'empire-create', 5, 60_000);
     const body = await readJson(req);
     const result = await createEmpire(user.id, body);
     return sendJson(res, 201, result);
@@ -498,7 +512,7 @@ async function handleApi(req, res, url) {
   }
   const npcRewardClaimMatch = path.match(/^\/api\/npc\/contracts\/reward-claims\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/claim$/i);
   if (method === 'POST' && npcRewardClaimMatch) {
-    rateLimit(req, 'npc-reward-claim', 30, 60_000);
+    await rateLimit(req, 'npc-reward-claim', 30, 60_000);
     const body = await readJson(req);
     return sendJson(res, 200, await claimNpcReward(user.id, npcRewardClaimMatch[1], body.planetId));
   }
@@ -508,7 +522,7 @@ async function handleApi(req, res, url) {
   }
   const npcContractLaunchMatch = path.match(/^\/api\/npc\/contracts\/([a-z0-9_-]+)\/launch$/i);
   if (method === 'POST' && npcContractLaunchMatch) {
-    rateLimit(req, 'npc-contract-launch', 8, 60_000);
+    await rateLimit(req, 'npc-contract-launch', 8, 60_000);
     const body = await readJson(req);
     const result = await startNpcContract(user.id, npcContractLaunchMatch[1], body, req.headers['idempotency-key']);
     return sendJson(res, result.replayed ? 200 : 201, result);
@@ -518,7 +532,7 @@ async function handleApi(req, res, url) {
   }
   const npcInboxReadMatch = path.match(/^\/api\/npcs\/inbox\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/read$/i);
   if (method === 'POST' && npcInboxReadMatch) {
-    rateLimit(req, 'npc-inbox-read', 60, 60_000);
+    await rateLimit(req, 'npc-inbox-read', 60, 60_000);
     await readJson(req);
     return sendJson(res, 200, { message: await markNpcInboxMessageRead(user.id, npcInboxReadMatch[1]) });
   }
@@ -535,52 +549,59 @@ async function handleApi(req, res, url) {
   const npcInteractionMatch = path.match(/^\/api\/npcs\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/interactions$/i);
   if (method === 'POST' && npcInteractionMatch) {
     const body = await readJson(req);
-    rateLimit(req, 'npc-interaction', 20, 60_000);
+    await rateLimit(req, 'npc-interaction', 20, 60_000);
     const result = await interactWithNpc(user.id, npcInteractionMatch[1], body, req.headers['idempotency-key']);
     return sendJson(res, result.replayed ? 200 : 201, result);
   }
   const npcOfferMatch = path.match(/^\/api\/market\/npc-offers\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/accept$/i);
   if (method === 'POST' && npcOfferMatch) {
     const body = await readJson(req);
-    rateLimit(req, 'npc-market-trade', 20, 60_000);
+    await rateLimit(req, 'npc-market-trade', 20, 60_000);
     const quantity = integerField(body.quantity ?? 1, 'quantity', { min: 1, max: 5 });
     const result = await acceptNpcMarketOffer(user.id, npcOfferMatch[1], quantity, req.headers['idempotency-key']);
     return sendJson(res, result.replayed ? 200 : 201, result);
   }
   if (method === 'POST' && path === '/api/store/purchases') {
+    await rateLimit(req, 'store-purchase', 10, 60_000);
     const body = await readJson(req);
     const idempotencyKey = req.headers['idempotency-key'];
     const result = await purchaseStoreProduct(user.id, { ...body, idempotencyKey });
     return sendJson(res, result.replayed ? 200 : 201, result);
   }
   if (method === 'POST' && path === '/api/checkout/session') {
+    await rateLimit(req, 'checkout-session', 5, 60_000);
     const body = await readJson(req);
-    await createCheckoutOrder(user.id, body);
+    return sendJson(res, 201, await createCheckoutOrder(user.id, body));
   }
   const topupMatch = path.match(/^\/api\/dev\/topups\/([a-z]+)$/);
   if (method === 'POST' && topupMatch) {
+    await rateLimit(req, 'dev-topup', 5, 60_000);
     const result = await simulateTopup(user.id, topupMatch[1], req.headers['idempotency-key']);
     return sendJson(res, result.replayed ? 200 : 201, result);
   }
-  const buildMatch = path.match(/^\/api\/planets\/([0-9a-f-]+)\/buildings$/i);
+  const buildMatch = path.match(/^\/api\/planets\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/buildings$/i);
   if (method === 'POST' && buildMatch) {
+    await rateLimit(req, 'building-start', 30, 60_000);
     const body = await readJson(req);
     return sendJson(res, 201, await startBuilding(user.id, buildMatch[1], stringField(body.buildingKey, 'buildingKey', { max: 60 })));
   }
-  const shipMatch = path.match(/^\/api\/planets\/([0-9a-f-]+)\/ship-jobs$/i);
+  const shipMatch = path.match(/^\/api\/planets\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/ship-jobs$/i);
   if (method === 'POST' && shipMatch) {
+    await rateLimit(req, 'ship-job-start', 30, 60_000);
     const body = await readJson(req);
     return sendJson(res, 201, await startShipJob(user.id, shipMatch[1], stringField(body.shipKey, 'shipKey', { max: 40 }), Number(body.quantity)));
   }
   if (method === 'POST' && path === '/api/research') {
+    await rateLimit(req, 'research-start', 30, 60_000);
     const body = await readJson(req);
-    return sendJson(res, 201, await startResearch(user.id, stringField(body.planetId, 'planetId', { max: 64 }), stringField(body.technologyKey, 'technologyKey', { max: 60 })));
+    return sendJson(res, 201, await startResearch(user.id, uuidField(body.planetId, 'planetId'), stringField(body.technologyKey, 'technologyKey', { max: 60 })));
   }
   if (method === 'POST' && path === '/api/expeditions') {
+    await rateLimit(req, 'expedition-start', 20, 60_000);
     const body = await readJson(req);
     return sendJson(res, 201, await startExpedition(
       user.id,
-      stringField(body.planetId, 'planetId', { max: 64 }),
+      uuidField(body.planetId, 'planetId'),
       stringField(body.missionType, 'missionType', { max: 60 }),
       stringField(body.destinationCode, 'destinationCode', { max: 20 }),
       body.shipKey ? stringField(body.shipKey, 'shipKey', { max: 40 }) : 'scout',
@@ -633,14 +654,13 @@ const server = createServer(async (req, res) => {
     if (url.pathname.startsWith('/api/')) await handleApi(req, res, url);
     else await serveStatic(req, res, url);
   } catch (error) {
-    const status = error instanceof HttpError ? error.status : 500;
+    const { status, headers, body } = errorResponse(error);
     if (status >= 500) console.error('[http] request failed:', error);
-    if (!res.headersSent) sendJson(res, status, {
-      error: error.code || 'INTERNAL_ERROR',
-      message: status >= 500 ? 'An unexpected server error occurred.' : error.message,
-      ...(error.details ? { details: error.details } : {})
-    });
-    else res.destroy();
+    if (res.headersSent) res.destroy();
+    else {
+      for (const [name, value] of Object.entries(headers)) res.setHeader(name, value);
+      sendJson(res, status, body);
+    }
   }
 });
 
