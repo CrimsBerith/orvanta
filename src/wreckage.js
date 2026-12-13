@@ -93,7 +93,7 @@ export async function startSalvageMission(userId, input, idempotencyHeader) {
   const hash = requestHash(planetId, wreckageId, manifest);
 
   return withTransaction(async (client) => {
-    const empireResult = await client.query('SELECT id FROM empires WHERE user_id=$1 AND owner_type=\'player\' FOR UPDATE', [userId]);
+    const empireResult = await client.query('SELECT id FROM empires WHERE user_id=$1 AND owner_type=\'player\' FOR NO KEY UPDATE', [userId]);
     if (!empireResult.rowCount) throw new HttpError(409, 'EMPIRE_REQUIRED', 'Create your empire first.');
     const empireId = empireResult.rows[0].id;
     const replay = await client.query('SELECT * FROM wreckage_salvage_missions WHERE owner_user_id=$1 AND idempotency_key=$2', [userId, key]);
