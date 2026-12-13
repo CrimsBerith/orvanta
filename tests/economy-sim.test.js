@@ -4,11 +4,11 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { STARTING_PLANET } from '../src/catalog.js';
 import { chooseWeightedOutcome, expeditionDuration, expeditionFuel, missingRequirement, researchDuration } from '../src/economy.js';
-import { PROFILES, estimateWaitSeconds, formatSimulationReport, runEconomySimulation, simulateProfile } from '../src/economy-sim.js';
+import { PATH_BOTS, PROFILES, estimateWaitSeconds, formatSimulationReport, runEconomySimulation, simulateProfile } from '../src/economy-sim.js';
 
 test('a 14-day run covers every bot, keeps stock inside storage and prints the report', () => {
   const report = runEconomySimulation({ days: 14, seed: 1 });
-  assert.deepEqual(report.results.map((r) => r.profile), ['warrior', 'architect', 'explorer', 'trader', 'diplomat', 'passive']);
+  assert.deepEqual(report.results.map((r) => r.profile), ['warrior', 'architect', 'explorer', 'trader', 'diplomat', 'scientist', 'passive']);
   for (const result of report.results) {
     assert.equal(result.days.length, 14, `${result.profile} has one row per day`);
     assert.deepEqual(result.invariantErrors, [], `${result.profile} never goes negative or over storage`);
@@ -20,6 +20,19 @@ test('a 14-day run covers every bot, keeps stock inside storage and prints the r
   assert.equal(report.checks.find((check) => check.key === 'invariants').pass, true);
   const text = formatSimulationReport(report);
   for (const part of ['Score by day', 'Longest wait for the next upgrade while online', 'Plan targets']) assert.ok(text.includes(part), part);
+});
+
+test('plan item Y4: six path bots, the scientist studies anomalies, and all six end within 15% on Empire Level', () => {
+  assert.deepEqual(PATH_BOTS, ['warrior', 'architect', 'explorer', 'trader', 'diplomat', 'scientist']);
+  const report = runEconomySimulation({ days: 14, seed: 1 });
+  const scientist = report.results.find((r) => r.profile === 'scientist');
+  assert.ok(scientist.totals.experiments >= 20 && scientist.totals.scans >= 20, 'the scientist keeps its station busy');
+  assert.ok(scientist.days.at(-1).xp.science > 0);
+  assert.equal(report.checks.find((check) => check.key === 'empire_level_spread').pass, true);
+  assert.equal(report.checks.find((check) => check.key === 'first_week_wait').pass, true, 'no active wait over 30 minutes in the first week');
+  const unlocks = report.checks.find((check) => check.key === 'path_unlocks');
+  assert.deepEqual(Object.keys(unlocks.value), PATH_BOTS);
+  assert.equal(unlocks.pass, true);
 });
 
 test('the same seed gives the same game, so a balance change shows up as a diff', () => {

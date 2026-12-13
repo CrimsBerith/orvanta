@@ -9,7 +9,7 @@ import { applyResourceGrant } from './economy.js';
 import { settlePlanetEconomy } from './game.js';
 import { uuidField } from './validation.js';
 import { guideState } from './guide-progress.js';
-import { BOARD_MAX, TASK_CATALOG, TASK_INTERVAL_HOURS, pickTasks, taskReward, tasksToAdd } from './task-board.js';
+import { BOARD_MAX, TASK_CATALOG, TASK_INTERVAL_HOURS, TASTER_HOURS, inTasterWindow, isTasterTask, pickTasks, taskReward, tasksToAdd } from './task-board.js';
 
 /** One query per task: the count of matching work by empire $1 since $2. */
 const PROGRESS_SQL = Object.freeze({
@@ -25,7 +25,13 @@ const PROGRESS_SQL = Object.freeze({
   make_trade: `SELECT ((SELECT count(*) FROM npc_trade_receipts WHERE player_empire_id=$1 AND created_at>=$2)
     + (SELECT count(*) FROM player_trade_receipts r JOIN empires e ON e.user_id=r.buyer_user_id WHERE e.id=$1 AND r.created_at>=$2))::int AS done`,
   trade_run: `SELECT count(*)::int AS done FROM trade_convoys WHERE owner_empire_id=$1 AND status='completed' AND resolved_at>=$2`,
-  trade_contract: `SELECT count(*)::int AS done FROM trade_contract_deliveries WHERE empire_id=$1 AND delivered_at>=$2`
+  trade_contract: `SELECT count(*)::int AS done FROM trade_contract_deliveries WHERE empire_id=$1 AND delivered_at>=$2`,
+  // Plan item Y4: an envoy counts once it is home, whether it brought goodwill or an offer.
+  envoy_home: `SELECT count(*)::int AS done FROM diplomacy_envoys
+    WHERE owner_empire_id=$1 AND status<>'active' AND completes_at>=$2 AND completes_at<=now()`,
+  sign_treaty: `SELECT count(*)::int AS done FROM diplomacy_treaties WHERE empire_id=$1 AND signed_at>=$2`,
+  finish_scan: `SELECT count(*)::int AS done FROM science_scans WHERE empire_id=$1 AND status='completed' AND resolved_at>=$2`,
+  finish_experiment: `SELECT count(*)::int AS done FROM science_experiments WHERE empire_id=$1 AND phase='complete' AND resolved_at>=$2`
 });
 
 async function taskProgress(client, empireId, task) {
@@ -34,7 +40,11 @@ async function taskProgress(client, empireId, task) {
   return (await client.query(sql, [empireId, task.created_at])).rows[0].done;
 }
 
-/** Fills the board to at least three tasks, adds one for each six hours waited, and never passes five. */
+async function empireCreatedAt(client, empireId) {
+  return (await client.query('SELECT created_at FROM empires WHERE id=$1', [empireId])).rows[0]?.created_at || null;
+}
+
+/** Fills the board to at least three tasks, adds one for each six hours waited, and never passes six. */
 export async function refillTaskBoard(client, empireId) {
   // An advisory lock, not a row lock, so this never waits on the empire or planet rows that callers already hold.
   await client.query("SELECT pg_advisory_xact_lock(hashtext('empire_tasks:' || $1::text))", [empireId]);
@@ -42,7 +52,11 @@ export async function refillTaskBoard(client, empireId) {
   const last = await client.query('SELECT max(created_at) AS last, COALESCE(max(seq)+1,0)::int AS next FROM empire_tasks WHERE empire_id=$1', [empireId]);
   const now = (await client.query('SELECT now() AS now')).rows[0].now;
   const count = tasksToAdd(open.rowCount, last.rows[0].last, now);
-  const picks = pickTasks(empireId, last.rows[0].next, open.rows.map((row) => row.task_key), count);
+  if (!count) return 0;
+  // Plan item Y4: in the first two days each newer path gets one taster task.
+  const taster = inTasterWindow(await empireCreatedAt(client, empireId), now);
+  const offered = taster ? (await client.query('SELECT DISTINCT task_key FROM empire_tasks WHERE empire_id=$1', [empireId])).rows.map((row) => row.task_key) : [];
+  const picks = pickTasks(empireId, last.rows[0].next, open.rows.map((row) => row.task_key), count, { taster, offeredKeys: offered });
   for (const pick of picks) {
     await client.query(
       'INSERT INTO empire_tasks(empire_id,task_key,seq) VALUES($1,$2,$3) ON CONFLICT (empire_id,seq) DO NOTHING',
@@ -59,12 +73,15 @@ export async function taskBoard(client, empireId) {
     "SELECT id,task_key,seq,created_at FROM empire_tasks WHERE empire_id=$1 AND status='open' ORDER BY seq", [empireId]
   );
   const tasks = [];
+  const createdAt = await empireCreatedAt(client, empireId);
+  const tasterUntil = createdAt ? new Date(new Date(createdAt).getTime() + TASTER_HOURS * 3_600_000) : null;
   for (const row of rows.rows) {
     const definition = TASK_CATALOG[row.task_key];
     const progress = Math.min(definition.target, await taskProgress(client, empireId, row));
     tasks.push({
       id: row.id, key: row.task_key, kind: definition.kind, title: definition.title, target: definition.target,
-      progress, ready: progress >= definition.target, rewardHours: definition.hours, createdAt: row.created_at
+      progress, ready: progress >= definition.target, rewardHours: definition.hours, createdAt: row.created_at,
+      taster: isTasterTask(row.task_key) && Boolean(tasterUntil) && new Date(row.created_at) < tasterUntil
     });
   }
   // A new task arrives TASK_INTERVAL_HOURS after the newest one, while the board has room.

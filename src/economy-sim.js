@@ -21,6 +21,9 @@ import {
   envoyTitle, openingTribute
 } from './diplomacy-engine.js';
 import { tierForScore } from './npc-reputation.js';
+import {
+  ANOMALY_CLASSES, MAX_STORED_ANOMALIES, NEW_ENTRY_HOURS, QUALITY_HOURS, SCAN_DATA_COST, SCAN_HOURS, SCAN_SECONDS, experimentResult, scanClass
+} from './science-engine.js';
 
 /** Resource equivalent (KE) weights from the plan: 1 metal = 1, nanite = 1.5, plasma = 2, data = 3. */
 export { RESOURCE_VALUE } from './empire-level.js';
@@ -77,9 +80,11 @@ function createState(profile, seed) {
     levels: { ...STARTING_BUILDINGS }, techs: {}, ships: { ...STARTING_SHIPS },
     buildQueue: [], research: null, shipJobs: [], missions: [], contractStarts: {}, claims: [],
     waiting: null,
-    xp: { combat: 0, build: 0, quest: 0, trade: 0, diplomacy: 0 }, deliveredContracts: new Set(),
+    xp: { combat: 0, build: 0, quest: 0, trade: 0, diplomacy: 0, science: 0 }, deliveredContracts: new Set(),
     diplomacy: { scores: Object.fromEntries(Object.keys(ENVOY_TARGETS).map((handle) => [handle, 0])), treaties: [], signed: 0 },
-    totals: { buildingValue: 0, researchValue: 0, expeditions: 0, contracts: 0, contractWins: 0, convoys: 0, tradeContracts: 0, envoys: 0, treaties: 0, shipsLost: 0, rewardValue: 0, overflowValue: 0 },
+    // Plan item Y3: every station starts with one faint signal.
+    science: { anomalies: ['faint'], deciding: null, atlas: new Set() },
+    totals: { buildingValue: 0, researchValue: 0, expeditions: 0, contracts: 0, contractWins: 0, convoys: 0, tradeContracts: 0, envoys: 0, treaties: 0, scans: 0, experiments: 0, shipsLost: 0, rewardValue: 0, overflowValue: 0 },
     day: null, days: []
   };
 }
@@ -199,7 +204,7 @@ function firstResearch(state, keys) {
     && fitsStorage(state, researchCost(TECHNOLOGIES[key].base, (state.techs[key] || 0) + 1))) || null;
 }
 
-/** The four bot profiles. Each says what it wants to build, research, train and send out next. */
+/** The bot profiles: one for each of the six paths, and a passive player. Each says what it builds, researches, trains and sends out next. */
 export const PROFILES = Object.freeze({
   warrior: Object.freeze({
     key: 'warrior', label: 'Warrior', schedule: 'active',
@@ -249,6 +254,15 @@ export const PROFILES = Object.freeze({
     nextResearch: (state) => firstResearch(state, ['alloy_science', 'quantum_mind']),
     nextShips: () => null,
     missions: () => [{ diplomacy: true }]
+  }),
+  // Plan item Y4: studies anomalies at the station (plan item Y3), scanning for more when it has room and data.
+  scientist: Object.freeze({
+    key: 'scientist', label: 'Scientist', schedule: 'active',
+    // Builds like the architect, with the codex, so data for experiments never holds up its first day.
+    nextBuilding: (state) => growthBuilding(state, ['codex']),
+    nextResearch: (state) => firstResearch(state, ['alloy_science', 'quantum_mind']),
+    nextShips: () => null,
+    missions: () => [{ science: true }]
   }),
   passive: Object.freeze({
     key: 'passive', label: 'Passive', schedule: 'passive',
@@ -559,6 +573,57 @@ function startEnvoys(state) {
   }
 }
 
+/** Whether the bot can pay this much data and still keep the data its next building and research need. */
+function canSpareData(state, amount) {
+  const next = state.profile.nextBuilding(state);
+  const reserve = Number((next ? nextBuildingCost(state, next) : {}).data || 0);
+  return state.planet.data - amount >= reserve;
+}
+
+/** Runs the anomaly station: decides a calibrated experiment, starts one on a stored anomaly, and scans when there is room. */
+function runStation(state) {
+  const science = state.science;
+  const busy = (kind) => state.missions.some((mission) => mission.path === 'science' && mission.kind === kind);
+  if (science.deciding) {
+    // The steady protocol never fails; the bot plays it safe.
+    const { anomalyClass, seed } = science.deciding;
+    science.deciding = null;
+    const drawn = experimentResult({ anomalyClass, protocol: 'steady', seed });
+    const newEntry = Boolean(drawn.phenomenon) && !science.atlas.has(drawn.phenomenon);
+    if (newEntry) science.atlas.add(drawn.phenomenon);
+    state.missions.push({
+      path: 'science', kind: 'experiment', ships: {}, returning: {}, reward: {},
+      points: empireXpForHours('science', QUALITY_HOURS[drawn.quality] + (newEntry ? NEW_ENTRY_HOURS : 0)),
+      completesAt: state.t + ANOMALY_CLASSES[anomalyClass].stageSeconds
+    });
+    state.totals.experiments += 1;
+  }
+  if (!busy('experiment') && !busy('calibrate') && science.anomalies.length) {
+    const anomalyClass = science.anomalies[0];
+    const cost = { data: ANOMALY_CLASSES[anomalyClass].dataCost };
+    if (canSpareData(state, cost.data)) {
+      spend(state, cost);
+      science.anomalies.shift();
+      const seed = Math.floor(state.random() * 2_000_000_000) + 1;
+      state.missions.push({
+        path: 'science', kind: 'calibrate', ships: {}, returning: {}, reward: {}, points: 0,
+        completesAt: state.t + ANOMALY_CLASSES[anomalyClass].stageSeconds,
+        onReturn: (current) => { current.science.deciding = { anomalyClass, seed }; }
+      });
+    }
+  }
+  if (!busy('scan') && science.anomalies.length < MAX_STORED_ANOMALIES && canSpareData(state, SCAN_DATA_COST)) {
+    spend(state, { data: SCAN_DATA_COST });
+    const seed = Math.floor(state.random() * 2_000_000_000) + 1;
+    state.missions.push({
+      path: 'science', kind: 'scan', ships: {}, returning: {}, reward: {}, points: empireXpForHours('science', SCAN_HOURS),
+      completesAt: state.t + SCAN_SECONDS,
+      onReturn: (current) => { if (current.science.anomalies.length < MAX_STORED_ANOMALIES) current.science.anomalies.push(scanClass(seed)); }
+    });
+    state.totals.scans += 1;
+  }
+}
+
 function act(state, onlineStep) {
   claimOverflow(state);
   tryBuild(state, onlineStep);
@@ -567,6 +632,7 @@ function act(state, onlineStep) {
   for (const request of state.profile.missions(state)) {
     if (request.trade) startConvoy(state);
     else if (request.diplomacy) startEnvoys(state);
+    else if (request.science) runStation(state);
     else if (request.contract) startContract(state, request);
     else startExpedition(state, request);
   }
@@ -623,6 +689,9 @@ export function simulateProfile(profileKey, { days = 14, seed = 1 } = {}) {
   return { profile: profileKey, label: profile.label, schedule: profile.schedule, planetType: state.planet.planet_type, days: state.days, totals: state.totals, invariantErrors: invariantErrors.slice(0, 20) };
 }
 
+/** The six bots that each play one path; the passive player is measured on its own. */
+export const PATH_BOTS = Object.freeze(['warrior', 'architect', 'explorer', 'trader', 'diplomat', 'scientist']);
+
 /** Runs every profile and checks the plan's targets on the result. */
 export function runEconomySimulation({ days = 14, seed = 1 } = {}) {
   const results = Object.keys(PROFILES).map((key, index) => simulateProfile(key, { days, seed: seed + index * 7919 }));
@@ -631,10 +700,11 @@ export function runEconomySimulation({ days = 14, seed = 1 } = {}) {
   const activeSpread = (Math.max(...active) - Math.min(...active)) / Math.max(...active);
   const activeAverage = active.reduce((sum, value) => sum + value, 0) / active.length;
   const passiveShare = finalScore.passive / activeAverage;
-  const finalLevel = ['warrior', 'architect', 'explorer'].map((key) => results.find((r) => r.profile === key).days.at(-1).empireLevel);
+  // Plan item Y4: all six path bots end within 15% of each other on Empire Level.
+  const finalLevel = PATH_BOTS.map((key) => results.find((r) => r.profile === key).days.at(-1).empireLevel);
   const levelSpread = (Math.max(...finalLevel) - Math.min(...finalLevel)) / Math.max(...finalLevel);
   // The day each play style first stands at the last unlock's level (null when it never gets there).
-  const unlockDays = Object.fromEntries(['warrior', 'architect', 'explorer', 'trader', 'diplomat'].map((key) => [
+  const unlockDays = Object.fromEntries(PATH_BOTS.map((key) => [
     key, results.find((r) => r.profile === key).days.find((day) => day.empireLevel >= LAST_UNLOCK_LEVEL)?.day ?? null
   ]));
   const firstWeekMaxWait = Math.max(...results.filter((r) => r.schedule === 'active')
@@ -645,7 +715,7 @@ export function runEconomySimulation({ days = 14, seed = 1 } = {}) {
     { key: 'first_week_timers', label: 'First 7 days: no build or research over 30 min', value: firstWeekMaxTimer, pass: firstWeekMaxTimer <= TARGETS.firstWeekMaxWaitSeconds },
     { key: 'active_spread', label: 'Warrior, architect and explorer within 15%', value: activeSpread, pass: activeSpread <= TARGETS.activeSpread },
     { key: 'passive_share', label: 'Passive player at 40–60% of active pace', value: passiveShare, pass: passiveShare >= TARGETS.passiveShare[0] && passiveShare <= TARGETS.passiveShare[1] },
-    { key: 'empire_level_spread', label: 'Warrior, architect and explorer Empire Level within 15%', value: levelSpread, pass: levelSpread <= TARGETS.activeSpread },
+    { key: 'empire_level_spread', label: 'All six path bots within 15% on Empire Level', value: levelSpread, pass: levelSpread <= TARGETS.activeSpread },
     { key: 'path_unlocks', label: `Each play style reaches every Empire unlock (level ${LAST_UNLOCK_LEVEL}) in ${days} days`, value: unlockDays, pass: Object.values(unlockDays).every((day) => day !== null) },
     { key: 'invariants', label: 'Stock never negative or over storage', value: results.reduce((sum, r) => sum + r.invariantErrors.length, 0), pass: results.every((r) => r.invariantErrors.length === 0) }
   ];
