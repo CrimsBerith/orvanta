@@ -12,6 +12,7 @@ import { calculateWreckageFromLosses } from './wreckage-engine.js';
 import { createWreckageField } from './wreckage.js';
 import { withoutSecretFields } from './public-rows.js';
 import { withSavepoint } from './savepoint.js';
+import { recordGameEvent } from './game-events.js';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const RESOURCE_KEYS = ['metal', 'nanite', 'plasma', 'data'];
@@ -41,7 +42,7 @@ function totalManifestShips(manifest) {
   return Object.values(manifest || {}).reduce((sum, value) => sum + Math.max(0, Number(value) || 0), 0);
 }
 
-async function empirePowerScore(client, empireId) {
+export async function empirePowerScore(client, empireId) {
   const result = await client.query(
     `SELECT GREATEST(1,
        e.prestige_points
@@ -564,6 +565,10 @@ async function resolveOutboundMission(client, mission) {
            ($4,'pvp.defense.resolved','battle_report',$2,$3::jsonb)`,
     [mission.owner_user_id, report.id, JSON.stringify({ outcome: battle.outcome, rounds: battle.rounds, missionId: mission.id }), target.defender_user_id]
   );
+  await recordGameEvent(client, target.defender_user_id, 'pvp.attack.received', {
+    reportId: report.id, outcome: battle.outcome,
+    protectionUntil: target.pvp_protection_until ? new Date(target.pvp_protection_until).toISOString() : null
+  });
   await client.query('UPDATE fleet_missions SET battle_report_id=$2 WHERE id=$1', [mission.id, report.id]);
   await returnMission(client, mission, battle.attackerSurvivors, cargoResult.cargo);
 }

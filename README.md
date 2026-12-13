@@ -96,6 +96,15 @@ npm run sim:combat -- --trials 500 --budget 50000 --seed 2 --json
 
 Every ship fights every other ship with fleets of equal value (1 metal = 1, nanite 1.5, plasma 2) through the real combat engine. The report gives the attacker's win rate and the value exchange for each of the 25 pairings, checks the planned role triangle (Falcon > Lance, Lance > Bastion, Bastion > Falcon, at 60% or more) and names any ship that beats all others. The triangle is reported only for now.
 
+## Balance metrics
+
+```bash
+npm run metrics                     # last 7 days, reads DATABASE_URL
+npm run metrics -- --days 30 --json
+```
+
+The server writes the events these metrics need to `game_events`: every sign-in (with whether the player had nothing to do: no construction, research or fleet running and no unlocked building affordable), every attack a player receives (with when their protection ended) and guide steps. The report shows next-day and day-7 return, sign-ins with nothing to do, attacks per player-day in the first week after protection, the share of power held by the top 10% and guide completion, each against the plan's target. A metric with no data shows a dash. Recording a sign-in never blocks the sign-in itself.
+
 ## Strategic API routes
 
 ### Sectors

@@ -39,12 +39,19 @@ import {
 import { getDefenseCatalog, getPlanetDefense, startDefenseBuild } from './defense.js';
 import { listNearbyWreckage, listMySalvageMissions, startSalvageMission, listSalvageClaims, claimSalvageRewards } from './wreckage.js';
 import { deployAllianceDefense, listEligibleAllianceDefensePlanets, listAllianceDefenseDeployments, recallAllianceDefense } from './alliance-defense.js';
+import { recordSessionStart } from './metrics.js';
 import { listSectors, getSectorDetail, listSectorOperations, startSectorOperation, listMegaProjects, createMegaProject, contributeToMegaProject, getCurrentSeason, getSeasonLeaderboard } from './sectors.js';
 
 const root = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const publicDir = resolve(root, 'public');
 // Readiness requires the newest migration shipped with this build, so a new migration needs no code change here.
 const REQUIRED_MIGRATION = listMigrationVersions().at(-1);
+
+// Sign-in metrics must never block a sign-in, so a failure here is logged and ignored.
+async function logSessionStart(userId) {
+  try { await recordSessionStart(pool, userId); }
+  catch (error) { console.error('[metrics] could not record sign-in:', error.message); }
+}
 
 // Every limit is counted in PostgreSQL (see src/rate-limit.js), so all API instances share it.
 // Before sign-in the subject is the client address; after sign-in it is the account.
@@ -139,6 +146,7 @@ async function handleApi(req, res, url) {
       if (error.code === '23505') throw new HttpError(409, 'ACCOUNT_EXISTS', 'Email or username is already registered.');
       throw error;
     }
+    await logSessionStart(result.user.id);
     setSessionCookie(res, result.session.token, config.sessionTtlDays * 86400);
     return sendJson(res, 201, { user: result.user, needsEmpire: true });
   }
@@ -165,6 +173,7 @@ async function handleApi(req, res, url) {
       await clearFailedLogins(client, account.id);
       return createSession(client, account.id);
     });
+    await logSessionStart(account.id);
     setSessionCookie(res, session.token, config.sessionTtlDays * 86400);
     return sendJson(res, 200, { user: { id: account.id, email: account.email, username: account.username } });
   }

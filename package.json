@@ -22,7 +22,8 @@
     "test:backup-restore": "bash scripts/backup-restore-drill.sh",
     "test:e2e": "node scripts/browser-e2e.mjs",
     "sim:economy": "node scripts/economy-sim.mjs",
-    "sim:combat": "node scripts/combat-sim.mjs"
+    "sim:combat": "node scripts/combat-sim.mjs",
+    "metrics": "node scripts/metrics-report.mjs"
   },
   "dependencies": {
     "pg": "^8.13.1"

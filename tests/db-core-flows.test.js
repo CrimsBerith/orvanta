@@ -88,6 +88,9 @@ if (!database) {
     assert.equal(finished.rows[0].status, 'completed');
     assert.ok((await listBattleReports(attacker.userId)).length >= 1, 'the attacker gets a battle report');
     assert.ok((await listBattleReports(defender.userId)).length >= 1, 'the defender gets a battle report');
+    const received = await pool.query("SELECT metadata FROM game_events WHERE user_id=$1 AND event_type='pvp.attack.received'", [defender.userId]);
+    assert.equal(received.rowCount, 1, 'the defender gets one attack-received metric event');
+    assert.ok(received.rows[0].metadata.protectionUntil, 'the event keeps when protection ended');
     const home = (await shipInventory(pool, attacker)).lance || 0;
     assert.ok(home >= 4 && home <= 12, `fighters at home after the raid: ${home}`);
     assert.ok(((await shipInventory(pool, defender)).lance || 0) <= 2);
