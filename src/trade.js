@@ -4,6 +4,7 @@
  * pays for its cargo and fuel when it leaves; the worker sells the cargo when it arrives, pays the proceeds into
  * storage (or a claim) and awards trade points. The rules live in trade-engine.js.
  */
+import { MARKET_COMMISSION, UPKEEP_GRACE_DAYS, afterCommission, sinksActive } from './upkeep.js';
 import { createHash, randomInt } from 'node:crypto';
 import { pool, withTransaction } from './db.js';
 import { HttpError } from './errors.js';
@@ -31,7 +32,7 @@ const FIRST_SEEN_TICKS_BEHIND = 6;
 
 async function playerEmpire(client, userId, lock = false) {
   const result = await client.query(
-    `SELECT id,empire_level FROM empires WHERE user_id=$1 AND owner_type='player'${lock ? ' FOR NO KEY UPDATE' : ''}`, [userId]
+    `SELECT id,empire_level,created_at FROM empires WHERE user_id=$1 AND owner_type='player'${lock ? ' FOR NO KEY UPDATE' : ''}`, [userId]
   );
   if (!result.rowCount) throw new HttpError(409, 'EMPIRE_REQUIRED', 'Create your empire first.');
   return result.rows[0];
@@ -118,6 +119,8 @@ async function planConvoy(client, empire, route, nowMs, { lock = false } = {}) {
   const listed = tradeQuote(route.from, route.good.key, buyMultiplier, 'buy', route.quantity);
   const buy = tariffDiscount ? { ...listed, total: discountedAmount(listed.total, tariffDiscount) } : listed;
   const sell = tradeQuote(route.to, route.good.key, multipliers[`${route.to.key}:${route.good.key}`], 'sell', route.quantity);
+  // Plan item F5: from the empire's second week the selling market keeps a commission.
+  const sellNet = afterCommission(sell.total, sinksActive(empire.created_at, nowMs));
   const distance = routeDistance(route.from, route.to);
   const travel = calculateFleetTravel(distance, route.manifest);
   const standing = route.to.npcHandle ? (await reputationByHandle(client, empire.id)).get(route.to.npcHandle) : null;
@@ -129,7 +132,7 @@ async function planConvoy(client, empire, route, nowMs, { lock = false } = {}) {
   const baseRisk = convoyRisk({ distance, margin, escort: escortAttack(route.manifest), cargoValue: buy.total, reputationTier, safeLane });
   const risk = Math.round(baseRisk * sideTech.convoyRisk * 10000) / 10000;
   return {
-    buy, sell, distance, risk, reputationTier, margin, tariffDiscount, safeLane,
+    buy, sell, sellNet, commission: sell.total - sellNet, distance, risk, reputationTier, margin, tariffDiscount, safeLane,
     durationSeconds: Math.ceil(travel.flightSeconds * sideTech.convoyTime) + 2 * DOCK_SECONDS,
     fuelCost: travel.fuelCost,
     payment: keBundle(buy.total, { roundUp: true })
@@ -196,6 +199,7 @@ export async function getTradeBoard(userId) {
     const points = await tradePoints(client, empire.id);
     return {
       maxActiveConvoys: MAX_ACTIVE_CONVOYS,
+      commission: { rate: MARKET_COMMISSION, active: sinksActive(empire.created_at, nowMs), graceDays: UPKEEP_GRACE_DAYS },
       activeConvoys: convoys.rows.filter((convoy) => convoy.status === 'active').length,
       merchant: { points, ...merchantTitle(points) },
       markets, routes, contracts,
@@ -213,7 +217,7 @@ export async function quoteTradeConvoy(userId, input) {
     return {
       fromMarket: route.from.key, toMarket: route.to.key, goodKey: route.good.key, quantity: route.quantity, capacity: route.capacity,
       buyUnitPrice: plan.buy.unitPrice, buyCost: plan.buy.total, payment: plan.payment,
-      sellUnitPrice: plan.sell.unitPrice, sellEstimate: plan.sell.total, profitEstimate: plan.sell.total - plan.buy.total,
+      sellUnitPrice: plan.sell.unitPrice, sellEstimate: plan.sell.total, commission: plan.commission, profitEstimate: plan.sellNet - plan.buy.total,
       risk: plan.risk, riskLabel: riskLabel(plan.risk), distance: plan.distance, durationSeconds: plan.durationSeconds, fuelCost: plan.fuelCost,
       tariffDiscount: plan.tariffDiscount, safeLane: plan.safeLane
     };
@@ -317,7 +321,9 @@ export async function processDueTradeConvoys(client, batchSize = 25) {
     const sale = tradeQuote(market, convoy.good_key, multiplier, 'sell', result.delivered);
     await storeMultiplier(client, convoy.to_market, convoy.good_key, sale.multiplierAfter, nowMs);
     const bonus = await deliverContract(client, convoy, sale.total, result.delivered);
-    const reward = keBundle(sale.total + bonus);
+    const owner = await client.query('SELECT created_at FROM empires WHERE id=$1', [convoy.owner_empire_id]);
+    const saleNet = afterCommission(sale.total, sinksActive(owner.rows[0]?.created_at, nowMs));
+    const reward = keBundle(saleNet + bonus);
     const loot = await grantLoot(client, { planet, reward, claimTable: 'trade_reward_claims', sourceId: convoy.id, userId: convoy.owner_user_id });
     await addShips(client, convoy.owner_empire_id, convoy.origin_planet_id, convoy.ship_manifest);
     // Points for the trip as planned, so a convoy that resolves late is worth no more than one on time.
@@ -327,7 +333,7 @@ export async function processDueTradeConvoys(client, batchSize = 25) {
     });
     const outcome = {
       raided: result.raided, delivered: result.delivered, lost: result.lost, sellUnitPrice: sale.unitPrice, saleTotal: sale.total,
-      contractBonus: bonus, contractDelivered: bonus > 0, profit: sale.total + bonus - Number(convoy.buy_cost),
+      commission: sale.total - saleNet, contractBonus: bonus, contractDelivered: bonus > 0, profit: saleNet + bonus - Number(convoy.buy_cost),
       rewards: reward, overflow: loot.overflow, overflowTotal: loot.overflowTotal, rewardClaimId: loot.rewardClaimId, empirePoints: award?.points || 0
     };
     await client.query(

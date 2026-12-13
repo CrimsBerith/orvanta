@@ -288,7 +288,8 @@ export function accrueResources(planet, production, now = new Date()) {
     const capacity = Number(planet[RESOURCE_CAPACITY_KEYS[key]]);
     const currentAmount = Number(planet[key]);
     const previousRemainder = Math.max(0, Number(remainders[key] || 0));
-    const rate = production.ratesPerHour[key] || 0;
+    // Plan item F5: upkeep comes off the output; a negative plasma rate drains stock to zero and stops there.
+    const rate = (production.ratesPerHour[key] || 0) - (production.upkeepPerHour?.[key] || 0);
     const start = currentAmount + previousRemainder;
     const exactAmount = key === 'nanite' && production.naniteGrowth && start < capacity
       ? integrateNaniteStock(start, rate, production.naniteGrowth, elapsedSeconds / 3600)
@@ -326,14 +327,19 @@ export function applyResourceGrant(planet, grant) {
   return { resources: result, overflow };
 }
 
-/** Accrues production across entitlement boundaries so newly purchased boosts never apply retroactively. */
-export function accrueResourcesWithBonusWindows(planet, baseProduction, bonusWindows = [], now = new Date()) {
+/**
+ * Accrues production across entitlement boundaries so newly purchased boosts never apply retroactively.
+ * `upkeepFromMs` (plan item F5) is when the empire's grace week ends: `baseProduction.upkeepPerHour` applies
+ * only after it. Boosts raise output, never upkeep.
+ */
+export function accrueResourcesWithBonusWindows(planet, baseProduction, bonusWindows = [], now = new Date(), { upkeepFromMs = Number.POSITIVE_INFINITY } = {}) {
   const startMs = new Date(planet.last_economy_at).getTime();
   const endMs = new Date(now).getTime();
   if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs <= startMs) {
     return { ...planet, last_economy_at: new Date(Math.max(startMs || endMs, endMs)).toISOString() };
   }
   const boundaries = new Set([startMs, endMs]);
+  if (upkeepFromMs > startMs && upkeepFromMs < endMs) boundaries.add(upkeepFromMs);
   for (const window of bonusWindows) {
     const starts = new Date(window.starts_at).getTime();
     const expires = window.expires_at ? new Date(window.expires_at).getTime() : endMs;
@@ -354,7 +360,8 @@ export function accrueResourcesWithBonusWindows(planet, baseProduction, bonusWin
     const factor = 1 + Math.min(0.50, activePercent);
     const production = {
       ...baseProduction,
-      ratesPerHour: Object.fromEntries(Object.entries(baseProduction.ratesPerHour).map(([key, value]) => [key, value * factor]))
+      ratesPerHour: Object.fromEntries(Object.entries(baseProduction.ratesPerHour).map(([key, value]) => [key, value * factor])),
+      upkeepPerHour: segmentStart >= upkeepFromMs ? baseProduction.upkeepPerHour : undefined
     };
     current = accrueResources(current, production, new Date(segmentEnd));
   }
