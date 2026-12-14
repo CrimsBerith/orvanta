@@ -4,7 +4,7 @@ async function renderExpeditionRewardClaims(){
   try{const result=await api('/api/expeditions/reward-claims');
     $('expeditionRewardClaims').innerHTML=(result.claims||[]).map(c=>{
       const summary=fmtAmounts({metal:Number(c.metal),nanite:Number(c.nanite),plasma:Number(c.plasma),data:Number(c.data)});
-      return `<article class="card"><div class="row"><b>${esc(t('expedition.overflow','Expedition reward overflow'))}</b><span class="tag">CLAIMABLE</span></div><p class="small muted">${esc(summary)}</p><button data-claim-expedition-reward="${esc(c.id)}" aria-label="${esc(t('claim.namedTo','Claim {what} to {planet}',{what:summary,planet:currentPlanet()?.name||''}))}">${esc(claimLabel())}</button></article>`;
+      return `<article class="card"><div class="row"><b>${esc(t('expedition.overflow','Expedition reward overflow'))}</b><span class="tag">${esc(t('common.claimable','CLAIMABLE'))}</span></div><p class="small muted">${esc(summary)}</p><button data-claim-expedition-reward="${esc(c.id)}" aria-label="${esc(t('claim.namedTo','Claim {what} to {planet}',{what:summary,planet:currentPlanet()?.name||''}))}">${esc(claimLabel())}</button></article>`;
     }).join('')||emptyState(t('expedition.noClaims','No unclaimed rewards. Expedition rewards that do not fit in storage are kept here.'));
     document.querySelectorAll('[data-claim-expedition-reward]').forEach(button=>{button.onclick=()=>claimExpeditionReward(button.dataset.claimExpeditionReward);});
   }catch(error){loadFailed('expeditionRewardClaims',error,renderExpeditionRewardClaims)}

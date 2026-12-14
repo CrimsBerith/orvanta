@@ -16,7 +16,7 @@ async function afterAuth(){
 }
 $('registerBtn').onclick=async()=>{try{const r=await api('/api/auth/register',{method:'POST',body:JSON.stringify({email:$('regEmail').value,username:$('regUsername').value,password:$('regPassword').value})});state.user=r.user;showEmpireChoice();toast(t('auth.created','Account created. Choose your homeworld.'))}catch(e){toast(e.message,true)}};
 $('loginBtn').onclick=async()=>{try{const r=await api('/api/auth/login',{method:'POST',body:JSON.stringify({email:$('loginEmail').value,password:$('loginPassword').value})});state.user=r.user;await afterAuth();toast(t('auth.welcomeBack','Welcome back.'))}catch(e){toast(e.message,true)}};
-$('createEmpireBtn').onclick=async()=>{try{const result=await api('/api/empire',{method:'POST',body:JSON.stringify({name:$('empireName').value,planetType:$('planetType').value})});toast(t('create.founded','Empire founded on {type}',{type:result.planet.planet_type}));await afterAuth()}catch(e){toast(e.message,true)}};
+$('createEmpireBtn').onclick=async()=>{try{const result=await api('/api/empire',{method:'POST',body:JSON.stringify({name:$('empireName').value,planetType:$('planetType').value})});toast(t('create.founded','Empire founded on {type}',{type:planetTypeName(result.planet.planet_type)}));await afterAuth()}catch(e){toast(e.message,true)}};
 $('logoutBtn').onclick=async()=>{try{await api('/api/auth/logout',{method:'POST',body:'{}'})}catch{}finally{state.user=null;state.empire=null;state.wallet=null;state.planetId=null;showAuth()}};
 $('sendExpeditionBtn').onclick=sendExpedition;
 $('refreshGalaxyBtn').onclick=renderGalaxy;
@@ -37,9 +37,11 @@ $('peaceToggleBtn').onclick=togglePeaceMode;
 $('toastClose').onclick=dismissToast;
 $('planetSelect').onchange=()=>selectPlanet($('planetSelect').value);
 $('nav').addEventListener('click',e=>{const b=e.target.closest('[data-tab]');if(b){activateTab(b.dataset.tab);}});
-$('planetType').onchange=()=>{$('planetDescription').textContent=({terran:'Balanced development; houses 8% more people.',volcanic:'+10% metal; harsh to live on, houses 8% fewer people.',oceanic:'+10% data; 5% less metal.',glacial:'+10% plasma; costly to live on, houses 8% fewer people.',arid:'+10% nanites; population grows 5% slower.',exotic:'Research specialization; 5% less metal.'})[$('planetType').value]};
+const PLANET_TYPE_TEXT={terran:'Balanced development; houses 8% more people.',volcanic:'+10% metal; harsh to live on, houses 8% fewer people.',oceanic:'+10% data; 5% less metal.',glacial:'+10% plasma; costly to live on, houses 8% fewer people.',arid:'+10% nanites; population grows 5% slower.',exotic:'Research specialization; 5% less metal.'};
+function showPlanetTypeText(){const key=$('planetType').value;if(PLANET_TYPE_TEXT[key]){$('planetDescription').textContent=t('planetType.'+key+'.desc',PLANET_TYPE_TEXT[key]);}}
+$('planetType').onchange=showPlanetTypeText;
 // Called by i18n.js after a language change: numbers, dates and labels drawn by scripts follow the new language.
-function onLanguageChanged(){if(state.user&&state.empire){renderPlanetSelect();renderEmpire();void renderActiveTab();}else if(!state.user){showAuth();}}
+function onLanguageChanged(){if(state.user&&state.empire){renderPlanetSelect();renderEmpire();void renderActiveTab();}else if(!state.user){showAuth();}else if($('planetDescription').dataset.tInitDone||$('planetType').dataset.touched){showPlanetTypeText();}}
 void (async()=>{try{await afterAuth()}catch{showAuth()}})();
 
 // Polling: every 15 s while the page is visible. A hidden tab does not poll; it refreshes as soon as it is shown again.

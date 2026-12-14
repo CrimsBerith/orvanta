@@ -76,6 +76,25 @@ function fmtAmounts(values,empty=t('common.none','None')){
   return parts.join(' · ')||empty;
 }
 
+// ---- Server text and states in the chosen language ----
+// The API answers errors as {error: CODE, message: English}. In English the server's own message is shown; in
+// another language the code's translation (err.CODE) is, with the server message as the fallback for unknown codes.
+function errorText(code,message,details){
+  if(currentLanguage==='en'||!code||!hasText('err.'+code)){return message||code||'';}
+  const vars={...(details&&typeof details==='object'?details:{})};
+  let text=t('err.'+code,message,vars);
+  if(details?.availableAt){text+=' '+t('err.availableAt','Available {when}.',{when:fmtWhenText(details.availableAt)});}
+  if(details?.retryAfterSeconds){text+=' '+t('err.retryAfter','Try again in {duration}.',{duration:fmtDuration(details.retryAfterSeconds)});}
+  return text;
+}
+// A status or tag word from the server (active, returning, attacker_won…), translated when the dictionary has it.
+function statusText(status){const key=String(status??'');return t('status.'+key,key.replaceAll('_',' '));}
+function statusTag(status){return statusText(status).toLocaleUpperCase(locale());}
+// Names and texts that come from the server's catalogs (guide steps, tasks, chains, contracts…): by stable key
+// when the payload has one, else by the English text; the server's English is the fallback.
+function srv(key,english,vars){return serverText(key,english,vars)}
+const resourceTitle=(key)=>t('resource.label.'+key,{metal:'Metal',nanite:'Nanites',plasma:'Plasma',data:'Data',energy:'Energy'}[key]||key);
+
 // ---- Notices ----
 function toast(message,error=false){
   const box=$('toast');
@@ -112,7 +131,7 @@ async function api(path,options={}){
   }
   const data=await res.json().catch(()=>({}));
   if(!res.ok){
-    const error=new Error(data.message||data.error||`HTTP ${res.status}`);
+    const error=new Error(errorText(data.error,data.message||data.error||`HTTP ${res.status}`,data.details));
     error.code=data.error||`HTTP_${res.status}`;error.status=res.status;error.details=data.details;
     if(res.status===401&&SESSION_ENDED.has(error.code)){sessionEnded();}
     throw error;

@@ -77,14 +77,22 @@ function raidDuration(definition, manifest) {
   return { travel, durationSeconds: travel.flightSeconds * 2 + definition.operationSeconds, fuelCost: travel.fuelCost * 2 };
 }
 
-export async function getPirateBoard(userId) {
+/**
+ * The nests as seen from one of the player's planets: loot, win chance and round trip are worked out from
+ * originPlanetId (the planet the client has selected), or from the homeworld when none is given.
+ */
+export async function getPirateBoard(userId, { originPlanetId = null } = {}) {
+  if (originPlanetId != null && (typeof originPlanetId !== 'string' || !UUID_PATTERN.test(originPlanetId))) {
+    throw new HttpError(400, 'INVALID_PLANET', 'A valid originPlanetId is required.');
+  }
   return withTransaction(async (client) => {
     const empire = await playerEmpire(client, userId, true);
     await ensureNests(client, empire);
     const nests = await client.query('SELECT * FROM pirate_nests WHERE empire_id=$1 ORDER BY tier', [empire.id]);
-    const home = await client.query('SELECT * FROM planets WHERE id=$1', [empire.home_planet_id]);
-    const rates = await planetBaseRates(client, home.rows[0]);
-    const homeFleet = await empireFleet(client, empire.id, empire.home_planet_id);
+    const origin = await client.query('SELECT * FROM planets WHERE id=$1 AND empire_id=$2', [originPlanetId || empire.home_planet_id, empire.id]);
+    if (!origin.rowCount) throw new HttpError(404, 'PLANET_NOT_FOUND', 'Origin planet not found in your empire.');
+    const rates = await planetBaseRates(client, origin.rows[0]);
+    const homeFleet = await empireFleet(client, empire.id, origin.rows[0].id);
     const raids = await client.query(
       `SELECT id,nest_id,tier,ship_manifest,enemy_manifest,reward_manifest,fuel_cost,status,started_at,completes_at,resolved_at,outcome,weakened
          FROM pirate_raids WHERE owner_user_id=$1 ORDER BY created_at DESC LIMIT 20`, [userId]
@@ -93,6 +101,7 @@ export async function getPirateBoard(userId) {
     const travelFleet = Object.keys(homeFleet).length ? homeFleet : { spark: 1 };
     const science = await client.query('SELECT weakness_charges FROM empire_science WHERE empire_id=$1', [empire.id]);
     return {
+      originPlanetId: origin.rows[0].id,
       maxActiveRaids: MAX_ACTIVE_RAIDS,
       weaknessCharges: Number(science.rows[0]?.weakness_charges || 0),
       nestWeaknessFactor: NEST_WEAKNESS_FACTOR,

@@ -1,6 +1,7 @@
 // ORVANTA client · NPC contracts: the board, missions and reward claims.
 // Classic script: shares globals with the other client scripts, loaded in index.html order (plan item C5).
 const pveShipNames={spark:'Spark',falcon:'Falcon',lance:'Lance',bastion:'Bastion',wayfarer:'Wayfarer'};
+function contractCategory(category){return t('npc.category.'+category,String(category||'').replaceAll('_',' '))}
 async function renderNpcContracts(){
   try{
     const [result,claimResult]=await Promise.all([api('/api/npc/contracts'),api('/api/npc/contracts/reward-claims')]);
@@ -14,39 +15,40 @@ async function renderNpcContracts(){
         return `<div><label for="pve-${esc(c.key)}-${key}">${esc(t('ships.availableLabel','{ship} · available {count}',{ship:label,count:fmt(max)}))}</label><input id="pve-${esc(c.key)}-${key}" type="number" min="0" max="${max}" value="${value}" data-pve-ship="${key}" ${max===0?'disabled':''}></div>`;
       }).join('');
       const rewards=fmtAmounts(c.rewards,'');
-      const enemy=Object.entries(c.enemyShips||{}).map(([k,v])=>`${fmt(v)} ${pveShipNames[k]||k}`).join(' · ')||'No planned combat';
+      const enemy=Object.entries(c.enemyShips||{}).map(([k,v])=>`${fmt(v)} ${pveShipNames[k]||k}`).join(' · ')||t('npc.noCombat','No planned combat');
       const locked=!c.canLaunch||!enough;
-      return `<article class="card" data-pve-card="${esc(c.key)}"><div class="row"><span class="npc-badge">NPC · SCRIPTED</span><span class="tag">${esc(c.category.toUpperCase())}${c.minTier>1?' · TIER '+c.minTier:''}</span></div><h3 style="margin-top:9px">${esc(c.title)}</h3><div class="muted small">${esc(c.npcName)} · ${esc(c.npcTagline||'Starter neighbor')}</div><p class="small">${esc(c.description)}</p><div class="small muted">Minimum fleet: ${Object.entries(c.minimumShips).map(([k,v])=>`${fmt(v)} ${pveShipNames[k]}`).join(' + ')}<br>Opponent: ${esc(enemy)}<br>Distance: ${fmt(c.distance)} · Estimated round trip with minimum fleet: ${esc(fmtDuration(c.estimatedDurationSeconds))}<br>Reward on full success: ${esc(rewards)}<br>Daily contracts remaining: ${c.remainingToday}/${c.dailyLimit}</div><div class="divider"></div><div class="grid2">${inputs}</div><button data-launch-npc-contract="${esc(c.key)}" aria-label="${esc(`${contractButtonLabel(c,enough)}: ${c.title}`)}" style="margin-top:10px" ${locked?'disabled':''}>${esc(contractButtonLabel(c,enough))}</button></article>`;
+      return `<article class="card" data-pve-card="${esc(c.key)}"><div class="row"><span class="npc-badge">${esc(t('galaxy.npcScripted','NPC · SCRIPTED'))}</span><span class="tag">${esc(contractCategory(c.category).toLocaleUpperCase(locale()))}${c.minTier>1?' · '+esc(t('pirates.tierTag','TIER {tier}',{tier:c.minTier})):''}</span></div><h3 style="margin-top:9px">${esc(srv('srv.contract.'+c.key+'.title',c.title))}</h3><div class="muted small">${esc(c.npcName)} · ${esc(c.npcTagline?srv('srv.npc.'+c.npcHandle+'.tagline',c.npcTagline):t('npc.starterNeighbor','Starter neighbor'))}</div><p class="small">${esc(srv('srv.contract.'+c.key+'.description',c.description))}</p><div class="small muted">${esc(t('npc.minFleet','Minimum fleet:'))} ${Object.entries(c.minimumShips).map(([k,v])=>`${fmt(v)} ${pveShipNames[k]}`).join(' + ')}<br>${esc(t('npc.opponent','Opponent:'))} ${esc(enemy)}<br>${esc(t('npc.distanceLine','Distance: {distance} · Estimated round trip with minimum fleet: {duration}',{distance:fmt(c.distance),duration:fmtDuration(c.estimatedDurationSeconds)}))}<br>${esc(t('npc.rewardLine','Reward on full success:'))} ${esc(rewards)}<br>${esc(t('npc.dailyLeft','Daily contracts remaining: {left}/{limit}',{left:c.remainingToday,limit:c.dailyLimit}))}</div><div class="divider"></div><div class="grid2">${inputs}</div><button data-launch-npc-contract="${esc(c.key)}" aria-label="${esc(`${contractButtonLabel(c,enough)}: ${srv('srv.contract.'+c.key+'.title',c.title)}`)}" style="margin-top:10px" ${locked?'disabled':''}>${esc(contractButtonLabel(c,enough))}</button></article>`;
     }).join('')||emptyState(t('npc.noContracts','No NPC contracts are available.')));
     $('npcContractMissions').innerHTML=(result.missions||[]).map(m=>{
       const outcome=m.outcome||{};
       const shipLosses=fmtAmounts(outcome.shipLosses);
       const rewards=fmtAmounts(outcome.rewards,t('npc.noReward','No reward'));
-      return `<article class="card"><div class="row"><b>${esc(m.contract_title)}</b><span class="tag">${esc(m.status.toUpperCase())}</span></div><div class="muted small">${esc(m.npc_handle.replaceAll('_',' '))} · ${esc(m.mission_type)} · ${whenHtml(m.started_at)}</div>${m.status==='active'?`<p class="small">${esc(t('fleet.returnsBy','Fleet returns'))} ${whenHtml(m.completes_at)}.</p>`:`<p class="small"><b>${esc(outcome.title||m.status)}</b><br>${esc(outcome.narrative||'Operation resolved.')}</p><div class="muted small">Ship losses: ${esc(shipLosses)}<br>Rewards: ${esc(rewards)}</div>`}</article>`;
+      return `<article class="card"><div class="row"><b>${esc(srv('srv.contract.'+m.contract_key+'.title',m.contract_title))}</b><span class="tag">${esc(statusTag(m.status))}</span></div><div class="muted small">${esc(m.npc_handle.replaceAll('_',' '))} · ${esc(contractCategory(m.mission_type))} · ${whenHtml(m.started_at)}</div>${m.status==='active'?`<p class="small">${esc(t('fleet.returnsBy','Fleet returns'))} ${whenHtml(m.completes_at)}.</p>`:`<p class="small"><b>${esc(outcome.title?srv(null,outcome.title):statusText(m.status))}</b><br>${esc(outcome.narrative?srv(null,outcome.narrative):t('npc.resolved','Operation resolved.'))}</p><div class="muted small">${esc(t('pirates.shipLosses','Ship losses:'))} ${esc(shipLosses)}<br>${esc(t('npc.rewards','Rewards:'))} ${esc(rewards)}</div>`}</article>`;
     }).join('')||emptyState(t('npc.noOperations','No operations yet. Choose one of the three NPC neighbors’ contracts above.'));
     $('npcContractRewardClaims').innerHTML=(claimResult.claims||[]).map(c=>{
       const summary=fmtAmounts({metal:Number(c.metal),nanite:Number(c.nanite),plasma:Number(c.plasma),data:Number(c.data)},'');
-      return `<article class="card"><div class="row"><b>Mission reward overflow</b><span class="tag">CLAIMABLE</span></div><p class="small muted">${esc(summary)}</p><button data-claim-npc-reward="${esc(c.id)}" aria-label="${esc(t('claim.namedTo','Claim {what} to {planet}',{what:summary,planet:p?.name||''}))}">${esc(claimLabel())}</button></article>`;
+      return `<article class="card"><div class="row"><b>${esc(t('npc.overflow','Mission reward overflow'))}</b><span class="tag">${esc(t('common.claimable','CLAIMABLE'))}</span></div><p class="small muted">${esc(summary)}</p><button data-claim-npc-reward="${esc(c.id)}" aria-label="${esc(t('claim.namedTo','Claim {what} to {planet}',{what:summary,planet:p?.name||''}))}">${esc(claimLabel())}</button></article>`;
     }).join('')||emptyState(t('npc.noClaims','No unclaimed rewards. Overflow from completed contracts is preserved here.'));
     document.querySelectorAll('[data-launch-npc-contract]').forEach(button=>{button.onclick=()=>launchNpcContractFromCard(button.dataset.launchNpcContract);});
     document.querySelectorAll('[data-claim-npc-reward]').forEach(button=>{button.onclick=()=>claimNpcReward(button.dataset.claimNpcReward);});
   }catch(error){loadFailed('npcContractBoard',error,renderNpcContracts)}
 }
 function contractButtonLabel(c,enough){
-  if(!c.enabled)return 'NPC unavailable';
-  if(c.tierLocked)return `Opens at ${c.requiredTierName}`;
-  if(!c.canLaunch)return 'Contract limit reached';
-  if(!enough)return 'Build required ships';
-  return 'Launch contract';
+  if(!c.enabled){return t('npc.unavailable','NPC unavailable');}
+  if(c.tierLocked){return t('npc.opensAt','Opens at {tier}',{tier:srv(null,c.requiredTierName)});}
+  if(!c.canLaunch){return t('npc.limitReached','Contract limit reached');}
+  if(!enough){return t('npc.buildShips','Build required ships');}
+  return t('npc.launch','Launch contract');
 }
 // Plan item D2: standing with each starter NPC, its tier and what the tier gives.
 function reputationCard(r){
   const perks=[];
-  if(r.marketDiscount>0)perks.push(`Market ${Math.round(r.marketDiscount*100)}% off`);
-  if(r.extraDailyRuns>0)perks.push(`+${r.extraDailyRuns} daily run per contract`);
-  const next=r.nextTier?`${esc(r.nextTier.name)} at ${fmt(r.nextTier.minScore)}`:'Top tier reached';
-  const plan=r.modulePlan?(r.modulePlan.unlocked?`<p class="small gold">Plan unlocked: ${esc(r.modulePlan.name)}</p>`:`<p class="small muted">Tier ${r.modulePlan.unlockTier}: ${esc(r.modulePlan.name)} plan</p>`):'';
-  return `<article class="card" data-reputation-card="${esc(r.handle)}"><div class="row"><h3>${esc(r.name)}</h3><span class="tag">TIER ${r.tier} / ${r.maxTier}</span></div><div class="small"><b>${esc(r.tierName)}</b> · score ${fmt(r.score)} · next: ${next}</div><div class="bar" style="margin:7px 0"><i style="width:${Math.round(r.progress*100)}%"></i></div><p class="small muted">${perks.length?esc(perks.join(' · ')):'No perks yet. Contracts, chains and contact raise your standing.'}</p>${plan}</article>`;
+  if(r.marketDiscount>0){perks.push(t('npc.perkDiscount','Market {percent}% off',{percent:Math.round(r.marketDiscount*100)}));}
+  if(r.extraDailyRuns>0){perks.push(t('npc.perkRuns','+{count} daily run per contract',{count:r.extraDailyRuns}));}
+  const next=esc(r.nextTier?t('npc.nextTier','{tier} at {score}',{tier:srv(null,r.nextTier.name),score:fmt(r.nextTier.minScore)}):t('npc.topTier','Top tier reached'));
+  const planName=r.modulePlan?srv(null,r.modulePlan.name):'';
+  const plan=r.modulePlan?(r.modulePlan.unlocked?`<p class="small gold">${esc(t('npc.planUnlocked','Plan unlocked: {plan}',{plan:planName}))}</p>`:`<p class="small muted">${esc(t('npc.planAtTier','Tier {tier}: {plan} plan',{tier:r.modulePlan.unlockTier,plan:planName}))}</p>`):'';
+  return `<article class="card" data-reputation-card="${esc(r.handle)}"><div class="row"><h3>${esc(r.name)}</h3><span class="tag">${esc(t('npc.tierOf','TIER {tier} / {max}',{tier:r.tier,max:r.maxTier}))}</span></div><div class="small"><b>${esc(srv(null,r.tierName))}</b> · ${esc(t('npc.scoreNext','score {score} · next:',{score:fmt(r.score)}))} ${next}</div><div class="bar" style="margin:7px 0"><i style="width:${Math.round(r.progress*100)}%"></i></div><p class="small muted">${perks.length?esc(perks.join(' · ')):esc(t('npc.noPerks','No perks yet. Contracts, chains and contact raise your standing.'))}</p>${plan}</article>`;
 }
 async function claimNpcReward(claimId){
   try{const p=currentPlanet();const result=await api(`/api/npc/contracts/reward-claims/${encodeURIComponent(claimId)}/claim`,{method:'POST',body:JSON.stringify({planetId:p.id})});toast(result.completed?t('npc.claimed','NPC mission rewards claimed to {planet}.',{planet:p.name}):t('npc.claimedPart','Some rewards claimed; the remaining amount stays available.'));await refresh()}catch(error){toast(error.message,true)}

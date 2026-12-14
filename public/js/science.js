@@ -3,19 +3,19 @@
 // Classic script: shares globals with the other client scripts, loaded in index.html order (plan item C5).
 function scienceResearchName(key){return researchInfo[key]||key}
 function scienceSideTechCard(tech){
-  const need=`${esc(scienceResearchName(tech.requires.technology))} level ${tech.requires.level}`;
+  const need=esc(t('science.needLevel','{tech} level {level}',{tech:scienceResearchName(tech.requires.technology),level:tech.requires.level}));
   const label=tech.active?t('science.switchOff','Switch off'):t('science.switchOn','Switch on');
-  const button=tech.unlocked?`<button data-science-tech="${esc(tech.key)}" data-active="${tech.active?'0':'1'}" aria-label="${esc(`${label}: ${tech.name}`)}">${esc(label)}</button>`:`<span class="small muted">Opens at ${need}</span>`;
-  return `<article class="card"><div class="row"><b>${esc(tech.name)}</b><span class="tag">${tech.active?'ON':'OFF'}</span></div><p class="small muted">${esc(tech.effect)}</p>${button}</article>`;
+  const button=tech.unlocked?`<button data-science-tech="${esc(tech.key)}" data-active="${tech.active?'0':'1'}" aria-label="${esc(`${label}: ${tech.name}`)}">${esc(label)}</button>`:`<span class="small muted">${esc(t('science.opensAt','Opens at'))} ${need}</span>`;
+  return `<article class="card"><div class="row"><b>${esc(tech.name)}</b><span class="tag">${esc(tech.active?t('science.onTag','ON'):t('science.offTag','OFF'))}</span></div><p class="small muted">${esc(srv('srv.sideTech.'+tech.key+'.effect',tech.effect))}</p>${button}</article>`;
 }
 async function renderScience(){
   try{
     const board=await api('/api/science');
     const title=board.title;
-    $('scienceTitle').textContent=`${title.name} · ${t('science.levels','{n} research levels',{n:fmt(title.researchLevels)})}${title.next?` · ${title.next.name} at ${fmt(title.next.minLevels)}`:''}`;
-    $('scienceWeaknessCount').textContent=`${board.weaknessCharges}/${board.maxWeaknessCharges} nest weaknesses`;
+    $('scienceTitle').textContent=`${srv(null,title.name)} · ${t('science.levels','{n} research levels',{n:fmt(title.researchLevels)})}${title.next?` · ${t('science.nextTitle','{title} at {levels}',{title:srv(null,title.next.name),levels:fmt(title.next.minLevels)})}`:''}`;
+    $('scienceWeaknessCount').textContent=t('science.weaknesses','{count}/{max} nest weaknesses',{count:board.weaknessCharges,max:board.maxWeaknessCharges});
     const c=board.scienceChain;
-    $('scienceChainStatus').textContent=c.open?'The Hollow Star chain is open on the Explore screen.':`The Hollow Star chain opens at ${scienceResearchName(c.requires.technology)} research level ${c.requires.level}.`;
+    $('scienceChainStatus').textContent=c.open?t('science.chainOpen','The Hollow Star chain is open on the Explore screen.'):t('science.chainOpens','The Hollow Star chain opens at {tech} research level {level}.',{tech:scienceResearchName(c.requires.technology),level:c.requires.level});
     $('scienceSideTechs').innerHTML=(board.sideTechs||[]).map(scienceSideTechCard).join('')||emptyState(t('science.noSideTechs','No side technologies yet. Research milestones open them.'));
     document.querySelectorAll('[data-science-tech]').forEach(b=>b.onclick=()=>toggleSideTech(b.dataset.scienceTech,b.dataset.active==='1'));
   }catch(error){loadFailed('scienceSideTechs',error,renderScience)}
