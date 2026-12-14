@@ -261,15 +261,7 @@ function workerStages(guard, logger) {
       }
     },
     { name: 'npc_pve_missions', run: (client) => processDueNpcPveMissions(client, 25, isolated) },
-    // src/pirate-raids.js resolves its batch in one piece, so the worker hands it one raid at a time, each in its own
-    // savepoint (plan item Y3). A raid that fails ends the stage for this cycle and is retried next cycle.
-    {
-      name: 'pirate_raids', repeat: true, budgetMs: 2_000, maxRuns: 25,
-      run: async (client) => {
-        const result = await guard.run(client, 'pirate_raid', () => processDuePirateRaids(client, 1));
-        return { more: result.ok && result.value > 0 };
-      }
-    },
+    { name: 'pirate_raids', run: (client) => processDuePirateRaids(client, 25, isolated) },
     { name: 'trade_convoys', run: (client) => processDueTradeConvoys(client, 25, isolated) },
     { name: 'diplomacy', run: (client) => processDueDiplomacy(client, 25, isolated) },
     { name: 'salvage_missions', run: (client) => processDueSalvageMissions(client, 25, { logger }) },
