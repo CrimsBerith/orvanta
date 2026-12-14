@@ -22,9 +22,6 @@ import {
   envoyTitle, openingTribute
 } from './diplomacy-engine.js';
 import { tierForScore } from './npc-reputation.js';
-import {
-  ANOMALY_CLASSES, MAX_STORED_ANOMALIES, NEW_ENTRY_HOURS, QUALITY_HOURS, SCAN_DATA_COST, SCAN_HOURS, SCAN_SECONDS, experimentResult, scanClass
-} from './science-engine.js';
 
 /** Resource equivalent (KE) weights from the plan: 1 metal = 1, nanite = 1.5, plasma = 2, data = 3. */
 export { RESOURCE_VALUE } from './empire-level.js';
@@ -97,9 +94,7 @@ function createState(profile, seed) {
     waiting: null,
     xp: { combat: 0, build: 0, quest: 0, trade: 0, diplomacy: 0, science: 0 }, deliveredContracts: new Set(),
     diplomacy: { scores: Object.fromEntries(Object.keys(ENVOY_TARGETS).map((handle) => [handle, 0])), treaties: [], signed: 0 },
-    // Plan item Y3: every station starts with one faint signal.
-    science: { anomalies: ['faint'], deciding: null, atlas: new Set() },
-    totals: { buildingValue: 0, researchValue: 0, expeditions: 0, contracts: 0, contractWins: 0, convoys: 0, tradeContracts: 0, envoys: 0, treaties: 0, scans: 0, experiments: 0, shipsLost: 0, rewardValue: 0, overflowValue: 0 },
+    totals: { buildingValue: 0, researchValue: 0, expeditions: 0, contracts: 0, contractWins: 0, convoys: 0, tradeContracts: 0, envoys: 0, treaties: 0, research: 0, shipsLost: 0, rewardValue: 0, overflowValue: 0 },
     day: null, days: []
   };
 }
@@ -230,6 +225,13 @@ function firstResearch(state, keys) {
     && fitsStorage(state, researchCost(TECHNOLOGIES[key].base, (state.techs[key] || 0) + 1))) || null;
 }
 
+/** The open technology with the lowest level, so a bot works through the whole tree. */
+function lowestResearch(state, keys) {
+  const open = keys.filter((key) => !missingRequirement(TECHNOLOGIES[key].requirements, state.levels, state.techs)
+    && fitsStorage(state, researchCost(TECHNOLOGIES[key].base, (state.techs[key] || 0) + 1)));
+  return open.reduce((best, key) => (best === null || (state.techs[key] || 0) < (state.techs[best] || 0) ? key : best), null);
+}
+
 /** The bot profiles: one for each of the six paths, and a passive player. Each says what it builds, researches, trains and sends out next. */
 export const PROFILES = Object.freeze({
   warrior: Object.freeze({
@@ -281,14 +283,14 @@ export const PROFILES = Object.freeze({
     nextShips: () => null,
     missions: () => [{ diplomacy: true }]
   }),
-  // Plan item Y4: studies anomalies at the station (plan item Y3), scanning for more when it has room and data.
+  // Plan item Y4: the science path is research (plan item Y3). Works through four technologies, lowest level first.
   scientist: Object.freeze({
     key: 'scientist', label: 'Scientist', schedule: 'active',
-    // Builds like the architect, with the codex, so data for experiments never holds up its first day.
+    // Builds like the architect, with the codex, so research is quick and never holds up its first day.
     nextBuilding: (state) => growthBuilding(state, ['codex']),
-    nextResearch: (state) => firstResearch(state, ['alloy_science', 'quantum_mind']),
+    nextResearch: (state) => lowestResearch(state, ['alloy_science', 'star_atlas', 'quantum_mind', 'far_listening']),
     nextShips: () => null,
-    missions: () => [{ science: true }]
+    missions: () => []
   }),
   passive: Object.freeze({
     key: 'passive', label: 'Passive', schedule: 'passive',
@@ -310,7 +312,9 @@ function completeJobs(state) {
   }
   if (state.research && state.research.completesAt <= state.t) {
     state.techs[state.research.key] = state.research.target;
-    addXp(state, 'build', state.research.costs);
+    // Plan item Y3: research is the science path.
+    addXp(state, 'science', state.research.costs);
+    state.totals.research += 1;
     state.research = null;
   }
   state.shipJobs = state.shipJobs.filter((job) => {
@@ -462,7 +466,7 @@ function startContract(state, request) {
 function startExpedition(state, request) {
   const { expedition, shipKey, shipCount } = request;
   if ((state.ships[shipKey] || 0) < shipCount) return;
-  const fuel = expeditionFuel(expedition, shipCount, state.techs);
+  const fuel = expeditionFuel(shipCount, state.techs);
   if (state.planet.plasma < fuel) return;
   state.planet.plasma -= fuel;
   state.ships[shipKey] -= shipCount;
@@ -600,57 +604,6 @@ function startEnvoys(state) {
   }
 }
 
-/** Whether the bot can pay this much data and still keep the data its next building and research need. */
-function canSpareData(state, amount) {
-  const next = state.profile.nextBuilding(state);
-  const reserve = Number((next ? nextBuildingCost(state, next) : {}).data || 0);
-  return state.planet.data - amount >= reserve;
-}
-
-/** Runs the anomaly station: decides a calibrated experiment, starts one on a stored anomaly, and scans when there is room. */
-function runStation(state) {
-  const science = state.science;
-  const busy = (kind) => state.missions.some((mission) => mission.path === 'science' && mission.kind === kind);
-  if (science.deciding) {
-    // The steady protocol never fails; the bot plays it safe.
-    const { anomalyClass, seed } = science.deciding;
-    science.deciding = null;
-    const drawn = experimentResult({ anomalyClass, protocol: 'steady', seed });
-    const newEntry = Boolean(drawn.phenomenon) && !science.atlas.has(drawn.phenomenon);
-    if (newEntry) science.atlas.add(drawn.phenomenon);
-    state.missions.push({
-      path: 'science', kind: 'experiment', ships: {}, returning: {}, reward: {},
-      points: empireXpForHours('science', QUALITY_HOURS[drawn.quality] + (newEntry ? NEW_ENTRY_HOURS : 0)),
-      completesAt: state.t + ANOMALY_CLASSES[anomalyClass].stageSeconds
-    });
-    state.totals.experiments += 1;
-  }
-  if (!busy('experiment') && !busy('calibrate') && science.anomalies.length) {
-    const anomalyClass = science.anomalies[0];
-    const cost = { data: ANOMALY_CLASSES[anomalyClass].dataCost };
-    if (canSpareData(state, cost.data)) {
-      spend(state, cost);
-      science.anomalies.shift();
-      const seed = Math.floor(state.random() * 2_000_000_000) + 1;
-      state.missions.push({
-        path: 'science', kind: 'calibrate', ships: {}, returning: {}, reward: {}, points: 0,
-        completesAt: state.t + ANOMALY_CLASSES[anomalyClass].stageSeconds,
-        onReturn: (current) => { current.science.deciding = { anomalyClass, seed }; }
-      });
-    }
-  }
-  if (!busy('scan') && science.anomalies.length < MAX_STORED_ANOMALIES && canSpareData(state, SCAN_DATA_COST)) {
-    spend(state, { data: SCAN_DATA_COST });
-    const seed = Math.floor(state.random() * 2_000_000_000) + 1;
-    state.missions.push({
-      path: 'science', kind: 'scan', ships: {}, returning: {}, reward: {}, points: empireXpForHours('science', SCAN_HOURS),
-      completesAt: state.t + SCAN_SECONDS,
-      onReturn: (current) => { if (current.science.anomalies.length < MAX_STORED_ANOMALIES) current.science.anomalies.push(scanClass(seed)); }
-    });
-    state.totals.scans += 1;
-  }
-}
-
 function act(state, onlineStep) {
   claimOverflow(state);
   tryBuild(state, onlineStep);
@@ -659,7 +612,6 @@ function act(state, onlineStep) {
   for (const request of state.profile.missions(state)) {
     if (request.trade) startConvoy(state);
     else if (request.diplomacy) startEnvoys(state);
-    else if (request.science) runStation(state);
     else if (request.contract) startContract(state, request);
     else startExpedition(state, request);
   }

@@ -47,7 +47,7 @@ test('points are hours of the empire’s own output, so the same share of output
   assert.equal(empireXpForHours('combat', -4), 0);
   assert.equal(empireXpForHours('trade', 1), 10);
   assert.equal(empireXpForHours('diplomacy', 1), 10);
-  assert.equal(empireXpForHours('science', 1), 10);
+  assert.equal(empireXpForHours('science', 1), 11);
   assert.throws(() => empireXpForHours('magic', 1));
   assert.equal(expeditionHours(5400), 1.5);
   assert.ok(EVENT_HOURS.contract > 0 && EVENT_HOURS.battle > 0 && EVENT_HOURS.colony > EVENT_HOURS.contract);

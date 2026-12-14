@@ -14,7 +14,7 @@ test('browser E2E covers building, exploration, trade and attack on desktop and 
 test('plan item F2: the journey covers the guide, the six paths, a colony and the return report', () => {
   const e2e = readFileSync(new URL('../scripts/browser-e2e.mjs', import.meta.url), 'utf8');
   for (const marker of [
-    '#guideClaimBtn', "claimGuideStep(2)", "claimGuideStep(3)", 'NEW PATH', '#scienceScanBtn', 'data-diplo-goodwill',
+    '#guideClaimBtn', "claimGuideStep(2)", "claimGuideStep(3)", 'NEW PATH', 'data-science-tech="ballast_holds"', 'data-diplo-goodwill',
     '#tradeLaunchBtn', '#launchColonyBtn', '#returnReportSeenBtn', 'Mobile: the guide card fits 390px', 'Mobile: the return report fits 390px'
   ]) {
     assert.ok(e2e.includes(marker), `${marker} missing`);

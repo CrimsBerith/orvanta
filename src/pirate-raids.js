@@ -149,9 +149,9 @@ export async function startPirateRaid(userId, tier, input, idempotencyHeader) {
     if (!planetResult.rowCount) throw new HttpError(404, 'PLANET_NOT_FOUND', 'Origin planet not found in your empire.');
     const settled = await settlePlanetEconomy(client, planetResult.rows[0]);
     await reserveFleet(client, { empireId: empire.id, planet: settled.planet, manifest, fuelCost });
-    // Plan item Y3: a weakness charted by the science path shrinks the nest's fleet for this raid only.
+    // Plan item Y3: a weakness charted by research (the science path) shrinks the nest's fleet for this raid only.
     if (useWeakness && !(await useNestWeakness(client, empire.id))) {
-      throw new HttpError(409, 'NO_NEST_WEAKNESS', 'Chart a pirate weakness in the atlas first.');
+      throw new HttpError(409, 'NO_NEST_WEAKNESS', 'Finish a research level to chart a pirate weakness first.');
     }
     const enemyShips = useWeakness ? scaleManifest(nest.enemy_manifest, NEST_WEAKNESS_FACTOR) : nest.enemy_manifest;
     // The loot is priced on the origin planet's output when the fleet leaves, as contracts are (plan item D4).

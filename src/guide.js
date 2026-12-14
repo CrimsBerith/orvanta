@@ -85,7 +85,7 @@ export function guideTimeline({ clickSeconds = 30 } = {}) {
   grant(GUIDE_STEPS[0].reward);
 
   // Step 2: a Spark on a resource survey.
-  spend({ plasma: expeditionFuel('resource_survey', 1) });
+  spend({ plasma: expeditionFuel(1) });
   lowest.push({ ...resources });
   seconds += clickSeconds + applyGuideCap(expeditionDuration(EXPEDITION_TYPES.resource_survey.seconds, 'spark', 1), guideCapSeconds(1, 'expedition'));
   moments.push('expedition_report');

@@ -12,7 +12,7 @@ const DIALOGUE = Object.freeze({
     non_aggression: 'Reliable trade routes need predictable borders. Helion follows the starter-sector non-aggression rules.'
   }),
   explorer: Object.freeze({
-    greeting: 'Welcome, new commander. Start with a nearby resource survey before sending a small fleet toward unknown anomalies.',
+    greeting: 'Welcome, new commander. Start with a nearby resource survey before sending a small fleet into deep space.',
     trade_inquiry: 'We occasionally exchange survey materials. Check the public market board for available lots.',
     research_inquiry: 'Stellar cartography and deep-space scanning will reveal more useful routes and exploration opportunities.',
     non_aggression: 'Our survey ships avoid marked player home systems and do not initiate combat.'

@@ -22,7 +22,7 @@ export const EMPIRE_PATHS = Object.freeze(['combat', 'build', 'quest', 'trade', 
  */
 export const POINTS_PER_HOUR = 10;
 export const OUTPUT_FLOOR_KE_PER_HOUR = 1500;
-export const XP_RATE = Object.freeze({ combat: 1, build: 1.1, quest: 1, trade: 1, diplomacy: 1, science: 1 });
+export const XP_RATE = Object.freeze({ combat: 1, build: 1.1, quest: 1, trade: 1, diplomacy: 1, science: 1.1 });
 
 /** Hours of output a resource bundle is worth, given the empire's output per hour. */
 export function outputHours(resources, outputPerHour) {

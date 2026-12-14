@@ -28,7 +28,7 @@ test('the four technologies that did nothing now change the game', () => {
   assert.ok(rates({ quantum_mind: 3 }).data > base.data, 'Quantum Mind raises data');
   assert.ok(researchDuration(720, 0, 3, { quantum_mind: 3 }) < researchDuration(720, 0, 3), 'Quantum Mind speeds research');
   assert.ok(rates({ plasma_containment: 3 }).plasma > base.plasma, 'Plasma Containment raises plasma');
-  assert.ok(expeditionFuel('anomaly_research', 2, { plasma_containment: 3 }) < expeditionFuel('anomaly_research', 2), 'Plasma Containment saves fuel');
+  assert.ok(expeditionFuel(2, { plasma_containment: 3 }) < expeditionFuel(2), 'Plasma Containment saves fuel');
   assert.ok(expeditionDuration(180, 'spark', 1, { star_atlas: 2 }) < expeditionDuration(180, 'spark', 1), 'Star Atlas shortens expeditions');
   assert.ok(scaleExpeditionReward({ data: 100 }, { far_listening: 2 }).data > 100, 'Far Listening raises rewards');
 });
@@ -54,7 +54,7 @@ test('every effect stops at its ceiling and ignores bad levels', () => {
 
 test('rewards stay whole numbers and no technology changes the old defaults', () => {
   assert.deepEqual(scaleExpeditionReward({ metal: 180, data: 90 }, { far_listening: 1 }), { metal: 187, data: 93 });
-  assert.equal(expeditionFuel('resource_survey', 1), 40);
+  assert.equal(expeditionFuel(1), 40);
   assert.equal(expeditionDuration(90, 'spark', 1), 90);
   assert.equal(shipBuildTimeMultiplier({}), 1);
 });

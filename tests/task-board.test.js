@@ -78,7 +78,7 @@ test('in the first two days each newer path gets one taster task, two at most at
   // After the trade taster is claimed, the science taster comes next; a taster is never offered twice.
   const open = first.map((pick) => pick.key).filter((key) => key !== 'make_trade');
   const next = pickTasks('empire-c', 3, open, 1, { taster: true, offeredKeys: ['make_trade'] });
-  assert.equal(next[0].key, 'finish_experiment');
+  assert.equal(next[0].key, 'finish_research');
   assert.deepEqual(
     pickTasks('empire-c', 4, ['envoy_home'], 2, { taster: true, offeredKeys: Object.values(TASTER_TASKS) }),
     pickTasks('empire-c', 4, ['envoy_home'], 2), 'once every taster was offered the board picks as usual'

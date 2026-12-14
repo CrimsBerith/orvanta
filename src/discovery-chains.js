@@ -9,6 +9,7 @@
  */
 
 import { readFileSync } from 'node:fs';
+import { SCIENCE_CHAIN_REQUIREMENT } from './science-engine.js';
 
 /** Ships that can fly a chain leg, and how many legs an empire can have running at once. */
 export const CHAIN_SHIPS = Object.freeze(['spark', 'wayfarer']);
@@ -40,7 +41,7 @@ const step = (definition) => Object.freeze({
 const chain = (definition) => Object.freeze({ ...definition, steps: Object.freeze(definition.steps.map(step)) });
 
 /**
- * The chains: two per starter NPC, and one that a science finding opens (plan item Y3). The stories are plain data in src/data/discovery-chains.json; each step has
+ * The chains: two per starter NPC, and one that the science path's research opens (plan item Y3). The stories are plain data in src/data/discovery-chains.json; each step has
  * a title, a briefing, its leg in seconds, weighted events ({ key, weight, mult, text }), a careful answer
  * ({ label, text }) and a bold one ({ label, chance, success, failure }).
  */
@@ -96,8 +97,8 @@ export function stepOutcome(definition, stepIndex, seed, choice) {
 }
 
 /**
- * Whether an empire at this level may start the chain. A chain that requires 'science' also waits for a finding in
- * the galaxy atlas that opens it (plan item Y3).
+ * Whether an empire at this level may start the chain. A chain that requires 'science' also waits for the research
+ * level that opens it (plan item Y3, SCIENCE_CHAIN_REQUIREMENT).
  */
 export function chainUnlocked(definition, empireLevel, { scienceChainOpen = false } = {}) {
   if (definition.requires === 'science' && !scienceChainOpen) return false;
@@ -114,6 +115,7 @@ export function publicChain(definition, row, { empireLevel = 1, now = new Date()
     key: definition.key, npc: definition.npc, tier: definition.tier, title: definition.title, intro: definition.intro,
     totalSteps: definition.steps.length, unlockLevel: tier.level, unlocked: chainUnlocked(definition, empireLevel, { scienceChainOpen }),
     requires: definition.requires || null,
+    requiresResearch: definition.requires === 'science' ? { ...SCIENCE_CHAIN_REQUIREMENT } : null,
     fuel: tier.fuel, artifact: { ...definition.artifact }
   };
   if (!row) return { ...base, status: 'available', step: 0, phase: null, history: [] };

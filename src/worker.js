@@ -14,8 +14,7 @@ import { processDueNpcPveMissions } from './npc-contracts.js';
 import { processDuePirateRaids } from './pirate-raids.js';
 import { processDueTradeConvoys } from './trade.js';
 import { processDueDiplomacy } from './diplomacy.js';
-import { addAnomaly, processDueScience } from './science.js';
-import { EXPEDITION_ANOMALIES } from './science-engine.js';
+import { chartNestWeakness } from './science-effects.js';
 import { processDueDefenseJobs } from './defense.js';
 import { processDueSalvageMissions, expireWreckageFields } from './wreckage.js';
 import { processDueAllianceDefenseDeployments } from './alliance-defense.js';
@@ -111,11 +110,13 @@ async function processResearch(client, guard) {
         [job.empire_id, job.technology_key, job.target_level]
       );
       await client.query("UPDATE research_jobs SET status='completed' WHERE id=$1", [job.id]);
-      // Research counts for the build path, in hours of the whole empire's output.
+      // Plan item Y3: research is the science path, in hours of the whole empire's output, and each level charts a
+      // pirate nest weakness.
       await awardEmpireXp(client, {
-        empireId: job.empire_id, path: 'build', sourceType: 'research_job', sourceId: job.id,
-        points: empireXpFor('build', job.costs, totalRates(productions))
+        empireId: job.empire_id, path: 'science', sourceType: 'research_job', sourceId: job.id,
+        points: empireXpFor('science', job.costs, totalRates(productions))
       });
+      await chartNestWeakness(client, job.empire_id);
     });
   }
 }
@@ -146,17 +147,6 @@ async function processExpeditions(client, guard) {
   for (const mission of due.rows) {
     await guard.run(client, `expedition ${mission.id}`, () => resolveExpedition(client, mission));
   }
-}
-
-/**
- * Plan item Y3: an anomaly-research find comes home to the science station if it has room. The outcome says which
- * class came home, or null when the station was full; outcomes that find no anomaly say nothing.
- */
-async function stationFind(client, mission, outcomeKey) {
-  const anomalyClass = mission.owner_type === 'player' ? EXPEDITION_ANOMALIES[outcomeKey] : null;
-  if (!anomalyClass) return {};
-  const anomaly = await addAnomaly(client, { empireId: mission.empire_id, anomalyClass, source: 'expedition', sourceId: mission.id });
-  return { anomaly: anomaly ? anomalyClass : null };
 }
 
 async function resolveExpedition(client, mission) {
@@ -194,8 +184,7 @@ async function resolveExpedition(client, mission) {
     rewardClaimId = claim.rows[0]?.id || null;
   }
   const finalOutcome = {
-    key: outcome.key, narrative: outcome.narrative, reward: outcome.reward, overflow: applied.overflow, overflowTotal, rewardClaimId,
-    ...(await stationFind(client, mission, outcome.key))
+    key: outcome.key, narrative: outcome.narrative, reward: outcome.reward, overflow: applied.overflow, overflowTotal, rewardClaimId
   };
   await client.query(
     `UPDATE expeditions SET status='completed',outcome=$2,resolved_at=now() WHERE id=$1`,
@@ -259,7 +248,6 @@ export async function runWorkerCycle(workerId = 'orvanta-worker', { logger = con
       ['pirate_raids', async () => { await processDuePirateRaids(client); }],
       ['trade_convoys', async () => { await processDueTradeConvoys(client); }],
       ['diplomacy', async () => { await processDueDiplomacy(client); }],
-      ['science', async () => { await processDueScience(client); }],
       ['defense_jobs', () => processDueDefenseJobs(client)],
       ['salvage_missions', () => processDueSalvageMissions(client)],
       ['wreckage_expiry', () => expireWreckageFields(client)],

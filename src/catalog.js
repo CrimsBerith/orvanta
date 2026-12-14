@@ -82,11 +82,5 @@ export const EXPEDITION_TYPES = Object.freeze({
     { key: 'ancient_trace', weight: 10, hours: 3, reward: { data: 320, plasma: 120 }, narrative: 'An ancient structure was found. The archive has been updated.' },
     { key: 'hazard', weight: 15, hours: 1.5, reward: { data: 60 }, narrative: 'A radiation field forced an early return. Sensor data was preserved.' },
     { key: 'quiet_region', weight: 20, hours: 1.5, reward: { data: 100 }, narrative: 'The region was charted and marked as navigable.' }
-  ] },
-  anomaly_research: { label: 'Anomaly Research', seconds: 240, outcomes: [
-    { key: 'stable_anomaly', weight: 20, hours: 3, reward: { data: 450, plasma: 180 }, narrative: 'A stable anomaly was measured. Quantum research data recovered.' },
-    { key: 'unstable_anomaly', weight: 25, hours: 2, reward: { data: 220 }, narrative: 'The anomaly destabilized; the fleet withdrew with partial readings.' },
-    { key: 'exotic_trace', weight: 10, hours: 3, reward: { data: 280, nanite: 100 }, narrative: 'An exotic matter trace was detected and recorded for later study.' },
-    { key: 'empty_anomaly', weight: 45, hours: 1.5, reward: { data: 130 }, narrative: 'No stable phenomenon was confirmed, but the survey improved local charts.' }
   ] }
 });

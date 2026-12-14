@@ -16,7 +16,7 @@ export const TASK_INTERVAL_HOURS = 6;
  */
 export const TASK_CATALOG = Object.freeze({
   finish_buildings: Object.freeze({ kind: 'build', target: 2, hours: 2, title: 'Finish two building upgrades' }),
-  finish_research: Object.freeze({ kind: 'build', target: 1, hours: 2, title: 'Finish a research level' }),
+  finish_research: Object.freeze({ kind: 'science', target: 1, hours: 2, title: 'Finish a research level' }),
   build_ships: Object.freeze({ kind: 'fleet', target: 5, hours: 2, title: 'Launch five ships from the Slipway' }),
   combat_contract: Object.freeze({ kind: 'fleet', target: 1, hours: 2.5, title: 'Win an NPC combat contract' }),
   return_expedition: Object.freeze({ kind: 'explore', target: 1, hours: 2, title: 'Bring an expedition home' }),
@@ -25,11 +25,9 @@ export const TASK_CATALOG = Object.freeze({
   // Plan item Y1: trade runs and trade contracts appear on the board.
   trade_run: Object.freeze({ kind: 'trade', target: 1, hours: 2, title: 'Bring a trade convoy home' }),
   trade_contract: Object.freeze({ kind: 'trade', target: 1, hours: 2.5, title: 'Deliver a trade contract' }),
-  // Plan item Y4: diplomacy and science appear on the board too.
+  // Plan item Y4: diplomacy appears on the board too; science is the research level above.
   envoy_home: Object.freeze({ kind: 'diplomacy', target: 1, hours: 1.5, title: 'Bring an envoy home' }),
-  sign_treaty: Object.freeze({ kind: 'diplomacy', target: 1, hours: 2.5, title: 'Sign a treaty with a neighbor' }),
-  finish_scan: Object.freeze({ kind: 'science', target: 1, hours: 1.5, title: 'Finish an anomaly scan' }),
-  finish_experiment: Object.freeze({ kind: 'science', target: 1, hours: 2.5, title: 'Complete an experiment at your station' })
+  sign_treaty: Object.freeze({ kind: 'diplomacy', target: 1, hours: 2.5, title: 'Sign a treaty with a neighbor' })
 });
 
 export const TASK_KINDS = Object.freeze(['build', 'fleet', 'explore', 'trade', 'diplomacy', 'science']);
@@ -41,7 +39,7 @@ export const TASK_KINDS = Object.freeze(['build', 'fleet', 'explore', 'trade', '
  */
 export const TASTER_HOURS = 48;
 export const MAX_OPEN_TASTERS = 2;
-export const TASTER_TASKS = Object.freeze({ trade: 'make_trade', diplomacy: 'envoy_home', science: 'finish_experiment' });
+export const TASTER_TASKS = Object.freeze({ trade: 'make_trade', diplomacy: 'envoy_home', science: 'finish_research' });
 const TASTER_KEYS = new Set(Object.values(TASTER_TASKS));
 
 export function isTasterTask(taskKey) {

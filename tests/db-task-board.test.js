@@ -87,7 +87,7 @@ if (!database) {
     assert.equal(new Set(later.tasks.map((task) => task.key)).size, later.tasks.length, 'no task twice');
   });
 
-  test('a new empire gets taster tasks for the newer paths, and science work counts on the board', async () => {
+  test('a new empire gets taster tasks for the newer paths, and finished research counts as science on the board', async () => {
     const player = await createPlayer(pool, { prefix: 'tb7' });
     const board = await getTaskBoard(player.userId);
     const tasters = board.tasks.filter((task) => task.taster);
@@ -95,22 +95,22 @@ if (!database) {
     assert.deepEqual(tasters.map((task) => task.key).sort(), ['envoy_home', 'make_trade']);
     assert.deepEqual(tasters.map((task) => task.kind).sort(), ['diplomacy', 'trade']);
 
-    const scanTask = (await pool.query(
-      `INSERT INTO empire_tasks(empire_id,task_key,seq,created_at) VALUES($1,'finish_scan',1000,now()-interval '1 minute') RETURNING id`, [player.empireId]
+    const researchTask = (await pool.query(
+      `INSERT INTO empire_tasks(empire_id,task_key,seq,created_at) VALUES($1,'finish_research',1000,now()-interval '1 minute') RETURNING id`, [player.empireId]
     )).rows[0].id;
     await pool.query(
-      `INSERT INTO science_scans(empire_id,user_id,planet_id,seed,status,data_cost,completes_at,resolved_at,idempotency_key,request_hash)
-       VALUES($1,$2,$3,1,'completed',60,now(),now(),'tb7-scan',repeat('a',64))`, [player.empireId, player.userId, player.planetId]
+      `INSERT INTO research_jobs(empire_id,planet_id,technology_key,target_level,costs,completes_at,status)
+       VALUES($1,$2,'alloy_science',1,'{}'::jsonb,now(),'completed')`, [player.empireId, player.planetId]
     );
-    const ready = (await getTaskBoard(player.userId)).tasks.find((task) => task.id === scanTask);
+    const ready = (await getTaskBoard(player.userId)).tasks.find((task) => task.id === researchTask);
     assert.equal(ready.kind, 'science');
     assert.equal(ready.ready, true);
-    assert.equal(ready.taster, false, 'a scan task is not a taster');
+    assert.equal(ready.taster, true, 'in the first two days finished research is the science taster');
 
     // After two days no new taster arrives, and the old ones lose their mark only if they came late.
     await pool.query("UPDATE empires SET created_at=created_at-interval '3 days' WHERE id=$1", [player.empireId]);
     await pool.query("UPDATE empire_tasks SET created_at=created_at-interval '3 days' WHERE empire_id=$1", [player.empireId]);
     const later = await getTaskBoard(player.userId);
-    assert.ok(!later.tasks.some((task) => task.key === 'finish_experiment' && task.taster), 'the science taster is not offered after the window');
+    assert.ok(!later.tasks.some((task) => task.key === 'finish_research' && task.taster && task.id !== researchTask), 'the science taster is not offered after the window');
   });
 }
