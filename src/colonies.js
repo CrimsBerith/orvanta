@@ -137,7 +137,11 @@ async function resolveColonyMission(client, mission) {
   );
   if (taken.rowCount) return returnArk(client, mission, 'SLOT_TAKEN');
   const empire = (await client.query('SELECT * FROM empires WHERE id=$1 FOR NO KEY UPDATE', [mission.empire_id])).rows[0];
-  if (!empire) return null;
+  if (!empire) {
+    // Finding D5: a mission whose empire is gone is closed, so it does not stay outbound and come up every cycle.
+    await client.query("UPDATE colony_missions SET status='returned',outcome=$2 WHERE id=$1", [mission.id, JSON.stringify({ reason: 'EMPIRE_MISSING', arkReturned: false })]);
+    return null;
+  }
   // This flight already counts as one right in use, so the colonies held must stay below the total.
   const held = await client.query('SELECT count(*)::int AS count FROM planets WHERE empire_id=$1 AND id IS DISTINCT FROM $2', [empire.id, empire.home_planet_id]);
   if (held.rows[0].count >= colonyRightsForLevel(Number(empire.empire_level || 1))) return returnArk(client, mission, 'COLONY_LIMIT_REACHED');

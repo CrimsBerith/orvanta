@@ -6,6 +6,7 @@ import { applyMegaSpeedup, hasSectorMegaBonus } from './mega-bonuses.js';
 import { settlePlanetEconomy } from './game.js';
 import { COMBAT_SHIPS, calculateFleetTravel, validateFleetManifest } from './combat-engine.js';
 import { MEGA_PROJECTS, RESOURCE_KEYS, calculateSectorInfluence, capProjectContribution, mergeFunding, projectReadiness, selectSectorController, isValidSectorKey } from './sector-engine.js';
+import { runIsolated } from './savepoint.js';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const IDEMPOTENCY_RE = /^[a-zA-Z0-9._:-]{8,120}$/;
@@ -243,64 +244,67 @@ export async function startSectorOperation(userId, input, idempotencyHeader) {
   });
 }
 
-export async function processDueSectorOperations(client, batchSize = 30) {
+export async function processDueSectorOperations(client, batchSize = 30, { logger = console, guard } = {}) {
+  // Plan item Y3: each operation runs in its own savepoint, so one that fails is retried next cycle.
   const due = await client.query(
     `SELECT * FROM sector_operations WHERE status='active' AND completes_at<=now()
       ORDER BY completes_at LIMIT $1 FOR UPDATE SKIP LOCKED`, [Math.max(1, Math.min(100, batchSize))]
   );
   for (const operation of due.rows) {
-    const origin = await client.query('SELECT id FROM planets WHERE id=$1 FOR UPDATE', [operation.origin_planet_id]);
-    if (!origin.rowCount) {
-      await client.query("UPDATE sector_operations SET status='failed',resolved_at=now(),outcome=$2::jsonb WHERE id=$1", [operation.id, JSON.stringify({ reason: 'origin_missing' })]);
-      continue;
-    }
-    const manifest = operation.ship_manifest || {};
-    for (const [shipKey, raw] of Object.entries(manifest)) {
-      const quantity = Math.max(0, Math.floor(Number(raw) || 0));
-      if (!quantity) continue;
+    await runIsolated(client, `sector_operation ${operation.id}`, async () => {
+      const origin = await client.query('SELECT id FROM planets WHERE id=$1 FOR UPDATE', [operation.origin_planet_id]);
+      if (!origin.rowCount) {
+        await client.query("UPDATE sector_operations SET status='failed',resolved_at=now(),outcome=$2::jsonb WHERE id=$1", [operation.id, JSON.stringify({ reason: 'origin_missing' })]);
+        return;
+      }
+      const manifest = operation.ship_manifest || {};
+      for (const [shipKey, raw] of Object.entries(manifest)) {
+        const quantity = Math.max(0, Math.floor(Number(raw) || 0));
+        if (!quantity) continue;
+        await client.query(
+          `INSERT INTO ship_inventory(empire_id,planet_id,ship_key,quantity) VALUES($1,$2,$3,$4)
+           ON CONFLICT(empire_id,planet_id,ship_key) DO UPDATE SET quantity=ship_inventory.quantity+EXCLUDED.quantity,updated_at=now()`,
+          [operation.owner_empire_id, operation.origin_planet_id, shipKey, quantity]
+        );
+      }
+      const influence = calculateSectorInfluence(operation.operation_type, manifest, COMBAT_SHIPS);
+      // Influence belongs to the alliance that launched the operation only if the
+      // player is still a member when it resolves. Leaving an alliance cannot
+      // create delayed territory points for a former group.
+      const currentMembership = operation.alliance_id
+        ? await client.query('SELECT alliance_id FROM alliance_members WHERE user_id=$1', [operation.owner_user_id])
+        : { rowCount: 0, rows: [] };
+      const effectiveAllianceId = currentMembership.rowCount && currentMembership.rows[0].alliance_id === operation.alliance_id
+        ? operation.alliance_id
+        : null;
+      if (effectiveAllianceId) {
+        await client.query(
+          `INSERT INTO sector_influence(sector_key,alliance_id,influence_points,last_activity_at)
+           VALUES($1,$2,$3,now()) ON CONFLICT(sector_key,alliance_id) DO UPDATE
+             SET influence_points=sector_influence.influence_points+EXCLUDED.influence_points,last_activity_at=now(),updated_at=now()`,
+          [operation.sector_key, effectiveAllianceId, influence]
+        );
+      }
       await client.query(
-        `INSERT INTO ship_inventory(empire_id,planet_id,ship_key,quantity) VALUES($1,$2,$3,$4)
-         ON CONFLICT(empire_id,planet_id,ship_key) DO UPDATE SET quantity=ship_inventory.quantity+EXCLUDED.quantity,updated_at=now()`,
-        [operation.owner_empire_id, operation.origin_planet_id, shipKey, quantity]
+        `INSERT INTO sector_operation_events(operation_id,sector_key,user_id,alliance_id,influence_awarded)
+         VALUES($1,$2,$3,$4,$5) ON CONFLICT(operation_id) DO NOTHING`,
+        [operation.id, operation.sector_key, operation.owner_user_id, effectiveAllianceId, influence]
       );
-    }
-    const influence = calculateSectorInfluence(operation.operation_type, manifest, COMBAT_SHIPS);
-    // Influence belongs to the alliance that launched the operation only if the
-    // player is still a member when it resolves. Leaving an alliance cannot
-    // create delayed territory points for a former group.
-    const currentMembership = operation.alliance_id
-      ? await client.query('SELECT alliance_id FROM alliance_members WHERE user_id=$1', [operation.owner_user_id])
-      : { rowCount: 0, rows: [] };
-    const effectiveAllianceId = currentMembership.rowCount && currentMembership.rows[0].alliance_id === operation.alliance_id
-      ? operation.alliance_id
-      : null;
-    if (effectiveAllianceId) {
+      await addSeasonScores(client, { userId: operation.owner_user_id, allianceId: effectiveAllianceId, personalPoints: influence, alliancePoints: effectiveAllianceId ? influence : 0 });
+      const outcome = { operationType: operation.operation_type, shipsReturned: manifest, influenceAwarded: influence, sectorKey: operation.sector_key, allianceId: effectiveAllianceId, allianceInfluenceGranted: Boolean(effectiveAllianceId) };
+      await client.query("UPDATE sector_operations SET status='completed',influence_awarded=$2,outcome=$3::jsonb,resolved_at=now() WHERE id=$1", [operation.id, influence, JSON.stringify(outcome)]);
       await client.query(
-        `INSERT INTO sector_influence(sector_key,alliance_id,influence_points,last_activity_at)
-         VALUES($1,$2,$3,now()) ON CONFLICT(sector_key,alliance_id) DO UPDATE
-           SET influence_points=sector_influence.influence_points+EXCLUDED.influence_points,last_activity_at=now(),updated_at=now()`,
-        [operation.sector_key, effectiveAllianceId, influence]
+        `INSERT INTO player_notifications(user_id,notification_type,title,body,metadata)
+         VALUES($1,'sector.operation.completed',$2,$3,$4::jsonb)`,
+        [operation.owner_user_id, 'Sector operation completed', `${operation.operation_type === 'patrol' ? 'Patrol' : 'Survey'} complete. ${influence} influence points recorded.`, JSON.stringify({ operationId: operation.id, sectorKey: operation.sector_key, influence })]
       );
-    }
-    await client.query(
-      `INSERT INTO sector_operation_events(operation_id,sector_key,user_id,alliance_id,influence_awarded)
-       VALUES($1,$2,$3,$4,$5) ON CONFLICT(operation_id) DO NOTHING`,
-      [operation.id, operation.sector_key, operation.owner_user_id, effectiveAllianceId, influence]
-    );
-    await addSeasonScores(client, { userId: operation.owner_user_id, allianceId: effectiveAllianceId, personalPoints: influence, alliancePoints: effectiveAllianceId ? influence : 0 });
-    const outcome = { operationType: operation.operation_type, shipsReturned: manifest, influenceAwarded: influence, sectorKey: operation.sector_key, allianceId: effectiveAllianceId, allianceInfluenceGranted: Boolean(effectiveAllianceId) };
-    await client.query("UPDATE sector_operations SET status='completed',influence_awarded=$2,outcome=$3::jsonb,resolved_at=now() WHERE id=$1", [operation.id, influence, JSON.stringify(outcome)]);
-    await client.query(
-      `INSERT INTO player_notifications(user_id,notification_type,title,body,metadata)
-       VALUES($1,'sector.operation.completed',$2,$3,$4::jsonb)`,
-      [operation.owner_user_id, 'Sector operation completed', `${operation.operation_type === 'patrol' ? 'Patrol' : 'Survey'} complete. ${influence} influence points recorded.`, JSON.stringify({ operationId: operation.id, sectorKey: operation.sector_key, influence })]
-    );
-    if (effectiveAllianceId) await recalculateSectorController(client, operation.sector_key);
-    await client.query(
-      `INSERT INTO audit_events(user_id,event_type,entity_type,entity_id,metadata)
-       VALUES($1,'sector.operation.completed','sector_operation',$2,$3::jsonb)`,
-      [operation.owner_user_id, operation.id, JSON.stringify(outcome)]
-    );
+      if (effectiveAllianceId) await recalculateSectorController(client, operation.sector_key);
+      await client.query(
+        `INSERT INTO audit_events(user_id,event_type,entity_type,entity_id,metadata)
+         VALUES($1,'sector.operation.completed','sector_operation',$2,$3::jsonb)`,
+        [operation.owner_user_id, operation.id, JSON.stringify(outcome)]
+      );
+    }, { logger, guard });
   }
   return due.rowCount;
 }
@@ -327,7 +331,7 @@ export async function createMegaProject(userId, input) {
   const sectorKey = String(input?.sectorKey || '');
   const projectType = String(input?.projectType || '');
   if (!isValidSectorKey(sectorKey)) throw new HttpError(400, 'INVALID_SECTOR', 'Choose a valid sector.');
-  const definition = MEGA_PROJECTS[projectType];
+  const definition = Object.hasOwn(MEGA_PROJECTS, projectType) ? MEGA_PROJECTS[projectType] : null;
   if (!definition) throw new HttpError(400, 'INVALID_PROJECT_TYPE', 'Unknown megastructure project.');
   return withTransaction(async (client) => {
     const membership = await client.query('SELECT alliance_id,role FROM alliance_members WHERE user_id=$1 FOR UPDATE', [userId]);
@@ -335,8 +339,12 @@ export async function createMegaProject(userId, input) {
     const allianceId = membership.rows[0].alliance_id;
     const control = await client.query('SELECT controller_alliance_id FROM sector_control WHERE sector_key=$1 FOR UPDATE', [sectorKey]);
     if (!control.rowCount || control.rows[0].controller_alliance_id !== allianceId) throw new HttpError(403, 'SECTOR_CONTROL_REQUIRED', 'Your alliance must control this sector before starting a megastructure.');
-    const existing = await client.query('SELECT * FROM mega_projects WHERE sector_key=$1 AND project_type=$2', [sectorKey, projectType]);
-    if (existing.rowCount) throw new HttpError(409, 'PROJECT_ALREADY_EXISTS', 'This megastructure project already exists in the sector.');
+    // One project of a type per sector and alliance (finding O6): a project left by an alliance that lost the sector
+    // gives it no bonus and does not stop the new controller from building its own.
+    const existing = await client.query(
+      'SELECT 1 FROM mega_projects WHERE sector_key=$1 AND project_type=$2 AND alliance_id=$3', [sectorKey, projectType, allianceId]
+    );
+    if (existing.rowCount) throw new HttpError(409, 'PROJECT_ALREADY_EXISTS', 'Your alliance already has this megastructure project in the sector.');
     const created = await client.query(
       `INSERT INTO mega_projects(sector_key,alliance_id,project_type,requirements,funded,build_seconds,created_by)
        VALUES($1,$2,$3,$4::jsonb,'{"metal":0,"nanite":0,"plasma":0,"data":0}'::jsonb,$5,$6) RETURNING *`,
@@ -429,28 +437,31 @@ export async function contributeToMegaProject(userId, projectId, input, idempote
   });
 }
 
-export async function processDueMegaProjects(client, batchSize = 20) {
+export async function processDueMegaProjects(client, batchSize = 20, { logger = console, guard } = {}) {
+  // Plan item Y3: each project runs in its own savepoint, so one that fails is retried next cycle.
   const due = await client.query(
     `SELECT * FROM mega_projects WHERE status='building' AND completes_at<=now()
       ORDER BY completes_at LIMIT $1 FOR UPDATE SKIP LOCKED`, [Math.max(1,Math.min(100,batchSize))]
   );
   for (const project of due.rows) {
-    const updated = await client.query(
-      `UPDATE mega_projects SET status='operational',operational_at=now(),updated_at=now() WHERE id=$1 AND status='building' RETURNING *`,
-      [project.id]
-    );
-    if (!updated.rowCount) continue;
-    const definition = MEGA_PROJECTS[project.project_type];
-    await client.query(
-      `INSERT INTO galactic_chronicle_events(event_type,sector_key,alliance_id,project_id,title,narrative,metadata)
-       VALUES('mega_project_completed',$1,$2,$3,$4,$5,$6::jsonb)`,
-      [project.sector_key,project.alliance_id,project.id,`${definition.name} is operational`,`The alliance has completed the ${definition.name}. ${definition.effect.label}.`,JSON.stringify({projectType:project.project_type,effect:definition.effect})]
-    );
-    await client.query(
-      `INSERT INTO player_notifications(user_id,notification_type,title,body,metadata)
-       SELECT am.user_id,'mega_project.operational',$2,$3,$4::jsonb FROM alliance_members am WHERE am.alliance_id=$1`,
-      [project.alliance_id,`${definition.name} is operational`,`Your alliance megastructure is online: ${definition.effect.label}.`,JSON.stringify({projectId:project.id,sectorKey:project.sector_key,projectType:project.project_type,effect:definition.effect})]
-    );
+    await runIsolated(client, `mega_project ${project.id}`, async () => {
+      const updated = await client.query(
+        `UPDATE mega_projects SET status='operational',operational_at=now(),updated_at=now() WHERE id=$1 AND status='building' RETURNING *`,
+        [project.id]
+      );
+      if (!updated.rowCount) return;
+      const definition = MEGA_PROJECTS[project.project_type];
+      await client.query(
+        `INSERT INTO galactic_chronicle_events(event_type,sector_key,alliance_id,project_id,title,narrative,metadata)
+         VALUES('mega_project_completed',$1,$2,$3,$4,$5,$6::jsonb)`,
+        [project.sector_key,project.alliance_id,project.id,`${definition.name} is operational`,`The alliance has completed the ${definition.name}. ${definition.effect.label}.`,JSON.stringify({projectType:project.project_type,effect:definition.effect})]
+      );
+      await client.query(
+        `INSERT INTO player_notifications(user_id,notification_type,title,body,metadata)
+         SELECT am.user_id,'mega_project.operational',$2,$3,$4::jsonb FROM alliance_members am WHERE am.alliance_id=$1`,
+        [project.alliance_id,`${definition.name} is operational`,`Your alliance megastructure is online: ${definition.effect.label}.`,JSON.stringify({projectId:project.id,sectorKey:project.sector_key,projectType:project.project_type,effect:definition.effect})]
+      );
+    }, { logger, guard });
   }
   return due.rowCount;
 }

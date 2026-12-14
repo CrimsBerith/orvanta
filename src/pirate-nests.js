@@ -104,13 +104,14 @@ const RAID_RESULTS = {
 /** The raid's result: a win pays in full and clears the nest, a draw pays half and leaves the survivors. */
 export function evaluateRaid({ ships, enemyShips, seed }) {
   const battle = simulateBattle({ attackerShips: ships, defenderShips: enemyShips, seed: (Math.abs(Number(seed)) >>> 0) || 0x6d2b79f5 });
-  const won = battle.outcome === 'attacker_won';
-  const result = RAID_RESULTS[battle.outcome] || RAID_RESULTS.defender_won;
-  const factor = result.factor;
   const enemyLeft = Object.fromEntries(Object.entries(battle.defenderSurvivors || {}).filter(([, quantity]) => Number(quantity) > 0));
+  // A nest with no pirates left is cleared, and pays as a win, even when the raiders were lost with it (finding D12).
+  const cleared = battle.outcome === 'attacker_won' || Object.keys(enemyLeft).length === 0;
+  const result = cleared ? RAID_RESULTS.attacker_won : RAID_RESULTS[battle.outcome] || RAID_RESULTS.defender_won;
+  const factor = result.factor;
   return {
     success: factor > 0,
-    cleared: won || Object.keys(enemyLeft).length === 0,
+    cleared,
     rewardFactor: factor,
     battleOutcome: battle.outcome,
     rounds: battle.rounds,

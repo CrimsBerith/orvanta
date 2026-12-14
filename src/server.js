@@ -1,6 +1,5 @@
 import { createServer } from 'node:http';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
-import { readFile } from 'node:fs/promises';
 import { resolve, extname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { config, validateRuntimeConfig } from './config.js';
@@ -12,8 +11,8 @@ import { listMigrationVersions } from './migrations.js';
 import { readJson, stringField, integerField, uuidField } from './validation.js';
 import { consumeRateLimit } from './rate-limit.js';
 import {
-  authenticateRequest, clearFailedLogins, clearSessionCookie, createSession, destroySession, hashPassword,
-  isLoginLocked, recordFailedLogin, setSessionCookie, verifyPassword
+  authenticateRequest, clearFailedLogins, clearSessionCookie, createSession, destroySession, dummyPasswordHash, hashPassword,
+  isLoginLocked, loginLockState, recordFailedLogin, setSessionCookie, verifyPassword
 } from './security.js';
 import { resolveClientIp } from './client-ip.js';
 import { launchColony, setColonyRole } from './colonies.js';
@@ -25,6 +24,7 @@ import { acknowledgeReturnReport } from './return-report-db.js';
 import { cancelBuildingJob, createEmpire, getEmpireSnapshot, setEnergyPriority, startBuilding, startResearch, startShipJob, startExpedition, listExpeditionRewardClaims, claimExpeditionReward, listStoreCatalog, getWallet } from './game.js';
 import { purchaseStoreProduct, simulateTopup, createCheckoutOrder } from './store.js';
 import { startWorker } from './worker.js';
+import { cacheControlFor, contentTypeFor, isCompressible, loadStaticFile, renderIndexHtml, sendStaticBody } from './static-files.js';
 import { getNearbyGalaxy, getNpcDirectory, getGalaxyFeed, getNpcMarketOffers, getPlayerDirectory, getNpcInbox, markNpcInboxMessageRead } from './galaxy.js';
 import { interactWithNpc, acceptNpcMarketOffer } from './npc-engine.js';
 import { getNpcContractBoard, startNpcContract, listNpcContractMissions, getNpcContractMission, listNpcRewardClaims, claimNpcReward } from './npc-contracts.js';
@@ -45,7 +45,9 @@ import {
   listAlliances, getAllianceDetails, getMyAlliance, getAllianceInvitations,
   inviteToAlliance, respondAllianceInvite, joinPublicAlliance, leaveAlliance, createPlayerTradeOffer,
   listPlayerTradeOffers, listMyPlayerTradeOffers, acceptPlayerTradeOffer, cancelPlayerTradeOffer,
-  getPlayerTradeRefunds, claimPlayerTradeRefund, getRankings
+  getPlayerTradeRefunds, claimPlayerTradeRefund, getRankings, updateAllianceSettings, applyToAlliance,
+  listMyAllianceApplications, withdrawAllianceApplication, listAllianceApplications, respondAllianceApplication,
+  kickAllianceMember, setAllianceMemberRole
 } from './social.js';
 import { getDefenseCatalog, getPlanetDefense, startDefenseBuild } from './defense.js';
 import { listNearbyWreckage, listMySalvageMissions, startSalvageMission, listSalvageClaims, claimSalvageRewards } from './wreckage.js';
@@ -68,12 +70,33 @@ async function logSessionStart(userId) {
 
 // Every limit is counted in PostgreSQL (see src/rate-limit.js), so all API instances share it.
 // Before sign-in the subject is the client address; after sign-in it is the account.
+// Behind a reverse proxy every socket comes from the proxy, so the client address is taken from
+// X-Forwarded-For, but only when the proxy is listed in TRUSTED_PROXY_IPS.
+function requestClientIp(req) {
+  return resolveClientIp(req.socket.remoteAddress, req.headers['x-forwarded-for'], config.trustedProxies);
+}
+
 async function rateLimit(req, key, max = 30, windowMs = 60_000, { scope } = {}) {
-  // Behind a reverse proxy every socket comes from the proxy, so the client address is taken from
-  // X-Forwarded-For, but only when the proxy is listed in TRUSTED_PROXY_IPS.
-  const subject = scope
-    || (req.rateLimitUserId ? `user:${req.rateLimitUserId}` : `ip:${resolveClientIp(req.socket.remoteAddress, req.headers['x-forwarded-for'], config.trustedProxies)}`);
+  const subject = scope || (req.rateLimitUserId ? `user:${req.rateLimitUserId}` : `ip:${requestClientIp(req)}`);
   await consumeRateLimit(pool, { subject, key, max, windowMs });
+}
+
+/** A percent-encoded path segment, or 400 for a malformed escape such as %E0%A4 (finding D1). */
+function decodePathSegment(value) {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    throw new HttpError(400, 'INVALID_PATH', 'The request path is not valid.');
+  }
+}
+
+/** The request target. Only its path and query are used, so a missing or malformed Host header does not matter. */
+function parseRequestUrl(target) {
+  try {
+    return new URL(target || '/', 'http://localhost');
+  } catch {
+    throw new HttpError(400, 'INVALID_PATH', 'The request path is not valid.');
+  }
 }
 
 function healthDetailsAllowed(req) {
@@ -140,7 +163,7 @@ async function handleApi(req, res, url) {
   }
 
   if (method === 'POST' && path === '/api/auth/register') {
-    await rateLimit(req, 'register', 6, 60_000);
+    await rateLimit(req, 'register', config.registerLimitPerHour, 60 * 60_000);
     const body = await readJson(req);
     const email = stringField(body.email, 'email', { min: 5, max: 254 }).toLowerCase();
     const username = stringField(body.username, 'username', { min: 3, max: 24, pattern: /^[a-zA-Z0-9_-]+$/ });
@@ -169,21 +192,27 @@ async function handleApi(req, res, url) {
     const body = await readJson(req);
     const email = stringField(body.email, 'email', { min: 5, max: 254 }).toLowerCase();
     const password = stringField(body.password, 'password', { min: 1, max: 128 });
-    // A per-account budget that does not depend on the client address, so rotating addresses does not help.
-    await rateLimit(req, 'login-account', 20, 15 * 60_000, { scope: `account:${email}` });
+    // A per-account budget that does not depend on the client address, so rotating addresses does not help. It is
+    // high enough that nobody can use it to keep a player out; the lockout below is per (email, address).
+    await rateLimit(req, 'login-account', 100, 15 * 60_000, { scope: `account:${email}` });
+    const ip = requestClientIp(req);
+    const lock = await loginLockState(pool, email, ip);
+    if (isLoginLocked(lock)) {
+      const retryAfterSeconds = Math.max(1, Math.ceil((new Date(lock.login_locked_until).getTime() - Date.now()) / 1000));
+      throw new HttpError(429, 'ACCOUNT_LOCKED', 'Too many failed sign-in attempts. Try again later.', { retryAfterSeconds });
+    }
     const result = await pool.query(
-      'SELECT id,email,username,password_hash,status,login_locked_until FROM users WHERE email=$1', [email]
+      'SELECT id,email,username,password_hash,status FROM users WHERE email=$1', [email]
     );
     const account = result.rows[0];
-    if (account && isLoginLocked(account)) {
-      throw new HttpError(429, 'ACCOUNT_LOCKED', 'Too many failed sign-in attempts. Try again later.', { retryAfter: account.login_locked_until });
-    }
-    if (!account || account.status !== 'active' || !(await verifyPassword(password, account.password_hash))) {
-      if (account) await recordFailedLogin(pool, account.id);
+    // An unknown email still runs scrypt, against a dummy hash, so timing does not reveal which emails exist (O4).
+    const passwordOk = await verifyPassword(password, account?.password_hash || await dummyPasswordHash());
+    if (!account || account.status !== 'active' || !passwordOk) {
+      await recordFailedLogin(pool, email, ip);
       throw new HttpError(401, 'INVALID_CREDENTIALS', 'Email or password is incorrect.');
     }
     const session = await withTransaction(async (client) => {
-      await clearFailedLogins(client, account.id);
+      await clearFailedLogins(client, email, ip);
       return createSession(client, account.id);
     });
     await logSessionStart(account.id);
@@ -285,7 +314,7 @@ async function handleApi(req, res, url) {
   }
   const publicProfileMatch = path.match(/^\/api\/social\/profile\/([^/]+)$/);
   if (method === 'GET' && publicProfileMatch) {
-    return sendJson(res, 200, { profile: await getPublicProfile(decodeURIComponent(publicProfileMatch[1]), user.id) });
+    return sendJson(res, 200, { profile: await getPublicProfile(decodePathSegment(publicProfileMatch[1]), user.id) });
   }
   if (method === 'GET' && path === '/api/social/friends') {
     return sendJson(res, 200, await getFriendOverview(user.id));
@@ -303,7 +332,7 @@ async function handleApi(req, res, url) {
   const friendRemoveMatch = path.match(/^\/api\/social\/friends\/([^/]+)$/);
   if (method === 'DELETE' && friendRemoveMatch) {
     await rateLimit(req, 'friend-remove', 20, 60_000);
-    return sendJson(res, 200, await removeFriend(user.id, decodeURIComponent(friendRemoveMatch[1])));
+    return sendJson(res, 200, await removeFriend(user.id, decodePathSegment(friendRemoveMatch[1])));
   }
   if (method === 'GET' && path === '/api/social/blocks') {
     return sendJson(res, 200, { blockedPlayers: await getBlockedPlayers(user.id) });
@@ -316,7 +345,7 @@ async function handleApi(req, res, url) {
   const unblockMatch = path.match(/^\/api\/social\/blocks\/([^/]+)$/);
   if (method === 'DELETE' && unblockMatch) {
     await rateLimit(req, 'player-unblock', 20, 60_000);
-    return sendJson(res, 200, await unblockPlayer(user.id, decodeURIComponent(unblockMatch[1])));
+    return sendJson(res, 200, await unblockPlayer(user.id, decodePathSegment(unblockMatch[1])));
   }
   if (method === 'GET' && path === '/api/social/inbox') {
     return sendJson(res, 200, { conversations: await getConversationList(user.id) });
@@ -329,12 +358,12 @@ async function handleApi(req, res, url) {
   }
   const conversationMatch = path.match(/^\/api\/social\/messages\/([^/]+)$/);
   if (method === 'GET' && conversationMatch) {
-    return sendJson(res, 200, await getConversationMessages(user.id, decodeURIComponent(conversationMatch[1]), url.searchParams.get('limit')));
+    return sendJson(res, 200, await getConversationMessages(user.id, decodePathSegment(conversationMatch[1]), url.searchParams.get('limit')));
   }
   if (method === 'POST' && conversationMatch) {
     await rateLimit(req, 'conversation-read', 60, 60_000);
     await readJson(req);
-    return sendJson(res, 200, await markConversationRead(user.id, decodeURIComponent(conversationMatch[1])));
+    return sendJson(res, 200, await markConversationRead(user.id, decodePathSegment(conversationMatch[1])));
   }
 
   // Planetary defense structures are static combat units; they cannot be dispatched as fleets.
@@ -479,6 +508,51 @@ async function handleApi(req, res, url) {
     await readJson(req);
     return sendJson(res, 200, await joinPublicAlliance(user.id, allianceJoinMatch[1]));
   }
+  // Alliance management (finding Y2): open or invite-only, applications, removing members and officer roles.
+  if (method === 'GET' && path === '/api/alliances/applications/mine') {
+    return sendJson(res, 200, { applications: await listMyAllianceApplications(user.id) });
+  }
+  const myApplicationMatch = path.match(/^\/api\/alliances\/applications\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i);
+  if (method === 'DELETE' && myApplicationMatch) {
+    await rateLimit(req, 'alliance-application', 20, 60_000);
+    return sendJson(res, 200, await withdrawAllianceApplication(user.id, myApplicationMatch[1]));
+  }
+  if (method === 'PATCH' && allianceDetailsMatch) {
+    await rateLimit(req, 'alliance-settings', 10, 60_000);
+    const body = await readJson(req);
+    return sendJson(res, 200, await updateAllianceSettings(user.id, allianceDetailsMatch[1], body));
+  }
+  const allianceApplicationsMatch = path.match(/^\/api\/alliances\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/applications$/i);
+  if (method === 'GET' && allianceApplicationsMatch) {
+    return sendJson(res, 200, { applications: await listAllianceApplications(user.id, allianceApplicationsMatch[1]) });
+  }
+  if (method === 'POST' && allianceApplicationsMatch) {
+    await rateLimit(req, 'alliance-application', 20, 60_000);
+    const body = await readJson(req);
+    return sendJson(res, 201, await applyToAlliance(user.id, allianceApplicationsMatch[1], body));
+  }
+  const allianceApplicationRespondMatch = path.match(/^\/api\/alliances\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/applications\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/respond$/i);
+  if (method === 'POST' && allianceApplicationRespondMatch) {
+    await rateLimit(req, 'alliance-application-response', 30, 60_000);
+    const body = await readJson(req);
+    return sendJson(res, 200, await respondAllianceApplication(
+      user.id, allianceApplicationRespondMatch[1], allianceApplicationRespondMatch[2], stringField(body.action, 'action', { min: 4, max: 7 })
+    ));
+  }
+  const allianceMemberKickMatch = path.match(/^\/api\/alliances\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/members\/kick$/i);
+  if (method === 'POST' && allianceMemberKickMatch) {
+    await rateLimit(req, 'alliance-kick', 20, 60_000);
+    const body = await readJson(req);
+    return sendJson(res, 200, await kickAllianceMember(user.id, allianceMemberKickMatch[1], stringField(body.username, 'username', { min: 3, max: 24 })));
+  }
+  const allianceMemberRoleMatch = path.match(/^\/api\/alliances\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/members\/role$/i);
+  if (method === 'POST' && allianceMemberRoleMatch) {
+    await rateLimit(req, 'alliance-role', 20, 60_000);
+    const body = await readJson(req);
+    return sendJson(res, 200, await setAllianceMemberRole(
+      user.id, allianceMemberRoleMatch[1], stringField(body.username, 'username', { min: 3, max: 24 }), stringField(body.role, 'role', { min: 6, max: 7 })
+    ));
+  }
 
   // Player market uses resource escrow and claimable refunds; no resource is lost on expiry.
   if (method === 'GET' && path === '/api/market/player-offers/mine') {
@@ -576,7 +650,7 @@ async function handleApi(req, res, url) {
   }
   // Plan item E1: pirate nests, raided as PvE. Raids keep PvP protection.
   if (method === 'GET' && path === '/api/pirates') {
-    return sendJson(res, 200, await getPirateBoard(user.id));
+    return sendJson(res, 200, await getPirateBoard(user.id, { originPlanetId: url.searchParams.get('originPlanetId') || null }));
   }
   if (method === 'GET' && path === '/api/pirates/reward-claims') {
     return sendJson(res, 200, { claims: await listPirateRewardClaims(user.id) });
@@ -689,7 +763,7 @@ async function handleApi(req, res, url) {
     const body = await readJson(req);
     await rateLimit(req, 'npc-market-trade', 20, 60_000);
     const quantity = integerField(body.quantity ?? 1, 'quantity', { min: 1, max: 5 });
-    const result = await acceptNpcMarketOffer(user.id, npcOfferMatch[1], quantity, req.headers['idempotency-key']);
+    const result = await acceptNpcMarketOffer(user.id, npcOfferMatch[1], quantity, req.headers['idempotency-key'], { planetId: body.planetId ?? null });
     return sendJson(res, result.replayed ? 200 : 201, result);
   }
   if (method === 'POST' && path === '/api/store/purchases') {
@@ -824,31 +898,28 @@ async function serveStatic(req, res, url) {
   if (file.includes('..') || file.includes('\\')) throw new HttpError(400, 'INVALID_PATH', 'Invalid path.');
   const filePath = resolve(publicDir, file);
   if (!filePath.startsWith(`${publicDir}/`) && filePath !== resolve(publicDir, 'index.html')) throw new HttpError(404, 'NOT_FOUND', 'Page not found.');
+  let asset;
   try {
-    let body = await readFile(filePath);
-    const isHtml = extname(filePath) === '.html';
-    if (isHtml) {
-      const html = body.toString('utf8');
-      body = Buffer.from(html.replace(/<script>/i, `<script nonce=\"${req.cspNonce}\">`).replaceAll('__ORVANTA_VERSION__', VERSION));
-    }
-    const extension = extname(filePath).toLowerCase();
-    const contentType = isHtml
-      ? 'text/html; charset=utf-8'
-      : extension === '.webmanifest'
-        ? 'application/manifest+json'
-        : extension === '.png'
-          ? 'image/png'
-          : extension === '.js'
-            ? 'text/javascript; charset=utf-8'
-            : extension === '.css'
-              ? 'text/css; charset=utf-8'
-              : 'application/octet-stream';
-    const cacheControl = extension === '.png' ? 'public, max-age=86400' : 'no-store';
-    res.writeHead(200, { 'Content-Type': contentType, 'X-Content-Type-Options': 'nosniff', 'Cache-Control': cacheControl });
-    if (req.method === 'HEAD') res.end(); else res.end(body);
+    asset = await loadStaticFile(filePath);
   } catch {
     throw new HttpError(404, 'NOT_FOUND', 'Page not found.');
   }
+  // Plan item O20: files come from memory, gzipped when accepted; scripts and styles are cached for a year under
+  // their ?v=<content hash> URL, and the page (with its per-request CSP nonce) is never cached.
+  const contentType = contentTypeFor(filePath);
+  const baseHeaders = { 'Content-Type': contentType, 'X-Content-Type-Options': 'nosniff' };
+  if (extname(filePath) === '.html') {
+    const html = await renderIndexHtml(asset.body.toString('utf8'), {
+      nonce: req.cspNonce, version: VERSION, resolveAsset: (link) => resolve(publicDir, link.slice(1))
+    });
+    return sendStaticBody(req, res, { headers: { ...baseHeaders, 'Cache-Control': 'no-store' }, body: Buffer.from(html), compressible: true });
+  }
+  const headers = { ...baseHeaders, 'Cache-Control': cacheControlFor(filePath, url.searchParams.get('v'), asset.hash), ETag: asset.etag };
+  if (req.headers['if-none-match'] === asset.etag) {
+    res.writeHead(304, isCompressible(filePath) ? { ...headers, Vary: 'Accept-Encoding' } : headers);
+    return res.end();
+  }
+  return sendStaticBody(req, res, { headers, body: asset.body, compressible: isCompressible(filePath), gzipped: asset.gzip });
 }
 
 const server = createServer(async (req, res) => {
@@ -860,7 +931,7 @@ const server = createServer(async (req, res) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Content-Security-Policy', `default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'nonce-${cspNonce}'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'`);
   try {
-    const url = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
+    const url = parseRequestUrl(req.url);
     if (url.pathname.startsWith('/api/')) await handleApi(req, res, url);
     else await serveStatic(req, res, url);
   } catch (error) {

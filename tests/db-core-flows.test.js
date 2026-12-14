@@ -4,7 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createThrowawayDatabase } from './helpers/throwaway-db.js';
-import { createPlayer, idemKey, quietLogger, setResources, setShips, shipInventory, planetRow } from './helpers/fixtures.js';
+import { ageAccount, createPlayer, idemKey, quietLogger, setResources, setShips, shipInventory, planetRow } from './helpers/fixtures.js';
 
 process.env.PAYMENT_MODE = 'simulated';
 process.env.ALLOW_SIMULATED_PAYMENTS = 'true';
@@ -100,6 +100,8 @@ if (!database) {
   test('a trade offer is accepted and both sides are paid', async () => {
     const seller = await fundedPlayer('ts');
     const buyer = await fundedPlayer('tb');
+    await ageAccount(pool, seller.userId);
+    await ageAccount(pool, buyer.userId);
     const { offer } = await createPlayerTradeOffer(seller.userId, {
       planetId: seller.planetId, giveResource: 'metal', giveAmount: 400, wantResource: 'nanite', wantAmount: 300
     }, idemKey('offer'));

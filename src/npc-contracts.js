@@ -9,6 +9,7 @@ import { adjustNpcRelation, npcTier, reputationByHandle } from './npc-reputation
 import { REPUTATION_TIERS } from './npc-reputation.js';
 import { claimResourceGrant, planetBaseRates, settlePlanetEconomy } from './game.js';
 import { withoutSecretFields } from './public-rows.js';
+import { runIsolated } from './savepoint.js';
 import { EVENT_HOURS, contractPath, empireXpForHours } from './empire-level.js';
 import { awardEmpireXp } from './empire-progress.js';
 import { guideTimerCap } from './guide-progress.js';
@@ -101,7 +102,7 @@ export async function getNpcContractBoard(userId) {
 }
 
 export async function startNpcContract(userId, contractKey, input, idempotencyHeader) {
-  const contract = NPC_CONTRACTS[contractKey];
+  const contract = Object.hasOwn(NPC_CONTRACTS, String(contractKey)) ? NPC_CONTRACTS[contractKey] : null;
   if (!contract) throw new HttpError(404, 'NPC_CONTRACT_NOT_FOUND', 'NPC contract not found.');
   const idempotencyKey = validateIdempotency(idempotencyHeader);
   const planetId = String(input?.originPlanetId || '');
@@ -118,14 +119,15 @@ export async function startNpcContract(userId, contractKey, input, idempotencyHe
     );
     if (!empireResult.rowCount) throw new HttpError(409, 'EMPIRE_REQUIRED', 'Create your empire first.');
     const empire = empireResult.rows[0];
-    // The first-ten-minutes guide (plan item C3) shortens the contracts its open step asks for.
-    durationSeconds = applyGuideCap(durationSeconds, await guideTimerCap(client, empire.id, 'contract', contract.category));
     const replay = await client.query('SELECT * FROM npc_pve_missions WHERE owner_user_id=$1 AND idempotency_key=$2', [userId, idempotencyKey]);
     if (replay.rowCount) {
       const row = replay.rows[0];
       if (row.request_hash !== requestHash) throw new HttpError(409, 'IDEMPOTENCY_CONFLICT', 'This idempotency key was already used for a different contract request.');
-      return { replayed: true, mission: withoutSecretFields(row), durationSeconds, fuelCost, shipsReserved: validated.manifest };
+      const replayedSeconds = Math.max(0, Math.round((new Date(row.completes_at) - new Date(row.started_at)) / 1000));
+      return { replayed: true, mission: withoutSecretFields(row), durationSeconds: replayedSeconds, fuelCost, shipsReserved: validated.manifest };
     }
+    // The first-ten-minutes guide (plan item C3) shortens the contracts its open step asks for.
+    durationSeconds = applyGuideCap(durationSeconds, await guideTimerCap(client, empire.id, 'contract', contract.category));
 
     const active = await client.query("SELECT count(*)::int AS count FROM npc_pve_missions WHERE owner_empire_id=$1 AND status='active'", [empire.id]);
     if (Number(active.rows[0].count) >= MAX_ACTIVE_CONTRACTS) throw new HttpError(409, 'NPC_CONTRACT_LIMIT', `You can have at most ${MAX_ACTIVE_CONTRACTS} active NPC contracts.`);
@@ -199,7 +201,7 @@ export async function getNpcContractMission(userId, missionId) {
   return result.rows[0];
 }
 
-export async function processDueNpcPveMissions(client, batchSize = 25) {
+export async function processDueNpcPveMissions(client, batchSize = 25, { logger = console, guard } = {}) {
   const due = await client.query(
     `SELECT m.*,e.name AS empire_name,np.handle,np.archetype
        FROM npc_pve_missions m
@@ -209,80 +211,94 @@ export async function processDueNpcPveMissions(client, batchSize = 25) {
       ORDER BY m.completes_at LIMIT $1 FOR UPDATE OF m SKIP LOCKED`, [batchSize]
   );
   let processed = 0;
+  // Plan item Y3: each mission in its own savepoint, so one that fails is retried next cycle and the others go through.
   for (const mission of due.rows) {
-    const contract = NPC_CONTRACTS[mission.contract_key];
-    if (!contract) continue;
-    const planetResult = await client.query('SELECT * FROM planets WHERE id=$1 FOR UPDATE', [mission.origin_planet_id]);
-    if (!planetResult.rowCount) {
-      await client.query("UPDATE npc_pve_missions SET status='failed',resolved_at=now(),outcome=$2::jsonb,updated_at=now() WHERE id=$1", [mission.id, JSON.stringify({ resultKey: 'origin_planet_missing', narrative: 'The origin colony no longer exists.' })]);
-      processed += 1;
-      continue;
-    }
-    const planet = (await settlePlanetEconomy(client, planetResult.rows[0])).planet;
-    const evaluation = evaluateNpcContract(mission.contract_key, { ships: mission.ship_manifest, seed: mission.seed });
-    const reward = scaledRewards(mission.reward_manifest, evaluation.rewardFactor);
-    const loot = await grantLoot(client, { planet, reward, claimTable: 'npc_pve_reward_claims', sourceId: mission.id, userId: mission.owner_user_id });
-    await addShips(client, mission.owner_empire_id, mission.origin_planet_id, evaluation.survivors);
-    const { wreckage, wreckageFieldId } = await dropBattleWreckage(client, {
-      sourceType: 'npc_pve', sourceId: mission.id, planet, distance: mission.distance, seed: mission.seed,
-      losses: evaluation.losses, enemyLosses: evaluation.enemyLosses
-    });
-    const relationDelta = evaluation.success ? contract.relationGain : -1;
-    const relation = await adjustNpcRelation(client, { playerEmpireId: mission.owner_empire_id, npcEmpireId: mission.npc_empire_id, delta: relationDelta, npcName: mission.empire_name });
-    const relationScore = relation.score;
-    const status = evaluation.success ? 'completed' : 'failed';
-    const outcome = {
-      resultKey: evaluation.resultKey,
-      title: evaluation.title,
-      narrative: evaluation.narrative,
-      success: evaluation.success,
-      battleOutcome: evaluation.battleOutcome,
-      rounds: evaluation.rounds,
-      enemyShips: mission.enemy_manifest,
-      shipSurvivors: evaluation.survivors,
-      shipLosses: evaluation.losses,
-      enemyLosses: evaluation.enemyLosses,
-      rewards: reward,
-      overflow: loot.overflow,
-      overflowTotal: loot.overflowTotal,
-      rewardClaimId: loot.rewardClaimId,
-      wreckageFieldId,
-      wreckage,
-      relationDelta,
-      relationScore,
-      reputationTier: relation.tier,
-      tiersReached: relation.tiersReached
-    };
-    await client.query(
-      `UPDATE npc_pve_missions SET status=$2,outcome=$3::jsonb,resolved_at=now(),updated_at=now() WHERE id=$1 AND status='active'`,
-      [mission.id, status, JSON.stringify(outcome)]
-    );
-    // A won contract pays Empire points: combat contracts on the combat path, the rest on the quest path (plan item C1).
-    if (evaluation.success) {
-      const path = contractPath(contract?.category);
-      await awardEmpireXp(client, {
-        empireId: mission.owner_empire_id, path, sourceType: 'npc_contract', sourceId: mission.id,
-        points: empireXpForHours(path, EVENT_HOURS.contract)
+    await runIsolated(client, `npc_pve_mission ${mission.id}`, async () => {
+      const contract = Object.hasOwn(NPC_CONTRACTS, mission.contract_key) ? NPC_CONTRACTS[mission.contract_key] : null;
+      if (!contract) {
+        // A contract removed from the catalog cannot be resolved; the mission fails and its ships come home, instead of
+        // the mission staying active forever (finding O7).
+        const origin = await client.query('SELECT id FROM planets WHERE id=$1 AND empire_id=$2', [mission.origin_planet_id, mission.owner_empire_id]);
+        if (origin.rowCount) await addShips(client, mission.owner_empire_id, mission.origin_planet_id, mission.ship_manifest);
+        await client.query(
+          "UPDATE npc_pve_missions SET status='failed',resolved_at=now(),outcome=$2::jsonb,updated_at=now() WHERE id=$1 AND status='active'",
+          [mission.id, JSON.stringify({ resultKey: 'contract_withdrawn', narrative: 'The contract was withdrawn. Your fleet returned home.', shipSurvivors: mission.ship_manifest })]
+        );
+        processed += 1;
+        return;
+      }
+      const planetResult = await client.query('SELECT * FROM planets WHERE id=$1 FOR UPDATE', [mission.origin_planet_id]);
+      if (!planetResult.rowCount) {
+        await client.query("UPDATE npc_pve_missions SET status='failed',resolved_at=now(),outcome=$2::jsonb,updated_at=now() WHERE id=$1", [mission.id, JSON.stringify({ resultKey: 'origin_planet_missing', narrative: 'The origin colony no longer exists.' })]);
+        processed += 1;
+        return;
+      }
+      const planet = (await settlePlanetEconomy(client, planetResult.rows[0])).planet;
+      const evaluation = evaluateNpcContract(mission.contract_key, { ships: mission.ship_manifest, seed: mission.seed });
+      const reward = scaledRewards(mission.reward_manifest, evaluation.rewardFactor);
+      const loot = await grantLoot(client, { planet, reward, claimTable: 'npc_pve_reward_claims', sourceId: mission.id, userId: mission.owner_user_id });
+      await addShips(client, mission.owner_empire_id, mission.origin_planet_id, evaluation.survivors);
+      const { wreckage, wreckageFieldId } = await dropBattleWreckage(client, {
+        sourceType: 'npc_pve', sourceId: mission.id, planet, distance: mission.distance, seed: mission.seed,
+        losses: evaluation.losses, enemyLosses: evaluation.enemyLosses
       });
-    }
-    await client.query(
-      `INSERT INTO player_notifications(user_id,notification_type,title,body,metadata)
-       VALUES($1,$2,$3,$4,$5::jsonb)`,
-      [mission.owner_user_id, evaluation.success ? 'npc_contract_completed' : 'npc_contract_failed', `${mission.empire_name}: ${mission.contract_title}`, evaluation.narrative,
-        JSON.stringify({ missionId: mission.id, contractKey: mission.contract_key, npcHandle: mission.npc_handle, outcome })]
-    );
-    await client.query(
-      `INSERT INTO npc_activity_events(empire_id,event_type,headline,narrative,metadata)
-       VALUES($1,'contract_resolved',$2,$3,$4::jsonb)`,
-      [mission.npc_empire_id, `${mission.empire_name} resolved a fleet contract`, evaluation.narrative,
-        JSON.stringify({ missionId: mission.id, playerEmpireId: mission.owner_empire_id, contractKey: mission.contract_key, success: evaluation.success, scripted: true })]
-    );
-    await client.query(
-      `INSERT INTO audit_events(user_id,event_type,entity_type,entity_id,metadata)
-       VALUES($1,'npc.contract.resolved','npc_pve_mission',$2,$3::jsonb)`,
-      [mission.owner_user_id, mission.id, JSON.stringify({ status, resultKey: evaluation.resultKey, rewards: reward, shipSurvivors: evaluation.survivors, shipLosses: evaluation.losses })]
-    );
-    processed += 1;
+      const relationDelta = evaluation.success ? contract.relationGain : -1;
+      const relation = await adjustNpcRelation(client, { playerEmpireId: mission.owner_empire_id, npcEmpireId: mission.npc_empire_id, delta: relationDelta, npcName: mission.empire_name });
+      const relationScore = relation.score;
+      const status = evaluation.success ? 'completed' : 'failed';
+      const outcome = {
+        resultKey: evaluation.resultKey,
+        title: evaluation.title,
+        narrative: evaluation.narrative,
+        success: evaluation.success,
+        battleOutcome: evaluation.battleOutcome,
+        rounds: evaluation.rounds,
+        enemyShips: mission.enemy_manifest,
+        shipSurvivors: evaluation.survivors,
+        shipLosses: evaluation.losses,
+        enemyLosses: evaluation.enemyLosses,
+        rewards: reward,
+        overflow: loot.overflow,
+        overflowTotal: loot.overflowTotal,
+        rewardClaimId: loot.rewardClaimId,
+        wreckageFieldId,
+        wreckage,
+        relationDelta,
+        relationScore,
+        reputationTier: relation.tier,
+        tiersReached: relation.tiersReached
+      };
+      await client.query(
+        `UPDATE npc_pve_missions SET status=$2,outcome=$3::jsonb,resolved_at=now(),updated_at=now() WHERE id=$1 AND status='active'`,
+        [mission.id, status, JSON.stringify(outcome)]
+      );
+      // A won contract pays Empire points: combat contracts on the combat path, the rest on the quest path (plan item C1).
+      if (evaluation.success) {
+        const path = contractPath(contract?.category);
+        await awardEmpireXp(client, {
+          empireId: mission.owner_empire_id, path, sourceType: 'npc_contract', sourceId: mission.id,
+          points: empireXpForHours(path, EVENT_HOURS.contract)
+        });
+      }
+      await client.query(
+        `INSERT INTO player_notifications(user_id,notification_type,title,body,metadata)
+         VALUES($1,$2,$3,$4,$5::jsonb)`,
+        [mission.owner_user_id, evaluation.success ? 'npc_contract_completed' : 'npc_contract_failed', `${mission.empire_name}: ${mission.contract_title}`, evaluation.narrative,
+          JSON.stringify({ missionId: mission.id, contractKey: mission.contract_key, npcHandle: mission.npc_handle, outcome })]
+      );
+      await client.query(
+        `INSERT INTO npc_activity_events(empire_id,event_type,headline,narrative,metadata)
+         VALUES($1,'contract_resolved',$2,$3,$4::jsonb)`,
+        [mission.npc_empire_id, `${mission.empire_name} resolved a fleet contract`, evaluation.narrative,
+          JSON.stringify({ missionId: mission.id, playerEmpireId: mission.owner_empire_id, contractKey: mission.contract_key, success: evaluation.success, scripted: true })]
+      );
+      await client.query(
+        `INSERT INTO audit_events(user_id,event_type,entity_type,entity_id,metadata)
+         VALUES($1,'npc.contract.resolved','npc_pve_mission',$2,$3::jsonb)`,
+        [mission.owner_user_id, mission.id, JSON.stringify({ status, resultKey: evaluation.resultKey, rewards: reward, shipSurvivors: evaluation.survivors, shipLosses: evaluation.losses })]
+      );
+      processed += 1;
+    }, { logger, guard });
   }
   return processed;
 }

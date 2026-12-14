@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { hostname } from 'node:os';
-import { pool, withTransaction } from './db.js';
+import { pool } from './db.js';
 import { EXPEDITION_TYPES } from './catalog.js';
-import { empireTechLevels, rescheduleConstructionQueue, settlePlanetEconomy } from './game.js';
+import { empireTechLevels, rescheduleConstructionQueue, settlePlanetEconomy, settlePlanetsEconomy } from './game.js';
 import { awardEmpireXp } from './empire-progress.js';
 import { empireXpFor, empireXpForHours, expeditionHours } from './empire-level.js';
 import { scaleExpeditionReward } from './research-tree.js';
@@ -25,6 +25,7 @@ import { increaseByBonus } from './artifacts.js';
 import { productionReward } from './production-rewards.js';
 import { processDueSectorOperations, processDueMegaProjects, rotateSeasonsIfDue } from './sectors.js';
 import { createFailureCollector } from './savepoint.js';
+import { pruneExpiredData, retentionDue } from './retention.js';
 import { assertWorldInvariants, invariantChecksEnabled } from './invariants.js';
 
 const WORKER_LOCK_NAMESPACE = 1329749590;
@@ -102,8 +103,7 @@ async function processResearch(client, guard) {
     await guard.run(client, `research_job ${job.id}`, async () => {
       // Technologies change production on every planet of the empire, so settle them all at the old level first.
       const planets = await client.query('SELECT * FROM planets WHERE empire_id=$1 ORDER BY id FOR UPDATE', [job.empire_id]);
-      const productions = [];
-      for (const planet of planets.rows) productions.push((await settlePlanetEconomy(client, planet, { until: job.completes_at })).production);
+      const productions = (await settlePlanetsEconomy(client, planets.rows, { until: job.completes_at })).map((settled) => settled.production);
       await client.query(
         `INSERT INTO technologies(empire_id,technology_key,level) VALUES($1,$2,$3)
          ON CONFLICT(empire_id,technology_key) DO UPDATE SET level=EXCLUDED.level,updated_at=now()`,
@@ -211,54 +211,113 @@ async function resolveExpedition(client, mission) {
   }
 }
 
+/**
+ * Plan item Y9: accrual is lazy (every action and the snapshot work it out up to now), so this pass only keeps
+ * planets nobody touches from drifting far behind, for example for population growth. It settles planets last
+ * settled more than ECONOMY_REFRESH_MINUTES ago, oldest first, from the index on last_economy_at.
+ */
+export const ECONOMY_REFRESH_MINUTES = 10;
+
 async function accruePlanets(client, guard) {
   const due = await client.query(
-    `SELECT * FROM planets WHERE last_economy_at < now() - interval '5 seconds'
-     ORDER BY last_economy_at LIMIT 100 FOR UPDATE SKIP LOCKED`
+    `SELECT * FROM planets WHERE last_economy_at < now() - ($1 * interval '1 minute')
+     ORDER BY last_economy_at LIMIT 100 FOR UPDATE SKIP LOCKED`, [ECONOMY_REFRESH_MINUTES]
   );
   for (const planet of due.rows) {
     await guard.run(client, `planet_economy ${planet.id}`, () => settlePlanetEconomy(client, planet));
   }
 }
 
+/** Fleet missions are resolved in batches until none is due or this much of the cycle is spent (plan item O11). */
+export const FLEET_MISSION_BATCH = 20;
+export const FLEET_MISSION_BUDGET_MS = 3_000;
+
+/**
+ * The cycle's stages in order. Each stage commits on its own; `repeat` stages run again, each time in a new
+ * transaction, while they report more work and their time budget lasts. Plan item O3: planetary defenses that
+ * finished and allied fleets that arrived are in place before attacks are resolved.
+ */
+function workerStages(guard, logger) {
+  const isolated = { logger, guard };
+  const failedFleetMissions = [];
+  return [
+    { name: 'construction', run: (client) => processConstruction(client, guard) },
+    { name: 'research', run: (client) => processResearch(client, guard) },
+    { name: 'ships', run: (client) => processShips(client, guard) },
+    { name: 'defense_jobs', run: (client) => processDueDefenseJobs(client, 50, isolated) },
+    { name: 'alliance_defense', run: (client) => processDueAllianceDefenseDeployments(client, 30, isolated) },
+    { name: 'expeditions', run: (client) => processExpeditions(client, guard) },
+    { name: 'colonies', run: (client) => processDueColonyMissions(client, guard) },
+    { name: 'chain_legs', run: (client) => processDueChainLegs(client, guard) },
+    { name: 'role_changes', run: (client) => processDueRoleChanges(client, guard) },
+    { name: 'planet_economy', run: (client) => accruePlanets(client, guard) },
+    { name: 'npc_market', run: (client) => processNpcMarketMaintenance(client) },
+    { name: 'player_trade_expiry', run: (client) => expirePlayerTradeOffers(client) },
+    {
+      name: 'fleet_missions', repeat: true, budgetMs: FLEET_MISSION_BUDGET_MS,
+      run: async (client) => {
+        const due = await processDueFleetMissions(client, FLEET_MISSION_BATCH, { ...isolated, failedIds: failedFleetMissions });
+        return { more: due >= FLEET_MISSION_BATCH };
+      }
+    },
+    { name: 'npc_pve_missions', run: (client) => processDueNpcPveMissions(client, 25, isolated) },
+    { name: 'pirate_raids', run: (client) => processDuePirateRaids(client, 25, isolated) },
+    { name: 'trade_convoys', run: (client) => processDueTradeConvoys(client, 25, isolated) },
+    { name: 'diplomacy', run: (client) => processDueDiplomacy(client, 25, isolated) },
+    { name: 'salvage_missions', run: (client) => processDueSalvageMissions(client, 25, { logger }) },
+    { name: 'wreckage_expiry', run: (client) => expireWreckageFields(client) },
+    { name: 'sector_operations', run: (client) => processDueSectorOperations(client, 30, isolated) },
+    { name: 'mega_projects', run: (client) => processDueMegaProjects(client, 20, isolated) },
+    { name: 'seasons', run: (client) => rotateSeasonsIfDue(client) },
+    { name: 'retention', when: () => retentionDue(), run: (client) => pruneExpiredData(client) }
+  ];
+}
+
+/**
+ * Runs one stage in its own transaction. The stage itself runs in a savepoint, so a stage that throws is rolled
+ * back and recorded while the rest of the cycle goes on. In test mode the world invariants are checked before the
+ * stage commits, and a stage that broke them is rolled back and fails the cycle.
+ */
+async function runStage(client, guard, stage, { checkInvariants }) {
+  await client.query('BEGIN');
+  try {
+    const result = await guard.run(client, `stage ${stage.name}`, () => stage.run(client));
+    if (checkInvariants) await assertWorldInvariants(client);
+    await client.query('COMMIT');
+    return result;
+  } catch (error) {
+    try { await client.query('ROLLBACK'); } catch { /* connection may already be gone */ }
+    throw error;
+  }
+}
+
+/**
+ * One pass over every due job. Plan item Y9: a session advisory lock keeps two API/worker processes from running
+ * the loop at the same time, and each stage commits on its own, so a long cycle never holds planet locks for its
+ * whole length and a crash loses at most the stage in progress (each item is atomic, and nothing is done twice).
+ */
 export async function runWorkerCycle(workerId = 'orvanta-worker', { logger = console, checkInvariants = invariantChecksEnabled() } = {}) {
-  return withTransaction(async (client) => {
-    // A transaction-scoped advisory lock prevents two API/worker processes from
-    // resolving the same global event loop at the same time.
-    const lock = await client.query('SELECT pg_try_advisory_xact_lock($1,$2) AS acquired', [WORKER_LOCK_NAMESPACE, WORKER_LOCK_ID]);
-    if (!lock.rows[0]?.acquired) return { acquired: false };
+  const client = await pool.connect();
+  let locked = false;
+  let broken = false;
+  try {
+    const lock = await client.query('SELECT pg_try_advisory_lock($1,$2) AS acquired', [WORKER_LOCK_NAMESPACE, WORKER_LOCK_ID]);
+    locked = Boolean(lock.rows[0]?.acquired);
+    if (!locked) return { acquired: false };
 
     const cycleStartedAt = new Date();
-    // Every stage, and every item inside the stages that loop here, runs in its own savepoint.
+    // Every stage, and every item inside the stages, runs in its own savepoint.
     // A failing row is rolled back and reported; the rest of the world keeps moving.
     const guard = createFailureCollector(logger);
-    const stages = [
-      ['construction', () => processConstruction(client, guard)],
-      ['research', () => processResearch(client, guard)],
-      ['ships', () => processShips(client, guard)],
-      ['expeditions', () => processExpeditions(client, guard)],
-      ['colonies', () => processDueColonyMissions(client, guard)],
-      ['chain_legs', () => processDueChainLegs(client, guard)],
-      ['role_changes', () => processDueRoleChanges(client, guard)],
-      ['planet_economy', () => accruePlanets(client, guard)],
-      ['npc_market', () => processNpcMarketMaintenance(client)],
-      ['player_trade_expiry', () => expirePlayerTradeOffers(client)],
-      ['fleet_missions', async () => { await processDueFleetMissions(client); }],
-      ['npc_pve_missions', async () => { await processDueNpcPveMissions(client); }],
-      ['pirate_raids', async () => { await processDuePirateRaids(client); }],
-      ['trade_convoys', async () => { await processDueTradeConvoys(client); }],
-      ['diplomacy', async () => { await processDueDiplomacy(client); }],
-      ['defense_jobs', () => processDueDefenseJobs(client)],
-      ['salvage_missions', () => processDueSalvageMissions(client)],
-      ['wreckage_expiry', () => expireWreckageFields(client)],
-      ['alliance_defense', () => processDueAllianceDefenseDeployments(client)],
-      ['sector_operations', () => processDueSectorOperations(client)],
-      ['mega_projects', () => processDueMegaProjects(client)],
-      ['seasons', () => rotateSeasonsIfDue(client)]
-    ];
-    for (const [name, run] of stages) await guard.run(client, `stage ${name}`, run);
-    // Test mode: a cycle that leaves the world broken fails and rolls back, so the test that caused it fails.
-    if (checkInvariants) await assertWorldInvariants(client);
+    for (const stage of workerStages(guard, logger)) {
+      if (stage.when && !stage.when()) continue;
+      const started = Date.now();
+      for (let run = 1; ; run += 1) {
+        const result = await runStage(client, guard, stage, { checkInvariants });
+        const more = stage.repeat && result.ok && result.value?.more;
+        if (!more || Date.now() - started >= (stage.budgetMs ?? 0) || run >= (stage.maxRuns ?? Infinity)) break;
+      }
+    }
 
     const lastError = guard.failures.length
       ? `${guard.failures.length} item(s) failed: ${guard.failures.slice(0, 5).map((f) => `${f.scope}: ${f.message}`).join(' | ')}`.slice(0, 1000)
@@ -272,7 +331,20 @@ export async function runWorkerCycle(workerId = 'orvanta-worker', { logger = con
       [workerId, cycleStartedAt, lastError]
     );
     return { acquired: true, failures: guard.failures };
-  });
+  } catch (error) {
+    broken = true;
+    throw error;
+  } finally {
+    if (locked) {
+      try {
+        await client.query('SELECT pg_advisory_unlock($1,$2)', [WORKER_LOCK_NAMESPACE, WORKER_LOCK_ID]);
+      } catch {
+        broken = true;
+      }
+    }
+    // A connection that may still hold the session lock is closed, not returned to the pool, so the lock ends with it.
+    client.release(broken ? true : undefined);
+  }
 }
 
 async function recordWorkerFailure(workerId, error) {

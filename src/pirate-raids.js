@@ -14,6 +14,7 @@ import { awardBattleXp } from './empire-progress.js';
 import { validateIdempotencyKey } from './social-utils.js';
 import { withoutSecretFields } from './public-rows.js';
 import { UUID_PATTERN } from './validation.js';
+import { runIsolated } from './savepoint.js';
 import {
   MAX_ACTIVE_RAIDS, PIRATE_NEST_TIERS, evaluateRaid, fleetStrength, nestPosition, nestTier,
   raidWinChance, riskLabel, scaleManifest, scaleRewardShape, spawnNest
@@ -77,14 +78,22 @@ function raidDuration(definition, manifest) {
   return { travel, durationSeconds: travel.flightSeconds * 2 + definition.operationSeconds, fuelCost: travel.fuelCost * 2 };
 }
 
-export async function getPirateBoard(userId) {
+/**
+ * The nests as seen from one of the player's planets: loot, win chance and round trip are worked out from
+ * originPlanetId (the planet the client has selected), or from the homeworld when none is given.
+ */
+export async function getPirateBoard(userId, { originPlanetId = null } = {}) {
+  if (originPlanetId != null && (typeof originPlanetId !== 'string' || !UUID_PATTERN.test(originPlanetId))) {
+    throw new HttpError(400, 'INVALID_PLANET', 'A valid originPlanetId is required.');
+  }
   return withTransaction(async (client) => {
     const empire = await playerEmpire(client, userId, true);
     await ensureNests(client, empire);
     const nests = await client.query('SELECT * FROM pirate_nests WHERE empire_id=$1 ORDER BY tier', [empire.id]);
-    const home = await client.query('SELECT * FROM planets WHERE id=$1', [empire.home_planet_id]);
-    const rates = await planetBaseRates(client, home.rows[0]);
-    const homeFleet = await empireFleet(client, empire.id, empire.home_planet_id);
+    const origin = await client.query('SELECT * FROM planets WHERE id=$1 AND empire_id=$2', [originPlanetId || empire.home_planet_id, empire.id]);
+    if (!origin.rowCount) throw new HttpError(404, 'PLANET_NOT_FOUND', 'Origin planet not found in your empire.');
+    const rates = await planetBaseRates(client, origin.rows[0]);
+    const homeFleet = await empireFleet(client, empire.id, origin.rows[0].id);
     const raids = await client.query(
       `SELECT id,nest_id,tier,ship_manifest,enemy_manifest,reward_manifest,fuel_cost,status,started_at,completes_at,resolved_at,outcome,weakened
          FROM pirate_raids WHERE owner_user_id=$1 ORDER BY created_at DESC LIMIT 20`, [userId]
@@ -93,6 +102,7 @@ export async function getPirateBoard(userId) {
     const travelFleet = Object.keys(homeFleet).length ? homeFleet : { spark: 1 };
     const science = await client.query('SELECT weakness_charges FROM empire_science WHERE empire_id=$1', [empire.id]);
     return {
+      originPlanetId: origin.rows[0].id,
       maxActiveRaids: MAX_ACTIVE_RAIDS,
       weaknessCharges: Number(science.rows[0]?.weakness_charges || 0),
       nestWeaknessFactor: NEST_WEAKNESS_FACTOR,
@@ -183,46 +193,64 @@ async function updateNestAfterRaid(client, raid, evaluation) {
     );
     return;
   }
+  let enemyLeft = evaluation.enemyLeft;
+  if (raid.weakened) {
+    // A charted weakness shrank the nest for this raid only (finding D12): the nest keeps the same share of each ship
+    // type that survived the weakened fight, of its own full fleet, never more than it had.
+    const nest = await client.query('SELECT enemy_manifest FROM pirate_nests WHERE id=$1 AND generation=$2', [raid.nest_id, raid.nest_generation]);
+    const full = nest.rows[0]?.enemy_manifest || {};
+    const fought = raid.enemy_manifest || {};
+    enemyLeft = Object.fromEntries(Object.entries(evaluation.enemyLeft)
+      .map(([key, left]) => {
+        const original = Number(full[key] || 0);
+        const share = Number(fought[key]) > 0 ? Number(left) / Number(fought[key]) : 0;
+        return [key, Math.min(original, Math.max(1, Math.round(original * share)))];
+      })
+      .filter(([, quantity]) => quantity > 0));
+  }
   await client.query(
     "UPDATE pirate_nests SET status='active',enemy_manifest=$2::jsonb,updated_at=now() WHERE id=$1 AND generation=$3",
-    [raid.nest_id, JSON.stringify(evaluation.enemyLeft), raid.nest_generation]
+    [raid.nest_id, JSON.stringify(enemyLeft), raid.nest_generation]
   );
 }
 
-export async function processDuePirateRaids(client, batchSize = 25) {
+export async function processDuePirateRaids(client, batchSize = 25, { logger = console, guard } = {}) {
+  // Plan item Y3: each raid runs in its own savepoint, so one that fails is retried next cycle.
   const due = await client.query(
     `SELECT * FROM pirate_raids WHERE status='active' AND completes_at<=now()
       ORDER BY completes_at LIMIT $1 FOR UPDATE SKIP LOCKED`, [batchSize]
   );
   for (const raid of due.rows) {
-    const planetResult = await client.query('SELECT * FROM planets WHERE id=$1 FOR UPDATE', [raid.origin_planet_id]);
-    const planet = (await settlePlanetEconomy(client, planetResult.rows[0])).planet;
-    const evaluation = evaluateRaid({ ships: raid.ship_manifest, enemyShips: raid.enemy_manifest, seed: raid.seed });
-    const reward = scaledRewards(raid.reward_manifest, evaluation.rewardFactor);
-    const loot = await grantLoot(client, { planet, reward, claimTable: 'pirate_raid_reward_claims', sourceId: raid.id, userId: raid.owner_user_id });
-    await addShips(client, raid.owner_empire_id, raid.origin_planet_id, evaluation.survivors);
-    const spoils = await dropBattleWreckage(client, {
-      sourceType: 'pirate_raid', sourceId: raid.id, planet, distance: raid.distance, seed: raid.seed,
-      losses: evaluation.losses, enemyLosses: evaluation.enemyLosses
-    });
-    await updateNestAfterRaid(client, raid, evaluation);
-    const empireXp = evaluation.battleOutcome === 'attacker_won' ? await awardBattleXp(client, { empireId: raid.owner_empire_id, sourceId: `pirate:${raid.id}` }) : null;
-    const outcome = {
-      title: evaluation.title, narrative: evaluation.narrative, success: evaluation.success, cleared: evaluation.cleared,
-      battleOutcome: evaluation.battleOutcome, rounds: evaluation.rounds, enemyShips: raid.enemy_manifest, enemyLeft: evaluation.enemyLeft,
-      shipSurvivors: evaluation.survivors, shipLosses: evaluation.losses, enemyLosses: evaluation.enemyLosses,
-      rewards: reward, overflow: loot.overflow, overflowTotal: loot.overflowTotal, rewardClaimId: loot.rewardClaimId,
-      wreckage: spoils.wreckage, wreckageFieldId: spoils.wreckageFieldId, empirePoints: empireXp?.points || 0
-    };
-    await client.query(
-      "UPDATE pirate_raids SET status=$2,outcome=$3::jsonb,resolved_at=now(),updated_at=now() WHERE id=$1 AND status='active'",
-      [raid.id, evaluation.success ? 'completed' : 'failed', JSON.stringify(outcome)]
-    );
-    await client.query(
-      `INSERT INTO player_notifications(user_id,notification_type,title,body,metadata) VALUES($1,$2,$3,$4,$5::jsonb)`,
-      [raid.owner_user_id, evaluation.success ? 'pirate_raid_won' : 'pirate_raid_lost', `${nestTier(raid.tier).name}: ${evaluation.title}`,
-        evaluation.narrative, JSON.stringify({ raidId: raid.id, tier: raid.tier, outcome })]
-    );
+    await runIsolated(client, `pirate_raid ${raid.id}`, async () => {
+      const planetResult = await client.query('SELECT * FROM planets WHERE id=$1 FOR UPDATE', [raid.origin_planet_id]);
+      const planet = (await settlePlanetEconomy(client, planetResult.rows[0])).planet;
+      const evaluation = evaluateRaid({ ships: raid.ship_manifest, enemyShips: raid.enemy_manifest, seed: raid.seed });
+      const reward = scaledRewards(raid.reward_manifest, evaluation.rewardFactor);
+      const loot = await grantLoot(client, { planet, reward, claimTable: 'pirate_raid_reward_claims', sourceId: raid.id, userId: raid.owner_user_id });
+      await addShips(client, raid.owner_empire_id, raid.origin_planet_id, evaluation.survivors);
+      const spoils = await dropBattleWreckage(client, {
+        sourceType: 'pirate_raid', sourceId: raid.id, planet, distance: raid.distance, seed: raid.seed,
+        losses: evaluation.losses, enemyLosses: evaluation.enemyLosses
+      });
+      await updateNestAfterRaid(client, raid, evaluation);
+      const empireXp = evaluation.cleared ? await awardBattleXp(client, { empireId: raid.owner_empire_id, sourceId: `pirate:${raid.id}` }) : null;
+      const outcome = {
+        title: evaluation.title, narrative: evaluation.narrative, success: evaluation.success, cleared: evaluation.cleared,
+        battleOutcome: evaluation.battleOutcome, rounds: evaluation.rounds, enemyShips: raid.enemy_manifest, enemyLeft: evaluation.enemyLeft,
+        shipSurvivors: evaluation.survivors, shipLosses: evaluation.losses, enemyLosses: evaluation.enemyLosses,
+        rewards: reward, overflow: loot.overflow, overflowTotal: loot.overflowTotal, rewardClaimId: loot.rewardClaimId,
+        wreckage: spoils.wreckage, wreckageFieldId: spoils.wreckageFieldId, empirePoints: empireXp?.points || 0
+      };
+      await client.query(
+        "UPDATE pirate_raids SET status=$2,outcome=$3::jsonb,resolved_at=now(),updated_at=now() WHERE id=$1 AND status='active'",
+        [raid.id, evaluation.success ? 'completed' : 'failed', JSON.stringify(outcome)]
+      );
+      await client.query(
+        `INSERT INTO player_notifications(user_id,notification_type,title,body,metadata) VALUES($1,$2,$3,$4,$5::jsonb)`,
+        [raid.owner_user_id, evaluation.success ? 'pirate_raid_won' : 'pirate_raid_lost', `${nestTier(raid.tier).name}: ${evaluation.title}`,
+          evaluation.narrative, JSON.stringify({ raidId: raid.id, tier: raid.tier, outcome })]
+      );
+    }, { guard, logger });
   }
   return due.rowCount;
 }

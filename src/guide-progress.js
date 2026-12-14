@@ -55,11 +55,42 @@ export async function guideState(client, empireId) {
   };
 }
 
-/** The longest timer the open guide step allows for this action, or null when the guide sets none. */
+/** Guide timer caps end this long after the guide began, claimed or not (finding K3). */
+export const GUIDE_CAP_WINDOW_MINUTES = 30;
+
+/**
+ * How many actions of a capped kind empire $1 has started since $2 (the open step began). $3 lists the keys the cap
+ * covers for building and contract caps. Each capped action is allowed once per step.
+ */
+const CAPPED_USE_SQL = Object.freeze({
+  building: `SELECT count(*)::int AS used FROM building_jobs bj JOIN planets p ON p.id=bj.planet_id
+    WHERE p.empire_id=$1 AND bj.created_at>=$2 AND bj.status<>'cancelled' AND bj.building_key=ANY($3::text[])`,
+  research: `SELECT count(*)::int AS used FROM research_jobs WHERE empire_id=$1 AND created_at>=$2 AND $3::text[] IS NOT NULL`,
+  expedition: `SELECT count(*)::int AS used FROM expeditions WHERE empire_id=$1 AND started_at>=$2 AND $3::text[] IS NOT NULL`,
+  contract: `SELECT count(*)::int AS used FROM npc_pve_missions WHERE owner_empire_id=$1 AND created_at>=$2 AND mission_type=ANY($3::text[])`
+});
+
+/**
+ * The longest timer the open guide step allows for this action, or null when the guide sets none. A cap holds only
+ * while the step is unfinished, for one action of each capped kind, and for the guide's first 30 minutes, so an
+ * unclaimed step cannot keep a timer short forever.
+ */
 export async function guideTimerCap(client, empireId, action, detail) {
-  const result = await client.query("SELECT step FROM empire_guide WHERE empire_id=$1 AND status='open'", [empireId]);
-  if (!result.rowCount) return null;
-  return guideCapSeconds(Number(result.rows[0].step), action, detail);
+  const result = await client.query(
+    `SELECT step,created_at,updated_at,created_at>now()-($2 * interval '1 minute') AS in_window
+       FROM empire_guide WHERE empire_id=$1 AND status='open'`, [empireId, GUIDE_CAP_WINDOW_MINUTES]
+  );
+  if (!result.rowCount || !result.rows[0].in_window) return null;
+  const guide = result.rows[0];
+  const step = Number(guide.step);
+  const cap = guideCapSeconds(step, action, detail);
+  if (cap == null || !Object.hasOwn(CAPPED_USE_SQL, action)) return null;
+  const definition = GUIDE_STEPS[step];
+  if (await stepProgress(client, empireId, { ...guide, step }) >= definition.target) return null;
+  const covered = definition.caps[action];
+  const keys = covered && typeof covered === 'object' ? Object.keys(covered) : [];
+  const used = (await client.query(CAPPED_USE_SQL[action], [empireId, guide.updated_at, keys])).rows[0].used;
+  return used >= 1 ? null : cap;
 }
 
 async function playerEmpireId(client, userId) {

@@ -15,6 +15,7 @@ import { validateIdempotencyKey } from './social-utils.js';
 import { withoutSecretFields } from './public-rows.js';
 import { UUID_PATTERN } from './validation.js';
 import { keBundle } from './trade-engine.js';
+import { runIsolated } from './savepoint.js';
 import {
   ALLIANCE_DUTIES, BREAK_COOLDOWN_HOURS, DUTY_CHANGE_HOURS, ENVOY_TARGETS, GOODWILL_GIFT_KE, GOODWILL_REPUTATION,
   MAX_ACTIVE_ENVOYS, MAX_BARGAIN_ROUNDS, OFFER_HOURS, SIGNING_REPUTATION, TREATY_DAYS, TREATY_TYPES, allianceDuty,
@@ -237,6 +238,12 @@ export async function acceptOffer(userId, envoyId, input) {
   return withTransaction(async (client) => {
     const empire = await playerEmpire(client, userId, true);
     const envoy = await lockOffer(client, userId, envoyId);
+    // Bargaining costs standing, so the tier the treaty needs is checked again at signing (finding D10).
+    const type = TREATY_TYPES[envoy.treaty_type];
+    const standing = npcStanding(await reputationByHandle(client, empire.id), envoy.npc_handle);
+    if (type && standing.tier < type.minTier) {
+      throw new HttpError(403, 'TREATY_TIER_LOCKED', `${type.name} needs standing tier ${type.minTier} with this NPC.`, { minTier: type.minTier });
+    }
     await treatyBlock(client, empire.id, envoy.npc_handle);
     const title = envoyTitle(await signedCount(client, empire.id));
     if (await activeTreatyCount(client, empire.id) >= title.treatySlots) {
@@ -274,8 +281,17 @@ export async function breakTreaty(userId, treatyId) {
     if (!result.rowCount) throw new HttpError(404, 'TREATY_NOT_FOUND', 'Treaty not found.');
     const treaty = result.rows[0];
     if (treaty.status !== 'active') throw new HttpError(409, 'TREATY_NOT_ACTIVE', 'This treaty is no longer running.');
+    const endsAtMs = new Date(treaty.ends_at).getTime();
+    if (endsAtMs <= Date.now()) {
+      // Finding D9: a treaty past its end has run its course; the worker just has not closed it yet. It ends as
+      // expired, with no penalty, and shared surveys count only up to its end.
+      const survey = treaty.treaty_type === 'shared_survey' ? surveyReputation(new Date(treaty.signed_at).getTime(), endsAtMs) : 0;
+      await client.query("UPDATE diplomacy_treaties SET status='expired',ended_at=now(),outcome=$2::jsonb WHERE id=$1", [treaty.id, JSON.stringify({ surveyReputation: survey })]);
+      const standing = await moveStanding(client, treaty.empire_id, treaty.npc_handle, survey);
+      return { treatyId: treaty.id, broken: false, expired: true, reputationLoss: 0, surveyReputation: survey, tributeRefunded: false, cooldownHours: 0, score: standing?.score ?? null };
+    }
     const penalty = breakPenalty();
-    const survey = treaty.treaty_type === 'shared_survey' ? surveyReputation(new Date(treaty.signed_at).getTime(), Date.now()) : 0;
+    const survey = treaty.treaty_type === 'shared_survey' ? surveyReputation(new Date(treaty.signed_at).getTime(), Math.min(Date.now(), endsAtMs)) : 0;
     const outcome = { broken: true, reputationLoss: penalty.reputationLoss, surveyReputation: survey, tributeRefunded: false };
     await client.query(
       `UPDATE diplomacy_treaties SET status='broken',ended_at=now(),cooldown_until=now()+($2 * interval '1 hour'),outcome=$3::jsonb
@@ -294,36 +310,39 @@ async function notify(client, userId, type, title, body, metadata) {
 }
 
 /** Worker stage: envoys home, offers that lapsed, treaties that ran their course. */
-export async function processDueDiplomacy(client, batchSize = 25) {
+export async function processDueDiplomacy(client, batchSize = 25, { logger = console, guard } = {}) {
+  // Plan item Y3: each item below runs in its own savepoint, so one that fails is retried next cycle.
   const due = await client.query(
     `SELECT * FROM diplomacy_envoys WHERE status='active' AND completes_at<=now()
       ORDER BY completes_at LIMIT $1 FOR UPDATE SKIP LOCKED`, [batchSize]
   );
   for (const envoy of due.rows) {
-    const npc = await npcEmpireByHandle(client, envoy.npc_handle);
-    const name = npc?.name || envoy.npc_handle;
-    // Points for the trip as planned, so an envoy that resolves late is worth no more than one on time.
-    const award = await awardEmpireXp(client, {
-      empireId: envoy.owner_empire_id, path: 'diplomacy', sourceType: 'envoy_mission', sourceId: envoy.id,
-      points: empireXpForHours('diplomacy', envoySeconds(envoy.npc_handle) / 3600)
-    });
-    if (envoy.kind === 'goodwill') {
-      const standing = await moveStanding(client, envoy.owner_empire_id, envoy.npc_handle, GOODWILL_REPUTATION);
-      const outcome = { reputation: GOODWILL_REPUTATION, score: standing?.score ?? null, empirePoints: award?.points || 0 };
-      await client.query("UPDATE diplomacy_envoys SET status='completed',outcome=$2::jsonb,resolved_at=now(),updated_at=now() WHERE id=$1", [envoy.id, JSON.stringify(outcome)]);
-      await notify(client, envoy.owner_user_id, 'diplomacy_envoy_home', 'Envoy home', `${name} welcomed your gift. Standing +${GOODWILL_REPUTATION}.`, { envoyId: envoy.id, outcome });
-      continue;
-    }
-    const standing = (await reputationByHandle(client, envoy.owner_empire_id)).get(envoy.npc_handle);
-    const tribute = openingTribute({ type: envoy.treaty_type, days: envoy.treaty_days, tier: standing?.tier || 1, seed: envoy.seed });
-    await client.query(
-      `UPDATE diplomacy_envoys SET status='offer',tribute=$2,offer_expires_at=now()+($3 * interval '1 hour'),
-              outcome=$4::jsonb,updated_at=now() WHERE id=$1`,
-      [envoy.id, tribute, OFFER_HOURS, JSON.stringify({ openingTribute: tribute, empirePoints: award?.points || 0 })]
-    );
-    await notify(client, envoy.owner_user_id, 'diplomacy_offer', 'Treaty offer',
-      `${name} will sign the ${TREATY_TYPES[envoy.treaty_type].name} for ${tribute} KE. The offer stands for ${OFFER_HOURS} hours.`,
-      { envoyId: envoy.id, tribute });
+    await runIsolated(client, `diplomacy_envoy ${envoy.id}`, async () => {
+      const npc = await npcEmpireByHandle(client, envoy.npc_handle);
+      const name = npc?.name || envoy.npc_handle;
+      // Points for the trip as planned, so an envoy that resolves late is worth no more than one on time.
+      const award = await awardEmpireXp(client, {
+        empireId: envoy.owner_empire_id, path: 'diplomacy', sourceType: 'envoy_mission', sourceId: envoy.id,
+        points: empireXpForHours('diplomacy', envoySeconds(envoy.npc_handle) / 3600)
+      });
+      if (envoy.kind === 'goodwill') {
+        const standing = await moveStanding(client, envoy.owner_empire_id, envoy.npc_handle, GOODWILL_REPUTATION);
+        const outcome = { reputation: GOODWILL_REPUTATION, score: standing?.score ?? null, empirePoints: award?.points || 0 };
+        await client.query("UPDATE diplomacy_envoys SET status='completed',outcome=$2::jsonb,resolved_at=now(),updated_at=now() WHERE id=$1", [envoy.id, JSON.stringify(outcome)]);
+        await notify(client, envoy.owner_user_id, 'diplomacy_envoy_home', 'Envoy home', `${name} welcomed your gift. Standing +${GOODWILL_REPUTATION}.`, { envoyId: envoy.id, outcome });
+        return;
+      }
+      const standing = (await reputationByHandle(client, envoy.owner_empire_id)).get(envoy.npc_handle);
+      const tribute = openingTribute({ type: envoy.treaty_type, days: envoy.treaty_days, tier: standing?.tier || 1, seed: envoy.seed });
+      await client.query(
+        `UPDATE diplomacy_envoys SET status='offer',tribute=$2,offer_expires_at=now()+($3 * interval '1 hour'),
+                outcome=$4::jsonb,updated_at=now() WHERE id=$1`,
+        [envoy.id, tribute, OFFER_HOURS, JSON.stringify({ openingTribute: tribute, empirePoints: award?.points || 0 })]
+      );
+      await notify(client, envoy.owner_user_id, 'diplomacy_offer', 'Treaty offer',
+        `${name} will sign the ${TREATY_TYPES[envoy.treaty_type].name} for ${tribute} KE. The offer stands for ${OFFER_HOURS} hours.`,
+        { envoyId: envoy.id, tribute });
+    }, { logger, guard });
   }
   await client.query(
     "UPDATE diplomacy_envoys SET status='expired',resolved_at=now(),updated_at=now() WHERE status='offer' AND offer_expires_at<=now()"
@@ -332,12 +351,14 @@ export async function processDueDiplomacy(client, batchSize = 25) {
     `SELECT * FROM diplomacy_treaties WHERE status='active' AND ends_at<=now() ORDER BY ends_at LIMIT $1 FOR UPDATE SKIP LOCKED`, [batchSize]
   );
   for (const treaty of ended.rows) {
-    const survey = treaty.treaty_type === 'shared_survey' ? surveyReputation(new Date(treaty.signed_at).getTime(), new Date(treaty.ends_at).getTime()) : 0;
-    await client.query("UPDATE diplomacy_treaties SET status='expired',ended_at=now(),outcome=$2::jsonb WHERE id=$1", [treaty.id, JSON.stringify({ surveyReputation: survey })]);
-    await moveStanding(client, treaty.empire_id, treaty.npc_handle, survey);
-    await notify(client, treaty.user_id, 'diplomacy_treaty_ended', 'Treaty ended',
-      `The ${TREATY_TYPES[treaty.treaty_type].name} has run its course.${survey ? ` Shared surveys: standing +${survey}.` : ''}`,
-      { treatyId: treaty.id, surveyReputation: survey });
+    await runIsolated(client, `diplomacy_treaty ${treaty.id}`, async () => {
+      const survey = treaty.treaty_type === 'shared_survey' ? surveyReputation(new Date(treaty.signed_at).getTime(), new Date(treaty.ends_at).getTime()) : 0;
+      await client.query("UPDATE diplomacy_treaties SET status='expired',ended_at=now(),outcome=$2::jsonb WHERE id=$1", [treaty.id, JSON.stringify({ surveyReputation: survey })]);
+      await moveStanding(client, treaty.empire_id, treaty.npc_handle, survey);
+      await notify(client, treaty.user_id, 'diplomacy_treaty_ended', 'Treaty ended',
+        `The ${TREATY_TYPES[treaty.treaty_type].name} has run its course.${survey ? ` Shared surveys: standing +${survey}.` : ''}`,
+        { treatyId: treaty.id, surveyReputation: survey });
+    }, { logger, guard });
   }
   return due.rowCount + ended.rowCount;
 }

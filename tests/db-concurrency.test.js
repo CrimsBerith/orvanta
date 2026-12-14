@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createThrowawayDatabase } from './helpers/throwaway-db.js';
-import { createPlayer, setResources, planetRow, idemKey } from './helpers/fixtures.js';
+import { ageAccount, createPlayer, setResources, planetRow, idemKey } from './helpers/fixtures.js';
 
 const database = await createThrowawayDatabase('orvanta_conc');
 
@@ -116,12 +116,14 @@ if (!database) {
 
   test('five accounts racing for one player trade offer: exactly one wins and resources are conserved', async () => {
     const seller = await createPlayer(pool, { prefix: 'rs' });
+    await ageAccount(pool, seller.userId);
     await setResources(pool, seller.planetId, { metal: 1000 });
     const { offer } = await social.createPlayerTradeOffer(seller.userId,
       { planetId: seller.planetId, giveResource: 'metal', giveAmount: 300, wantResource: 'nanite', wantAmount: 200 }, idemKey('race'));
     const buyers = [];
     for (let index = 0; index < 5; index += 1) {
       const buyer = await createPlayer(pool, { prefix: `rb${index}` });
+      await ageAccount(pool, buyer.userId);
       await setResources(pool, buyer.planetId, { nanite: 1000 });
       buyers.push(buyer);
     }

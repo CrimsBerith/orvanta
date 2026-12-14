@@ -2,6 +2,8 @@ import { createHash } from 'node:crypto';
 import { pool, withTransaction } from './db.js';
 import { HttpError } from './errors.js';
 import { COMBAT_SHIPS, calculateFleetTravel, validateFleetManifest } from './combat-engine.js';
+import { inPeace } from './peace-mode.js';
+import { runIsolated } from './savepoint.js';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MAX_SUPPORT_SHIPS = 100;
@@ -29,7 +31,7 @@ export async function deployAllianceDefense(userId, input, idempotencyHeader) {
   const requestHash = createHash('sha256').update(JSON.stringify({ hostPlanetId, originPlanetId, ships: manifest })).digest('hex');
 
   return withTransaction(async (client) => {
-    const donorResult = await client.query(`SELECT id,user_id,name FROM empires WHERE user_id=$1 AND owner_type='player' FOR NO KEY UPDATE`, [userId]);
+    const donorResult = await client.query(`SELECT id,user_id,name,peace_since FROM empires WHERE user_id=$1 AND owner_type='player' FOR NO KEY UPDATE`, [userId]);
     if (!donorResult.rowCount) throw new HttpError(409, 'EMPIRE_REQUIRED', 'Create your empire first.');
     const donor = donorResult.rows[0];
     const replay = await client.query(
@@ -40,6 +42,8 @@ export async function deployAllianceDefense(userId, input, idempotencyHeader) {
       if (previous.request_hash !== requestHash) throw new HttpError(409, 'IDEMPOTENCY_CONFLICT', 'This key was already used for a different support deployment.');
       return { replayed: true, deployment: previous };
     }
+    // Finding D28: peace mode takes an empire out of PvP, so its fleets cannot reinforce an ally's war either.
+    if (inPeace(donor.peace_since)) throw new HttpError(409, 'PEACE_MODE', 'Defense support is closed in peace mode. Leave peace mode to send ships.');
     const member = await client.query(
       `SELECT alliance_id FROM alliance_members WHERE user_id=$1 FOR UPDATE`, [userId]
     );
@@ -169,7 +173,8 @@ async function addShips(client, empireId, planetId, ships) {
   }
 }
 
-export async function processDueAllianceDefenseDeployments(client, batchSize = 30) {
+export async function processDueAllianceDefenseDeployments(client, batchSize = 30, { logger = console, guard } = {}) {
+  // Plan item Y3: each deployment below runs in its own savepoint, so one that fails is retried next cycle.
   // If either member leaves or changes alliance while a support fleet is stationed,
   // recall it on the next worker tick. A stationed fleet never becomes ownerless.
   const invalidActive = await client.query(
@@ -180,15 +185,17 @@ export async function processDueAllianceDefenseDeployments(client, batchSize = 3
       ORDER BY d.updated_at LIMIT $1 FOR UPDATE SKIP LOCKED`, [Math.max(1, Math.min(100, batchSize))]
   );
   for (const deployment of invalidActive.rows) {
-    await client.query(
-      `UPDATE alliance_defense_deployments SET status='returning',return_at=now()+(return_seconds * interval '1 second'),updated_at=now() WHERE id=$1`,
-      [deployment.id]
-    );
-    await client.query(
-      `INSERT INTO player_notifications(user_id,notification_type,title,body,metadata)
-       VALUES($1,'alliance_support_recalled','Alliance support is returning','The alliance relationship changed, so your stationed fleet is returning home.',$2::jsonb)`,
-      [deployment.donor_user_id, JSON.stringify({ deploymentId: deployment.id, hostUserId: deployment.host_user_id })]
-    );
+    await runIsolated(client, `alliance_defense_recall ${deployment.id}`, async () => {
+      await client.query(
+        `UPDATE alliance_defense_deployments SET status='returning',return_at=now()+(return_seconds * interval '1 second'),updated_at=now() WHERE id=$1`,
+        [deployment.id]
+      );
+      await client.query(
+        `INSERT INTO player_notifications(user_id,notification_type,title,body,metadata)
+         VALUES($1,'alliance_support_recalled','Alliance support is returning','The alliance relationship changed, so your stationed fleet is returning home.',$2::jsonb)`,
+        [deployment.donor_user_id, JSON.stringify({ deploymentId: deployment.id, hostUserId: deployment.host_user_id })]
+      );
+    }, { logger, guard });
   }
 
   const arriving = await client.query(
@@ -196,23 +203,25 @@ export async function processDueAllianceDefenseDeployments(client, batchSize = 3
       ORDER BY arrives_at LIMIT $1 FOR UPDATE SKIP LOCKED`, [Math.max(1, Math.min(100, batchSize))]
   );
   for (const deployment of arriving.rows) {
-    const members = await client.query(
-      `SELECT count(*)::int AS count FROM alliance_members WHERE alliance_id=$1 AND user_id=ANY($2::uuid[])`,
-      [deployment.alliance_id, [deployment.donor_user_id, deployment.host_user_id]]
-    );
-    if (Number(members.rows[0].count) !== 2) {
-      await client.query(
-        `UPDATE alliance_defense_deployments SET status='returning',return_at=now()+(return_seconds * interval '1 second'),updated_at=now() WHERE id=$1`,
-        [deployment.id]
+    await runIsolated(client, `alliance_defense_arrival ${deployment.id}`, async () => {
+      const members = await client.query(
+        `SELECT count(*)::int AS count FROM alliance_members WHERE alliance_id=$1 AND user_id=ANY($2::uuid[])`,
+        [deployment.alliance_id, [deployment.donor_user_id, deployment.host_user_id]]
       );
-      continue;
-    }
-    await client.query("UPDATE alliance_defense_deployments SET status='active',updated_at=now() WHERE id=$1", [deployment.id]);
-    await client.query(
-      `INSERT INTO player_notifications(user_id,notification_type,title,body,metadata)
-       VALUES($1,'alliance_support_arrived','Alliance defense fleet arrived','An allied defense fleet is now stationed at your planet.',$2::jsonb)`,
-      [deployment.host_user_id, JSON.stringify({ deploymentId: deployment.id, hostPlanetId: deployment.host_planet_id })]
-    );
+      if (Number(members.rows[0].count) !== 2) {
+        await client.query(
+          `UPDATE alliance_defense_deployments SET status='returning',return_at=now()+(return_seconds * interval '1 second'),updated_at=now() WHERE id=$1`,
+          [deployment.id]
+        );
+        return;
+      }
+      await client.query("UPDATE alliance_defense_deployments SET status='active',updated_at=now() WHERE id=$1", [deployment.id]);
+      await client.query(
+        `INSERT INTO player_notifications(user_id,notification_type,title,body,metadata)
+         VALUES($1,'alliance_support_arrived','Alliance defense fleet arrived','An allied defense fleet is now stationed at your planet.',$2::jsonb)`,
+        [deployment.host_user_id, JSON.stringify({ deploymentId: deployment.id, hostPlanetId: deployment.host_planet_id })]
+      );
+    }, { logger, guard });
   }
 
   const returning = await client.query(
@@ -220,14 +229,16 @@ export async function processDueAllianceDefenseDeployments(client, batchSize = 3
       ORDER BY return_at LIMIT $1 FOR UPDATE SKIP LOCKED`, [Math.max(1, Math.min(100, batchSize))]
   );
   for (const deployment of returning.rows) {
-    const origin = await client.query('SELECT id FROM planets WHERE id=$1 FOR UPDATE', [deployment.origin_planet_id]);
-    if (origin.rowCount) await addShips(client, deployment.donor_empire_id, deployment.origin_planet_id, deployment.ships_remaining);
-    await client.query("UPDATE alliance_defense_deployments SET status='returned',updated_at=now() WHERE id=$1", [deployment.id]);
-    await client.query(
-      `INSERT INTO player_notifications(user_id,notification_type,title,body,metadata)
-       VALUES($1,'alliance_support_returned','Alliance defense fleet returned','Your surviving allied defense ships have returned to their origin planet.',$2::jsonb)`,
-      [deployment.donor_user_id, JSON.stringify({ deploymentId: deployment.id, ships: deployment.ships_remaining })]
-    );
+    await runIsolated(client, `alliance_defense_return ${deployment.id}`, async () => {
+      const origin = await client.query('SELECT id FROM planets WHERE id=$1 FOR UPDATE', [deployment.origin_planet_id]);
+      if (origin.rowCount) await addShips(client, deployment.donor_empire_id, deployment.origin_planet_id, deployment.ships_remaining);
+      await client.query("UPDATE alliance_defense_deployments SET status='returned',updated_at=now() WHERE id=$1", [deployment.id]);
+      await client.query(
+        `INSERT INTO player_notifications(user_id,notification_type,title,body,metadata)
+         VALUES($1,'alliance_support_returned','Alliance defense fleet returned','Your surviving allied defense ships have returned to their origin planet.',$2::jsonb)`,
+        [deployment.donor_user_id, JSON.stringify({ deploymentId: deployment.id, ships: deployment.ships_remaining })]
+      );
+    }, { logger, guard });
   }
   return arriving.rowCount + returning.rowCount;
 }

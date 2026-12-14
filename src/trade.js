@@ -20,6 +20,7 @@ import { empireSideTechFactors } from './science-effects.js';
 import { validateIdempotencyKey } from './social-utils.js';
 import { withoutSecretFields } from './public-rows.js';
 import { UUID_PATTERN } from './validation.js';
+import { runIsolated } from './savepoint.js';
 import {
   CONTRACT_BONUS, CONTRACT_REPUTATION, DOCK_SECONDS, MAX_ACTIVE_CONVOYS, MAX_CONVOY_UNITS, TRADE_GOODS, TRADE_MARKETS,
   cargoCapacity, convoyRisk, driftMultiplier, escortAttack, keBundle, legDistance, marketOffset, merchantTitle,
@@ -306,50 +307,53 @@ async function deliverContract(client, convoy, saleTotal, delivered) {
   return Math.floor(saleTotal * CONTRACT_BONUS);
 }
 
-export async function processDueTradeConvoys(client, batchSize = 25) {
+export async function processDueTradeConvoys(client, batchSize = 25, { logger = console, guard } = {}) {
+  // Plan item Y3: each item below runs in its own savepoint, so one that fails is retried next cycle.
   const due = await client.query(
     `SELECT * FROM trade_convoys WHERE status='active' AND completes_at<=now()
       ORDER BY completes_at LIMIT $1 FOR UPDATE SKIP LOCKED`, [batchSize]
   );
   for (const convoy of due.rows) {
-    const nowMs = Date.now();
-    const planetResult = await client.query('SELECT * FROM planets WHERE id=$1 FOR UPDATE', [convoy.origin_planet_id]);
-    const planet = (await settlePlanetEconomy(client, planetResult.rows[0])).planet;
-    const result = resolveConvoy({ quantity: Number(convoy.quantity), risk: Number(convoy.risk), seed: convoy.seed });
-    const market = TRADE_MARKETS[convoy.to_market];
-    const multiplier = await lockedMultiplier(client, convoy.to_market, convoy.good_key, nowMs);
-    const sale = tradeQuote(market, convoy.good_key, multiplier, 'sell', result.delivered);
-    await storeMultiplier(client, convoy.to_market, convoy.good_key, sale.multiplierAfter, nowMs);
-    const bonus = await deliverContract(client, convoy, sale.total, result.delivered);
-    const owner = await client.query('SELECT created_at FROM empires WHERE id=$1', [convoy.owner_empire_id]);
-    const saleNet = afterCommission(sale.total, sinksActive(owner.rows[0]?.created_at, nowMs));
-    const reward = keBundle(saleNet + bonus);
-    const loot = await grantLoot(client, { planet, reward, claimTable: 'trade_reward_claims', sourceId: convoy.id, userId: convoy.owner_user_id });
-    await addShips(client, convoy.owner_empire_id, convoy.origin_planet_id, convoy.ship_manifest);
-    // Points for the trip as planned, so a convoy that resolves late is worth no more than one on time.
-    const hours = (calculateFleetTravel(Number(convoy.distance), convoy.ship_manifest).flightSeconds + 2 * DOCK_SECONDS) / 3600;
-    const award = await awardEmpireXp(client, {
-      empireId: convoy.owner_empire_id, path: 'trade', sourceType: 'trade_run', sourceId: convoy.id, points: empireXpForHours('trade', hours)
-    });
-    const outcome = {
-      raided: result.raided, delivered: result.delivered, lost: result.lost, sellUnitPrice: sale.unitPrice, saleTotal: sale.total,
-      commission: sale.total - saleNet, contractBonus: bonus, contractDelivered: bonus > 0, profit: saleNet + bonus - Number(convoy.buy_cost),
-      rewards: reward, overflow: loot.overflow, overflowTotal: loot.overflowTotal, rewardClaimId: loot.rewardClaimId, empirePoints: award?.points || 0
-    };
-    await client.query(
-      "UPDATE trade_convoys SET status='completed',outcome=$2::jsonb,resolved_at=now(),updated_at=now() WHERE id=$1 AND status='active'",
-      [convoy.id, JSON.stringify(outcome)]
-    );
-    const good = TRADE_GOODS[convoy.good_key]?.name || convoy.good_key;
-    const body = result.raided
-      ? `Pirates took ${result.lost} units of ${good}. ${result.delivered} units sold at ${market.name} for ${sale.total} KE.`
-      : `${result.delivered} units of ${good} sold at ${market.name} for ${sale.total} KE.`;
-    await client.query(
-      `INSERT INTO player_notifications(user_id,notification_type,title,body,metadata) VALUES($1,$2,$3,$4,$5::jsonb)`,
-      [convoy.owner_user_id, result.raided ? 'trade_convoy_raided' : 'trade_convoy_returned',
-        result.raided ? 'Convoy raided' : 'Convoy home', `${body}${bonus ? ` Contract delivered: +${bonus} KE.` : ''}`.slice(0, 500),
-        JSON.stringify({ convoyId: convoy.id, outcome })]
-    );
+    await runIsolated(client, `trade_convoy ${convoy.id}`, async () => {
+      const nowMs = Date.now();
+      const planetResult = await client.query('SELECT * FROM planets WHERE id=$1 FOR UPDATE', [convoy.origin_planet_id]);
+      const planet = (await settlePlanetEconomy(client, planetResult.rows[0])).planet;
+      const result = resolveConvoy({ quantity: Number(convoy.quantity), risk: Number(convoy.risk), seed: convoy.seed });
+      const market = TRADE_MARKETS[convoy.to_market];
+      const multiplier = await lockedMultiplier(client, convoy.to_market, convoy.good_key, nowMs);
+      const sale = tradeQuote(market, convoy.good_key, multiplier, 'sell', result.delivered);
+      await storeMultiplier(client, convoy.to_market, convoy.good_key, sale.multiplierAfter, nowMs);
+      const bonus = await deliverContract(client, convoy, sale.total, result.delivered);
+      const owner = await client.query('SELECT created_at FROM empires WHERE id=$1', [convoy.owner_empire_id]);
+      const saleNet = afterCommission(sale.total, sinksActive(owner.rows[0]?.created_at, nowMs));
+      const reward = keBundle(saleNet + bonus);
+      const loot = await grantLoot(client, { planet, reward, claimTable: 'trade_reward_claims', sourceId: convoy.id, userId: convoy.owner_user_id });
+      await addShips(client, convoy.owner_empire_id, convoy.origin_planet_id, convoy.ship_manifest);
+      // Points for the trip as planned, so a convoy that resolves late is worth no more than one on time.
+      const hours = (calculateFleetTravel(Number(convoy.distance), convoy.ship_manifest).flightSeconds + 2 * DOCK_SECONDS) / 3600;
+      const award = await awardEmpireXp(client, {
+        empireId: convoy.owner_empire_id, path: 'trade', sourceType: 'trade_run', sourceId: convoy.id, points: empireXpForHours('trade', hours)
+      });
+      const outcome = {
+        raided: result.raided, delivered: result.delivered, lost: result.lost, sellUnitPrice: sale.unitPrice, saleTotal: sale.total,
+        commission: sale.total - saleNet, contractBonus: bonus, contractDelivered: bonus > 0, profit: saleNet + bonus - Number(convoy.buy_cost),
+        rewards: reward, overflow: loot.overflow, overflowTotal: loot.overflowTotal, rewardClaimId: loot.rewardClaimId, empirePoints: award?.points || 0
+      };
+      await client.query(
+        "UPDATE trade_convoys SET status='completed',outcome=$2::jsonb,resolved_at=now(),updated_at=now() WHERE id=$1 AND status='active'",
+        [convoy.id, JSON.stringify(outcome)]
+      );
+      const good = TRADE_GOODS[convoy.good_key]?.name || convoy.good_key;
+      const body = result.raided
+        ? `Pirates took ${result.lost} units of ${good}. ${result.delivered} units sold at ${market.name} for ${sale.total} KE.`
+        : `${result.delivered} units of ${good} sold at ${market.name} for ${sale.total} KE.`;
+      await client.query(
+        `INSERT INTO player_notifications(user_id,notification_type,title,body,metadata) VALUES($1,$2,$3,$4,$5::jsonb)`,
+        [convoy.owner_user_id, result.raided ? 'trade_convoy_raided' : 'trade_convoy_returned',
+          result.raided ? 'Convoy raided' : 'Convoy home', `${body}${bonus ? ` Contract delivered: +${bonus} KE.` : ''}`.slice(0, 500),
+          JSON.stringify({ convoyId: convoy.id, outcome })]
+      );
+    }, { logger, guard });
   }
   return due.rowCount;
 }

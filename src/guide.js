@@ -52,9 +52,9 @@ export const GUIDE_STATUSES = Object.freeze(['open', 'done', 'skipped']);
 export function guideCapSeconds(step, action, detail) {
   const definition = GUIDE_STEPS[step];
   if (!definition) return null;
-  const cap = definition.caps[action];
+  const cap = Object.hasOwn(definition.caps, String(action)) ? definition.caps[action] : undefined;
   if (typeof cap === 'number') return cap;
-  if (cap && typeof cap === 'object' && detail in cap) return cap[detail];
+  if (cap && typeof cap === 'object' && Object.hasOwn(cap, String(detail))) return cap[detail];
   return null;
 }
 

@@ -26,6 +26,11 @@ export async function createPlayer(pool, { prefix = 'p', planetType = 'terran' }
   return { userId, empireId: empire.id, planetId: planet.id, tag };
 }
 
+/** Backdate an account so it passes the player-trade age gate (24 hours, finding O2). */
+export async function ageAccount(pool, userId, hours = 48) {
+  await pool.query(`UPDATE users SET created_at=now()-make_interval(hours => $2::int) WHERE id=$1`, [userId, hours]);
+}
+
 /** Set a planet's stock and stop production from accruing during the test. */
 export async function setResources(pool, planetId, { metal = 0, nanite = 0, plasma = 0, data = 0 } = {}) {
   await pool.query(

@@ -7,6 +7,7 @@ import { adjustNpcRelation, npcTier } from './npc-reputation-db.js';
 import { discountedAmount } from './npc-reputation.js';
 import { activeTreaties, treatyMarketDiscount } from './treaties.js';
 import { equippedArtifactBonuses } from './artifacts-db.js';
+import { UUID_PATTERN } from './validation.js';
 
 async function writeNpcEvent(client, empireId, eventType, headline, narrative, metadata = {}) {
   await client.query(
@@ -27,7 +28,9 @@ async function expireNpcMarketOffers(client, limit = 20) {
     if (Number(offer.escrow_remaining) > 0) {
       const planetResult = await client.query(`SELECT * FROM planets WHERE id=$1 FOR UPDATE`, [offer.planet_id]);
       if (planetResult.rowCount) {
-        const planet = planetResult.rows[0];
+        // Settle first (finding D14): the refund must be measured against the produced stock, and the later
+        // settlement must not overwrite the refunded column with its old snapshot.
+        const { planet } = await settlePlanetEconomy(client, planetResult.rows[0]);
         const resource = offer.give_resource;
         const plan = calculateEscrowRefund({
           escrowRemaining: offer.escrow_remaining,
@@ -173,9 +176,16 @@ export async function interactWithNpc(userId, npcEmpireId, input, idempotencyKey
   });
 }
 
-export async function acceptNpcMarketOffer(userId, offerId, quantity, idempotencyKey) {
+/**
+ * Accepts lots of an NPC market offer. The trade is paid from and delivered to planetId, a planet of the player's
+ * own (the planet the client has selected); without one it uses the homeworld.
+ */
+export async function acceptNpcMarketOffer(userId, offerId, quantity, idempotencyKey, { planetId = null } = {}) {
   if (!Number.isInteger(quantity) || quantity < 1 || quantity > 5) {
     throw new HttpError(400, 'INVALID_QUANTITY', 'Quantity must be 1–5 lots.');
+  }
+  if (planetId != null && (typeof planetId !== 'string' || !UUID_PATTERN.test(planetId))) {
+    throw new HttpError(400, 'INVALID_PLANET', 'A valid planetId is required.');
   }
   if (typeof idempotencyKey !== 'string' || idempotencyKey.length < 8 || idempotencyKey.length > 120) {
     throw new HttpError(400, 'IDEMPOTENCY_KEY_REQUIRED', 'Idempotency-Key header is required.');
@@ -208,7 +218,8 @@ export async function acceptNpcMarketOffer(userId, offerId, quantity, idempotenc
       throw new HttpError(409, 'OFFER_STOCK_LOW', 'Not enough stock remains in this offer.');
     }
     const sellerResult = await client.query(`SELECT * FROM planets WHERE id=$1 FOR UPDATE`, [offer.planet_id]);
-    const buyerResult = await client.query(`SELECT * FROM planets WHERE id=$1 AND empire_id=$2 FOR UPDATE`, [player.rows[0].home_planet_id, playerEmpireId]);
+    const buyerResult = await client.query(`SELECT * FROM planets WHERE id=$1 AND empire_id=$2 FOR UPDATE`, [planetId || player.rows[0].home_planet_id, playerEmpireId]);
+    if (planetId && !buyerResult.rowCount) throw new HttpError(404, 'PLANET_NOT_FOUND', 'Choose one of your planets.');
     if (!sellerResult.rowCount || !buyerResult.rowCount) throw new HttpError(409, 'TRADE_PLANET_MISSING', 'A trade planet is no longer available.');
     const settledSeller = await settlePlanetEconomy(client, sellerResult.rows[0]);
     const settledBuyer = await settlePlanetEconomy(client, buyerResult.rows[0]);
@@ -259,8 +270,8 @@ export async function acceptNpcMarketOffer(userId, offerId, quantity, idempotenc
     await client.query(
       `INSERT INTO audit_events(user_id,event_type,entity_type,entity_id,metadata)
        VALUES($1,'market.npc_trade','market_offer',$2,$3::jsonb)`,
-      [userId, offer.id, JSON.stringify({ quantity, gaveResource: payKey, gaveAmount: payAmount, listPrice, reputationTier: standing.tier, discount, receivedResource: giveKey, receivedAmount: receiveAmount })]
+      [userId, offer.id, JSON.stringify({ quantity, planetId: buyer.id, gaveResource: payKey, gaveAmount: payAmount, listPrice, reputationTier: standing.tier, discount, receivedResource: giveKey, receivedAmount: receiveAmount })]
     );
-    return { replayed: false, receipt: receipt.rows[0], balance: { [payKey]: Number(buyer[payKey]) - payAmount, [giveKey]: Number(buyer[giveKey]) + receiveAmount } };
+    return { replayed: false, receipt: receipt.rows[0], planetId: buyer.id, balance: { [payKey]: Number(buyer[payKey]) - payAmount, [giveKey]: Number(buyer[giveKey]) + receiveAmount } };
   });
 }

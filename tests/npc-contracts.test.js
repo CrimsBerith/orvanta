@@ -110,7 +110,7 @@ test('authenticated API exposes NPC contract board, launch, history and detail r
   assert.match(server, /npcContractLaunchMatch/);
   assert.match(server, /startNpcContract\(user\.id/);
   assert.match(worker, /processDueNpcPveMissions/);
-  assert.match(worker, /await processDueNpcPveMissions\(client\)/);
+  assert.match(worker, /processDueNpcPveMissions\(client, 25, isolated\)/);
 });
 
 test('browser client exposes the NPC Missions panel and contract launch handlers', () => {

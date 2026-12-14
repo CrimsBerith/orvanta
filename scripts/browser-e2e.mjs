@@ -286,8 +286,10 @@ try {
   await fill('#shipCount', '1');
   await click('#sendExpeditionBtn');
   await expectToast('Expedition launched', 'expedition launch');
-  // The overview's expedition list is the one the client fills after a refresh.
-  await waitFor(async () => (await fieldText('#expeditionList')).includes('resource_survey'), 'expedition listed');
+  // The overview's expedition list is the one the client fills after a refresh. Rows show the translated mission
+  // name, so the check goes by the row's mission key and its English name.
+  await waitFor(() => evaluate('Boolean(document.querySelector(\'#expeditionList [data-expedition-type="resource_survey"]\'))'), 'expedition listed');
+  if (!(await fieldText('#expeditionList')).includes('Resource Survey')) throw new Error('The expedition list does not show the mission name.');
   record('Desktop: a spark expedition launches and is listed');
   if (process.env.E2E_DATABASE_URL) {
     await sql(`UPDATE expeditions x SET completes_at=now() ${OWN_EMPIRE} AND x.empire_id=e.id AND x.status='active'`, [username]);
@@ -436,7 +438,9 @@ try {
     await evaluate('refresh().then(() => true)');
     await openTab('trade');
     await waitFor(async () => (await evaluate('document.querySelectorAll("[data-trade-market]").length')) === 4, 'four trade markets');
-    await waitFor(() => evaluate('Number(document.querySelector(\'[data-trade-ship="wayfarer"]\')?.value || 0) === 2'), 'Wayfarers in the convoy form');
+    // The convoy form starts with one Wayfarer, not the whole hauler fleet; the player adds the second one.
+    await waitFor(() => evaluate('Number(document.querySelector(\'[data-trade-ship="wayfarer"]\')?.max || 0) === 2'), 'Wayfarers in the convoy form');
+    await fill('[data-trade-ship="wayfarer"]', '2');
     await fill('#tradeQuantity', '20');
     await click('#tradeQuoteBtn');
     await waitFor(async () => (await fieldText('#tradeQuote')).includes('Buy 20'), 'convoy quote');

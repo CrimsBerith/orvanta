@@ -32,7 +32,7 @@ test('authenticated API exposes the combat routes and worker processes due fleet
     assert.ok(server.includes(route), `Missing API route ${route}`);
   }
   assert.match(worker, /import \{ processDueFleetMissions \} from '\.\/combat\.js'/);
-  assert.match(worker, /await processDueFleetMissions\(client\)/);
+  assert.match(worker, /await processDueFleetMissions\(client, FLEET_MISSION_BATCH,/);
 });
 
 test('browser client provides combat navigation, attack controls, fleet recall and reports', () => {
@@ -51,7 +51,9 @@ test('P2W Combat Protocol is catalogued and the service refunds unused charges b
   assert.match(combat, /async function refundCombatCharge/);
   assert.match(combat, /refundCombatBoost: true/);
   assert.match(combat, /attack_bonus/);
-  assert.match(combat, /defender_profile_public/);
+  // Finding K1: a private profile hides the display name but never makes an empire immune to attack.
+  assert.doesNotMatch(combat, /defender_profile_public/);
+  assert.doesNotMatch(combat, /AND COALESCE\(pp.is_public,TRUE\)=TRUE/);
   assert.match(combat, /TARGET_UNAVAILABLE/);
   assert.match(powerScore, /fm\.ship_manifest ELSE fm\.survivor_manifest[\s\S]*?fm\.status IN \('outbound','returning'\)/);
   assert.match(combat, /empire_power_score\(\$1\)/);

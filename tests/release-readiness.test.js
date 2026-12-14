@@ -35,9 +35,12 @@ test('production config forbids simulated or unconfigured payments', () => {
   assert.ok(errors.some((item) => item.includes('Real payments remain disabled')));
 });
 
-test('worker uses a transaction-scoped advisory lock and persists heartbeats', async () => {
+test('worker uses a session advisory lock, commits each stage on its own and persists heartbeats', async () => {
   const worker = await readFile(new URL('../src/worker.js', import.meta.url), 'utf8');
-  assert.match(worker, /pg_try_advisory_xact_lock/);
+  assert.match(worker, /pg_try_advisory_lock\(\$1,\$2\)/);
+  assert.match(worker, /pg_advisory_unlock\(\$1,\$2\)/);
+  assert.match(worker, /client\.release\(broken \? true : undefined\)/, 'a connection that may still hold the lock is closed');
+  assert.match(worker, /await client\.query\('BEGIN'\);[\s\S]*?await client\.query\('COMMIT'\);/);
   assert.match(worker, /service_heartbeats/);
   assert.match(worker, /return \{ acquired: false \}/);
 });

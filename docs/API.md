@@ -8,7 +8,7 @@ All JSON routes are same-origin. Authentication uses the `orvanta_session` HttpO
 - `GET /api/health/ready` — database/schema/worker readiness probe; expects the newest migration shipped with the build and a worker heartbeat within 30 seconds.
 - `GET /api/health` — backward-compatible readiness probe.
 - `POST /api/auth/register` — `{ email, username, password }`, password minimum 12 characters. Creates a public profile row using the username as the initial display name.
-- `POST /api/auth/login` — `{ email, password }`.
+- `POST /api/auth/login` — `{ email, password }`. Ten failed attempts for one email from one client address lock that pair for 15 minutes: `429 ACCOUNT_LOCKED` with `details.retryAfterSeconds`. Unknown emails lock the same way, so the answer does not reveal whether an account exists. Registration is limited to 3 accounts per hour per client address.
 - `POST /api/auth/logout`.
 
 ## Empire and gameplay routes
@@ -72,16 +72,26 @@ Messages are player-to-player only. NPC dialogue remains fixed, scripted and sep
 - `GET /api/alliances/invitations` — pending invitations for the current player.
 - `POST /api/alliances/:allianceId/invites` — `{ username }`; founders/officers only.
 - `POST /api/alliances/invitations/:inviteId/respond` — `{ action: "accept" | "decline" }`.
-- `POST /api/alliances/leave` — leave current alliance. If the founder leaves, leadership passes to the oldest officer, otherwise the oldest member; an empty alliance is disbanded.
+- `POST /api/alliances/leave` — leave current alliance. If the founder leaves, leadership passes to the oldest officer, otherwise the oldest member; an empty alliance is disbanded. Returns `{ left, allianceDisbanded, rejoinAvailableAt }`.
+- `POST /api/alliances/:allianceId/join` — join an open alliance. `409 ALLIANCE_INVITE_ONLY` when the alliance takes applications only.
+- `PATCH /api/alliances/:allianceId` — founder only; `{ "joinPolicy": "open" | "invite_only" }` → `{ allianceId, joinPolicy }`. Opening an alliance expires its pending applications. Errors: `400 INVALID_JOIN_POLICY`, `403 ALLIANCE_PERMISSION_DENIED`, `404 ALLIANCE_NOT_FOUND`.
+- `POST /api/alliances/:allianceId/applications` — `{ "message"?: string ≤ 280 }`; apply to an invite-only alliance → `201 { application: { id, alliance_id, message, status, created_at, expires_at } }`. Applications expire after 7 days; at most 5 can be pending. Errors: `409 ALREADY_IN_ALLIANCE`, `404 PUBLIC_ALLIANCE_NOT_FOUND`, `409 ALLIANCE_IS_OPEN`, `409 ALLIANCE_REJOIN_COOLDOWN`, `409 ALLIANCE_FULL`, `409 APPLICATION_ALREADY_PENDING`, `409 APPLICATION_LIMIT`.
+- `GET /api/alliances/applications/mine` — `{ applications: [{ id, alliance_id, name, tag, message, status, created_at, expires_at }] }`, the player's pending applications.
+- `DELETE /api/alliances/applications/:applicationId` — withdraw a pending application → `{ withdrawn: true, applicationId }`; `404 APPLICATION_NOT_FOUND`.
+- `GET /api/alliances/:allianceId/applications` — founder/officer only → `{ applications: [{ id, username, display_name, avatar_key, empire_name, message, created_at, expires_at }] }`.
+- `POST /api/alliances/:allianceId/applications/:applicationId/respond` — founder/officer only; `{ "action": "accept" | "decline" }` → `{ status: "accepted" | "declined" | "expired", applicationId }`. Errors: `400 INVALID_ACTION`, `404 APPLICATION_NOT_FOUND`, `409 APPLICANT_IN_ALLIANCE`, `409 APPLICANT_REJOIN_COOLDOWN`, `409 ALLIANCE_FULL`.
+- `POST /api/alliances/:allianceId/members/kick` — `{ username }` → `{ removed: true, username }`. The founder removes officers and members; officers remove members only; nobody removes the founder (`403 ALLIANCE_PERMISSION_DENIED`). `400 CANNOT_KICK_SELF`, `404 ALLIANCE_MEMBER_NOT_FOUND`.
+- `POST /api/alliances/:allianceId/members/role` — founder only; `{ username, "role": "officer" | "member" }` → `{ username, role }`. `400 INVALID_ROLE`, `409 CANNOT_CHANGE_FOUNDER_ROLE`.
 
-A player can belong to one alliance at a time. Starter member limit is 30. Alliance membership is invitation-based in v0.5; public applications and role-management UI are deferred.
+A player can belong to one alliance at a time. Starter member limit is 30. An alliance is `open` (anyone joins directly) or `invite_only` (invitations and applications). After leaving or being removed from an alliance a player waits 24 hours before joining another (`409 ALLIANCE_REJOIN_COOLDOWN` with `details.availableAt`). Alliance details (`GET /api/alliances/:allianceId`, `GET /api/alliances/me`) include `join_policy`, each member's `role`, `can_manage`, and `pending_applications` (an array for founders and officers, otherwise `null`); `/me` adds `myRole` and `joinedAt`. A fleet already launched is not called off when its target joins the attacker's alliance after launch.
 
 ## Player-to-player market
 
 - `GET /api/market/player-offers?limit=50` — open offers from other players.
-- `POST /api/market/player-offers` — `{ planetId, giveResource, giveAmount, wantResource, wantAmount, expiresHours }`; requires `Idempotency-Key`. Allowed resources: `metal`, `nanite`, `plasma`, `data`. Offered resources are removed from the seller's planet and held in escrow.
+- `POST /api/market/player-offers` — `{ planetId, giveResource, giveAmount, wantResource, wantAmount, expiresHours }`; requires `Idempotency-Key`. Allowed resources: `metal`, `nanite`, `plasma`, `data`. Offered resources are removed from the seller's planet and held in escrow. The value given must be between 1/3 and 3 times the value asked at reference values (metal 1, nanite 1.5, plasma 2, data 3), else `400 TRADE_RATIO_OUT_OF_BAND`. Posting and accepting player offers needs an account at least 24 hours old or Empire Level 3 (`403 TRADE_NOT_ELIGIBLE`).
 - `POST /api/market/player-offers/:offerId/accept` — `{ planetId }`; requires `Idempotency-Key`. The selected planet must belong to the buyer. Both sides' resources and storage capacity are checked in one database transaction.
 - `POST /api/market/player-offers/:offerId/cancel` — seller only; creates a refund claim.
+- `POST /api/market/npc-offers/:offerId/accept` — `{ quantity, planetId? }` (quantity 1–5); requires `Idempotency-Key`. Buys an NPC market lot. The resources are paid from and delivered to `planetId`, which must belong to the buyer (`400 INVALID_PLANET` for a malformed id, `404 PLANET_NOT_FOUND` for another player's planet); without it the home planet is used. The response includes `planetId`.
 - `GET /api/market/player-refunds` — pending refund claims.
 - `POST /api/market/player-refunds/:refundId/claim` — `{ planetId }`; claims as much as the selected owned planet can currently store. Any remainder stays claimable.
 
@@ -138,7 +148,7 @@ All combat state is server-authoritative. Ship counts, fuel, target eligibility,
 
 ### Combat eligibility and limits
 
-- Only public real player empires are valid targets; NPCs cannot be attacked.
+- Only public real player empires are valid targets; NPCs cannot be attacked. A private player profile hides the display name only; it does not protect the empire from attacks.
 - Newcomer protection lasts 7 days, or until the empire's power score reaches 12,000, whichever comes first. A protected target cannot be attacked (`NEW_PLAYER_PROTECTION`).
 - A protected player may attack, but launching ends their own protection. Without `"endProtection": true` in the body the launch returns `409 ATTACKER_PROTECTED`; target rows carry `endsYourProtection` so the client can ask first. The player gets a `protection_ended` notification.
 - For 7 days after protection ends (the soft period, `softPeriod: true` on target rows) the empire can receive 6 attack launches per 24 hours instead of 12, and a won battle plunders 5% of each stored resource instead of 10%.
@@ -147,7 +157,7 @@ All combat state is server-authoritative. Ship counts, fuel, target eligibility,
 - Same attacker/defender pair cooldown is 30 minutes.
 - A defender can receive up to 12 incoming attack launches in a rolling 24-hour window (6 in the soft period), including fleets still in transit. A target-scoped PostgreSQL advisory transaction lock serializes this limit.
 - Empire power score includes ships in outbound/returning combat missions, so a dispatched fleet does not temporarily lower the owner's power score.
-- Public empire/profile visibility, active account status, new-player protection, alliance status and the current power band are checked again when the fleet arrives. If the target is no longer eligible, surviving ships return without battle and an unexpired Combat Protocol charge is refunded.
+- Public empire visibility, active account status, new-player protection, alliance status and the current power band are checked again when the fleet arrives. If the target is no longer eligible, surviving ships return without battle and an unexpired Combat Protocol charge is refunded.
 - An attacker can have five active combat fleets, six from Empire Level 8 (`409 ACTIVE_FLEET_LIMIT` with `details.slots`).
 - Fleet size is 1–1,000 ships, maximum 500 of one type. Defender deployment is capped at 1,000, with excess ships held in reserve.
 
@@ -283,7 +293,7 @@ three). A raid sent with `useWeakness: true` fights the nest at 80% strength, or
 
 Five pirate nests sit near each player's home system, one per tier, from Scrap Den (tier 1) to Dread Citadel (tier 5). Tiers 1–2 open at Empire level 1, tier 3 at 3, tier 4 at 5 and tier 5 at 8. A nest's pirates and loot grow with the player's fleet when it spawns, between 1 and 2.5 times its base. A raid is PvE: it works while the player has newcomer protection and does not end it.
 
-- `GET /api/pirates` — `{ maxActiveRaids, activeRaids, nests, raids }`. Each nest has `tier`, `name`, `status` (`active`, `engaged` or `cleared`), `locked`, `minEmpireLevel`, `distance`, `systemX`, `systemY`, `scale`, `enemyShips`, `rewards` (loot on a win, priced from the home planet's production), `respawnsAt`, `clearedCount`, `winChance` and `risk` (`low`, `medium`, `high` or `extreme`, from the home planet's warships) and `estimatedDurationSeconds`. Missing nests are created and cleared nests whose time has come respawn when the board is read.
+- `GET /api/pirates?originPlanetId=<owned-planet-uuid>` — `{ maxActiveRaids, activeRaids, originPlanetId, nests, raids }`. `originPlanetId` is optional and defaults to the home planet; distances, loot, win chance, risk and durations are computed from it (`400 INVALID_PLANET`, `404 PLANET_NOT_FOUND` when it is not the player's). Each nest has `tier`, `name`, `status` (`active`, `engaged` or `cleared`), `locked`, `minEmpireLevel`, `distance`, `systemX`, `systemY`, `scale`, `enemyShips`, `rewards` (loot on a win, priced from the origin planet's production), `respawnsAt`, `clearedCount`, `winChance` and `risk` (`low`, `medium`, `high` or `extreme`, from the origin planet's warships) and `estimatedDurationSeconds`. Missing nests are created and cleared nests whose time has come respawn when the board is read.
 - `POST /api/pirates/:tier/raid` — requires `Idempotency-Key`; body `{ "originPlanetId": "<owned-planet-uuid>", "ships": { "bastion": 4 } }`. Reserves the ships and round-trip plasma, fixes the loot from the origin planet's production and returns `201 { raid, durationSeconds, fuelCost, rewards }`. Errors: `403 PIRATE_NEST_LOCKED`, `409 PIRATE_NEST_UNAVAILABLE` (a raid is on its way or the nest is empty), `409 PIRATE_RAID_LIMIT` (three raids under way), `409 INSUFFICIENT_SHIPS`, `409 INSUFFICIENT_FUEL`. A repeated key with the same payload returns the original raid with `200`.
 - `GET /api/pirates/reward-claims` — loot that did not fit in storage.
 - `POST /api/pirates/reward-claims/:claimId/claim` — body `{ "planetId": "<owned-planet-uuid>" }`; moves as much as fits.

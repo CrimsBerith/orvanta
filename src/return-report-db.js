@@ -1,15 +1,18 @@
 /**
  * Plan item C4 in the database: counts what happened since the player last read a return report, and marks a
- * report as read. Its own table, not the empire row, so a report never waits on an empire lock. The snapshot
- * locks the planets first and then this row, and so does acknowledging a report.
+ * report as read. Its own table, not the empire row, so a report never waits on an empire lock. The snapshot reads
+ * it without a lock; acknowledging a report locks the planets first and then this row.
  */
 import { withTransaction } from './db.js';
 import { HttpError } from './errors.js';
 import { BUILDINGS, SHIPS, TECHNOLOGIES } from './catalog.js';
-import { settlePlanetEconomy } from './game.js';
+import { settlePlanetsEconomy } from './game.js';
 import { buildReturnReport, resourceTotals, returnVisitState } from './return-report.js';
 
 const nameOf = (catalog, key) => catalog[key]?.name || key;
+
+/** How often an active player's visits move the report window forward. */
+const ACTIVE_VISIT_REFRESH_MS = 60_000;
 
 async function eventsSince(client, empire, since) {
   const buildings = await client.query(
@@ -61,7 +64,10 @@ async function readyRewards(client, userId) {
     `SELECT ((SELECT count(*) FROM npc_pve_reward_claims WHERE user_id=$1 AND claimed_at IS NULL)
       + (SELECT count(*) FROM expedition_reward_claims WHERE user_id=$1 AND claimed_at IS NULL)
       + (SELECT count(*) FROM fleet_cargo_claims WHERE user_id=$1 AND claimed_at IS NULL)
-      + (SELECT count(*) FROM wreckage_salvage_claims WHERE user_id=$1 AND claimed_at IS NULL))::int AS count`, [userId]
+      + (SELECT count(*) FROM wreckage_salvage_claims WHERE user_id=$1 AND claimed_at IS NULL)
+      + (SELECT count(*) FROM pirate_raid_reward_claims WHERE user_id=$1 AND claimed_at IS NULL)
+      + (SELECT count(*) FROM trade_reward_claims WHERE user_id=$1 AND claimed_at IS NULL)
+      + (SELECT count(*) FROM player_trade_refunds WHERE user_id=$1 AND remaining_amount>0))::int AS count`, [userId]
   );
   return result.rows[0].count;
 }
@@ -73,8 +79,9 @@ async function readyRewards(client, userId) {
 export async function returnReport(client, empire, planets, board) {
   const resourcesNow = resourceTotals(planets);
   const empty = () => buildReturnReport({ seenAt: null, now: new Date(), resourcesThen: resourcesNow, resourcesNow, open: false });
+  // Plan item Y8: read without a lock, and write only when the visit changes the record.
   const row = await client.query(
-    'SELECT seen_at,resources,last_visit_at,pending,now() AS now FROM empire_return_reports WHERE empire_id=$1 FOR UPDATE', [empire.id]
+    'SELECT seen_at,resources,last_visit_at,pending,now() AS now FROM empire_return_reports WHERE empire_id=$1', [empire.id]
   );
   if (!row.rowCount) {
     await client.query(
@@ -86,13 +93,20 @@ export async function returnReport(client, empire, planets, board) {
   const { seen_at: seenAt, resources: resourcesThen, last_visit_at: lastVisitAt, pending, now } = row.rows[0];
   const state = returnVisitState({ pending, lastVisitAt, now });
   if (state === 'active') {
-    await client.query(
-      'UPDATE empire_return_reports SET seen_at=now(),resources=$2::jsonb,last_visit_at=now(),updated_at=now() WHERE empire_id=$1',
-      [empire.id, JSON.stringify(resourcesNow)]
-    );
+    // While the player is active the window follows them; moving it once a minute is plenty against a 15 minute gap.
+    if (new Date(now).getTime() - new Date(lastVisitAt).getTime() >= ACTIVE_VISIT_REFRESH_MS) {
+      await client.query(
+        `UPDATE empire_return_reports SET seen_at=now(),resources=$2::jsonb,last_visit_at=now(),updated_at=now()
+          WHERE empire_id=$1 AND pending=FALSE`,
+        [empire.id, JSON.stringify(resourcesNow)]
+      );
+    }
     return empty();
   }
-  await client.query('UPDATE empire_return_reports SET pending=TRUE,last_visit_at=now(),updated_at=now() WHERE empire_id=$1', [empire.id]);
+  // The first visit after an absence opens the report; it stays open (pending) until read, with nothing more to write.
+  if (state === 'returned') {
+    await client.query('UPDATE empire_return_reports SET pending=TRUE,last_visit_at=now(),updated_at=now() WHERE empire_id=$1 AND pending=FALSE', [empire.id]);
+  }
   return buildReturnReport({
     seenAt, now, resourcesThen, resourcesNow,
     events: await eventsSince(client, empire, seenAt),
@@ -110,10 +124,9 @@ export async function acknowledgeReturnReport(userId) {
     const empire = await client.query("SELECT id FROM empires WHERE user_id=$1 AND owner_type='player'", [userId]);
     if (!empire.rowCount) throw new HttpError(409, 'EMPIRE_REQUIRED', 'Create your empire first.');
     const empireId = empire.rows[0].id;
-    // Same lock order as the empire snapshot: the planets, in creation order.
+    // The planets in creation order, then the report row, as every writer of both locks them.
     const planetRows = await client.query('SELECT * FROM planets WHERE empire_id=$1 ORDER BY created_at FOR UPDATE', [empireId]);
-    const planets = [];
-    for (const planet of planetRows.rows) planets.push((await settlePlanetEconomy(client, planet)).planet);
+    const planets = (await settlePlanetsEconomy(client, planetRows.rows)).map((settled) => settled.planet);
     const resources = resourceTotals(planets);
     const result = await client.query(
       `INSERT INTO empire_return_reports(empire_id,seen_at,resources,last_visit_at,pending,updated_at) VALUES($1,now(),$2::jsonb,now(),FALSE,now())

@@ -15,7 +15,8 @@ test('the release version comes from package.json only', async () => {
   for (const file of ['src/server.js', 'src/db.js', 'src/worker-runner.js', ...(await clientFiles())]) {
     assert.doesNotMatch(await read(file), /\d+\.\d+\.\d+-rc\.\d+/, `${file} must not hard-code a release version`);
   }
-  assert.match(await read('src/server.js'), /replaceAll\('__ORVANTA_VERSION__', VERSION\)/);
+  assert.match(await read('src/server.js'), /renderIndexHtml\([\s\S]*?version: VERSION/);
+  assert.match(await read('src/static-files.js'), /replaceAll\('__ORVANTA_VERSION__', version\)/);
 });
 
 test('migration versions are listed in apply order and readiness needs the newest one', async () => {

@@ -58,16 +58,26 @@ test('failure collector keeps processing after a failed item', async () => {
 
 test('worker isolates every stage and every looped item, and records failures in its heartbeat', async () => {
   const worker = await source('worker.js');
-  for (const stage of ['construction', 'research', 'ships', 'expeditions', 'planet_economy', 'fleet_missions', 'seasons']) {
-    assert.match(worker, new RegExp(`\\['${stage}',`));
+  for (const stage of ['construction', 'research', 'ships', 'defense_jobs', 'alliance_defense', 'expeditions', 'planet_economy',
+    'fleet_missions', 'npc_pve_missions', 'pirate_raids', 'trade_convoys', 'diplomacy', 'sector_operations', 'mega_projects', 'seasons']) {
+    assert.match(worker, new RegExp(`name: '${stage}'`));
   }
-  assert.match(worker, /for \(const \[name, run\] of stages\) await guard\.run\(client, `stage \$\{name\}`, run\)/);
+  assert.match(worker, /await guard\.run\(client, `stage \$\{stage\.name\}`, \(\) => stage\.run\(client\)\)/);
+  // Plan item O3: defenses and allied fleets are in place before attacks land.
+  assert.ok(worker.indexOf("name: 'defense_jobs'") < worker.indexOf("name: 'fleet_missions'"));
+  assert.ok(worker.indexOf("name: 'alliance_defense'") < worker.indexOf("name: 'fleet_missions'"));
   for (const scope of ['building_job', 'research_job', 'ship_job', 'expedition', 'planet_economy']) {
     assert.match(worker, new RegExp(`guard\\.run\\(client, \`${scope} `));
   }
   assert.match(worker, /last_error=EXCLUDED\.last_error/);
   const combat = await source('combat.js');
-  assert.match(combat, /await withSavepoint\(client, \(\) => \(\s*mission\.status === 'outbound'/);
+  assert.match(combat, /await runIsolated\(client, `fleet_mission \$\{mission\.id\}`, \(\) => \(\s*mission\.status === 'outbound'/);
+  // Plan item Y3: the other looping stages isolate each item too.
+  for (const [file, scope] of [['defense.js', 'defense_job'], ['npc-contracts.js', 'npc_pve_mission'], ['trade.js', 'trade_convoy'],
+    ['diplomacy.js', 'diplomacy_envoy'], ['diplomacy.js', 'diplomacy_treaty'], ['alliance-defense.js', 'alliance_defense_arrival'],
+    ['sectors.js', 'sector_operation'], ['sectors.js', 'mega_project']]) {
+    assert.match(await source(file), new RegExp(`runIsolated\\(client, \`${scope} `), `${file} isolates ${scope}`);
+  }
 });
 
 // 3. Seeds never leave the server.
@@ -133,9 +143,12 @@ test('login checks the account lock, records failures and resets on success', as
   const login = server.slice(server.indexOf("path === '/api/auth/login'"), server.indexOf("path === '/api/auth/logout'"));
   assert.match(login, /resolveClientIp|rateLimit\(req, 'login', 12/);
   assert.match(login, /rateLimit\(req, 'login-account', \d+, [^)]*\{ scope: `account:\$\{email\}` \}\)/);
-  assert.ok(login.indexOf('isLoginLocked(account)') < login.indexOf('verifyPassword('), 'locked accounts are refused before the password is checked');
-  assert.match(login, /if \(account\) await recordFailedLogin\(pool, account\.id\)/);
-  assert.match(login, /clearFailedLogins\(client, account\.id\)/);
+  assert.ok(login.indexOf('isLoginLocked(lock)') < login.indexOf('verifyPassword('), 'locked sign-ins are refused before the password is checked');
+  // The lock is per (email, client address), and an unknown email fails, and is timed, like a wrong password (O4).
+  assert.match(login, /loginLockState\(pool, email, ip\)/);
+  assert.match(login, /await recordFailedLogin\(pool, email, ip\)/);
+  assert.match(login, /clearFailedLogins\(client, email, ip\)/);
+  assert.match(login, /verifyPassword\(password, account\?\.password_hash \|\| await dummyPasswordHash\(\)\)/);
   assert.doesNotMatch(server, /const ip = req\.socket\.remoteAddress/);
   const migration = await readFile(new URL('../migrations/012_login_lockout.sql', import.meta.url), 'utf8');
   assert.match(migration, /ADD COLUMN IF NOT EXISTS failed_login_count/);

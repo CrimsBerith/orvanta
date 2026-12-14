@@ -80,7 +80,8 @@ export async function getNpcDirectory(userId) {
   const result = await pool.query(
     `SELECT e.id,e.name,np.handle,np.archetype,np.tagline,p.system_x,p.system_y,p.name AS planet_name,
             COALESCE(er.relation_score,0) AS relation_score,COALESCE(er.relation_status,'unknown') AS relation_status,
-            (SELECT count(*)::int FROM npc_activity_events ev WHERE ev.empire_id=e.id) AS public_activity_count
+            -- Plan item D17: recent activity only (the last 7 days), read from the (empire_id, created_at) index.
+            (SELECT count(*)::int FROM npc_activity_events ev WHERE ev.empire_id=e.id AND ev.created_at>now()-interval '7 days') AS public_activity_count
        FROM empires e JOIN npc_profiles np ON np.empire_id=e.id
        LEFT JOIN planets p ON p.id=e.home_planet_id
        LEFT JOIN empire_relations er ON er.source_empire_id=(SELECT id FROM empires WHERE user_id=$1) AND er.target_empire_id=e.id
@@ -111,7 +112,7 @@ export async function getGalaxyFeed(userId, limit = 25) {
             e.id AS empire_id,e.name AS empire_name,np.handle,np.archetype,p.system_x,p.system_y
        FROM npc_activity_events ev JOIN empires e ON e.id=ev.empire_id
        JOIN npc_profiles np ON np.empire_id=e.id LEFT JOIN planets p ON p.id=e.home_planet_id
-      WHERE e.owner_type='npc' AND np.enabled=TRUE AND np.is_starter_npc=TRUE AND abs(p.system_x-$1)<=20 AND abs(p.system_y-$2)<=20
+      WHERE e.owner_type='npc' AND np.enabled=TRUE AND np.is_starter_npc=TRUE AND p.system_x BETWEEN $1::int-20 AND $1::int+20 AND p.system_y BETWEEN $2::int-20 AND $2::int+20
       ORDER BY ev.created_at DESC LIMIT $3`,
     [x, y, safeLimit]
   );
@@ -164,7 +165,7 @@ export async function getPlayerDirectory(userId) {
        JOIN users u ON u.id=e.user_id
        LEFT JOIN player_profiles pp ON pp.user_id=u.id
       WHERE e.owner_type='player' AND e.public_visibility=TRUE AND COALESCE(pp.is_public,TRUE)=TRUE AND e.id<>$1
-        AND abs(p.system_x-$2)<=20 AND abs(p.system_y-$3)<=20
+        AND p.system_x BETWEEN $2::int-20 AND $2::int+20 AND p.system_y BETWEEN $3::int-20 AND $3::int+20
       ORDER BY e.prestige_points DESC,e.created_at ASC LIMIT 100`,
     [ownEmpireId, x, y]
   );

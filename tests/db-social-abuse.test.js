@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createThrowawayDatabase } from './helpers/throwaway-db.js';
-import { createPlayer, setResources, planetRow, idemKey } from './helpers/fixtures.js';
+import { ageAccount, createPlayer, setResources, planetRow, idemKey } from './helpers/fixtures.js';
 
 const database = await createThrowawayDatabase('orvanta_social');
 
@@ -47,6 +47,8 @@ if (!database) {
     test(`a trade offer is hidden and cannot be accepted when the ${blocker} blocked the other player`, async () => {
       const seller = await createPlayer(pool, { prefix: 'ts' });
       const buyer = await createPlayer(pool, { prefix: 'tb' });
+      await ageAccount(pool, seller.userId);
+      await ageAccount(pool, buyer.userId);
       await setResources(pool, seller.planetId, { metal: 1000 });
       await setResources(pool, buyer.planetId, { nanite: 1000 });
       const { offer } = await social.createPlayerTradeOffer(seller.userId, offerInput(seller), idemKey('offer'));
@@ -65,6 +67,7 @@ if (!database) {
 
   test('a seller can hold at most the open offer limit, including under parallel requests', async () => {
     const seller = await createPlayer(pool, { prefix: 'lo' });
+    await ageAccount(pool, seller.userId);
     await setResources(pool, seller.planetId, { metal: 5000 });
     const limit = social.MAX_OPEN_TRADE_OFFERS;
     const created = [];

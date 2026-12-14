@@ -9,7 +9,7 @@ import { uuidField } from './validation.js';
 const PLANET_EFFECTS = new Set(['resources', 'build_reduction']);
 
 export async function purchaseStoreProduct(userId, input) {
-  const product = STORE_PRODUCTS[input.productId];
+  const product = Object.hasOwn(STORE_PRODUCTS, String(input.productId)) ? STORE_PRODUCTS[input.productId] : null;
   if (!product) throw new HttpError(404, 'PRODUCT_NOT_FOUND', 'Store product not found.');
   const idempotencyKey = String(input.idempotencyKey || '').trim();
   if (idempotencyKey.length < 8 || idempotencyKey.length > 120) throw new HttpError(400, 'IDEMPOTENCY_KEY_REQUIRED', 'A valid Idempotency-Key header is required.');
@@ -119,7 +119,7 @@ export async function purchaseStoreProduct(userId, input) {
 
 export async function simulateTopup(userId, packageId, idempotencyKey) {
   if (!config.simulatedPayments) throw new HttpError(404, 'NOT_AVAILABLE', 'Simulated top-ups are disabled.');
-  const pack = TOPUP_PACKAGES[packageId];
+  const pack = Object.hasOwn(TOPUP_PACKAGES, String(packageId)) ? TOPUP_PACKAGES[packageId] : null;
   if (!pack) throw new HttpError(404, 'TOPUP_NOT_FOUND', 'Top-up package not found.');
   const key = String(idempotencyKey || '').trim();
   if (key.length < 8 || key.length > 120) throw new HttpError(400, 'IDEMPOTENCY_KEY_REQUIRED', 'A valid Idempotency-Key header is required.');
