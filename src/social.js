@@ -1,3 +1,4 @@
+import { config } from './config.js';
 import { pool, withTransaction } from './db.js';
 import { HttpError } from './errors.js';
 import {
@@ -7,8 +8,21 @@ import {
 import { settlePlanetEconomy } from './game.js';
 import { merchantListingBonus } from './trade.js';
 import { uuidField } from './validation.js';
+import { RESOURCE_VALUE } from './empire-level.js';
 
 const MAX_ALLIANCE_MEMBERS = 30;
+// Findings Y1/Y2: a player who leaves or is removed waits this long before joining any alliance again.
+export const ALLIANCE_REJOIN_COOLDOWN_HOURS = 24;
+export const MAX_PENDING_ALLIANCE_APPLICATIONS = 5;
+// Finding O2: player offers stay within a band of the NPC reference values, and only established accounts trade,
+// so a fresh alt cannot hand its starting stock to a main for nothing.
+export const PLAYER_TRADE_MIN_RATIO = 1 / 3;
+export const PLAYER_TRADE_MAX_RATIO = 3;
+/** Default 24 h; PLAYER_TRADE_MIN_ACCOUNT_HOURS loosens it outside production (CI, local tests). */
+export const PLAYER_TRADE_MIN_ACCOUNT_HOURS = config.playerTradeMinAccountHours;
+export const PLAYER_TRADE_MIN_EMPIRE_LEVEL = 3;
+const ALLIANCE_JOIN_POLICIES = Object.freeze(['open', 'invite_only']);
+const MANAGER_ROLES = Object.freeze(['founder', 'officer']);
 // Durable per-player abuse limits. They are checked in the database, so they hold across API instances and restarts.
 export const MAX_OPEN_TRADE_OFFERS = 10;
 export const MAX_MESSAGES_PER_HOUR = 120;
@@ -315,7 +329,7 @@ export async function createAlliance(userId, input) {
 export async function listAlliances(limit = 50) {
   const safeLimit = Math.max(5, Math.min(100, Number(limit) || 50));
   const result = await pool.query(
-    `SELECT a.id,a.name,a.tag,a.description,a.created_at,
+    `SELECT a.id,a.name,a.tag,a.description,a.created_at,a.join_policy,
             (SELECT count(*)::int FROM alliance_members m WHERE m.alliance_id=a.id) AS member_count,
             u.username AS founder_username
        FROM alliances a JOIN users u ON u.id=a.founder_user_id
@@ -326,7 +340,7 @@ export async function listAlliances(limit = 50) {
 
 export async function getAllianceDetails(allianceId, viewerUserId = null) {
   const result = await pool.query(
-    `SELECT a.id,a.name,a.tag,a.description,a.founder_user_id,a.member_limit,a.created_at,
+    `SELECT a.id,a.name,a.tag,a.description,a.founder_user_id,a.member_limit,a.created_at,a.join_policy,
             (SELECT count(*)::int FROM alliance_members m WHERE m.alliance_id=a.id) AS member_count,
             vm.role AS viewer_role
        FROM alliances a LEFT JOIN alliance_members vm ON vm.alliance_id=a.id AND vm.user_id=$2
@@ -339,7 +353,65 @@ export async function getAllianceDetails(allianceId, viewerUserId = null) {
        FROM alliance_members m JOIN users u ON u.id=m.user_id LEFT JOIN player_profiles p ON p.user_id=u.id
       WHERE m.alliance_id=$1 ORDER BY CASE m.role WHEN 'founder' THEN 0 WHEN 'officer' THEN 1 ELSE 2 END,m.joined_at`, [allianceId]
   );
-  return { ...result.rows[0], members: members.rows };
+  const canManage = MANAGER_ROLES.includes(result.rows[0].viewer_role);
+  // Founders and officers see the pending applications they decide on; everyone else gets null.
+  const pendingApplications = canManage ? await pendingApplicationRows(pool, allianceId) : null;
+  return { ...result.rows[0], can_manage: canManage, members: members.rows, pending_applications: pendingApplications };
+}
+
+async function pendingApplicationRows(client, allianceId) {
+  const result = await client.query(
+    `SELECT ap.id,u.username,CASE WHEN COALESCE(p.is_public,TRUE) THEN COALESCE(p.display_name,u.username) ELSE u.username END AS display_name,
+            p.avatar_key,e.name AS empire_name,ap.message,ap.created_at,ap.expires_at
+       FROM alliance_applications ap JOIN users u ON u.id=ap.applicant_user_id
+       LEFT JOIN player_profiles p ON p.user_id=u.id
+       LEFT JOIN empires e ON e.user_id=u.id AND e.owner_type='player'
+      WHERE ap.alliance_id=$1 AND ap.status='pending' AND ap.expires_at>now()
+      ORDER BY ap.created_at`, [allianceId]
+  );
+  return result.rows;
+}
+
+/** Throws while the player's last alliance departure is less than 24 hours old (finding Y1). */
+async function assertRejoinCooldown(client, userId, code = 'ALLIANCE_REJOIN_COOLDOWN') {
+  const result = await client.query(
+    `SELECT left_at+($2 * interval '1 hour') AS available_at FROM alliance_departures
+      WHERE user_id=$1 AND left_at>now()-($2 * interval '1 hour')`, [userId, ALLIANCE_REJOIN_COOLDOWN_HOURS]
+  );
+  if (!result.rowCount) return;
+  const message = code === 'ALLIANCE_REJOIN_COOLDOWN'
+    ? `You left an alliance less than ${ALLIANCE_REJOIN_COOLDOWN_HOURS} hours ago. Try again later.`
+    : `This player left an alliance less than ${ALLIANCE_REJOIN_COOLDOWN_HOURS} hours ago. Try again later.`;
+  throw new HttpError(409, code, message, { availableAt: result.rows[0].available_at });
+}
+
+async function recordAllianceDeparture(client, userId, allianceId, reason) {
+  await client.query(
+    `INSERT INTO alliance_departures(user_id,alliance_id,reason,left_at) VALUES($1,$2,$3,now())
+     ON CONFLICT(user_id) DO UPDATE SET alliance_id=EXCLUDED.alliance_id,reason=EXCLUDED.reason,left_at=EXCLUDED.left_at`,
+    [userId, allianceId, reason]
+  );
+}
+
+/** A new member's other pending applications are withdrawn: one player belongs to one alliance. */
+async function closeOtherApplications(client, userId) {
+  await client.query(
+    "UPDATE alliance_applications SET status='withdrawn',responded_at=now() WHERE applicant_user_id=$1 AND status='pending'", [userId]
+  );
+}
+
+/** Locks the alliance row and returns it with the acting player's role there; founders and officers only. */
+async function lockManagedAlliance(client, allianceId, userId, roles = MANAGER_ROLES) {
+  const result = await client.query(
+    `SELECT a.id,a.member_limit,a.join_policy,a.founder_user_id,m.role
+       FROM alliances a LEFT JOIN alliance_members m ON m.alliance_id=a.id AND m.user_id=$2
+      WHERE a.id=$1 FOR UPDATE OF a`, [allianceId, userId]
+  );
+  if (!result.rowCount || !result.rows[0].role) throw new HttpError(404, 'ALLIANCE_NOT_FOUND', 'Alliance not found.');
+  if (!roles.includes(result.rows[0].role)) {
+    throw new HttpError(403, 'ALLIANCE_PERMISSION_DENIED', roles.length === 1 ? 'Only the founder can do this.' : 'Only founders and officers can do this.');
+  }
+  return result.rows[0];
 }
 
 export async function getMyAlliance(userId) {
@@ -354,11 +426,14 @@ export async function joinPublicAlliance(userId, allianceId) {
     await assertHasEmpire(client, userId);
     const existing = await client.query('SELECT alliance_id FROM alliance_members WHERE user_id=$1', [userId]);
     if (existing.rowCount) throw new HttpError(409, 'ALREADY_IN_ALLIANCE', 'Leave your current alliance before joining another.');
-    const alliance = await client.query('SELECT id,member_limit,is_public FROM alliances WHERE id=$1 FOR UPDATE', [allianceId]);
+    const alliance = await client.query('SELECT id,member_limit,is_public,join_policy FROM alliances WHERE id=$1 FOR UPDATE', [allianceId]);
     if (!alliance.rowCount || !alliance.rows[0].is_public) throw new HttpError(404, 'PUBLIC_ALLIANCE_NOT_FOUND', 'Public alliance not found.');
+    if (alliance.rows[0].join_policy !== 'open') throw new HttpError(409, 'ALLIANCE_INVITE_ONLY', 'This alliance is invite-only. Apply to join or ask for an invitation.');
+    await assertRejoinCooldown(client, userId);
     const count = await client.query('SELECT count(*)::int AS count FROM alliance_members WHERE alliance_id=$1', [allianceId]);
     if (count.rows[0].count >= alliance.rows[0].member_limit) throw new HttpError(409, 'ALLIANCE_FULL', 'Alliance has reached its member limit.');
     await client.query("INSERT INTO alliance_members(alliance_id,user_id,role) VALUES($1,$2,'member')", [allianceId, userId]);
+    await closeOtherApplications(client, userId);
     return { joined: true, allianceId };
   }).catch((error) => {
     if (error.code === '23505') throw new HttpError(409, 'ALREADY_IN_ALLIANCE', 'You joined an alliance in another request. Refresh your community panel.');
@@ -416,12 +491,14 @@ export async function respondAllianceInvite(userId, inviteId, action) {
     await assertHasEmpire(client, userId);
     const member = await client.query('SELECT alliance_id FROM alliance_members WHERE user_id=$1', [userId]);
     if (member.rowCount) throw new HttpError(409, 'ALREADY_IN_ALLIANCE', 'Leave your current alliance first.');
+    await assertRejoinCooldown(client, userId);
     const alliance = await client.query('SELECT member_limit FROM alliances WHERE id=$1 FOR UPDATE', [invite.rows[0].alliance_id]);
     if (!alliance.rowCount) throw new HttpError(404, 'ALLIANCE_NOT_FOUND', 'Alliance no longer exists.');
     const count = await client.query('SELECT count(*)::int AS count FROM alliance_members WHERE alliance_id=$1', [invite.rows[0].alliance_id]);
     if (count.rows[0].count >= alliance.rows[0].member_limit) throw new HttpError(409, 'ALLIANCE_FULL', 'Alliance has reached its member limit.');
     await client.query("INSERT INTO alliance_members(alliance_id,user_id,role) VALUES($1,$2,'member')", [invite.rows[0].alliance_id, userId]);
     await client.query("UPDATE alliance_invites SET status='accepted',responded_at=now() WHERE id=$1", [inviteId]);
+    await closeOtherApplications(client, userId);
     return { status: 'accepted', allianceId: invite.rows[0].alliance_id };
   }).catch((error) => {
     if (error.code === '23505') throw new HttpError(409, 'ALREADY_IN_ALLIANCE', 'You joined an alliance in another request. Refresh your community panel.');
@@ -437,7 +514,10 @@ export async function leaveAlliance(userId) {
     const alliance = await client.query('SELECT founder_user_id FROM alliances WHERE id=$1 FOR UPDATE', [allianceId]);
     await client.query('DELETE FROM alliance_members WHERE alliance_id=$1 AND user_id=$2', [allianceId, userId]);
     await client.query('DELETE FROM alliance_duties WHERE user_id=$1', [userId]);
-    if (role === 'founder' || alliance.rows[0]?.founder_user_id === userId) {
+    await recordAllianceDeparture(client, userId, allianceId, 'left');
+    const wasFounder = role === 'founder' || alliance.rows[0]?.founder_user_id === userId;
+    let allianceDisbanded = false;
+    if (wasFounder) {
       const successor = await client.query(
         `SELECT user_id FROM alliance_members WHERE alliance_id=$1
           ORDER BY CASE role WHEN 'officer' THEN 0 ELSE 1 END,joined_at ASC LIMIT 1 FOR UPDATE`, [allianceId]
@@ -447,9 +527,189 @@ export async function leaveAlliance(userId) {
         await client.query('UPDATE alliances SET founder_user_id=$2,updated_at=now() WHERE id=$1', [allianceId, successor.rows[0].user_id]);
       } else {
         await client.query('DELETE FROM alliances WHERE id=$1', [allianceId]);
+        allianceDisbanded = true;
       }
     }
-    return { left: true, allianceDisbanded: role === 'founder' && !(await client.query('SELECT 1 FROM alliances WHERE id=$1', [allianceId])).rowCount };
+    return { left: true, allianceDisbanded, rejoinAvailableAt: new Date(Date.now() + ALLIANCE_REJOIN_COOLDOWN_HOURS * 3_600_000).toISOString() };
+  });
+}
+
+/** Sets an alliance open (anyone may join) or invite-only. Founder only. */
+export async function updateAllianceSettings(userId, allianceId, input) {
+  const joinPolicy = String(input?.joinPolicy ?? '');
+  if (!ALLIANCE_JOIN_POLICIES.includes(joinPolicy)) throw new HttpError(400, 'INVALID_JOIN_POLICY', 'joinPolicy must be open or invite_only.');
+  return withTransaction(async (client) => {
+    await lockManagedAlliance(client, allianceId, userId, ['founder']);
+    await client.query('UPDATE alliances SET join_policy=$2,updated_at=now() WHERE id=$1', [allianceId, joinPolicy]);
+    // An alliance that opens takes members directly, so its pending applications have nothing left to decide.
+    if (joinPolicy === 'open') {
+      await client.query("UPDATE alliance_applications SET status='expired',responded_at=now() WHERE alliance_id=$1 AND status='pending'", [allianceId]);
+    }
+    return { allianceId, joinPolicy };
+  });
+}
+
+/** Applies to join an invite-only alliance; a founder or officer decides. */
+export async function applyToAlliance(userId, allianceId, input = {}) {
+  const message = String(input?.message ?? '').trim();
+  if (message.length > 280) throw new HttpError(400, 'INVALID_APPLICATION_MESSAGE', 'Message must be 280 characters or fewer.');
+  return withTransaction(async (client) => {
+    await assertHasEmpire(client, userId);
+    await lockPlayerScope(client, 'alliance-application', userId);
+    const existing = await client.query('SELECT alliance_id FROM alliance_members WHERE user_id=$1', [userId]);
+    if (existing.rowCount) throw new HttpError(409, 'ALREADY_IN_ALLIANCE', 'Leave your current alliance before applying to another.');
+    const alliance = await client.query('SELECT id,member_limit,is_public,join_policy FROM alliances WHERE id=$1 FOR UPDATE', [allianceId]);
+    if (!alliance.rowCount || !alliance.rows[0].is_public) throw new HttpError(404, 'PUBLIC_ALLIANCE_NOT_FOUND', 'Public alliance not found.');
+    if (alliance.rows[0].join_policy === 'open') throw new HttpError(409, 'ALLIANCE_IS_OPEN', 'This alliance is open. Join it directly.');
+    await assertRejoinCooldown(client, userId);
+    const count = await client.query('SELECT count(*)::int AS count FROM alliance_members WHERE alliance_id=$1', [allianceId]);
+    if (count.rows[0].count >= alliance.rows[0].member_limit) throw new HttpError(409, 'ALLIANCE_FULL', 'Alliance has reached its member limit.');
+    await client.query(
+      "UPDATE alliance_applications SET status='expired',responded_at=now() WHERE applicant_user_id=$1 AND status='pending' AND expires_at<=now()", [userId]
+    );
+    const pending = await client.query(
+      "SELECT alliance_id FROM alliance_applications WHERE applicant_user_id=$1 AND status='pending'", [userId]
+    );
+    if (pending.rows.some((row) => row.alliance_id === allianceId)) throw new HttpError(409, 'APPLICATION_ALREADY_PENDING', 'You already applied to this alliance.');
+    if (pending.rowCount >= MAX_PENDING_ALLIANCE_APPLICATIONS) {
+      throw new HttpError(409, 'APPLICATION_LIMIT', `You can have at most ${MAX_PENDING_ALLIANCE_APPLICATIONS} pending alliance applications.`, { limit: MAX_PENDING_ALLIANCE_APPLICATIONS });
+    }
+    const application = await client.query(
+      `INSERT INTO alliance_applications(alliance_id,applicant_user_id,message) VALUES($1,$2,$3)
+       RETURNING id,alliance_id,message,status,created_at,expires_at`, [allianceId, userId, message]
+    );
+    return { application: application.rows[0] };
+  });
+}
+
+/** The player's own pending applications. */
+export async function listMyAllianceApplications(userId) {
+  const result = await pool.query(
+    `SELECT ap.id,ap.alliance_id,a.name,a.tag,ap.message,ap.status,ap.created_at,ap.expires_at
+       FROM alliance_applications ap JOIN alliances a ON a.id=ap.alliance_id
+      WHERE ap.applicant_user_id=$1 AND ap.status='pending' AND ap.expires_at>now()
+      ORDER BY ap.created_at DESC`, [userId]
+  );
+  return result.rows;
+}
+
+export async function withdrawAllianceApplication(userId, applicationId) {
+  const result = await pool.query(
+    `UPDATE alliance_applications SET status='withdrawn',responded_at=now()
+      WHERE id=$1 AND applicant_user_id=$2 AND status='pending' RETURNING id`, [applicationId, userId]
+  );
+  if (!result.rowCount) throw new HttpError(404, 'APPLICATION_NOT_FOUND', 'Pending alliance application not found.');
+  return { withdrawn: true, applicationId };
+}
+
+/** Pending applications to an alliance, for its founder and officers. */
+export async function listAllianceApplications(userId, allianceId) {
+  return withTransaction(async (client) => {
+    await lockManagedAlliance(client, allianceId, userId);
+    return pendingApplicationRows(client, allianceId);
+  });
+}
+
+export async function respondAllianceApplication(userId, allianceId, applicationId, action) {
+  if (!['accept', 'decline'].includes(action)) throw new HttpError(400, 'INVALID_ACTION', 'Action must be accept or decline.');
+  return withTransaction(async (client) => {
+    const alliance = await lockManagedAlliance(client, allianceId, userId);
+    const found = await client.query(
+      "SELECT * FROM alliance_applications WHERE id=$1 AND alliance_id=$2 AND status='pending' FOR UPDATE", [applicationId, allianceId]
+    );
+    if (!found.rowCount) throw new HttpError(404, 'APPLICATION_NOT_FOUND', 'Pending alliance application not found.');
+    const application = found.rows[0];
+    if (new Date(application.expires_at).getTime() <= Date.now()) {
+      await client.query("UPDATE alliance_applications SET status='expired',responded_at=now() WHERE id=$1", [applicationId]);
+      return { status: 'expired', applicationId };
+    }
+    if (action === 'decline') {
+      await client.query(
+        "UPDATE alliance_applications SET status='declined',decided_by_user_id=$2,responded_at=now() WHERE id=$1", [applicationId, userId]
+      );
+      return { status: 'declined', applicationId };
+    }
+    const applicantId = application.applicant_user_id;
+    const member = await client.query('SELECT alliance_id FROM alliance_members WHERE user_id=$1', [applicantId]);
+    if (member.rowCount) throw new HttpError(409, 'APPLICANT_IN_ALLIANCE', 'This player has already joined an alliance.');
+    await assertRejoinCooldown(client, applicantId, 'APPLICANT_REJOIN_COOLDOWN');
+    const count = await client.query('SELECT count(*)::int AS count FROM alliance_members WHERE alliance_id=$1', [allianceId]);
+    if (count.rows[0].count >= alliance.member_limit) throw new HttpError(409, 'ALLIANCE_FULL', 'Alliance has reached its member limit.');
+    await client.query("INSERT INTO alliance_members(alliance_id,user_id,role) VALUES($1,$2,'member')", [allianceId, applicantId]);
+    await closeOtherApplications(client, applicantId);
+    await client.query(
+      "UPDATE alliance_applications SET status='accepted',decided_by_user_id=$2,responded_at=now() WHERE id=$1", [applicationId, userId]
+    );
+    return { status: 'accepted', applicationId };
+  }).catch((error) => {
+    if (error.code === '23505') throw new HttpError(409, 'APPLICANT_IN_ALLIANCE', 'This player has already joined an alliance.');
+    throw error;
+  });
+}
+
+async function lockedMember(client, allianceId, username) {
+  const target = await findUser(client, username);
+  const member = await client.query('SELECT user_id,role FROM alliance_members WHERE alliance_id=$1 AND user_id=$2 FOR UPDATE', [allianceId, target.id]);
+  if (!member.rowCount) throw new HttpError(404, 'ALLIANCE_MEMBER_NOT_FOUND', 'This player is not a member of your alliance.');
+  return { ...member.rows[0], username: target.username };
+}
+
+/** Removes a member. Founders remove officers and members; officers remove members only. */
+export async function kickAllianceMember(userId, allianceId, username) {
+  return withTransaction(async (client) => {
+    const actor = await lockManagedAlliance(client, allianceId, userId);
+    const target = await lockedMember(client, allianceId, username);
+    if (target.user_id === userId) throw new HttpError(400, 'CANNOT_KICK_SELF', 'Leave the alliance instead of removing yourself.');
+    if (target.role === 'founder' || (actor.role === 'officer' && target.role !== 'member')) {
+      throw new HttpError(403, 'ALLIANCE_PERMISSION_DENIED', 'Officers can remove members only, and nobody can remove the founder.');
+    }
+    await client.query('DELETE FROM alliance_members WHERE alliance_id=$1 AND user_id=$2', [allianceId, target.user_id]);
+    await client.query('DELETE FROM alliance_duties WHERE user_id=$1', [target.user_id]);
+    await recordAllianceDeparture(client, target.user_id, allianceId, 'kicked');
+    return { removed: true, username: target.username };
+  });
+}
+
+/** Promotes a member to officer or demotes an officer to member. Founder only. */
+export async function setAllianceMemberRole(userId, allianceId, username, roleInput) {
+  const role = String(roleInput ?? '');
+  if (!['officer', 'member'].includes(role)) throw new HttpError(400, 'INVALID_ROLE', 'Role must be officer or member.');
+  return withTransaction(async (client) => {
+    await lockManagedAlliance(client, allianceId, userId, ['founder']);
+    const target = await lockedMember(client, allianceId, username);
+    if (target.role === 'founder') throw new HttpError(409, 'CANNOT_CHANGE_FOUNDER_ROLE', 'The founder role cannot be changed here.');
+    await client.query('UPDATE alliance_members SET role=$3 WHERE alliance_id=$1 AND user_id=$2', [allianceId, target.user_id, role]);
+    return { username: target.username, role };
+  });
+}
+
+/** The value given over the value asked, in NPC reference values (RESOURCE_VALUE). */
+export function playerTradeRatio(giveResource, giveAmount, wantResource, wantAmount) {
+  return (Number(giveAmount) * RESOURCE_VALUE[giveResource]) / (Number(wantAmount) * RESOURCE_VALUE[wantResource]);
+}
+
+export function playerTradeRatioAllowed(giveResource, giveAmount, wantResource, wantAmount) {
+  const ratio = playerTradeRatio(giveResource, giveAmount, wantResource, wantAmount);
+  return Number.isFinite(ratio) && ratio >= PLAYER_TRADE_MIN_RATIO - 1e-9 && ratio <= PLAYER_TRADE_MAX_RATIO + 1e-9;
+}
+
+function ratioError(status) {
+  return new HttpError(status, 'TRADE_RATIO_OUT_OF_BAND', 'The offer must ask between a third and three times the value it gives, at reference prices.', {
+    minRatio: PLAYER_TRADE_MIN_RATIO, maxRatio: PLAYER_TRADE_MAX_RATIO, resourceValues: RESOURCE_VALUE
+  });
+}
+
+/** Only an account at least a day old, or an empire at Empire Level 3, posts or accepts player offers. */
+async function assertPlayerTradeEligible(client, userId) {
+  const result = await client.query(
+    `SELECT u.created_at<=now()-($2 * interval '1 hour') AS old_enough,COALESCE(e.empire_level,1) AS empire_level
+       FROM users u LEFT JOIN empires e ON e.user_id=u.id AND e.owner_type='player' WHERE u.id=$1`,
+    [userId, PLAYER_TRADE_MIN_ACCOUNT_HOURS]
+  );
+  const row = result.rows[0];
+  if (row && (row.old_enough || Number(row.empire_level) >= PLAYER_TRADE_MIN_EMPIRE_LEVEL)) return;
+  throw new HttpError(403, 'TRADE_NOT_ELIGIBLE', 'Player trading opens once your account is a day old or your empire reaches Empire Level 3.', {
+    minAccountAgeHours: PLAYER_TRADE_MIN_ACCOUNT_HOURS, minEmpireLevel: PLAYER_TRADE_MIN_EMPIRE_LEVEL
   });
 }
 
@@ -470,16 +730,20 @@ export async function createPlayerTradeOffer(userId, input, idempotencyHeader) {
   if (!Number.isSafeInteger(wantAmount) || wantAmount < 1 || wantAmount > 1_000_000_000) throw new HttpError(400, 'INVALID_WANT_AMOUNT', 'Want amount must be a positive integer.');
   const expiresHours = Number(input.expiresHours ?? 24);
   if (!Number.isInteger(expiresHours) || expiresHours < 1 || expiresHours > 72) throw new HttpError(400, 'INVALID_TRADE_EXPIRY', 'Trade expiry must be 1–72 hours.');
+  if (!playerTradeRatioAllowed(giveResource, giveAmount, wantResource, wantAmount)) throw ratioError(400);
+  const replayOf = (existing) => {
+    const samePayload = existing.seller_planet_id === planetId && existing.give_resource === giveResource
+      && Number(existing.give_amount) === giveAmount && existing.want_resource === wantResource && Number(existing.want_amount) === wantAmount;
+    if (!samePayload) throw new HttpError(409, 'IDEMPOTENCY_CONFLICT', 'Idempotency key was already used for a different trade offer.');
+    return { offer: existing, replayed: true };
+  };
   return withTransaction(async (client) => {
-    const replay = await client.query('SELECT * FROM player_trade_offers WHERE seller_user_id=$1 AND idempotency_key=$2', [userId, key]);
-    if (replay.rowCount) {
-      const existing = replay.rows[0];
-      const samePayload = existing.seller_planet_id === planetId && existing.give_resource === giveResource
-        && Number(existing.give_amount) === giveAmount && existing.want_resource === wantResource && Number(existing.want_amount) === wantAmount;
-      if (!samePayload) throw new HttpError(409, 'IDEMPOTENCY_CONFLICT', 'Idempotency key was already used for a different trade offer.');
-      return { offer: existing, replayed: true };
-    }
+    // The per-player lock comes before the replay check, so a concurrent request with the same key waits here and
+    // then sees the first one's offer instead of failing on the unique index (finding D2).
     await lockPlayerScope(client, 'player-trade-offer', userId);
+    const replay = await client.query('SELECT * FROM player_trade_offers WHERE seller_user_id=$1 AND idempotency_key=$2', [userId, key]);
+    if (replay.rowCount) return replayOf(replay.rows[0]);
+    await assertPlayerTradeEligible(client, userId);
     const open = await client.query(
       "SELECT count(*)::int AS count FROM player_trade_offers WHERE seller_user_id=$1 AND status='open' AND expires_at>now()", [userId]
     );
@@ -540,18 +804,24 @@ export async function acceptPlayerTradeOffer(userId, offerIdInput, buyerPlanetId
   const key = validateIdempotencyKey(idempotencyHeader);
   const offerId = uuidField(offerIdInput, 'offerId');
   const buyerPlanetId = uuidField(buyerPlanetIdInput, 'planetId');
+  const replayOf = (receipt) => {
+    if (receipt.offer_id !== offerId) throw new HttpError(409, 'IDEMPOTENCY_CONFLICT', 'Idempotency key was already used for another trade.');
+    return { receipt, replayed: true };
+  };
   const result = await withTransaction(async (client) => {
+    // Lock before the replay check: a concurrent request with the same key then sees the first receipt (finding D2).
+    await lockPlayerScope(client, 'player-trade-accept', userId);
     const replay = await client.query('SELECT * FROM player_trade_receipts WHERE buyer_user_id=$1 AND idempotency_key=$2', [userId, key]);
-    if (replay.rowCount) {
-      if (replay.rows[0].offer_id !== offerId) throw new HttpError(409, 'IDEMPOTENCY_CONFLICT', 'Idempotency key was already used for another trade.');
-      return { receipt: replay.rows[0], replayed: true };
-    }
+    if (replay.rowCount) return replayOf(replay.rows[0]);
     const offerResult = await client.query('SELECT * FROM player_trade_offers WHERE id=$1 FOR UPDATE', [offerId]);
     if (!offerResult.rowCount) throw new HttpError(404, 'TRADE_OFFER_NOT_FOUND', 'Trade offer not found.');
     const offer = offerResult.rows[0];
     if (offer.seller_user_id === userId) throw new HttpError(400, 'OWN_TRADE_OFFER', 'You cannot accept your own offer.');
     if (offer.status !== 'open') throw new HttpError(409, 'TRADE_NOT_OPEN', 'This offer is no longer open.');
     if (await isBlockedPair(client, userId, offer.seller_user_id)) throw new HttpError(403, 'PLAYER_BLOCKED', 'You cannot trade with this player.');
+    await assertPlayerTradeEligible(client, userId);
+    // An offer posted before the band existed is still held to it.
+    if (!playerTradeRatioAllowed(offer.give_resource, offer.give_amount, offer.want_resource, offer.want_amount)) throw ratioError(409);
     if (new Date(offer.expires_at).getTime() <= Date.now()) {
       await client.query("UPDATE player_trade_offers SET status='expired' WHERE id=$1", [offerId]);
       await client.query(

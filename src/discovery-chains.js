@@ -97,6 +97,19 @@ export function stepOutcome(definition, stepIndex, seed, choice) {
 }
 
 /**
+ * The most a step can pay for an answer: a careful answer's reward, or a bold answer's reward if it works out. It
+ * depends only on what the player already sees, so a storage check against it gives away nothing of the draw.
+ */
+export function stepMaxReward(definition, stepIndex, seed, choice) {
+  if (!['careful', 'bold'].includes(choice)) throw new Error(`Unknown chain choice: ${choice}`);
+  const event = chainEvent(definition, stepIndex, seed);
+  const multiplier = choice === 'careful' ? CAREFUL_MULTIPLIER : Math.max(BOLD_SUCCESS_MULTIPLIER, BOLD_FAILURE_MULTIPLIER);
+  const finale = stepIndex === definition.steps.length - 1;
+  const base = CHAIN_TIERS[definition.tier].reward;
+  return Object.fromEntries(Object.entries(base).map(([key, value]) => [key, roundReward(value * event.mult * multiplier * (finale ? FINALE_MULTIPLIER : 1))]));
+}
+
+/**
  * Whether an empire at this level may start the chain. A chain that requires 'science' also waits for the research
  * level that opens it (plan item Y3, SCIENCE_CHAIN_REQUIREMENT).
  */

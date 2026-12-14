@@ -47,7 +47,7 @@ export async function getPlanetDefense(userId, planetIdInput) {
 export async function startDefenseBuild(userId, input) {
   const planetId = validatePlanetId(input?.planetId);
   const defenseKey = String(input?.defenseKey || '');
-  const definition = DEFENSE_STRUCTURES[defenseKey];
+  const definition = Object.hasOwn(DEFENSE_STRUCTURES, defenseKey) ? DEFENSE_STRUCTURES[defenseKey] : null;
   if (!definition) throw new HttpError(404, 'DEFENSE_NOT_FOUND', 'Unknown defense structure.');
   const quantity = Number(input?.quantity);
   if (!Number.isSafeInteger(quantity) || quantity < 1 || quantity > Math.min(100, definition.maxPerPlanet)) {

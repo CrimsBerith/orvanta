@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { pool, withTransaction } from './db.js';
 import { HttpError } from './errors.js';
 import { COMBAT_SHIPS, calculateFleetTravel, validateFleetManifest } from './combat-engine.js';
+import { inPeace } from './peace-mode.js';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MAX_SUPPORT_SHIPS = 100;
@@ -29,7 +30,7 @@ export async function deployAllianceDefense(userId, input, idempotencyHeader) {
   const requestHash = createHash('sha256').update(JSON.stringify({ hostPlanetId, originPlanetId, ships: manifest })).digest('hex');
 
   return withTransaction(async (client) => {
-    const donorResult = await client.query(`SELECT id,user_id,name FROM empires WHERE user_id=$1 AND owner_type='player' FOR NO KEY UPDATE`, [userId]);
+    const donorResult = await client.query(`SELECT id,user_id,name,peace_since FROM empires WHERE user_id=$1 AND owner_type='player' FOR NO KEY UPDATE`, [userId]);
     if (!donorResult.rowCount) throw new HttpError(409, 'EMPIRE_REQUIRED', 'Create your empire first.');
     const donor = donorResult.rows[0];
     const replay = await client.query(
@@ -40,6 +41,8 @@ export async function deployAllianceDefense(userId, input, idempotencyHeader) {
       if (previous.request_hash !== requestHash) throw new HttpError(409, 'IDEMPOTENCY_CONFLICT', 'This key was already used for a different support deployment.');
       return { replayed: true, deployment: previous };
     }
+    // Finding D28: peace mode takes an empire out of PvP, so its fleets cannot reinforce an ally's war either.
+    if (inPeace(donor.peace_since)) throw new HttpError(409, 'PEACE_MODE', 'Defense support is closed in peace mode. Leave peace mode to send ships.');
     const member = await client.query(
       `SELECT alliance_id FROM alliance_members WHERE user_id=$1 FOR UPDATE`, [userId]
     );

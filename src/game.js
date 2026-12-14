@@ -54,11 +54,46 @@ async function productionInputs(client, planet) {
   };
 }
 
-/** Plan item F5: what the sinks need to know about a planet's empire and its docked ships. */
+/**
+ * Plan item F5: what the sinks need to know about a planet's empire and its ships. Ships away from the planet (an
+ * attack fleet, a contract, a raid, a convoy, a salvage run, a sector operation, an alliance defense deployment, an
+ * expedition or a chain scout) cost upkeep to the planet they left from, as docked ships do (finding O1).
+ */
 async function upkeepFacts(client, planet) {
   const result = await client.query(
-    `SELECT e.created_at,e.owner_type,(SELECT count(*)::int FROM planets p WHERE p.empire_id=e.id) AS planet_count,
-            COALESCE((SELECT jsonb_object_agg(si.ship_key,si.quantity) FROM ship_inventory si WHERE si.planet_id=$2 AND si.quantity>0),'{}'::jsonb) AS ships
+    `WITH owned(ship_key,quantity) AS (
+       SELECT si.ship_key,si.quantity::bigint FROM ship_inventory si WHERE si.planet_id=$2 AND si.empire_id=$1 AND si.quantity>0
+       UNION ALL
+       SELECT s.key,s.value::bigint FROM fleet_missions fm
+         CROSS JOIN LATERAL jsonb_each_text(CASE WHEN fm.status='outbound' THEN fm.ship_manifest ELSE fm.survivor_manifest END) AS s(key,value)
+        WHERE fm.origin_planet_id=$2 AND fm.owner_empire_id=$1 AND fm.status IN ('outbound','returning')
+       UNION ALL
+       SELECT s.key,s.value::bigint FROM npc_pve_missions pm CROSS JOIN LATERAL jsonb_each_text(pm.ship_manifest) AS s(key,value)
+        WHERE pm.origin_planet_id=$2 AND pm.owner_empire_id=$1 AND pm.status='active'
+       UNION ALL
+       SELECT s.key,s.value::bigint FROM pirate_raids pr CROSS JOIN LATERAL jsonb_each_text(pr.ship_manifest) AS s(key,value)
+        WHERE pr.origin_planet_id=$2 AND pr.owner_empire_id=$1 AND pr.status='active'
+       UNION ALL
+       SELECT s.key,s.value::bigint FROM sector_operations so CROSS JOIN LATERAL jsonb_each_text(so.ship_manifest) AS s(key,value)
+        WHERE so.origin_planet_id=$2 AND so.owner_empire_id=$1 AND so.status='active'
+       UNION ALL
+       SELECT s.key,s.value::bigint FROM trade_convoys tc CROSS JOIN LATERAL jsonb_each_text(tc.ship_manifest) AS s(key,value)
+        WHERE tc.origin_planet_id=$2 AND tc.owner_empire_id=$1 AND tc.status='active'
+       UNION ALL
+       SELECT s.key,s.value::bigint FROM wreckage_salvage_missions wm CROSS JOIN LATERAL jsonb_each_text(wm.ship_manifest) AS s(key,value)
+        WHERE wm.origin_planet_id=$2 AND wm.owner_empire_id=$1 AND wm.status='active'
+       UNION ALL
+       SELECT s.key,s.value::bigint FROM alliance_defense_deployments d CROSS JOIN LATERAL jsonb_each_text(d.ships_remaining) AS s(key,value)
+        WHERE d.origin_planet_id=$2 AND d.donor_empire_id=$1 AND d.status IN ('outbound','active','returning')
+       UNION ALL
+       SELECT x.ship_key,x.ship_count::bigint FROM expeditions x WHERE x.planet_id=$2 AND x.empire_id=$1 AND x.status='active'
+       UNION ALL
+       SELECT c.ship_key,1 FROM empire_discovery_chains c
+        WHERE c.planet_id=$2 AND c.empire_id=$1 AND c.status='active' AND c.phase='traveling' AND c.ship_key IS NOT NULL
+     )
+     SELECT e.created_at,e.owner_type,(SELECT count(*)::int FROM planets p WHERE p.empire_id=e.id) AS planet_count,
+            COALESCE((SELECT jsonb_object_agg(ship_key,quantity) FROM (
+              SELECT ship_key,sum(quantity) AS quantity FROM owned GROUP BY ship_key HAVING sum(quantity)>0) totals),'{}'::jsonb) AS ships
        FROM empires e WHERE e.id=$1`, [planet.empire_id, planet.id]
   );
   return result.rows[0] || null;
@@ -186,7 +221,7 @@ export async function createEmpire(userId, input) {
   const name = String(input.name || '').trim();
   const planetType = String(input.planetType || '').toLowerCase();
   if (name.length < 2 || name.length > 32) throw new HttpError(400, 'INVALID_EMPIRE_NAME', 'Empire name must be 2–32 characters.');
-  if (!PLANET_TYPES[planetType]) throw new HttpError(400, 'INVALID_PLANET_TYPE', 'Unknown starting planet type.');
+  if (!Object.hasOwn(PLANET_TYPES, planetType)) throw new HttpError(400, 'INVALID_PLANET_TYPE', 'Unknown starting planet type.');
 
   return withTransaction(async (client) => {
     await client.query('SELECT id FROM users WHERE id=$1 FOR UPDATE', [userId]);
@@ -350,7 +385,7 @@ export async function rescheduleConstructionQueue(client, planetId, { now } = {}
 /** Adds a building level to the planet's queue and pays for it now; the queue holds 3 jobs, 5 from Empire Level 10. */
 export async function startBuilding(userId, planetIdInput, buildingKey) {
   const planetId = uuidField(planetIdInput, 'planetId');
-  const definition = BUILDINGS[buildingKey];
+  const definition = Object.hasOwn(BUILDINGS, String(buildingKey)) ? BUILDINGS[buildingKey] : null;
   if (!definition) throw new HttpError(404, 'BUILDING_NOT_FOUND', 'Unknown building.');
   return withTransaction(async (client) => {
     const planetResult = await client.query(
@@ -437,7 +472,7 @@ export async function cancelBuildingJob(userId, planetIdInput, jobIdInput) {
 
 export async function startResearch(userId, planetIdInput, technologyKey) {
   const planetId = uuidField(planetIdInput, 'planetId');
-  const definition = TECHNOLOGIES[technologyKey];
+  const definition = Object.hasOwn(TECHNOLOGIES, String(technologyKey)) ? TECHNOLOGIES[technologyKey] : null;
   if (!definition) throw new HttpError(404, 'TECH_NOT_FOUND', 'Unknown technology.');
   return withTransaction(async (client) => {
     const empireResult = await client.query(
@@ -480,7 +515,7 @@ export async function startResearch(userId, planetIdInput, technologyKey) {
 
 export async function startShipJob(userId, planetIdInput, shipKey, quantity) {
   const planetId = uuidField(planetIdInput, 'planetId');
-  const definition = SHIPS[shipKey];
+  const definition = Object.hasOwn(SHIPS, String(shipKey)) ? SHIPS[shipKey] : null;
   if (!definition) throw new HttpError(404, 'SHIP_NOT_FOUND', 'Unknown ship type.');
   if (!Number.isInteger(quantity) || quantity < 1 || quantity > 100) throw new HttpError(400, 'INVALID_QUANTITY', 'Quantity must be 1–100.');
   return withTransaction(async (client) => {
@@ -522,7 +557,7 @@ export async function startShipJob(userId, planetIdInput, shipKey, quantity) {
 
 export async function startExpedition(userId, planetIdInput, missionType, destinationCode, shipKey = 'spark', shipCount = 1) {
   const planetId = uuidField(planetIdInput, 'planetId');
-  const mission = EXPEDITION_TYPES[missionType];
+  const mission = Object.hasOwn(EXPEDITION_TYPES, String(missionType)) ? EXPEDITION_TYPES[missionType] : null;
   if (!mission) throw new HttpError(400, 'INVALID_MISSION', 'Unknown expedition mission.');
   if (!['spark', 'wayfarer'].includes(shipKey)) throw new HttpError(400, 'INVALID_EXPEDITION_SHIP', 'This ship cannot perform exploration missions.');
   if (!Number.isInteger(shipCount) || shipCount < 1 || shipCount > 5) throw new HttpError(400, 'INVALID_SHIP_COUNT', 'Ship count must be 1–5.');

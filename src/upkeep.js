@@ -1,4 +1,4 @@
-// Plan item F5: resource sinks. From an empire's second week, docked ships cost plasma to keep, every colony
+// Plan item F5: resource sinks. From an empire's second week, ships cost plasma to keep (docked or away), every colony
 // beyond the home world costs a share of each planet's output to administer, and the trade markets keep a
 // commission on what a convoy sells. They slow inflation so total stock grows with production, not past it.
 // Pure functions; game.js and trade.js read the empire's facts and pass them in.

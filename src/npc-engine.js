@@ -27,7 +27,9 @@ async function expireNpcMarketOffers(client, limit = 20) {
     if (Number(offer.escrow_remaining) > 0) {
       const planetResult = await client.query(`SELECT * FROM planets WHERE id=$1 FOR UPDATE`, [offer.planet_id]);
       if (planetResult.rowCount) {
-        const planet = planetResult.rows[0];
+        // Settle first (finding D14): the refund must be measured against the produced stock, and the later
+        // settlement must not overwrite the refunded column with its old snapshot.
+        const { planet } = await settlePlanetEconomy(client, planetResult.rows[0]);
         const resource = offer.give_resource;
         const plan = calculateEscrowRefund({
           escrowRemaining: offer.escrow_remaining,

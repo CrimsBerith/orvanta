@@ -16,7 +16,7 @@ if (!database) {
   const { processDueFleetMissions } = await import('../src/combat.js');
   const { runWorkerCycle } = await import('../src/worker.js');
   const { calcProductionRates, growPopulation } = await import('../src/economy.js');
-  const { recordFailedLogin, clearFailedLogins, isLoginLocked, LOGIN_MAX_FAILURES } = await import('../src/security.js');
+  const { recordFailedLogin, clearFailedLogins, isLoginLocked, loginLockState, LOGIN_MAX_FAILURES } = await import('../src/security.js');
   const quiet = { error() {} };
 
   test.after(() => database.drop(pool));
@@ -140,16 +140,20 @@ if (!database) {
     assert.ok(Number(planet.metal) >= 0);
   });
 
-  test('an account locks after repeated failed sign-ins and unlocks after a success', async () => {
-    const player = await createPlayer();
+  test('sign-in locks per email and client address, and unlocks after a success', async () => {
+    const email = `lock-${randomBytes(4).toString('hex')}@example.test`;
     let state;
-    for (let attempt = 1; attempt <= LOGIN_MAX_FAILURES; attempt += 1) state = await recordFailedLogin(pool, player.userId);
+    for (let attempt = 1; attempt <= LOGIN_MAX_FAILURES; attempt += 1) state = await recordFailedLogin(pool, email, '198.51.100.7');
     assert.equal(state.locked, true);
-    let user = (await pool.query('SELECT failed_login_count,login_locked_until FROM users WHERE id=$1', [player.userId])).rows[0];
-    assert.equal(isLoginLocked(user), true);
-    await clearFailedLogins(pool, player.userId);
-    user = (await pool.query('SELECT failed_login_count,login_locked_until FROM users WHERE id=$1', [player.userId])).rows[0];
-    assert.equal(isLoginLocked(user), false);
-    assert.equal(Number(user.failed_login_count), 0);
+    assert.equal(isLoginLocked(await loginLockState(pool, email, '198.51.100.7')), true);
+    // Finding O4: another address can still sign in, so nobody can lock a player out from elsewhere.
+    assert.equal(isLoginLocked(await loginLockState(pool, email, '203.0.113.9')), false);
+    // An unknown email locks the same way, so the lock reveals nothing about which emails exist.
+    for (let attempt = 1; attempt <= LOGIN_MAX_FAILURES; attempt += 1) await recordFailedLogin(pool, 'nobody-here@example.test', '198.51.100.7');
+    assert.equal(isLoginLocked(await loginLockState(pool, 'nobody-here@example.test', '198.51.100.7')), true);
+    await clearFailedLogins(pool, email, '198.51.100.7');
+    const cleared = await loginLockState(pool, email, '198.51.100.7');
+    assert.equal(isLoginLocked(cleared), false);
+    assert.equal(cleared.failed_login_count, 0);
   });
 }

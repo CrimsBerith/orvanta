@@ -101,7 +101,7 @@ export async function getNpcContractBoard(userId) {
 }
 
 export async function startNpcContract(userId, contractKey, input, idempotencyHeader) {
-  const contract = NPC_CONTRACTS[contractKey];
+  const contract = Object.hasOwn(NPC_CONTRACTS, String(contractKey)) ? NPC_CONTRACTS[contractKey] : null;
   if (!contract) throw new HttpError(404, 'NPC_CONTRACT_NOT_FOUND', 'NPC contract not found.');
   const idempotencyKey = validateIdempotency(idempotencyHeader);
   const planetId = String(input?.originPlanetId || '');
@@ -118,14 +118,15 @@ export async function startNpcContract(userId, contractKey, input, idempotencyHe
     );
     if (!empireResult.rowCount) throw new HttpError(409, 'EMPIRE_REQUIRED', 'Create your empire first.');
     const empire = empireResult.rows[0];
-    // The first-ten-minutes guide (plan item C3) shortens the contracts its open step asks for.
-    durationSeconds = applyGuideCap(durationSeconds, await guideTimerCap(client, empire.id, 'contract', contract.category));
     const replay = await client.query('SELECT * FROM npc_pve_missions WHERE owner_user_id=$1 AND idempotency_key=$2', [userId, idempotencyKey]);
     if (replay.rowCount) {
       const row = replay.rows[0];
       if (row.request_hash !== requestHash) throw new HttpError(409, 'IDEMPOTENCY_CONFLICT', 'This idempotency key was already used for a different contract request.');
-      return { replayed: true, mission: withoutSecretFields(row), durationSeconds, fuelCost, shipsReserved: validated.manifest };
+      const replayedSeconds = Math.max(0, Math.round((new Date(row.completes_at) - new Date(row.started_at)) / 1000));
+      return { replayed: true, mission: withoutSecretFields(row), durationSeconds: replayedSeconds, fuelCost, shipsReserved: validated.manifest };
     }
+    // The first-ten-minutes guide (plan item C3) shortens the contracts its open step asks for.
+    durationSeconds = applyGuideCap(durationSeconds, await guideTimerCap(client, empire.id, 'contract', contract.category));
 
     const active = await client.query("SELECT count(*)::int AS count FROM npc_pve_missions WHERE owner_empire_id=$1 AND status='active'", [empire.id]);
     if (Number(active.rows[0].count) >= MAX_ACTIVE_CONTRACTS) throw new HttpError(409, 'NPC_CONTRACT_LIMIT', `You can have at most ${MAX_ACTIVE_CONTRACTS} active NPC contracts.`);
@@ -210,8 +211,19 @@ export async function processDueNpcPveMissions(client, batchSize = 25) {
   );
   let processed = 0;
   for (const mission of due.rows) {
-    const contract = NPC_CONTRACTS[mission.contract_key];
-    if (!contract) continue;
+    const contract = Object.hasOwn(NPC_CONTRACTS, mission.contract_key) ? NPC_CONTRACTS[mission.contract_key] : null;
+    if (!contract) {
+      // A contract removed from the catalog cannot be resolved; the mission fails and its ships come home, instead of
+      // the mission staying active forever (finding O7).
+      const origin = await client.query('SELECT id FROM planets WHERE id=$1 AND empire_id=$2', [mission.origin_planet_id, mission.owner_empire_id]);
+      if (origin.rowCount) await addShips(client, mission.owner_empire_id, mission.origin_planet_id, mission.ship_manifest);
+      await client.query(
+        "UPDATE npc_pve_missions SET status='failed',resolved_at=now(),outcome=$2::jsonb,updated_at=now() WHERE id=$1 AND status='active'",
+        [mission.id, JSON.stringify({ resultKey: 'contract_withdrawn', narrative: 'The contract was withdrawn. Your fleet returned home.', shipSurvivors: mission.ship_manifest })]
+      );
+      processed += 1;
+      continue;
+    }
     const planetResult = await client.query('SELECT * FROM planets WHERE id=$1 FOR UPDATE', [mission.origin_planet_id]);
     if (!planetResult.rowCount) {
       await client.query("UPDATE npc_pve_missions SET status='failed',resolved_at=now(),outcome=$2::jsonb,updated_at=now() WHERE id=$1", [mission.id, JSON.stringify({ resultKey: 'origin_planet_missing', narrative: 'The origin colony no longer exists.' })]);

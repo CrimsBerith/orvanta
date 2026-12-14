@@ -133,9 +133,12 @@ test('login checks the account lock, records failures and resets on success', as
   const login = server.slice(server.indexOf("path === '/api/auth/login'"), server.indexOf("path === '/api/auth/logout'"));
   assert.match(login, /resolveClientIp|rateLimit\(req, 'login', 12/);
   assert.match(login, /rateLimit\(req, 'login-account', \d+, [^)]*\{ scope: `account:\$\{email\}` \}\)/);
-  assert.ok(login.indexOf('isLoginLocked(account)') < login.indexOf('verifyPassword('), 'locked accounts are refused before the password is checked');
-  assert.match(login, /if \(account\) await recordFailedLogin\(pool, account\.id\)/);
-  assert.match(login, /clearFailedLogins\(client, account\.id\)/);
+  assert.ok(login.indexOf('isLoginLocked(lock)') < login.indexOf('verifyPassword('), 'locked sign-ins are refused before the password is checked');
+  // The lock is per (email, client address), and an unknown email fails, and is timed, like a wrong password (O4).
+  assert.match(login, /loginLockState\(pool, email, ip\)/);
+  assert.match(login, /await recordFailedLogin\(pool, email, ip\)/);
+  assert.match(login, /clearFailedLogins\(client, email, ip\)/);
+  assert.match(login, /verifyPassword\(password, account\?\.password_hash \|\| await dummyPasswordHash\(\)\)/);
   assert.doesNotMatch(server, /const ip = req\.socket\.remoteAddress/);
   const migration = await readFile(new URL('../migrations/012_login_lockout.sql', import.meta.url), 'utf8');
   assert.match(migration, /ADD COLUMN IF NOT EXISTS failed_login_count/);

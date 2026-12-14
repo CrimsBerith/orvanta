@@ -21,12 +21,18 @@ export const config = Object.freeze({
   paymentMode,
   // Optional shared secret: with it, /api/health/ready returns worker, migration and payment details in production.
   healthDetailsToken: process.env.HEALTH_DETAILS_TOKEN || '',
+  // Sign-ups allowed per client address per hour, and how old an account must be before player trading.
+  // CI and local test runs loosen both; production refuses a looser trade age (see getRuntimeConfigErrors).
+  registerLimitPerHour: Math.max(1, Math.min(1000, Number(process.env.REGISTER_LIMIT_PER_HOUR || 3))),
+  playerTradeMinAccountHours: Math.max(0, Math.min(720, Number(process.env.PLAYER_TRADE_MIN_ACCOUNT_HOURS ?? 24))),
   simulatedPayments: nodeEnv !== 'production' && paymentMode === 'simulated' && String(process.env.ALLOW_SIMULATED_PAYMENTS).toLowerCase() === 'true'
 });
 
 export function getRuntimeConfigErrors(value = config) {
   const errors = [];
   if (!['development', 'test', 'production'].includes(value.nodeEnv)) errors.push('NODE_ENV must be development, test or production.');
+  if (value.nodeEnv === 'production' && value.playerTradeMinAccountHours < 24) errors.push('PLAYER_TRADE_MIN_ACCOUNT_HOURS must be at least 24 in production.');
+  if (value.nodeEnv === 'production' && value.registerLimitPerHour > 10) errors.push('REGISTER_LIMIT_PER_HOUR must be 10 or lower in production.');
   if (!Number.isSafeInteger(value.port) || value.port < 1 || value.port > 65535) errors.push('PORT must be an integer between 1 and 65535.');
   if (!Number.isFinite(value.sessionTtlDays) || value.sessionTtlDays < 1 || value.sessionTtlDays > 30) errors.push('SESSION_TTL_DAYS must be between 1 and 30.');
   if (value.invalidTrustedProxies?.length) errors.push(`TRUSTED_PROXY_IPS contains invalid IP addresses: ${value.invalidTrustedProxies.join(', ')}.`);

@@ -120,7 +120,8 @@ export async function claimTask(userId, taskIdInput, planetIdInput) {
     const planetResult = await client.query('SELECT * FROM planets WHERE id=$1 AND empire_id=$2 FOR UPDATE', [planetId, empireId]);
     if (!planetResult.rowCount) throw new HttpError(404, 'PLANET_NOT_FOUND', 'Choose one of your planets for the reward.');
     const settled = await settlePlanetEconomy(client, planetResult.rows[0]);
-    const reward = taskReward(task.rows[0].task_key, settled.production?.ratesPerHour);
+    // Rewards are sized on output without paid boosts, like every other production reward (finding O5).
+    const reward = taskReward(task.rows[0].task_key, settled.baseProduction?.ratesPerHour);
     const applied = applyResourceGrant(settled.planet, reward);
     if (Object.values(applied.overflow).some((value) => value > 0)) {
       throw new HttpError(409, 'STORAGE_CAPACITY', 'The reward does not fit in this planet storage. Upgrade the Storage Sphere or choose another planet.', { reward, overflow: applied.overflow });

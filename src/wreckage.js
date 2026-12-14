@@ -5,6 +5,7 @@ import { COMBAT_SHIPS, calculateFleetTravel, validateFleetManifest } from './com
 import { applyResourceGrant } from './economy.js';
 import { settlePlanetEconomy } from './game.js';
 import { planSalvageReservation } from './wreckage-engine.js';
+import { withSavepoint } from './savepoint.js';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const RESOURCE_KEYS = ['metal', 'nanite', 'plasma', 'data'];
@@ -177,67 +178,74 @@ async function addShips(client, empireId, planetId, manifest) {
   }
 }
 
-export async function processDueSalvageMissions(client, batchSize = 25) {
+export async function processDueSalvageMissions(client, batchSize = 25, { logger = console } = {}) {
   const due = await client.query(
     `SELECT * FROM wreckage_salvage_missions WHERE status='active' AND completes_at<=now()
       ORDER BY completes_at LIMIT $1 FOR UPDATE SKIP LOCKED`, [Math.max(1, Math.min(100, batchSize))]
   );
   for (const mission of due.rows) {
-    const originResult = await client.query('SELECT * FROM planets WHERE id=$1 FOR UPDATE', [mission.origin_planet_id]);
-    const wreckageResult = await client.query('SELECT * FROM wreckage_fields WHERE id=$1 FOR UPDATE', [mission.wreckage_id]);
-    if (!originResult.rowCount || !wreckageResult.rowCount) {
-      if (wreckageResult.rowCount) {
-        await client.query(
-          `UPDATE wreckage_fields SET reserved_metal=GREATEST(0,reserved_metal-$2),reserved_nanite=GREATEST(0,reserved_nanite-$3),
-             reserved_plasma=GREATEST(0,reserved_plasma-$4),metal_remaining=metal_remaining+$2,nanite_remaining=nanite_remaining+$3,
-             plasma_remaining=plasma_remaining+$4,updated_at=now() WHERE id=$1`,
-          [mission.wreckage_id, mission.reserved_metal, mission.reserved_nanite, mission.reserved_plasma]
-        );
-      }
-      await client.query("UPDATE wreckage_salvage_missions SET status='failed',resolved_at=now(),outcome=$2::jsonb,updated_at=now() WHERE id=$1", [mission.id, JSON.stringify({ reason: 'origin_or_field_missing' })]);
-      continue;
-    }
-    const origin = (await settlePlanetEconomy(client, originResult.rows[0])).planet;
-    const field = wreckageResult.rows[0];
-    await addShips(client, mission.owner_empire_id, mission.origin_planet_id, mission.ship_manifest);
-    const cargo = { metal: Number(mission.reserved_metal), nanite: Number(mission.reserved_nanite), plasma: Number(mission.reserved_plasma || 0), data: 0 };
-    const applied = applyResourceGrant(origin, cargo);
-    await client.query(
-      'UPDATE planets SET metal=$2,nanite=$3,plasma=$4,data=$5 WHERE id=$1',
-      [origin.id, applied.resources.metal, applied.resources.nanite, applied.resources.plasma, applied.resources.data]
-    );
-    await client.query(
-      `UPDATE wreckage_fields SET reserved_metal=GREATEST(0,reserved_metal-$2),reserved_nanite=GREATEST(0,reserved_nanite-$3),
-         reserved_plasma=GREATEST(0,reserved_plasma-$4),
-         status=CASE WHEN metal_remaining+nanite_remaining+plasma_remaining+GREATEST(0,reserved_metal-$2)+GREATEST(0,reserved_nanite-$3)+GREATEST(0,reserved_plasma-$4)=0 THEN 'depleted' ELSE status END,
-         updated_at=now() WHERE id=$1`,
-      [field.id, mission.reserved_metal, mission.reserved_nanite, mission.reserved_plasma]
-    );
-    const overflow = { metal: applied.overflow.metal, nanite: applied.overflow.nanite, plasma: applied.overflow.plasma };
-    if (overflow.metal + overflow.nanite + overflow.plasma > 0) {
-      await client.query(
-        `INSERT INTO wreckage_salvage_claims(mission_id,user_id,preferred_planet_id,metal,nanite,plasma)
-         VALUES($1,$2,$3,$4,$5) ON CONFLICT(mission_id) DO NOTHING`,
-        [mission.id, mission.owner_user_id, origin.id, overflow.metal, overflow.nanite, overflow.plasma]
-      );
-    }
-    const outcome = { recovered: cargo, overflow, shipsReturned: mission.ship_manifest, sourceType: field.source_type };
-    await client.query(
-      `UPDATE wreckage_salvage_missions SET status='completed',outcome=$2::jsonb,resolved_at=now(),updated_at=now() WHERE id=$1 AND status='active'`,
-      [mission.id, JSON.stringify(outcome)]
-    );
-    await client.query(
-      `INSERT INTO player_notifications(user_id,notification_type,title,body,metadata)
-       VALUES($1,'wreckage_salvaged','Salvage fleet returned',$2,$3::jsonb)`,
-      [mission.owner_user_id, overflow.metal + overflow.nanite + overflow.plasma > 0 ? 'Your salvage fleet returned. Some materials are waiting in a storage claim.' : 'Your salvage fleet returned with recovered materials.', JSON.stringify({ missionId: mission.id, wreckageId: field.id, outcome })]
-    );
-    await client.query(
-      `INSERT INTO audit_events(user_id,event_type,entity_type,entity_id,metadata)
-       VALUES($1,'wreckage.salvage.completed','wreckage_salvage_mission',$2,$3::jsonb)`,
-      [mission.owner_user_id, mission.id, JSON.stringify(outcome)]
-    );
+    // Each mission runs in its own savepoint: one that fails is rolled back and retried next cycle, while every
+    // other due mission is still resolved.
+    const result = await withSavepoint(client, () => resolveSalvageMission(client, mission));
+    if (!result.ok) logger.error?.(`[worker] salvage_mission ${mission.id} failed:`, result.error?.message || result.error);
   }
   return due.rowCount;
+}
+
+async function resolveSalvageMission(client, mission) {
+  const originResult = await client.query('SELECT * FROM planets WHERE id=$1 FOR UPDATE', [mission.origin_planet_id]);
+  const wreckageResult = await client.query('SELECT * FROM wreckage_fields WHERE id=$1 FOR UPDATE', [mission.wreckage_id]);
+  if (!originResult.rowCount || !wreckageResult.rowCount) {
+    if (wreckageResult.rowCount) {
+      await client.query(
+        `UPDATE wreckage_fields SET reserved_metal=GREATEST(0,reserved_metal-$2),reserved_nanite=GREATEST(0,reserved_nanite-$3),
+           reserved_plasma=GREATEST(0,reserved_plasma-$4),metal_remaining=metal_remaining+$2,nanite_remaining=nanite_remaining+$3,
+           plasma_remaining=plasma_remaining+$4,updated_at=now() WHERE id=$1`,
+        [mission.wreckage_id, mission.reserved_metal, mission.reserved_nanite, mission.reserved_plasma]
+      );
+    }
+    await client.query("UPDATE wreckage_salvage_missions SET status='failed',resolved_at=now(),outcome=$2::jsonb,updated_at=now() WHERE id=$1", [mission.id, JSON.stringify({ reason: 'origin_or_field_missing' })]);
+    return;
+  }
+  const origin = (await settlePlanetEconomy(client, originResult.rows[0])).planet;
+  const field = wreckageResult.rows[0];
+  await addShips(client, mission.owner_empire_id, mission.origin_planet_id, mission.ship_manifest);
+  const cargo = { metal: Number(mission.reserved_metal), nanite: Number(mission.reserved_nanite), plasma: Number(mission.reserved_plasma || 0), data: 0 };
+  const applied = applyResourceGrant(origin, cargo);
+  await client.query(
+    'UPDATE planets SET metal=$2,nanite=$3,plasma=$4,data=$5 WHERE id=$1',
+    [origin.id, applied.resources.metal, applied.resources.nanite, applied.resources.plasma, applied.resources.data]
+  );
+  await client.query(
+    `UPDATE wreckage_fields SET reserved_metal=GREATEST(0,reserved_metal-$2),reserved_nanite=GREATEST(0,reserved_nanite-$3),
+       reserved_plasma=GREATEST(0,reserved_plasma-$4),
+       status=CASE WHEN metal_remaining+nanite_remaining+plasma_remaining+GREATEST(0,reserved_metal-$2)+GREATEST(0,reserved_nanite-$3)+GREATEST(0,reserved_plasma-$4)=0 THEN 'depleted' ELSE status END,
+       updated_at=now() WHERE id=$1`,
+    [field.id, mission.reserved_metal, mission.reserved_nanite, mission.reserved_plasma]
+  );
+  const overflow = { metal: applied.overflow.metal, nanite: applied.overflow.nanite, plasma: applied.overflow.plasma };
+  if (overflow.metal + overflow.nanite + overflow.plasma > 0) {
+    await client.query(
+      `INSERT INTO wreckage_salvage_claims(mission_id,user_id,preferred_planet_id,metal,nanite,plasma)
+       VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT(mission_id) DO NOTHING`,
+      [mission.id, mission.owner_user_id, origin.id, overflow.metal, overflow.nanite, overflow.plasma]
+    );
+  }
+  const outcome = { recovered: cargo, overflow, shipsReturned: mission.ship_manifest, sourceType: field.source_type };
+  await client.query(
+    `UPDATE wreckage_salvage_missions SET status='completed',outcome=$2::jsonb,resolved_at=now(),updated_at=now() WHERE id=$1 AND status='active'`,
+    [mission.id, JSON.stringify(outcome)]
+  );
+  await client.query(
+    `INSERT INTO player_notifications(user_id,notification_type,title,body,metadata)
+     VALUES($1,'wreckage_salvaged','Salvage fleet returned',$2,$3::jsonb)`,
+    [mission.owner_user_id, overflow.metal + overflow.nanite + overflow.plasma > 0 ? 'Your salvage fleet returned. Some materials are waiting in a storage claim.' : 'Your salvage fleet returned with recovered materials.', JSON.stringify({ missionId: mission.id, wreckageId: field.id, outcome })]
+  );
+  await client.query(
+    `INSERT INTO audit_events(user_id,event_type,entity_type,entity_id,metadata)
+     VALUES($1,'wreckage.salvage.completed','wreckage_salvage_mission',$2,$3::jsonb)`,
+    [mission.owner_user_id, mission.id, JSON.stringify(outcome)]
+  );
 }
 
 export async function expireWreckageFields(client, batchSize = 100) {

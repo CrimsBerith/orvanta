@@ -113,14 +113,15 @@ if (!database) {
   test('two API processes share the login limit, and public readiness hides operator details', async () => {
     const first = await startApi();
     const second = await startApi();
-    const email = `nobody-${Date.now()}@example.test`;
-    // The per-address login limit is 12 a minute; spread the attempts over both instances.
+    const email = (attempt) => `nobody-${Date.now()}-${attempt}@example.test`;
+    // The per-address login limit is 12 a minute; spread the attempts over both instances. Each try uses another
+    // email so the per-account lockout (10 failures per email and address) stays out of the way.
     for (let attempt = 0; attempt < 12; attempt += 1) {
-      const result = await failedLogin(attempt % 2 ? second : first, email);
+      const result = await failedLogin(attempt % 2 ? second : first, email(attempt));
       assert.equal(result.status, 401, JSON.stringify(result.body));
     }
     for (const baseUrl of [first, second]) {
-      const limited = await failedLogin(baseUrl, email);
+      const limited = await failedLogin(baseUrl, email(99));
       assert.equal(limited.status, 429);
       assert.equal(limited.body.error, 'RATE_LIMITED');
       assert.ok(Number(limited.retryAfter) >= 1);

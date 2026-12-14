@@ -61,7 +61,10 @@ async function readyRewards(client, userId) {
     `SELECT ((SELECT count(*) FROM npc_pve_reward_claims WHERE user_id=$1 AND claimed_at IS NULL)
       + (SELECT count(*) FROM expedition_reward_claims WHERE user_id=$1 AND claimed_at IS NULL)
       + (SELECT count(*) FROM fleet_cargo_claims WHERE user_id=$1 AND claimed_at IS NULL)
-      + (SELECT count(*) FROM wreckage_salvage_claims WHERE user_id=$1 AND claimed_at IS NULL))::int AS count`, [userId]
+      + (SELECT count(*) FROM wreckage_salvage_claims WHERE user_id=$1 AND claimed_at IS NULL)
+      + (SELECT count(*) FROM pirate_raid_reward_claims WHERE user_id=$1 AND claimed_at IS NULL)
+      + (SELECT count(*) FROM trade_reward_claims WHERE user_id=$1 AND claimed_at IS NULL)
+      + (SELECT count(*) FROM player_trade_refunds WHERE user_id=$1 AND remaining_amount>0))::int AS count`, [userId]
   );
   return result.rows[0].count;
 }

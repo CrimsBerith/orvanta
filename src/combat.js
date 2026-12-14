@@ -51,13 +51,16 @@ export async function empirePowerScore(client, empireId) {
   return Number(result.rows[0]?.score || 1);
 }
 
-async function areAllied(client, empireA, empireB) {
+// `joinedBy` counts only memberships that already existed at that moment. At arrival it is the launch time, so
+// joining the attacker's alliance while a fleet is under way cannot call the attack off (finding Y1).
+async function areAllied(client, empireA, empireB, { joinedBy = null } = {}) {
   const result = await client.query(
     `SELECT 1 FROM alliance_members a
        JOIN alliance_members b ON b.alliance_id=a.alliance_id
       WHERE a.user_id=(SELECT user_id FROM empires WHERE id=$1)
         AND b.user_id=(SELECT user_id FROM empires WHERE id=$2)
-      LIMIT 1`, [empireA, empireB]
+        AND ($3::timestamptz IS NULL OR (a.joined_at<=$3::timestamptz AND b.joined_at<=$3::timestamptz))
+      LIMIT 1`, [empireA, empireB, joinedBy]
   );
   return result.rowCount > 0;
 }
@@ -107,11 +110,13 @@ export async function getCombatTargets(userId, limit = 60) {
     `WITH nearby AS (
        SELECT p.id AS planet_id,p.name AS planet_name,p.planet_type,p.system_x,p.system_y,p.planet_slot,
               e.id AS empire_id,e.name AS empire_name,e.created_at,e.pvp_protection_until,e.prestige_points,e.peace_since,
-              e.user_id,u.username,COALESCE(pp.display_name,u.username) AS display_name
+              e.user_id,u.username,
+              CASE WHEN COALESCE(pp.is_public,TRUE) THEN COALESCE(pp.display_name,u.username) ELSE u.username END AS display_name
          FROM planets p JOIN empires e ON e.id=p.empire_id
          JOIN users u ON u.id=e.user_id AND u.status='active'
          LEFT JOIN player_profiles pp ON pp.user_id=u.id
-        WHERE e.owner_type='player' AND e.public_visibility=TRUE AND COALESCE(pp.is_public,TRUE)=TRUE
+        -- A private profile hides only the profile page and display name; it never takes an empire out of PvP.
+        WHERE e.owner_type='player' AND e.public_visibility=TRUE
           AND e.id<>$2 AND p.system_x BETWEEN $3-40 AND $3+40 AND p.system_y BETWEEN $4-40 AND $4+40
           AND abs(p.system_x-$3)+abs(p.system_y-$4)<=40
         ORDER BY abs(p.system_x-$3)+abs(p.system_y-$4),e.prestige_points DESC
@@ -169,13 +174,15 @@ export async function launchAttack(userId, input, idempotencyHeader) {
   }
 
   return withTransaction(async (client) => {
+    // Lock the attacker's empire before the replay check: a second request with the same key waits here and then
+    // replays the first one's mission instead of failing on the unique index (finding D2).
+    const attackerResult = await client.query("SELECT * FROM empires WHERE user_id=$1 AND owner_type='player' FOR NO KEY UPDATE", [userId]);
     const previous = await client.query('SELECT * FROM fleet_missions WHERE owner_user_id=$1 AND idempotency_key=$2 FOR UPDATE', [userId, idempotencyKey]);
     if (previous.rowCount) {
       if (previous.rows[0].request_hash !== requestHash) throw new HttpError(409, 'IDEMPOTENCY_CONFLICT', 'This Idempotency-Key was already used for a different fleet request.');
       return { replayed: true, mission: withoutSecretFields(previous.rows[0]) };
     }
 
-    const attackerResult = await client.query("SELECT * FROM empires WHERE user_id=$1 AND owner_type='player' FOR NO KEY UPDATE", [userId]);
     if (!attackerResult.rowCount) throw new HttpError(409, 'EMPIRE_REQUIRED', 'Create your empire before launching an attack.');
     const attackerEmpire = attackerResult.rows[0];
     const originResult = await client.query(
@@ -189,8 +196,7 @@ export async function launchAttack(userId, input, idempotencyHeader) {
               e.owner_type,e.pvp_protection_until,e.prestige_points,e.peace_since
          FROM planets p JOIN empires e ON e.id=p.empire_id
          JOIN users u ON u.id=e.user_id AND u.status='active'
-        WHERE p.id=$1 AND e.public_visibility=TRUE
-          AND COALESCE((SELECT pp.is_public FROM player_profiles pp WHERE pp.user_id=e.user_id),TRUE)=TRUE`, [targetPlanetId]
+        WHERE p.id=$1 AND e.public_visibility=TRUE`, [targetPlanetId]
     );
     if (!targetResult.rowCount) throw new HttpError(404, 'TARGET_NOT_FOUND', 'Target planet not found.');
     const target = targetResult.rows[0];
@@ -364,15 +370,13 @@ async function resolveOutboundMission(client, mission) {
   }
   const targetResult = mission.target_planet_id ? await client.query(
     `SELECT p.*,e.id AS defender_empire_id,e.user_id AS defender_user_id,e.owner_type,e.pvp_protection_until,e.peace_since,
-            e.public_visibility,e.name AS defender_empire_name,u.status AS defender_user_status,
-            COALESCE((SELECT pp.is_public FROM player_profiles pp WHERE pp.user_id=e.user_id),TRUE) AS defender_profile_public
+            e.public_visibility,e.name AS defender_empire_name,u.status AS defender_user_status
        FROM planets p JOIN empires e ON e.id=p.empire_id
        LEFT JOIN users u ON u.id=e.user_id
       WHERE p.id=$1 FOR UPDATE OF p,e`, [mission.target_planet_id]
   ) : { rowCount: 0, rows: [] };
   if (!targetResult.rowCount || targetResult.rows[0].owner_type !== 'player'
       || targetResult.rows[0].public_visibility !== true
-      || targetResult.rows[0].defender_profile_public !== true
       || targetResult.rows[0].defender_user_status !== 'active') {
     await returnMission(client, mission, normalizeManifest(mission.ship_manifest), {}, { refundCombatBoost: true });
     await client.query(
@@ -386,7 +390,7 @@ async function resolveOutboundMission(client, mission) {
   // Settle the defender's economy at the exact arrival timestamp before plunder.
   const targetEconomy = await settlePlanetEconomy(client, targetRow);
   const target = { ...targetRow, ...targetEconomy.planet };
-  const allied = await areAllied(client, mission.owner_empire_id, target.defender_empire_id);
+  const allied = await areAllied(client, mission.owner_empire_id, target.defender_empire_id, { joinedBy: mission.started_at });
   const defenderScore = await empirePowerScore(client, target.defender_empire_id);
   const protection = calculatePvpEligibility({
     attackerScore: await empirePowerScore(client, mission.owner_empire_id),

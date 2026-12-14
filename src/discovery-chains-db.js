@@ -14,7 +14,7 @@ import { CHAIN_FINALE_REPUTATION, CHAIN_STEP_REPUTATION } from './npc-reputation
 import { uuidField } from './validation.js';
 import {
   ACTIVE_CHAIN_LIMIT, CHAIN_BY_KEY, CHAIN_SHIPS, CHAIN_TIERS, DISCOVERY_CHAINS, FINALE_QUEST_HOURS, STEP_QUEST_HOURS,
-  chainEvent, chainUnlocked, publicChain, stepOutcome
+  chainEvent, chainUnlocked, publicChain, stepMaxReward, stepOutcome
 } from './discovery-chains.js';
 import { scienceChainOpen } from './science-effects.js';
 import { SCIENCE_CHAIN_REQUIREMENT } from './science-engine.js';
@@ -166,14 +166,17 @@ export async function chooseChainStep(userId, key, choiceInput, planetIdInput) {
     row = await returnChainLeg(client, row);
     if (row.phase !== 'deciding') throw new HttpError(409, 'CHAIN_NOT_DECIDING', 'This step has nothing to answer yet.');
     const stepIndex = Number(row.step);
-    const outcome = stepOutcome(definition, stepIndex, row.seed, choice);
     const planet = await client.query('SELECT * FROM planets WHERE id=$1 AND empire_id=$2 FOR UPDATE', [planetId, empire.id]);
     if (!planet.rowCount) throw new HttpError(404, 'PLANET_NOT_FOUND', 'Choose one of your planets for the reward.');
     const settled = (await settlePlanetEconomy(client, planet.rows[0])).planet;
-    const applied = applyResourceGrant(settled, outcome.reward);
-    if (Object.values(applied.overflow).some((value) => value > 0)) {
-      throw new HttpError(409, 'STORAGE_CAPACITY', 'The reward does not fit in this planet storage. Upgrade the Storage Sphere or choose another planet.', { overflow: applied.overflow });
+    // Check storage against the most this answer can pay before drawing it, and say nothing of the amounts: a refusal
+    // that depended on the draw would let a player preview a bold answer and then pick careful (finding Y4).
+    const mostPossible = applyResourceGrant(settled, stepMaxReward(definition, stepIndex, row.seed, choice));
+    if (Object.values(mostPossible.overflow).some((value) => value > 0)) {
+      throw new HttpError(409, 'STORAGE_CAPACITY', 'The most this answer can pay does not fit in this planet storage. Upgrade the Storage Sphere or choose another planet.');
     }
+    const outcome = stepOutcome(definition, stepIndex, row.seed, choice);
+    const applied = applyResourceGrant(settled, outcome.reward);
     await client.query(
       'UPDATE planets SET metal=$2,nanite=$3,plasma=$4,data=$5 WHERE id=$1',
       [planetId, applied.resources.metal, applied.resources.nanite, applied.resources.plasma, applied.resources.data]

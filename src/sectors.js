@@ -327,7 +327,7 @@ export async function createMegaProject(userId, input) {
   const sectorKey = String(input?.sectorKey || '');
   const projectType = String(input?.projectType || '');
   if (!isValidSectorKey(sectorKey)) throw new HttpError(400, 'INVALID_SECTOR', 'Choose a valid sector.');
-  const definition = MEGA_PROJECTS[projectType];
+  const definition = Object.hasOwn(MEGA_PROJECTS, projectType) ? MEGA_PROJECTS[projectType] : null;
   if (!definition) throw new HttpError(400, 'INVALID_PROJECT_TYPE', 'Unknown megastructure project.');
   return withTransaction(async (client) => {
     const membership = await client.query('SELECT alliance_id,role FROM alliance_members WHERE user_id=$1 FOR UPDATE', [userId]);
@@ -335,8 +335,12 @@ export async function createMegaProject(userId, input) {
     const allianceId = membership.rows[0].alliance_id;
     const control = await client.query('SELECT controller_alliance_id FROM sector_control WHERE sector_key=$1 FOR UPDATE', [sectorKey]);
     if (!control.rowCount || control.rows[0].controller_alliance_id !== allianceId) throw new HttpError(403, 'SECTOR_CONTROL_REQUIRED', 'Your alliance must control this sector before starting a megastructure.');
-    const existing = await client.query('SELECT * FROM mega_projects WHERE sector_key=$1 AND project_type=$2', [sectorKey, projectType]);
-    if (existing.rowCount) throw new HttpError(409, 'PROJECT_ALREADY_EXISTS', 'This megastructure project already exists in the sector.');
+    // One project of a type per sector and alliance (finding O6): a project left by an alliance that lost the sector
+    // gives it no bonus and does not stop the new controller from building its own.
+    const existing = await client.query(
+      'SELECT 1 FROM mega_projects WHERE sector_key=$1 AND project_type=$2 AND alliance_id=$3', [sectorKey, projectType, allianceId]
+    );
+    if (existing.rowCount) throw new HttpError(409, 'PROJECT_ALREADY_EXISTS', 'Your alliance already has this megastructure project in the sector.');
     const created = await client.query(
       `INSERT INTO mega_projects(sector_key,alliance_id,project_type,requirements,funded,build_seconds,created_by)
        VALUES($1,$2,$3,$4::jsonb,'{"metal":0,"nanite":0,"plasma":0,"data":0}'::jsonb,$5,$6) RETURNING *`,

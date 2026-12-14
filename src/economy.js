@@ -1,4 +1,5 @@
 import { PLANET_TYPES, STARTING_PLANET } from './catalog.js';
+import { HttpError } from './errors.js';
 import { roleProductionMultiplier } from './colony-rules.js';
 import { expeditionFuelMultiplier, expeditionTimeMultiplier, researchOutputMultipliers, researchTimeMultiplier, techEffect } from './research-tree.js';
 
@@ -31,8 +32,14 @@ function twoStageTimer(baseSeconds, currentLevel, lateGrowth) {
   return earlySeconds * Math.pow(lateGrowth, Math.max(0, level - early));
 }
 
+/** Levels stop at 100. Reaching for 101 is a refusal the player can see (409 MAX_LEVEL), not a server error (D7). */
+function assertTargetLevel(targetLevel) {
+  if (!Number.isInteger(targetLevel) || targetLevel < 1) throw new HttpError(400, 'INVALID_LEVEL', 'Invalid target level.');
+  if (targetLevel > 100) throw new HttpError(409, 'MAX_LEVEL', 'This is already at the highest level (100).', { maxLevel: 100 });
+}
+
 export function buildingCost(base, targetLevel) {
-  if (!Number.isInteger(targetLevel) || targetLevel < 1 || targetLevel > 100) throw new Error('Invalid target level');
+  assertTargetLevel(targetLevel);
   const scale = twoStageScale(targetLevel, EARLY_COST_GROWTH, BUILDING_COST_GROWTH);
   return Object.fromEntries(Object.entries(base).map(([key, value]) => [key, Math.ceil(value * scale)]));
 }
@@ -43,7 +50,7 @@ export function buildingDuration(baseSeconds, currentLevel, reduction = 0) {
 }
 
 export function researchCost(base, targetLevel) {
-  if (!Number.isInteger(targetLevel) || targetLevel < 1 || targetLevel > 100) throw new Error('Invalid target level');
+  assertTargetLevel(targetLevel);
   const scale = twoStageScale(targetLevel, RESEARCH_EARLY_COST_GROWTH, RESEARCH_COST_GROWTH);
   return Object.fromEntries(Object.entries(base).map(([key, value]) => [key, Math.ceil(value * scale)]));
 }
@@ -313,16 +320,17 @@ export function canAfford(resources, costs) {
 }
 
 export function applyResourceGrant(planet, grant) {
+  // Overflow is only what the grant cannot fit (finding D13): stock already above capacity is neither cut back
+  // nor turned into a claim, so min(grant, max(0, capacity - stock)) goes in and the rest of the grant overflows.
   const result = {};
-  for (const key of RESOURCE_KEYS) {
-    const capacityKey = RESOURCE_CAPACITY_KEYS[key];
-    const amount = Number(planet[key] || 0) + Number(grant[key] || 0);
-    result[key] = Math.min(Number(planet[capacityKey]), amount);
-  }
   const overflow = {};
   for (const key of RESOURCE_KEYS) {
-    const raw = Number(planet[key] || 0) + Number(grant[key] || 0);
-    overflow[key] = Math.max(0, raw - result[key]);
+    const stock = Number(planet[key] || 0);
+    const amount = Math.max(0, Number(grant[key] || 0));
+    const room = Math.max(0, Number(planet[RESOURCE_CAPACITY_KEYS[key]]) - stock);
+    const added = Math.min(amount, room);
+    result[key] = stock + added;
+    overflow[key] = amount - added;
   }
   return { resources: result, overflow };
 }

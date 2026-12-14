@@ -29,44 +29,68 @@ export async function verifyPassword(password, stored) {
   return expected.length === derived.length && timingSafeEqual(expected, derived);
 }
 
-// Account lockout: after LOGIN_MAX_FAILURES wrong passwords within LOGIN_FAILURE_WINDOW_MINUTES the account
-// refuses sign-in for LOGIN_LOCK_MINUTES. A successful sign-in resets the counter.
+// Sign-in lockout: after LOGIN_MAX_FAILURES wrong passwords for one email from one client address within
+// LOGIN_FAILURE_WINDOW_MINUTES, that address may not sign in to that email for LOGIN_LOCK_MINUTES. The lock is per
+// (email, address), so nobody can lock another player out from their own address (finding O4), and an unknown
+// email locks exactly like a known one, so the lock reveals nothing about which emails have accounts.
+// A successful sign-in clears the counter for that address.
 export const LOGIN_MAX_FAILURES = 10;
 export const LOGIN_FAILURE_WINDOW_MINUTES = 15;
 export const LOGIN_LOCK_MINUTES = 15;
 
-export function isLoginLocked(user, now = new Date()) {
-  return Boolean(user?.login_locked_until && new Date(user.login_locked_until).getTime() > new Date(now).getTime());
+export function isLoginLocked(state, now = new Date()) {
+  return Boolean(state?.login_locked_until && new Date(state.login_locked_until).getTime() > new Date(now).getTime());
 }
 
-/** Records one failed password attempt atomically and returns the updated lock state. */
-export async function recordFailedLogin(client, userId) {
+function loginFailureBucket(email, ip) {
+  return createHash('sha256').update(`login-failures\u0000${String(email).toLowerCase()}\u0000${ip || 'unknown'}`).digest('hex');
+}
+
+/** The lock state of one (email, client address) pair: { failed_login_count, login_locked_until }. */
+export async function loginLockState(client, email, ip) {
   const result = await client.query(
-    `UPDATE users SET
-       failed_login_count = CASE
-         WHEN last_failed_login_at IS NULL OR last_failed_login_at < now() - ($2 * interval '1 minute') THEN 1
-         ELSE failed_login_count + 1 END,
-       last_failed_login_at = now()
-     WHERE id=$1
-     RETURNING failed_login_count`,
-    [userId, LOGIN_FAILURE_WINDOW_MINUTES]
+    'SELECT hits,window_ends_at FROM api_rate_limits WHERE bucket=$1 AND window_ends_at>now()', [loginFailureBucket(email, ip)]
   );
-  const count = Number(result.rows[0]?.failed_login_count || 0);
-  if (count < LOGIN_MAX_FAILURES) return { failedCount: count, locked: false };
-  const locked = await client.query(
-    `UPDATE users SET login_locked_until=now()+($2 * interval '1 minute'), failed_login_count=0
-      WHERE id=$1 RETURNING login_locked_until`,
-    [userId, LOGIN_LOCK_MINUTES]
-  );
-  return { failedCount: count, locked: true, lockedUntil: locked.rows[0]?.login_locked_until || null };
+  const row = result.rows[0];
+  if (!row) return { failed_login_count: 0, login_locked_until: null };
+  const count = Number(row.hits);
+  return { failed_login_count: count, login_locked_until: count >= LOGIN_MAX_FAILURES ? row.window_ends_at : null };
 }
 
-export async function clearFailedLogins(client, userId) {
-  await client.query(
-    `UPDATE users SET failed_login_count=0,last_failed_login_at=NULL,login_locked_until=NULL
-      WHERE id=$1 AND (failed_login_count<>0 OR last_failed_login_at IS NOT NULL OR login_locked_until IS NOT NULL)`,
-    [userId]
+/** Records one failed password attempt for (email, address) atomically and returns the updated lock state. */
+export async function recordFailedLogin(client, email, ip) {
+  const bucket = loginFailureBucket(email, ip);
+  const result = await client.query(
+    `INSERT INTO api_rate_limits(bucket,hits,window_ends_at) VALUES($1,1,now()+($2 * interval '1 minute'))
+     ON CONFLICT(bucket) DO UPDATE SET
+       hits=CASE WHEN api_rate_limits.window_ends_at<=now() THEN 1 ELSE api_rate_limits.hits+1 END,
+       window_ends_at=CASE WHEN api_rate_limits.window_ends_at<=now() THEN now()+($2 * interval '1 minute') ELSE api_rate_limits.window_ends_at END
+     RETURNING hits`,
+    [bucket, LOGIN_FAILURE_WINDOW_MINUTES]
   );
+  const count = Number(result.rows[0]?.hits || 0);
+  if (count < LOGIN_MAX_FAILURES) return { failedCount: count, locked: false };
+  // The lock runs a full LOGIN_LOCK_MINUTES from the failure that reached the limit.
+  const locked = await client.query(
+    `UPDATE api_rate_limits SET window_ends_at=GREATEST(window_ends_at,now()+($2 * interval '1 minute'))
+      WHERE bucket=$1 RETURNING window_ends_at`,
+    [bucket, LOGIN_LOCK_MINUTES]
+  );
+  return { failedCount: count, locked: true, lockedUntil: locked.rows[0]?.window_ends_at || null };
+}
+
+export async function clearFailedLogins(client, email, ip) {
+  await client.query('DELETE FROM api_rate_limits WHERE bucket=$1', [loginFailureBucket(email, ip)]);
+}
+
+let dummyHashPromise = null;
+/**
+ * A real scrypt hash of a random password. Sign-in checks an unknown email against it, so a wrong email costs the
+ * same scrypt work as a wrong password and the response time does not reveal which emails have accounts.
+ */
+export function dummyPasswordHash() {
+  dummyHashPromise ??= hashPassword(randomBytes(24).toString('hex'));
+  return dummyHashPromise;
 }
 
 export function parseCookies(header = '') {

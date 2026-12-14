@@ -183,9 +183,24 @@ async function updateNestAfterRaid(client, raid, evaluation) {
     );
     return;
   }
+  let enemyLeft = evaluation.enemyLeft;
+  if (raid.weakened) {
+    // A charted weakness shrank the nest for this raid only (finding D12): the nest keeps the same share of each ship
+    // type that survived the weakened fight, of its own full fleet, never more than it had.
+    const nest = await client.query('SELECT enemy_manifest FROM pirate_nests WHERE id=$1 AND generation=$2', [raid.nest_id, raid.nest_generation]);
+    const full = nest.rows[0]?.enemy_manifest || {};
+    const fought = raid.enemy_manifest || {};
+    enemyLeft = Object.fromEntries(Object.entries(evaluation.enemyLeft)
+      .map(([key, left]) => {
+        const original = Number(full[key] || 0);
+        const share = Number(fought[key]) > 0 ? Number(left) / Number(fought[key]) : 0;
+        return [key, Math.min(original, Math.max(1, Math.round(original * share)))];
+      })
+      .filter(([, quantity]) => quantity > 0));
+  }
   await client.query(
     "UPDATE pirate_nests SET status='active',enemy_manifest=$2::jsonb,updated_at=now() WHERE id=$1 AND generation=$3",
-    [raid.nest_id, JSON.stringify(evaluation.enemyLeft), raid.nest_generation]
+    [raid.nest_id, JSON.stringify(enemyLeft), raid.nest_generation]
   );
 }
 
@@ -206,7 +221,7 @@ export async function processDuePirateRaids(client, batchSize = 25) {
       losses: evaluation.losses, enemyLosses: evaluation.enemyLosses
     });
     await updateNestAfterRaid(client, raid, evaluation);
-    const empireXp = evaluation.battleOutcome === 'attacker_won' ? await awardBattleXp(client, { empireId: raid.owner_empire_id, sourceId: `pirate:${raid.id}` }) : null;
+    const empireXp = evaluation.cleared ? await awardBattleXp(client, { empireId: raid.owner_empire_id, sourceId: `pirate:${raid.id}` }) : null;
     const outcome = {
       title: evaluation.title, narrative: evaluation.narrative, success: evaluation.success, cleared: evaluation.cleared,
       battleOutcome: evaluation.battleOutcome, rounds: evaluation.rounds, enemyShips: raid.enemy_manifest, enemyLeft: evaluation.enemyLeft,

@@ -237,6 +237,12 @@ export async function acceptOffer(userId, envoyId, input) {
   return withTransaction(async (client) => {
     const empire = await playerEmpire(client, userId, true);
     const envoy = await lockOffer(client, userId, envoyId);
+    // Bargaining costs standing, so the tier the treaty needs is checked again at signing (finding D10).
+    const type = TREATY_TYPES[envoy.treaty_type];
+    const standing = npcStanding(await reputationByHandle(client, empire.id), envoy.npc_handle);
+    if (type && standing.tier < type.minTier) {
+      throw new HttpError(403, 'TREATY_TIER_LOCKED', `${type.name} needs standing tier ${type.minTier} with this NPC.`, { minTier: type.minTier });
+    }
     await treatyBlock(client, empire.id, envoy.npc_handle);
     const title = envoyTitle(await signedCount(client, empire.id));
     if (await activeTreatyCount(client, empire.id) >= title.treatySlots) {
@@ -274,8 +280,17 @@ export async function breakTreaty(userId, treatyId) {
     if (!result.rowCount) throw new HttpError(404, 'TREATY_NOT_FOUND', 'Treaty not found.');
     const treaty = result.rows[0];
     if (treaty.status !== 'active') throw new HttpError(409, 'TREATY_NOT_ACTIVE', 'This treaty is no longer running.');
+    const endsAtMs = new Date(treaty.ends_at).getTime();
+    if (endsAtMs <= Date.now()) {
+      // Finding D9: a treaty past its end has run its course; the worker just has not closed it yet. It ends as
+      // expired, with no penalty, and shared surveys count only up to its end.
+      const survey = treaty.treaty_type === 'shared_survey' ? surveyReputation(new Date(treaty.signed_at).getTime(), endsAtMs) : 0;
+      await client.query("UPDATE diplomacy_treaties SET status='expired',ended_at=now(),outcome=$2::jsonb WHERE id=$1", [treaty.id, JSON.stringify({ surveyReputation: survey })]);
+      const standing = await moveStanding(client, treaty.empire_id, treaty.npc_handle, survey);
+      return { treatyId: treaty.id, broken: false, expired: true, reputationLoss: 0, surveyReputation: survey, tributeRefunded: false, cooldownHours: 0, score: standing?.score ?? null };
+    }
     const penalty = breakPenalty();
-    const survey = treaty.treaty_type === 'shared_survey' ? surveyReputation(new Date(treaty.signed_at).getTime(), Date.now()) : 0;
+    const survey = treaty.treaty_type === 'shared_survey' ? surveyReputation(new Date(treaty.signed_at).getTime(), Math.min(Date.now(), endsAtMs)) : 0;
     const outcome = { broken: true, reputationLoss: penalty.reputationLoss, surveyReputation: survey, tributeRefunded: false };
     await client.query(
       `UPDATE diplomacy_treaties SET status='broken',ended_at=now(),cooldown_until=now()+($2 * interval '1 hour'),outcome=$3::jsonb

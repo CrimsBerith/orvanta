@@ -72,6 +72,9 @@ jobs:
         env:
           # Lets the 200-player load step give each test account its own sign-up address (see that step).
           TRUSTED_PROXY_IPS: 127.0.0.1
+          # Fresh CI accounts trade at once and the smoke + browser runs sign up several accounts from one address.
+          PLAYER_TRADE_MIN_ACCOUNT_HOURS: 0
+          REGISTER_LIMIT_PER_HOUR: 100
         run: |
           npm start > /tmp/orvanta-api.log 2>&1 &
           echo $! > /tmp/orvanta-api.pid
@@ -224,6 +227,8 @@ jobs:
         env:
           PORT: 3001
           APP_ORIGIN: http://127.0.0.1:3001
+          PLAYER_TRADE_MIN_ACCOUNT_HOURS: 0
+          REGISTER_LIMIT_PER_HOUR: 100
         run: |
           # Same server and credentials as the job's DATABASE_URL, pointed at the restored database.
           export DATABASE_URL="${DATABASE_URL%/*}/orvanta_restore"
