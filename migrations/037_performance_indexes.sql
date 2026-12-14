@@ -49,7 +49,7 @@ CREATE TRIGGER empire_xp_path_totals_trigger
   FOR EACH ROW EXECUTE FUNCTION empire_xp_path_totals_track();
 
 -- Rebuild the totals from the events, so running this file again leaves them exact.
-DELETE FROM empire_xp_path_totals;
+TRUNCATE empire_xp_path_totals;
 INSERT INTO empire_xp_path_totals(empire_id, path, points)
   SELECT empire_id, path, sum(points)::bigint FROM empire_xp_events GROUP BY empire_id, path;
 

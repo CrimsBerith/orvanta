@@ -3685,8 +3685,8 @@ const I18N={
 };
 const LANGUAGES=Object.keys(I18N);
 function detectLanguage(){
-  let saved=null;try{saved=localStorage.getItem('orvanta.lang')}catch{}
-  if(saved&&I18N[saved])return saved;
+  let saved=null;try{saved=localStorage.getItem('orvanta.lang')}catch{/* storage may be blocked */}
+  if(saved&&I18N[saved]){return saved;}
   const nav=(navigator.language||'').toLowerCase();
   return nav.startsWith('tr')?'tr':'en';
 }
@@ -3726,15 +3726,15 @@ function applyI18n(root=document){
   root.querySelectorAll('[data-t-init]').forEach(el=>{if(el.dataset.tInitDone){return;}el.dataset.tInitDone='1';el.textContent=t(el.dataset.tInit,el.textContent)});
   root.querySelectorAll('[data-t-label]').forEach(el=>{if(el.dataset.tLabelEn===undefined){el.dataset.tLabelEn=el.getAttribute('aria-label')||'';}el.setAttribute('aria-label',t(el.dataset.tLabel,el.dataset.tLabelEn))});
   document.documentElement.lang=currentLanguage;
-  const select=document.getElementById('languageSelect');if(select)select.value=currentLanguage;
+  const select=document.getElementById('languageSelect');if(select){select.value=currentLanguage;}
 }
 function setLanguage(lang){
-  if(!I18N[lang])return;
+  if(!I18N[lang]){return;}
   currentLanguage=lang;
-  try{localStorage.setItem('orvanta.lang',lang)}catch{}
+  try{localStorage.setItem('orvanta.lang',lang)}catch{/* storage may be blocked */}
   applyI18n();
   // Script-drawn screens (numbers, dates, button labels) are drawn again in the new language.
-  if(typeof globalThis.onLanguageChanged==='function')globalThis.onLanguageChanged();
+  if(typeof globalThis.onLanguageChanged==='function'){globalThis.onLanguageChanged();}
 }
 (function initI18n(){
   const select=document.getElementById('languageSelect');
