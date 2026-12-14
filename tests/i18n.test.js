@@ -34,7 +34,8 @@ test('every key the page marks exists', () => {
   assert.ok(keys.length >= 40, 'the navigation, sign-in and panel headings are marked');
   for (const key of keys) assert.ok(key in I18N.en, `missing key ${key}`);
   for (const tab of [...html.matchAll(/data-tab="([^"]+)"/g)].map((match) => match[1])) {
-    assert.match(html, new RegExp(`data-tab="${tab}">[^<]*<span data-i18n="nav\\.`), `nav button ${tab} is translatable`);
+    // The glyph before the label is hidden from screen readers; the label itself is translatable.
+    assert.match(html, new RegExp(`data-tab="${tab}"[^>]*>(?:<span aria-hidden="true">[^<]*</span>)?[^<]*<span data-i18n="nav\\.`), `nav button ${tab} is translatable`);
   }
 });
 
@@ -54,6 +55,8 @@ test('t() falls back to English and fills slots; setLanguage saves the choice', 
   i18n.I18N.en['test.slot'] = 'Hello {name}, {missing}';
   assert.equal(i18n.t('test.slot', { name: 'Kans' }), 'Hello Kans, {missing}');
   assert.equal(i18n.t('no.such.key'), 'no.such.key');
+  assert.equal(i18n.t('no.such.key', 'English fallback {n}', { n: 2 }), 'English fallback 2');
+  assert.equal(i18n.t('nav.overview', 'ignored fallback'), 'Genel bakış');
   i18n.setLanguage('xx');
   assert.equal(i18n.current(), 'tr');
 });

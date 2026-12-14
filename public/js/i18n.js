@@ -1,5 +1,6 @@
 // ORVANTA client · Language support. Loaded first, before the other client scripts.
 // Static text in index.html carries data-i18n (text) or data-i18n-placeholder keys; t() serves script text.
+// data-t (text) and data-t-label (aria-label) mark newer static text that has no translation yet: the English in the page is its fallback.
 const I18N={
   en:{
     'lang.label':'Language',
@@ -142,13 +143,19 @@ function detectLanguage(){
   return nav.startsWith('tr')?'tr':'en';
 }
 let currentLanguage=detectLanguage();
-function t(key,vars={}){
-  const text=(I18N[currentLanguage]&&I18N[currentLanguage][key])??I18N.en[key]??key;
-  return text.replace(/\{(\w+)\}/g,(match,name)=>name in vars?String(vars[name]):match);
+// t(key, englishFallback, vars) or t(key, vars): the current language's text, else English, else the fallback.
+// {name} slots are filled from vars.
+function t(key,fallback,vars){
+  if(fallback&&typeof fallback==='object'){vars=fallback;fallback=undefined;}
+  vars=vars||{};
+  const text=(I18N[currentLanguage]&&I18N[currentLanguage][key])??I18N.en[key]??fallback??key;
+  return String(text).replace(/\{(\w+)\}/g,(match,name)=>Object.hasOwn(vars,name)?String(vars[name]):match);
 }
 function applyI18n(root=document){
   root.querySelectorAll('[data-i18n]').forEach(el=>{el.textContent=t(el.dataset.i18n)});
   root.querySelectorAll('[data-i18n-placeholder]').forEach(el=>{el.setAttribute('placeholder',t(el.dataset.i18nPlaceholder))});
+  root.querySelectorAll('[data-t]').forEach(el=>{if(el.dataset.tEn===undefined){el.dataset.tEn=el.textContent;}el.textContent=t(el.dataset.t,el.dataset.tEn)});
+  root.querySelectorAll('[data-t-label]').forEach(el=>{if(el.dataset.tLabelEn===undefined){el.dataset.tLabelEn=el.getAttribute('aria-label')||'';}el.setAttribute('aria-label',t(el.dataset.tLabel,el.dataset.tLabelEn))});
   document.documentElement.lang=currentLanguage;
   const select=document.getElementById('languageSelect');if(select)select.value=currentLanguage;
 }
@@ -157,6 +164,8 @@ function setLanguage(lang){
   currentLanguage=lang;
   try{localStorage.setItem('orvanta.lang',lang)}catch{}
   applyI18n();
+  // Script-drawn screens (numbers, dates, button labels) are drawn again in the new language.
+  if(typeof globalThis.onLanguageChanged==='function')globalThis.onLanguageChanged();
 }
 (function initI18n(){
   const select=document.getElementById('languageSelect');

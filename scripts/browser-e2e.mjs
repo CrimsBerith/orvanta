@@ -436,7 +436,9 @@ try {
     await evaluate('refresh().then(() => true)');
     await openTab('trade');
     await waitFor(async () => (await evaluate('document.querySelectorAll("[data-trade-market]").length')) === 4, 'four trade markets');
-    await waitFor(() => evaluate('Number(document.querySelector(\'[data-trade-ship="wayfarer"]\')?.value || 0) === 2'), 'Wayfarers in the convoy form');
+    // The convoy form starts with one Wayfarer, not the whole hauler fleet; the player adds the second one.
+    await waitFor(() => evaluate('Number(document.querySelector(\'[data-trade-ship="wayfarer"]\')?.max || 0) === 2'), 'Wayfarers in the convoy form');
+    await fill('[data-trade-ship="wayfarer"]', '2');
     await fill('#tradeQuantity', '20');
     await click('#tradeQuoteBtn');
     await waitFor(async () => (await fieldText('#tradeQuote')).includes('Buy 20'), 'convoy quote');
