@@ -117,7 +117,7 @@ function renderEmpire(){
   const rj=e.activeResearchJob;
   $('researchStatus').innerHTML=rj?`${esc(researchInfo[rj.technology_key]||rj.technology_key)} → ${esc(t('common.levelShort','L{level}',{level:rj.target_level}))}<div class="small muted">${esc(t('common.completes','Completes'))} ${whenHtml(rj.completes_at)}</div>`:esc(t('research.none','No active research.'));
   const ex=e.expeditions||[];
-  $('expeditionList').innerHTML=ex.slice(0,4).map(x=>`<div class="row" data-expedition-type="${esc(x.mission_type)}"><span>${esc(srv('srv.expedition.'+x.mission_type,x.mission_type.replaceAll('_',' ')))} · ${esc(x.destination_code)}${x.status==='active'&&x.completes_at?` <span class="small muted">· ${esc(t('expedition.returns','returns'))} ${whenHtml(x.completes_at)}</span>`:''}</span><span class="tag">${esc(statusText(x.status))}</span></div>${x.outcome?`<div class="muted small">${esc(srv(null,x.outcome.narrative||''))}</div>`:''}`).join('')||esc(t('expedition.none','No expeditions yet.'));
+  $('expeditionList').innerHTML=ex.slice(0,4).map(x=>`<div class="row" data-expedition-type="${esc(x.mission_type)}"><span>${esc(t('srv.expedition.'+x.mission_type,x.mission_type.replaceAll('_',' ')))} · ${esc(x.destination_code)}${x.status==='active'&&x.completes_at?` <span class="small muted">· ${esc(t('expedition.returns','returns'))} ${whenHtml(x.completes_at)}</span>`:''}</span><span class="tag">${esc(statusText(x.status))}</span></div>${x.outcome?`<div class="muted small">${esc(srv(null,x.outcome.narrative||''))}</div>`:''}`).join('')||esc(t('expedition.none','No expeditions yet.'));
   renderStorageHint();renderEnergyGrid();renderBuildingCards();renderResearchCards();renderFleet();renderColonies();renderPlanetNames();
   void renderNpcInbox();
 }

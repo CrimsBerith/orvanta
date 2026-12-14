@@ -1,7 +1,7 @@
 // ORVANTA client · Sector control, operations and mega projects.
 // Classic script: shares globals with the other client scripts, loaded in index.html order (plan item C5).
 const megaEffects={galactic_gate:'20% faster sector operations',orbital_shipyard:'10% faster ship production in sector',research_array:'10% faster research in sector'};
-function megaName(type){return srv('srv.mega.'+type,String(type||'').replaceAll('_',' '))}
+function megaName(type){return t('srv.mega.'+type,String(type||'').replaceAll('_',' '))}
 async function renderSectors(){
   try{
     const [overview,operations,projects,season,rankings]=await Promise.all([
