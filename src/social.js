@@ -928,9 +928,25 @@ export async function claimPlayerTradeRefund(userId, refundIdInput, planetIdInpu
   });
 }
 
-export async function getRankings(category = 'empire', limit = 50) {
+/**
+ * Plan item O9: rankings aggregate every player empire, so each process keeps a result for a minute instead of
+ * running the aggregate on every request. A board a minute old is fine for a leaderboard.
+ */
+export const RANKINGS_CACHE_MS = 60_000;
+const rankingsCache = new Map();
+
+export async function getRankings(category = 'empire', limit = 50, { useCache = true, now = Date.now() } = {}) {
   const safeCategory = ['empire','colonies','research','industry'].includes(category) ? category : 'empire';
   const safeLimit = Math.max(10, Math.min(100, Number(limit) || 50));
+  const cacheKey = `${safeCategory}:${safeLimit}`;
+  const cached = rankingsCache.get(cacheKey);
+  if (useCache && cached && now - cached.at < RANKINGS_CACHE_MS) return cached.value;
+  const value = await queryRankings(safeCategory, safeLimit);
+  rankingsCache.set(cacheKey, { at: now, value });
+  return value;
+}
+
+async function queryRankings(safeCategory, safeLimit) {
   const orderBy = {
     empire: 'score DESC', colonies: 'colony_count DESC,score DESC',
     research: 'research_levels DESC,score DESC', industry: 'building_levels DESC,score DESC'

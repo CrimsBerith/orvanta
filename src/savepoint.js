@@ -39,3 +39,14 @@ export function createFailureCollector(logger = console) {
     }
   };
 }
+
+/**
+ * Runs one worker item in its own savepoint (plan item Y3). With a failure collector the failure is recorded for the
+ * cycle's heartbeat; otherwise it is logged. Either way the item's work is rolled back and the caller goes on.
+ */
+export async function runIsolated(client, scope, fn, { guard, logger = console } = {}) {
+  if (guard) return guard.run(client, scope, fn);
+  const result = await withSavepoint(client, fn);
+  if (!result.ok) logger.error?.(`[worker] ${scope} failed:`, String(result.error?.message || result.error || 'Unknown error').slice(0, 300));
+  return result;
+}

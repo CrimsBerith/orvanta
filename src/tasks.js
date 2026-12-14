@@ -38,12 +38,43 @@ async function taskProgress(client, empireId, task) {
   return (await client.query(sql, [empireId, task.created_at])).rows[0].done;
 }
 
+/**
+ * Plan item Y8: the progress of every task on the board in one query, each task's count as a scalar subquery with
+ * its own start time, instead of one query per task. Returns the counts in the order of the tasks given.
+ */
+async function tasksProgress(client, empireId, tasks) {
+  const counted = tasks.filter((task) => PROGRESS_SQL[task.task_key]);
+  if (!counted.length) return tasks.map(() => 0);
+  const params = [empireId];
+  const columns = counted.map((task, index) => {
+    params.push(task.created_at);
+    return `(${PROGRESS_SQL[task.task_key].replace(/\$2\b/g, `$${params.length}`)}) AS t${index}`;
+  });
+  const row = (await client.query(`SELECT ${columns.join(', ')}`, params)).rows[0];
+  return tasks.map((task) => {
+    const index = counted.indexOf(task);
+    return index < 0 ? 0 : Number(row[`t${index}`] || 0);
+  });
+}
+
 async function empireCreatedAt(client, empireId) {
   return (await client.query('SELECT created_at FROM empires WHERE id=$1', [empireId])).rows[0]?.created_at || null;
 }
 
+/** How many open tasks the board has, when the newest task came, and the database time, read without a lock. */
+async function boardState(client, empireId) {
+  const result = await client.query(
+    `SELECT count(*) FILTER (WHERE status='open')::int AS open, max(created_at) AS last, now() AS now
+       FROM empire_tasks WHERE empire_id=$1`, [empireId]
+  );
+  return result.rows[0];
+}
+
 /** Fills the board to at least three tasks, adds one for each six hours waited, and never passes six. */
-export async function refillTaskBoard(client, empireId) {
+export async function refillTaskBoard(client, empireId, { createdAt } = {}) {
+  // Plan item Y8: the board is read on every poll, so look first without a lock and lock only when a task is due.
+  const state = await boardState(client, empireId);
+  if (!tasksToAdd(state.open, state.last, state.now)) return 0;
   // An advisory lock, not a row lock, so this never waits on the empire or planet rows that callers already hold.
   await client.query("SELECT pg_advisory_xact_lock(hashtext('empire_tasks:' || $1::text))", [empireId]);
   const open = await client.query("SELECT task_key FROM empire_tasks WHERE empire_id=$1 AND status='open'", [empireId]);
@@ -52,7 +83,7 @@ export async function refillTaskBoard(client, empireId) {
   const count = tasksToAdd(open.rowCount, last.rows[0].last, now);
   if (!count) return 0;
   // Plan item Y4: in the first two days each newer path gets one taster task.
-  const taster = inTasterWindow(await empireCreatedAt(client, empireId), now);
+  const taster = inTasterWindow(createdAt ?? await empireCreatedAt(client, empireId), now);
   const offered = taster ? (await client.query('SELECT DISTINCT task_key FROM empire_tasks WHERE empire_id=$1', [empireId])).rows.map((row) => row.task_key) : [];
   const picks = pickTasks(empireId, last.rows[0].next, open.rows.map((row) => row.task_key), count, { taster, offeredKeys: offered });
   for (const pick of picks) {
@@ -64,26 +95,34 @@ export async function refillTaskBoard(client, empireId) {
   return picks.length;
 }
 
-/** The board as the client shows it: each open task with its progress, whether it can be claimed, and when the next task comes. */
-export async function taskBoard(client, empireId) {
-  await refillTaskBoard(client, empireId);
+/**
+ * The board as the client shows it: each open task with its progress, whether it can be claimed, and when the next
+ * task comes. `empire` (its row) saves a lookup when the caller already has it.
+ */
+export async function taskBoard(client, empireId, { empire } = {}) {
+  const createdAt = empire?.created_at ?? await empireCreatedAt(client, empireId);
+  await refillTaskBoard(client, empireId, { createdAt });
   const rows = await client.query(
-    "SELECT id,task_key,seq,created_at FROM empire_tasks WHERE empire_id=$1 AND status='open' ORDER BY seq", [empireId]
+    `SELECT id,task_key,seq,created_at,(SELECT max(created_at) FROM empire_tasks WHERE empire_id=$1) AS newest
+       FROM empire_tasks WHERE empire_id=$1 AND status='open' ORDER BY seq`, [empireId]
   );
   const tasks = [];
-  const createdAt = await empireCreatedAt(client, empireId);
   const tasterUntil = createdAt ? new Date(new Date(createdAt).getTime() + TASTER_HOURS * 3_600_000) : null;
-  for (const row of rows.rows) {
+  const progressCounts = await tasksProgress(client, empireId, rows.rows);
+  rows.rows.forEach((row, index) => {
     const definition = TASK_CATALOG[row.task_key];
-    const progress = Math.min(definition.target, await taskProgress(client, empireId, row));
+    const progress = Math.min(definition.target, progressCounts[index]);
     tasks.push({
       id: row.id, key: row.task_key, kind: definition.kind, title: definition.title, target: definition.target,
       progress, ready: progress >= definition.target, rewardHours: definition.hours, createdAt: row.created_at,
       taster: isTasterTask(row.task_key) && Boolean(tasterUntil) && new Date(row.created_at) < tasterUntil
     });
-  }
-  // A new task arrives TASK_INTERVAL_HOURS after the newest one, while the board has room.
-  const newest = (await client.query('SELECT max(created_at) AS last FROM empire_tasks WHERE empire_id=$1', [empireId])).rows[0].last;
+  });
+  // A new task arrives TASK_INTERVAL_HOURS after the newest one, while the board has room. With no open task the
+  // newest one (claimed) is read on its own.
+  const newest = rows.rows.length
+    ? rows.rows[0].newest
+    : (await client.query('SELECT max(created_at) AS last FROM empire_tasks WHERE empire_id=$1', [empireId])).rows[0].last;
   const nextTaskAt = tasks.length >= BOARD_MAX || !newest ? null : new Date(new Date(newest).getTime() + TASK_INTERVAL_HOURS * 3_600_000);
   // The first-ten-minutes guide (plan item C3) is the board's top card while it is open.
   return { tasks, max: BOARD_MAX, nextTaskAt, guide: await guideState(client, empireId) };

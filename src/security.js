@@ -126,14 +126,22 @@ export async function authenticateRequest(req) {
   const token = parseCookies(req.headers.cookie)[SESSION_COOKIE];
   if (!token) throw new HttpError(401, 'AUTH_REQUIRED', 'Please sign in.');
   const result = await pool.query(
-    `SELECT u.id, u.email, u.username, u.status, s.id AS session_id
+    `SELECT u.id, u.email, u.username, u.status, s.id AS session_id,
+            (s.last_seen_at IS NULL OR s.last_seen_at < now() - interval '5 minutes') AS touch_due
        FROM sessions s JOIN users u ON u.id = s.user_id
       WHERE s.token_hash = $1 AND s.expires_at > now()`,
     [hashToken(token)]
   );
   if (!result.rowCount || result.rows[0].status !== 'active') throw new HttpError(401, 'SESSION_INVALID', 'Session expired or invalid.');
-  void pool.query('UPDATE sessions SET last_seen_at = now() WHERE id = $1', [result.rows[0].session_id]).catch(() => {});
-  return result.rows[0];
+  // Plan item O10: record activity at most every five minutes, not on every request.
+  const { touch_due: touchDue, ...user } = result.rows[0];
+  if (touchDue) {
+    void pool.query(
+      "UPDATE sessions SET last_seen_at = now() WHERE id = $1 AND (last_seen_at IS NULL OR last_seen_at < now() - interval '5 minutes')",
+      [user.session_id]
+    ).catch(() => {});
+  }
+  return user;
 }
 
 export async function destroySession(req) {

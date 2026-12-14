@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createThrowawayDatabase } from './helpers/throwaway-db.js';
-import { createPlayer, planetRow } from './helpers/fixtures.js';
+import { createPlayer, planetRow, quietLogger } from './helpers/fixtures.js';
 
 const database = await createThrowawayDatabase('orvanta_population');
 
@@ -12,6 +12,7 @@ if (!database) {
   const { pool } = await import('../src/db.js');
   const { getEmpireSnapshot } = await import('../src/game.js');
   const { assertWorldInvariants } = await import('../src/invariants.js');
+  const { runWorkerCycle } = await import('../src/worker.js');
 
   test.after(() => database.drop(pool));
 
@@ -23,7 +24,10 @@ if (!database) {
     assert.ok(Number(planet.population) > 1000, 'ten hours of growth');
     assert.ok(Number(planet.population) <= planet.production.population.cap);
     assert.ok(planet.production.population.workforce > 1);
-    assert.equal(Number((await planetRow(pool, player.planetId)).population), Number(planet.population), 'the new population is stored');
+    // Plan item Y8: the snapshot only reads; the growth is stored when the planet is next settled.
+    assert.equal(Number((await planetRow(pool, player.planetId)).population), 1000, 'the snapshot writes nothing');
+    await runWorkerCycle('population', { logger: quietLogger });
+    assert.ok(Number((await planetRow(pool, player.planetId)).population) >= Number(planet.population), 'the worker stores the growth');
     await assertWorldInvariants(pool);
   });
 }

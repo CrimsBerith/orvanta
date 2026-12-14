@@ -1,6 +1,5 @@
 import { createServer } from 'node:http';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
-import { readFile } from 'node:fs/promises';
 import { resolve, extname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { config, validateRuntimeConfig } from './config.js';
@@ -25,6 +24,7 @@ import { acknowledgeReturnReport } from './return-report-db.js';
 import { cancelBuildingJob, createEmpire, getEmpireSnapshot, setEnergyPriority, startBuilding, startResearch, startShipJob, startExpedition, listExpeditionRewardClaims, claimExpeditionReward, listStoreCatalog, getWallet } from './game.js';
 import { purchaseStoreProduct, simulateTopup, createCheckoutOrder } from './store.js';
 import { startWorker } from './worker.js';
+import { cacheControlFor, contentTypeFor, isCompressible, loadStaticFile, renderIndexHtml, sendStaticBody } from './static-files.js';
 import { getNearbyGalaxy, getNpcDirectory, getGalaxyFeed, getNpcMarketOffers, getPlayerDirectory, getNpcInbox, markNpcInboxMessageRead } from './galaxy.js';
 import { interactWithNpc, acceptNpcMarketOffer } from './npc-engine.js';
 import { getNpcContractBoard, startNpcContract, listNpcContractMissions, getNpcContractMission, listNpcRewardClaims, claimNpcReward } from './npc-contracts.js';
@@ -650,7 +650,7 @@ async function handleApi(req, res, url) {
   }
   // Plan item E1: pirate nests, raided as PvE. Raids keep PvP protection.
   if (method === 'GET' && path === '/api/pirates') {
-    return sendJson(res, 200, await getPirateBoard(user.id));
+    return sendJson(res, 200, await getPirateBoard(user.id, { originPlanetId: url.searchParams.get('originPlanetId') || null }));
   }
   if (method === 'GET' && path === '/api/pirates/reward-claims') {
     return sendJson(res, 200, { claims: await listPirateRewardClaims(user.id) });
@@ -763,7 +763,7 @@ async function handleApi(req, res, url) {
     const body = await readJson(req);
     await rateLimit(req, 'npc-market-trade', 20, 60_000);
     const quantity = integerField(body.quantity ?? 1, 'quantity', { min: 1, max: 5 });
-    const result = await acceptNpcMarketOffer(user.id, npcOfferMatch[1], quantity, req.headers['idempotency-key']);
+    const result = await acceptNpcMarketOffer(user.id, npcOfferMatch[1], quantity, req.headers['idempotency-key'], { planetId: body.planetId ?? null });
     return sendJson(res, result.replayed ? 200 : 201, result);
   }
   if (method === 'POST' && path === '/api/store/purchases') {
@@ -898,31 +898,28 @@ async function serveStatic(req, res, url) {
   if (file.includes('..') || file.includes('\\')) throw new HttpError(400, 'INVALID_PATH', 'Invalid path.');
   const filePath = resolve(publicDir, file);
   if (!filePath.startsWith(`${publicDir}/`) && filePath !== resolve(publicDir, 'index.html')) throw new HttpError(404, 'NOT_FOUND', 'Page not found.');
+  let asset;
   try {
-    let body = await readFile(filePath);
-    const isHtml = extname(filePath) === '.html';
-    if (isHtml) {
-      const html = body.toString('utf8');
-      body = Buffer.from(html.replace(/<script>/i, `<script nonce=\"${req.cspNonce}\">`).replaceAll('__ORVANTA_VERSION__', VERSION));
-    }
-    const extension = extname(filePath).toLowerCase();
-    const contentType = isHtml
-      ? 'text/html; charset=utf-8'
-      : extension === '.webmanifest'
-        ? 'application/manifest+json'
-        : extension === '.png'
-          ? 'image/png'
-          : extension === '.js'
-            ? 'text/javascript; charset=utf-8'
-            : extension === '.css'
-              ? 'text/css; charset=utf-8'
-              : 'application/octet-stream';
-    const cacheControl = extension === '.png' ? 'public, max-age=86400' : 'no-store';
-    res.writeHead(200, { 'Content-Type': contentType, 'X-Content-Type-Options': 'nosniff', 'Cache-Control': cacheControl });
-    if (req.method === 'HEAD') res.end(); else res.end(body);
+    asset = await loadStaticFile(filePath);
   } catch {
     throw new HttpError(404, 'NOT_FOUND', 'Page not found.');
   }
+  // Plan item O20: files come from memory, gzipped when accepted; scripts and styles are cached for a year under
+  // their ?v=<content hash> URL, and the page (with its per-request CSP nonce) is never cached.
+  const contentType = contentTypeFor(filePath);
+  const baseHeaders = { 'Content-Type': contentType, 'X-Content-Type-Options': 'nosniff' };
+  if (extname(filePath) === '.html') {
+    const html = await renderIndexHtml(asset.body.toString('utf8'), {
+      nonce: req.cspNonce, version: VERSION, resolveAsset: (link) => resolve(publicDir, link.slice(1))
+    });
+    return sendStaticBody(req, res, { headers: { ...baseHeaders, 'Cache-Control': 'no-store' }, body: Buffer.from(html), compressible: true });
+  }
+  const headers = { ...baseHeaders, 'Cache-Control': cacheControlFor(filePath, url.searchParams.get('v'), asset.hash), ETag: asset.etag };
+  if (req.headers['if-none-match'] === asset.etag) {
+    res.writeHead(304, isCompressible(filePath) ? { ...headers, Vary: 'Accept-Encoding' } : headers);
+    return res.end();
+  }
+  return sendStaticBody(req, res, { headers, body: asset.body, compressible: isCompressible(filePath), gzipped: asset.gzip });
 }
 
 const server = createServer(async (req, res) => {

@@ -1,6 +1,6 @@
 // PostgreSQL tests: the game worker is killed in the middle of a cycle and restarted.
-// A cycle is one transaction, so a killed worker must leave nothing half-done, and the next
-// workers (even two at once) must finish every due job exactly once.
+// Each stage of a cycle is its own transaction (plan item Y9), so a killed worker keeps the stages it finished,
+// loses the stage in progress whole, and the next workers (even two at once) finish every due job exactly once.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
@@ -88,14 +88,14 @@ if (!database) {
     }
   }
 
-  test('a worker killed mid-cycle leaves nothing half-done, and restarted workers finish each job once', async () => {
+  test('a worker killed mid-stage keeps finished stages, loses the stage in progress whole, and restarted workers finish each job once', async () => {
     const players = await playersWithDueJobs(6, 'wk');
 
-    // Hold the heartbeat table so the worker does all its work and then waits on its very last write.
+    // Hold the ship hangars so the worker finishes the construction stage and then waits inside the ships stage.
     const holder = new pg.Client({ connectionString: process.env.DATABASE_URL });
     await holder.connect();
     await holder.query('BEGIN');
-    await holder.query('LOCK TABLE service_heartbeats IN SHARE MODE');
+    await holder.query('LOCK TABLE ship_inventory IN SHARE MODE');
     const holderPid = (await holder.query('SELECT pg_backend_pid() AS pid')).rows[0].pid;
 
     const victim = startWorkerProcess();
@@ -104,17 +104,20 @@ if (!database) {
         'SELECT pid FROM pg_stat_activity WHERE datname=current_database() AND $1=ANY(pg_blocking_pids(pid))', [holderPid]
       );
       return blocked.rows[0]?.pid;
-    }, 'the worker to reach its heartbeat write');
+    }, 'the worker to reach the ships stage');
 
-    // The worker has processed every job inside its open transaction; kill the process and its connection.
+    // The ships stage is open inside its transaction; kill the process and its connection.
     await stopWorkerProcess(victim, 'SIGKILL');
     await pool.query('SELECT pg_terminate_backend($1)', [blockedPid]);
     await holder.query('ROLLBACK');
     await holder.end();
 
-    assert.deepEqual(await jobStatuses(players), { building: { active: players.length }, ships: { active: players.length } }, victim.output());
+    // Construction committed before the kill; the ships stage in progress left nothing behind.
+    assert.deepEqual(await jobStatuses(players), { building: { completed: players.length }, ships: { active: players.length } }, victim.output());
     for (const player of players) {
-      assert.equal((await shipInventory(pool, player)).lance || 0, player.fightersBefore, 'no fighters from the killed cycle');
+      const level = await pool.query("SELECT level FROM buildings WHERE planet_id=$1 AND building_key='deep_bore'", [player.planetId]);
+      assert.equal(Number(level.rows[0].level), player.targetLevel, 'the building is raised once');
+      assert.equal((await shipInventory(pool, player)).lance || 0, player.fightersBefore, 'no fighters from the killed stage');
     }
     const finished = await pool.query("SELECT count(*)::int AS n FROM service_heartbeats WHERE service_name='game-worker' AND last_completed_at IS NOT NULL");
     assert.equal(finished.rows[0].n, 0, 'the killed cycle never reported success');

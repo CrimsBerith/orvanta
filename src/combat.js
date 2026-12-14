@@ -11,7 +11,7 @@ import { splitSurvivorsAcrossSources } from './wreckage-engine.js';
 import { calculateWreckageFromLosses } from './wreckage-engine.js';
 import { createWreckageField } from './wreckage.js';
 import { withoutSecretFields } from './public-rows.js';
-import { withSavepoint } from './savepoint.js';
+import { runIsolated } from './savepoint.js';
 import { recordGameEvent } from './game-events.js';
 import { attackFleetSlots } from './empire-level.js';
 import { awardBattleXp } from './empire-progress.js';
@@ -122,11 +122,15 @@ export async function getCombatTargets(userId, limit = 60) {
         ORDER BY abs(p.system_x-$3)+abs(p.system_y-$4),e.prestige_points DESC
         LIMIT $5
      )
-     SELECT n.*,empire_power_score(n.empire_id) AS power_score,
-            EXISTS(SELECT 1 FROM alliance_members am
-              WHERE am.user_id=n.user_id AND am.alliance_id IN
-                (SELECT alliance_id FROM alliance_members WHERE user_id=$1)) AS is_allied
-       FROM nearby n
+     -- Plan item D18: score each empire once, however many of its planets are near.
+     , scores AS MATERIALIZED (
+       SELECT d.empire_id,empire_power_score(d.empire_id) AS power_score FROM (SELECT DISTINCT empire_id FROM nearby) d
+     ), mine AS MATERIALIZED (
+       SELECT alliance_id FROM alliance_members WHERE user_id=$1
+     )
+     SELECT n.*,s.power_score,
+            EXISTS(SELECT 1 FROM alliance_members am WHERE am.user_id=n.user_id AND am.alliance_id IN (SELECT alliance_id FROM mine)) AS is_allied
+       FROM nearby n JOIN scores s ON s.empire_id=n.empire_id
       ORDER BY abs(n.system_x-$3)+abs(n.system_y-$4),n.prestige_points DESC`, [userId, center.empire_id, center.system_x, center.system_y, safeLimit]
   );
   const score = await empirePowerScore(pool, center.empire_id);
@@ -387,8 +391,9 @@ async function resolveOutboundMission(client, mission) {
     return;
   }
   const targetRow = targetResult.rows[0];
-  // Settle the defender's economy at the exact arrival timestamp before plunder.
-  const targetEconomy = await settlePlanetEconomy(client, targetRow);
+  // Settle the defender's economy at the exact arrival timestamp before plunder (plan item O3): a fleet the worker
+  // resolves late plunders what the planet held when it landed, and production after that stays the defender's.
+  const targetEconomy = await settlePlanetEconomy(client, targetRow, { until: mission.next_event_at });
   const target = { ...targetRow, ...targetEconomy.planet };
   const allied = await areAllied(client, mission.owner_empire_id, target.defender_empire_id, { joinedBy: mission.started_at });
   const defenderScore = await empirePowerScore(client, target.defender_empire_id);
@@ -635,18 +640,24 @@ async function resolveReturningMission(client, mission) {
   );
 }
 
-export async function processDueFleetMissions(client, batchSize = 20, { logger = console } = {}) {
+/**
+ * Resolves up to `batchSize` due fleet missions and returns how many were due. `failedIds`, when given, collects the
+ * missions that failed and keeps them out of later batches, so the worker can call this again until nothing is due
+ * (plan item O11) without retrying a broken mission over and over in the same cycle.
+ */
+export async function processDueFleetMissions(client, batchSize = 20, { logger = console, guard, failedIds } = {}) {
   const due = await client.query(
     `SELECT * FROM fleet_missions WHERE status IN ('outbound','returning') AND next_event_at<=now()
-      ORDER BY next_event_at LIMIT $1 FOR UPDATE SKIP LOCKED`, [Math.max(1, Math.min(100, batchSize))]
+        AND NOT (id = ANY($2::uuid[]))
+      ORDER BY next_event_at LIMIT $1 FOR UPDATE SKIP LOCKED`, [Math.max(1, Math.min(100, batchSize)), failedIds || []]
   );
   for (const mission of due.rows) {
     // Each mission runs in its own savepoint: a mission that fails is rolled back and retried next cycle,
     // while every other due mission is still resolved.
-    const result = await withSavepoint(client, () => (
+    const result = await runIsolated(client, `fleet_mission ${mission.id}`, () => (
       mission.status === 'outbound' ? resolveOutboundMission(client, mission) : resolveReturningMission(client, mission)
-    ));
-    if (!result.ok) logger.error?.(`[worker] fleet_mission ${mission.id} failed:`, result.error?.message || result.error);
+    ), { logger, guard });
+    if (!result.ok) failedIds?.push(mission.id);
   }
   return due.rowCount;
 }

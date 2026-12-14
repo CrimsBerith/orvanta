@@ -63,7 +63,8 @@ export async function planetEmpireLevel(client, planetId) {
 
 /** What the client shows: level, points, the span of this level, points earned per path and the unlocks. */
 export async function empireProgressSummary(client, empire) {
-  const byPath = await client.query('SELECT path, sum(points)::bigint AS points FROM empire_xp_events WHERE empire_id=$1 GROUP BY path', [empire.id]);
+  // Plan item O9: per-path totals kept by a trigger on empire_xp_events (migration 037), not a sum over every award.
+  const byPath = await client.query('SELECT path, points FROM empire_xp_path_totals WHERE empire_id=$1', [empire.id]);
   const progress = empireProgress(empire.empire_xp);
   return {
     ...progress,

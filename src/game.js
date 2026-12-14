@@ -37,74 +37,168 @@ function assertRequirementLevels(requirements, buildingLevels, techLevels = {}) 
   if (missing) throw new HttpError(409, 'PREREQUISITE_MISSING', `Requires ${missing.key} level ${missing.required}.`, missing);
 }
 
-/** The class of the planet's star; a system missing from the galaxy table counts as a G star. */
-async function planetStarClass(client, planet) {
-  const result = await client.query('SELECT star_class FROM galaxy_systems WHERE system_x=$1 AND system_y=$2', [planet.system_x, planet.system_y]);
-  return result.rows[0]?.star_class || 'G';
+/**
+ * Star classes never change once a system exists, so they are kept in memory per process (plan item Y8). A system
+ * missing from the galaxy table counts as a G star and is looked up again next time, since it may be added later.
+ */
+const STAR_CLASS_CACHE_LIMIT = 50_000;
+const starClassCache = new Map();
+
+async function starClasses(client, planets) {
+  const result = new Map();
+  const missing = [];
+  for (const planet of planets) {
+    const key = `${planet.system_x}:${planet.system_y}`;
+    if (starClassCache.has(key)) result.set(key, starClassCache.get(key));
+    else if (!missing.some((entry) => entry.key === key)) missing.push({ key, x: Number(planet.system_x), y: Number(planet.system_y) });
+  }
+  if (missing.length) {
+    const rows = await client.query(
+      `SELECT gs.system_x,gs.system_y,gs.star_class FROM galaxy_systems gs
+         JOIN unnest($1::int[],$2::int[]) AS want(x,y) ON gs.system_x=want.x AND gs.system_y=want.y`,
+      [missing.map((entry) => entry.x), missing.map((entry) => entry.y)]
+    );
+    for (const row of rows.rows) {
+      const key = `${row.system_x}:${row.system_y}`;
+      if (starClassCache.size >= STAR_CLASS_CACHE_LIMIT) starClassCache.clear();
+      starClassCache.set(key, row.star_class);
+      result.set(key, row.star_class);
+    }
+  }
+  return (planet) => result.get(`${planet.system_x}:${planet.system_y}`) || 'G';
+}
+
+/** Ships counted for upkeep per planet; see upkeepFacts. One query for any number of planets of one empire. */
+const UPKEEP_FACTS_SQL = `WITH owned(planet_id,ship_key,quantity) AS (
+       SELECT si.planet_id,si.ship_key,si.quantity::bigint FROM ship_inventory si WHERE si.planet_id=ANY($2::uuid[]) AND si.empire_id=$1 AND si.quantity>0
+       UNION ALL
+       SELECT fm.origin_planet_id,s.key,s.value::bigint FROM fleet_missions fm
+         CROSS JOIN LATERAL jsonb_each_text(CASE WHEN fm.status='outbound' THEN fm.ship_manifest ELSE fm.survivor_manifest END) AS s(key,value)
+        WHERE fm.origin_planet_id=ANY($2::uuid[]) AND fm.owner_empire_id=$1 AND fm.status IN ('outbound','returning')
+       UNION ALL
+       SELECT pm.origin_planet_id,s.key,s.value::bigint FROM npc_pve_missions pm CROSS JOIN LATERAL jsonb_each_text(pm.ship_manifest) AS s(key,value)
+        WHERE pm.origin_planet_id=ANY($2::uuid[]) AND pm.owner_empire_id=$1 AND pm.status='active'
+       UNION ALL
+       SELECT pr.origin_planet_id,s.key,s.value::bigint FROM pirate_raids pr CROSS JOIN LATERAL jsonb_each_text(pr.ship_manifest) AS s(key,value)
+        WHERE pr.origin_planet_id=ANY($2::uuid[]) AND pr.owner_empire_id=$1 AND pr.status='active'
+       UNION ALL
+       SELECT so.origin_planet_id,s.key,s.value::bigint FROM sector_operations so CROSS JOIN LATERAL jsonb_each_text(so.ship_manifest) AS s(key,value)
+        WHERE so.origin_planet_id=ANY($2::uuid[]) AND so.owner_empire_id=$1 AND so.status='active'
+       UNION ALL
+       SELECT tc.origin_planet_id,s.key,s.value::bigint FROM trade_convoys tc CROSS JOIN LATERAL jsonb_each_text(tc.ship_manifest) AS s(key,value)
+        WHERE tc.origin_planet_id=ANY($2::uuid[]) AND tc.owner_empire_id=$1 AND tc.status='active'
+       UNION ALL
+       SELECT wm.origin_planet_id,s.key,s.value::bigint FROM wreckage_salvage_missions wm CROSS JOIN LATERAL jsonb_each_text(wm.ship_manifest) AS s(key,value)
+        WHERE wm.origin_planet_id=ANY($2::uuid[]) AND wm.owner_empire_id=$1 AND wm.status='active'
+       UNION ALL
+       SELECT d.origin_planet_id,s.key,s.value::bigint FROM alliance_defense_deployments d CROSS JOIN LATERAL jsonb_each_text(d.ships_remaining) AS s(key,value)
+        WHERE d.origin_planet_id=ANY($2::uuid[]) AND d.donor_empire_id=$1 AND d.status IN ('outbound','active','returning')
+       UNION ALL
+       SELECT x.planet_id,x.ship_key,x.ship_count::bigint FROM expeditions x WHERE x.planet_id=ANY($2::uuid[]) AND x.empire_id=$1 AND x.status='active'
+       UNION ALL
+       SELECT c.planet_id,c.ship_key,1 FROM empire_discovery_chains c
+        WHERE c.planet_id=ANY($2::uuid[]) AND c.empire_id=$1 AND c.status='active' AND c.phase='traveling' AND c.ship_key IS NOT NULL
+     )
+     SELECT want.planet_id,e.created_at,e.owner_type,(SELECT count(*)::int FROM planets p WHERE p.empire_id=e.id) AS planet_count,
+            COALESCE((SELECT jsonb_object_agg(ship_key,quantity) FROM (
+              SELECT o.ship_key,sum(o.quantity) AS quantity FROM owned o WHERE o.planet_id=want.planet_id
+               GROUP BY o.ship_key HAVING sum(o.quantity)>0) totals),'{}'::jsonb) AS ships
+       FROM empires e CROSS JOIN unnest($2::uuid[]) AS want(planet_id) WHERE e.id=$1`;
+
+/**
+ * Everything settling needs to know about some planets of one empire, loaded with a fixed number of queries however
+ * many planets there are (plan item Y8): buildings, technologies, star classes, paid boosts and the upkeep facts.
+ * Plan item F5: ships away from a planet (an attack fleet, a contract, a raid, a convoy, a salvage run, a sector
+ * operation, an alliance defense deployment, an expedition or a chain scout) cost upkeep to the planet they left
+ * from, as docked ships do (finding O1).
+ */
+export async function loadEconomyContext(client, planets, { techLevels, productionOnly = false } = {}) {
+  if (!planets.length) return { buildingsByPlanet: new Map(), techLevels: techLevels || {}, starClassOf: () => 'G', bonusRows: [], upkeepByPlanet: new Map() };
+  const empireId = planets[0].empire_id;
+  if (planets.some((planet) => planet.empire_id !== empireId)) throw new Error('loadEconomyContext takes planets of one empire.');
+  const planetIds = planets.map((planet) => planet.id);
+  const buildingRows = await client.query(
+    'SELECT planet_id,building_key,level FROM buildings WHERE planet_id=ANY($1::uuid[]) ORDER BY planet_id,building_key', [planetIds]
+  );
+  const buildingsByPlanet = new Map(planetIds.map((id) => [id, []]));
+  for (const row of buildingRows.rows) buildingsByPlanet.get(row.planet_id)?.push({ building_key: row.building_key, level: row.level });
+  const levels = techLevels || await empireTechLevels(client, empireId);
+  const starClassOf = await starClasses(client, planets);
+  if (productionOnly) return { buildingsByPlanet, techLevels: levels, starClassOf, bonusRows: [], upkeepByPlanet: new Map() };
+  // Boosts that may cover any of the planets' unsettled spans; each planet keeps those that end after its own time.
+  const earliest = planets.reduce((min, planet) => (new Date(planet.last_economy_at) < min ? new Date(planet.last_economy_at) : min), new Date(planets[0].last_economy_at));
+  const bonusRows = await client.query(`SELECT (metadata->>'percent')::numeric AS percent, starts_at, expires_at FROM entitlements
+    WHERE user_id = (SELECT user_id FROM empires WHERE id = $1)
+    AND entitlement_key IN ('industrial_overdrive','frontier_membership')
+    AND starts_at < now() AND (expires_at IS NULL OR expires_at > $2)`, [empireId, earliest]);
+  const upkeepRows = await client.query(UPKEEP_FACTS_SQL, [empireId, planetIds]);
+  const upkeepByPlanet = new Map(upkeepRows.rows.map((row) => [row.planet_id, row]));
+  return { buildingsByPlanet, techLevels: levels, starClassOf, bonusRows: bonusRows.rows, upkeepByPlanet };
 }
 
 /** What calcProductionRates needs to know about a planet, apart from paid boosts. */
-async function productionInputs(client, planet) {
-  const buildingRows = await client.query('SELECT building_key, level FROM buildings WHERE planet_id = $1', [planet.id]);
-  const techLevels = await empireTechLevels(client, planet.empire_id);
-  const starClass = await planetStarClass(client, planet);
+function productionInputsFrom(planet, context) {
   return {
-    buildings: buildingRows.rows, planetType: planet.planet_type, techLevels,
-    planetSlot: planet.planet_slot, starClass, energyPriority: planet.energy_priority, colonyRole: planet.colony_role || null, population: Number(planet.population)
+    buildings: context.buildingsByPlanet.get(planet.id) || [], planetType: planet.planet_type, techLevels: context.techLevels,
+    planetSlot: planet.planet_slot, starClass: context.starClassOf(planet), energyPriority: planet.energy_priority,
+    colonyRole: planet.colony_role || null, population: Number(planet.population)
   };
 }
 
-/**
- * Plan item F5: what the sinks need to know about a planet's empire and its ships. Ships away from the planet (an
- * attack fleet, a contract, a raid, a convoy, a salvage run, a sector operation, an alliance defense deployment, an
- * expedition or a chain scout) cost upkeep to the planet they left from, as docked ships do (finding O1).
- */
-async function upkeepFacts(client, planet) {
-  const result = await client.query(
-    `WITH owned(ship_key,quantity) AS (
-       SELECT si.ship_key,si.quantity::bigint FROM ship_inventory si WHERE si.planet_id=$2 AND si.empire_id=$1 AND si.quantity>0
-       UNION ALL
-       SELECT s.key,s.value::bigint FROM fleet_missions fm
-         CROSS JOIN LATERAL jsonb_each_text(CASE WHEN fm.status='outbound' THEN fm.ship_manifest ELSE fm.survivor_manifest END) AS s(key,value)
-        WHERE fm.origin_planet_id=$2 AND fm.owner_empire_id=$1 AND fm.status IN ('outbound','returning')
-       UNION ALL
-       SELECT s.key,s.value::bigint FROM npc_pve_missions pm CROSS JOIN LATERAL jsonb_each_text(pm.ship_manifest) AS s(key,value)
-        WHERE pm.origin_planet_id=$2 AND pm.owner_empire_id=$1 AND pm.status='active'
-       UNION ALL
-       SELECT s.key,s.value::bigint FROM pirate_raids pr CROSS JOIN LATERAL jsonb_each_text(pr.ship_manifest) AS s(key,value)
-        WHERE pr.origin_planet_id=$2 AND pr.owner_empire_id=$1 AND pr.status='active'
-       UNION ALL
-       SELECT s.key,s.value::bigint FROM sector_operations so CROSS JOIN LATERAL jsonb_each_text(so.ship_manifest) AS s(key,value)
-        WHERE so.origin_planet_id=$2 AND so.owner_empire_id=$1 AND so.status='active'
-       UNION ALL
-       SELECT s.key,s.value::bigint FROM trade_convoys tc CROSS JOIN LATERAL jsonb_each_text(tc.ship_manifest) AS s(key,value)
-        WHERE tc.origin_planet_id=$2 AND tc.owner_empire_id=$1 AND tc.status='active'
-       UNION ALL
-       SELECT s.key,s.value::bigint FROM wreckage_salvage_missions wm CROSS JOIN LATERAL jsonb_each_text(wm.ship_manifest) AS s(key,value)
-        WHERE wm.origin_planet_id=$2 AND wm.owner_empire_id=$1 AND wm.status='active'
-       UNION ALL
-       SELECT s.key,s.value::bigint FROM alliance_defense_deployments d CROSS JOIN LATERAL jsonb_each_text(d.ships_remaining) AS s(key,value)
-        WHERE d.origin_planet_id=$2 AND d.donor_empire_id=$1 AND d.status IN ('outbound','active','returning')
-       UNION ALL
-       SELECT x.ship_key,x.ship_count::bigint FROM expeditions x WHERE x.planet_id=$2 AND x.empire_id=$1 AND x.status='active'
-       UNION ALL
-       SELECT c.ship_key,1 FROM empire_discovery_chains c
-        WHERE c.planet_id=$2 AND c.empire_id=$1 AND c.status='active' AND c.phase='traveling' AND c.ship_key IS NOT NULL
-     )
-     SELECT e.created_at,e.owner_type,(SELECT count(*)::int FROM planets p WHERE p.empire_id=e.id) AS planet_count,
-            COALESCE((SELECT jsonb_object_agg(ship_key,quantity) FROM (
-              SELECT ship_key,sum(quantity) AS quantity FROM owned GROUP BY ship_key HAVING sum(quantity)>0) totals),'{}'::jsonb) AS ships
-       FROM empires e WHERE e.id=$1`, [planet.empire_id, planet.id]
-  );
-  return result.rows[0] || null;
+async function productionInputs(client, planet) {
+  return productionInputsFrom(planet, await loadEconomyContext(client, [planet], { productionOnly: true }));
 }
 
 /** The planet's upkeep an hour (zeros in the grace week and for NPC empires) and when the grace week ends. */
-async function planetSinks(client, planet, grossRatesPerHour, now = new Date()) {
-  const facts = await upkeepFacts(client, planet);
+function planetSinks(facts, grossRatesPerHour, now = new Date()) {
   if (!facts || facts.owner_type !== 'player') return { upkeep: planetUpkeep({ grossRatesPerHour, empireCreatedAt: null }), upkeepFromMs: Number.POSITIVE_INFINITY };
   const upkeep = planetUpkeep({ grossRatesPerHour, ships: facts.ships, planetCount: facts.planet_count, empireCreatedAt: facts.created_at, now });
   return { upkeep, upkeepFromMs: new Date(facts.created_at).getTime() + UPKEEP_GRACE_DAYS * 86_400_000 };
+}
+
+/**
+ * Works out, in memory, what a planet holds at `until` (or now) from a loaded economy context. Writes nothing: the
+ * empire snapshot uses it to show live stock without locking or updating planets (plan item Y8), and
+ * settlePlanetEconomy stores its result. The returned planet has the shape of a planets row read from the database.
+ */
+export function computePlanetEconomy(planet, context, { until } = {}) {
+  const inputs = productionInputsFrom(planet, context);
+  const lastEconomyMs = new Date(planet.last_economy_at).getTime();
+  const bonusRows = context.bonusRows.filter((row) => !row.expires_at || new Date(row.expires_at).getTime() > lastEconomyMs);
+  // Calculate base production once; bonus time windows are applied only to the intervals they cover.
+  const grossBase = calcProductionRates({ ...inputs, activeBonuses: [] });
+  const realNow = new Date();
+  const untilMs = until ? new Date(until).getTime() : Number.NaN;
+  const requested = Number.isFinite(untilMs) && untilMs < realNow.getTime() ? untilMs : realNow.getTime();
+  // Never settle backwards: a planet already settled past `until` (a job the worker finished late) keeps its time,
+  // so the span after it is not produced twice.
+  const now = new Date(Math.max(requested, lastEconomyMs || 0));
+  const activeBonuses = bonusRows
+    .filter((row) => new Date(row.starts_at).getTime() <= now.getTime() && (!row.expires_at || new Date(row.expires_at).getTime() > now.getTime()))
+    .map((row) => ({ percent: Number(row.percent || 0) }));
+  // Plan item F5: sinks are sized on output without boosts and apply only after the grace week.
+  const { upkeep, upkeepFromMs } = planetSinks(context.upkeepByPlanet.get(planet.id), grossBase.ratesPerHour, now);
+  const sinkFields = { upkeepPerHour: upkeep.perHour, upkeep, netRatesPerHour: netRates(grossBase.ratesPerHour, upkeep.perHour) };
+  const baseProduction = { ...grossBase, ...sinkFields };
+  const boosted = calcProductionRates({ ...inputs, activeBonuses });
+  const production = { ...boosted, ...sinkFields, netRatesPerHour: netRates(boosted.ratesPerHour, upkeep.perHour) };
+  const accrued = accrueResourcesWithBonusWindows(planet, baseProduction, bonusRows, now, { upkeepFromMs });
+  const row = {
+    ...planet,
+    metal: String(accrued.metal), nanite: String(accrued.nanite), plasma: String(accrued.plasma), data: String(accrued.data),
+    energy_balance: String(accrued.energy_balance), last_economy_at: new Date(accrued.last_economy_at),
+    production_remainders: accrued.production_remainders, population: String(accrued.population ?? planet.population)
+  };
+  return { planet: row, production, baseProduction };
+}
+
+async function storeSettlement(client, row) {
+  const updated = await client.query(
+    `UPDATE planets SET metal=$2, nanite=$3, plasma=$4, data=$5, energy_balance=$6, last_economy_at=$7, production_remainders=$8, population=$9
+      WHERE id=$1 RETURNING *`,
+    [row.id, row.metal, row.nanite, row.plasma, row.data, row.energy_balance, row.last_economy_at, JSON.stringify(row.production_remainders), row.population]
+  );
+  return updated.rows[0];
 }
 
 /**
@@ -114,36 +208,21 @@ async function planetSinks(client, planet, grossRatesPerHour, now = new Date()) 
  * past now), for example a construction job's completion time.
  */
 export async function settlePlanetEconomy(client, planet, { until } = {}) {
-  const inputs = await productionInputs(client, planet);
-  const bonusRows = await client.query(`SELECT (metadata->>'percent')::numeric AS percent, starts_at, expires_at FROM entitlements
-    WHERE user_id = (SELECT user_id FROM empires WHERE id = $1)
-    AND entitlement_key IN ('industrial_overdrive','frontier_membership')
-    AND starts_at < now() AND (expires_at IS NULL OR expires_at > $2)`, [planet.empire_id, planet.last_economy_at]);
-  // Calculate base production once; bonus time windows are applied only to the intervals they cover.
-  const grossBase = calcProductionRates({ ...inputs, activeBonuses: [] });
-  const realNow = new Date();
-  const untilMs = until ? new Date(until).getTime() : Number.NaN;
-  const requested = Number.isFinite(untilMs) && untilMs < realNow.getTime() ? untilMs : realNow.getTime();
-  // Never settle backwards: a planet already settled past `until` (a job the worker finished late) keeps its time,
-  // so the span after it is not produced twice.
-  const now = new Date(Math.max(requested, new Date(planet.last_economy_at).getTime() || 0));
-  const activeBonuses = bonusRows.rows
-    .filter((row) => new Date(row.starts_at).getTime() <= now.getTime() && (!row.expires_at || new Date(row.expires_at).getTime() > now.getTime()))
-    .map((row) => ({ percent: Number(row.percent || 0) }));
-  // Plan item F5: sinks are sized on output without boosts and apply only after the grace week.
-  const { upkeep, upkeepFromMs } = await planetSinks(client, planet, grossBase.ratesPerHour, now);
-  const sinkFields = { upkeepPerHour: upkeep.perHour, upkeep, netRatesPerHour: netRates(grossBase.ratesPerHour, upkeep.perHour) };
-  const baseProduction = { ...grossBase, ...sinkFields };
-  const boosted = calcProductionRates({ ...inputs, activeBonuses });
-  const production = { ...boosted, ...sinkFields, netRatesPerHour: netRates(boosted.ratesPerHour, upkeep.perHour) };
-  const accrued = accrueResourcesWithBonusWindows(planet, baseProduction, bonusRows.rows, now, { upkeepFromMs });
-  const updated = await client.query(
-    `UPDATE planets SET metal=$2, nanite=$3, plasma=$4, data=$5, energy_balance=$6, last_economy_at=$7, production_remainders=$8, population=$9
-      WHERE id=$1 RETURNING *`,
-    [planet.id, accrued.metal, accrued.nanite, accrued.plasma, accrued.data, accrued.energy_balance, accrued.last_economy_at, JSON.stringify(accrued.production_remainders), accrued.population ?? planet.population]
-  );
+  const computed = computePlanetEconomy(planet, await loadEconomyContext(client, [planet]), { until });
   // baseProduction leaves paid boosts out; plan item D4 sizes rewards by it.
-  return { planet: updated.rows[0], production, baseProduction };
+  return { planet: await storeSettlement(client, computed.planet), production: computed.production, baseProduction: computed.baseProduction };
+}
+
+/** Settles several locked planets of one empire, loading what they need once (plan item Y8). Results keep the order given. */
+export async function settlePlanetsEconomy(client, planets, { until } = {}) {
+  if (!planets.length) return [];
+  const context = await loadEconomyContext(client, planets);
+  const results = [];
+  for (const planet of planets) {
+    const computed = computePlanetEconomy(planet, context, { until });
+    results.push({ planet: await storeSettlement(client, computed.planet), production: computed.production, baseProduction: computed.baseProduction });
+  }
+  return results;
 }
 
 /** A planet's output per hour without paid boosts, read without settling it (plan item D4 reward estimates). */
@@ -278,39 +357,59 @@ export async function createEmpire(userId, input) {
   });
 }
 
+/** Groups rows by their planet_id, leaving that column out, for the planets given (each gets a list). */
+function rowsByPlanet(planetIds, rows) {
+  const grouped = new Map(planetIds.map((id) => [id, []]));
+  for (const { planet_id: planetId, ...row } of rows) grouped.get(planetId)?.push(row);
+  return grouped;
+}
+
+/**
+ * The empire as the client shows it. Plan item Y8: this is read on every poll, so it locks and updates no planet.
+ * Stock is worked out in memory up to now (the next action or worker pass stores it), and buildings, ships and
+ * queues of all planets load with one query each. The only writes are the task board's refill when a task is due
+ * and the return report's bookkeeping, and those happen only when something changed.
+ */
 export async function getEmpireSnapshot(userId) {
   return withTransaction(async (client) => {
     const empireResult = await client.query('SELECT * FROM empires WHERE user_id=$1', [userId]);
     if (!empireResult.rowCount) return null;
     const empire = empireResult.rows[0];
-    const planetResult = await client.query('SELECT * FROM planets WHERE empire_id=$1 ORDER BY created_at FOR UPDATE', [empire.id]);
+    const planetResult = await client.query('SELECT * FROM planets WHERE empire_id=$1 ORDER BY created_at', [empire.id]);
+    const planetIds = planetResult.rows.map((planet) => planet.id);
     const unlocks = empireUnlocks(Number(empire.empire_level || 1));
-    const planets = [];
-    for (const planet of planetResult.rows) {
-      const settled = await settlePlanetEconomy(client, planet);
-      const buildings = await client.query('SELECT building_key,level FROM buildings WHERE planet_id=$1 ORDER BY building_key', [planet.id]);
-      const buildQueue = (await constructionQueue(client, planet.id)).map(({ costs, ...job }) => job);
-      const ships = await client.query('SELECT ship_key,quantity FROM ship_inventory WHERE planet_id=$1 ORDER BY ship_key', [planet.id]);
-      planets.push({
+    const technologies = await client.query('SELECT technology_key,level FROM technologies WHERE empire_id=$1 ORDER BY technology_key', [empire.id]);
+    const techLevels = Object.fromEntries(technologies.rows.map((row) => [row.technology_key, Number(row.level)]));
+    const context = await loadEconomyContext(client, planetResult.rows, { techLevels });
+    const ships = rowsByPlanet(planetIds, (await client.query(
+      'SELECT planet_id,ship_key,quantity FROM ship_inventory WHERE planet_id=ANY($1::uuid[]) ORDER BY planet_id,ship_key', [planetIds]
+    )).rows);
+    const queues = rowsByPlanet(planetIds, (await client.query(
+      `SELECT planet_id,${QUEUE_JOB_COLUMNS} FROM building_jobs WHERE planet_id=ANY($1::uuid[]) AND status IN ('active','queued')
+        ORDER BY planet_id, (status='active') DESC, queue_position NULLS FIRST, created_at`, [planetIds]
+    )).rows);
+    const planets = planetResult.rows.map((planet) => {
+      const settled = computePlanetEconomy(planet, context);
+      const buildQueue = queues.get(planet.id).map(({ costs, ...job }) => job);
+      return {
         ...settled.planet,
         isHome: planet.id === empire.home_planet_id,
-        buildings: buildings.rows,
+        buildings: context.buildingsByPlanet.get(planet.id) || [],
         activeBuildingJob: buildQueue.find((job) => job.status === 'active') || null,
         buildQueue,
         buildQueueSlots: unlocks.queueSlots,
         buildLines: unlocks.buildLines,
-        ships: ships.rows,
+        ships: ships.get(planet.id),
         production: settled.production
-      });
-    }
-    const technologies = await client.query('SELECT technology_key,level FROM technologies WHERE empire_id=$1 ORDER BY technology_key', [empire.id]);
+      };
+    });
     const researchJob = await client.query("SELECT id,technology_key,target_level,started_at,completes_at,status FROM research_jobs WHERE empire_id=$1 AND status='active'", [empire.id]);
     const expeditions = await client.query('SELECT id,mission_type,destination_code,started_at,completes_at,status,outcome FROM expeditions WHERE empire_id=$1 ORDER BY started_at DESC LIMIT 20', [empire.id]);
     const wallet = await client.query('SELECT balance,mode FROM wallets WHERE user_id=$1', [userId]);
     const colonyMissions = await listColonyMissions(client, empire.id);
     const colonyRights = await colonyRightsUsage(client, empire);
     const empireProgress = await empireProgressSummary(client, empire);
-    const tasks = empire.owner_type === 'player' ? await taskBoard(client, empire.id) : null;
+    const tasks = empire.owner_type === 'player' ? await taskBoard(client, empire.id, { empire }) : null;
     // Plan item C4: what happened while the player was away, on one card.
     const report = empire.owner_type === 'player' ? await returnReport(client, empire, planets, tasks) : null;
     return { empire, empireProgress, taskBoard: tasks, returnReport: report, planets, colonyMissions, colonyRights, technologies: technologies.rows, activeResearchJob: researchJob.rows[0] || null, expeditions: expeditions.rows, wallet: wallet.rows[0] || { balance: 0, mode: 'LIVE' } };

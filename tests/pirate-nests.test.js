@@ -82,7 +82,7 @@ test('raids are wired in as PvE: worker, claims, power score, and no protection 
   const [worker, server, raids, combat, game, invariants, wreckage] = await Promise.all(
     ['src/worker.js', 'src/server.js', 'src/pirate-raids.js', 'src/combat.js', 'src/game.js', 'src/invariants.js', 'src/wreckage.js'].map(read)
   );
-  assert.match(worker, /await processDuePirateRaids\(client\)/);
+  assert.match(worker, /processDuePirateRaids\(client, 1\)/);
   assert.match(server, /\/api\/pirates/);
   assert.doesNotMatch(raids, /pvp_protection_until/, 'a raid neither checks nor ends PvP protection');
   const powerScore = await read('migrations/034_power_score.sql');

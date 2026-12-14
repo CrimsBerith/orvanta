@@ -32,7 +32,7 @@ test('authenticated API exposes the combat routes and worker processes due fleet
     assert.ok(server.includes(route), `Missing API route ${route}`);
   }
   assert.match(worker, /import \{ processDueFleetMissions \} from '\.\/combat\.js'/);
-  assert.match(worker, /await processDueFleetMissions\(client\)/);
+  assert.match(worker, /await processDueFleetMissions\(client, FLEET_MISSION_BATCH,/);
 });
 
 test('browser client provides combat navigation, attack controls, fleet recall and reports', () => {
