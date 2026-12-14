@@ -541,7 +541,7 @@ export async function startExpedition(userId, planetIdInput, missionType, destin
     const artifacts = await equippedArtifactBonuses(client, planet.rows[0].empire_id);
     // Plan item Y3: Ember Drive, when switched on, burns less plasma and flies longer.
     const sideTech = await empireSideTechFactors(client, planet.rows[0].empire_id);
-    const fuel = Math.ceil(reduceByBonus(expeditionFuel(missionType, shipCount, techs), artifacts.expedition_fuel) * sideTech.expeditionFuel);
+    const fuel = Math.ceil(reduceByBonus(expeditionFuel(shipCount, techs), artifacts.expedition_fuel) * sideTech.expeditionFuel);
     if (Number(settled.plasma) < fuel) throw new HttpError(409, 'INSUFFICIENT_FUEL', 'Not enough plasma for this expedition.', { fuel });
     await client.query('UPDATE ship_inventory SET quantity=quantity-$4,updated_at=now() WHERE empire_id=$1 AND planet_id=$2 AND ship_key=$3', [planet.rows[0].empire_id, planetId, shipKey, shipCount]);
     await client.query('UPDATE planets SET plasma=plasma-$2 WHERE id=$1', [planetId, fuel]);

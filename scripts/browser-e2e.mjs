@@ -409,15 +409,14 @@ try {
   record('Desktop: the task board offers a NEW PATH taster task');
 
   if (process.env.E2E_DATABASE_URL) {
-    // Science (Y3): a scan spends data, and the worker stores what it found once the scan is due.
+    // Science (Y3): research opens side technologies. Far Listening 1 opens Ballast Holds, which the player switches on.
+    await sql(`INSERT INTO technologies(empire_id,technology_key,level) SELECT e.id,'far_listening',1 ${OWN_EMPIRE}
+      ON CONFLICT(empire_id,technology_key) DO UPDATE SET level=GREATEST(technologies.level,1)`, [username]);
     await openTab('science');
-    // The button is in the page from the start; its handler is set once the science board has loaded.
-    await waitFor(async () => (await fieldText('#scienceScanBtn')).includes('data,') && !(await evaluate('document.querySelector("#scienceScanBtn").disabled')), 'scan button with its cost');
-    await click('#scienceScanBtn');
-    await expectToast('Scan started', 'science scan');
-    await sql(`UPDATE science_scans s SET completes_at=now() ${OWN_EMPIRE} AND s.empire_id=e.id AND s.status='active'`, [username]);
-    await waitFor(async () => { await evaluate('renderScience().then(() => true)'); return (await evaluate('document.querySelectorAll("[data-science-study]").length')) > 0; }, 'a stored anomaly after the scan', 30_000);
-    record('Desktop: a science scan returns an anomaly ready to study');
+    await waitFor(async () => { await evaluate('renderScience().then(() => true)'); return evaluate('Boolean(document.querySelector(\'[data-science-tech="ballast_holds"]\'))'); }, 'Ballast Holds open after research', 30_000);
+    await click('[data-science-tech="ballast_holds"]');
+    await expectToast('Side technology on', 'side technology switch');
+    record('Desktop: research opens a side technology that the player switches on');
 
     // Diplomacy (Y2): a goodwill envoy leaves for Helion and is listed as out.
     await openTab('diplomacy');

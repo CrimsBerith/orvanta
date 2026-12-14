@@ -1,11 +1,14 @@
-// Plan item Y3: the science path's pure rules. Side technologies give options, not power; an experiment's result
-// comes only from its hidden seed and the protocol, and the player's view never carries the seed or an early result.
+// Plan item Y3: the science path's pure rules. Science is research: side technologies and the science chain open at
+// research levels, and side technologies give options, not power.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {
-  ANOMALY_CLASSES, EXPEDITION_ANOMALIES, PHENOMENA, PROTOCOLS, QUALITIES, SIDE_TECHS, SIDE_TECH_STATS, experimentResult,
-  protocolOdds, publicExperiment, scaleCost, scanClass, scienceRoll, scienceTitle, sideTechFactors, sideTechTradeOff
-} from '../src/science-engine.js';
+import * as scienceEngine from '../src/science-engine.js';
+import { TECHNOLOGIES } from '../src/catalog.js';
+
+const {
+  SCIENCE_CHAIN_REQUIREMENT, SIDE_TECHS, SIDE_TECH_STATS, meetsResearch, researchLevelTotal, scaleCost, scienceChainUnlocked,
+  scienceTitle, sideTechFactors, sideTechTradeOff, sideTechUnlocked
+} = scienceEngine;
 
 test('no side technology is a straight gain: each trades one figure for another', () => {
   for (const tech of Object.values(SIDE_TECHS)) {
@@ -29,79 +32,32 @@ test('a cheaper build rounds its cost up, so rounding never adds to the cut', ()
   for (const key of Object.keys(costs)) assert.ok(cut[key] >= costs[key] * 0.9 && cut[key] <= costs[key]);
 });
 
-test('an experiment result is drawn from its seed and protocol alone', () => {
-  for (const seed of [1, 77, 4242, 1999999999]) {
-    const first = experimentResult({ anomalyClass: 'stable', protocol: 'push', seed });
-    assert.deepEqual(first, experimentResult({ anomalyClass: 'stable', protocol: 'push', seed }));
+test('each side technology and the science chain open at a level of a real technology', () => {
+  for (const tech of Object.values(SIDE_TECHS)) {
+    assert.ok(TECHNOLOGIES[tech.requires.technology], `${tech.key} needs a known technology`);
+    assert.ok(tech.requires.level >= 1);
+    assert.equal(sideTechUnlocked(tech.key, {}), false);
+    assert.equal(sideTechUnlocked(tech.key, { [tech.requires.technology]: tech.requires.level - 1 }), false);
+    assert.equal(sideTechUnlocked(tech.key, { [tech.requires.technology]: tech.requires.level }), true);
   }
-  const seen = new Set();
-  for (let seed = 1; seed <= 400; seed += 1) {
-    const result = experimentResult({ anomalyClass: 'volatile', protocol: 'steady', seed });
-    assert.notEqual(result.quality, 'failed', 'the steady protocol never fails');
-    assert.equal(PHENOMENA.find((entry) => entry.key === result.phenomenon).anomalyClass, 'volatile', 'a class finds its own phenomena');
-    seen.add(result.phenomenon);
-  }
-  assert.equal(seen.size, 4, 'every phenomenon of the class can be found');
-  let failed = 0;
-  for (let seed = 1; seed <= 1000; seed += 1) if (experimentResult({ anomalyClass: 'faint', protocol: 'push', seed }).quality === 'failed') failed += 1;
-  assert.ok(failed > 180 && failed < 320, `about a quarter of pushed experiments fail (${failed})`);
-  assert.throws(() => experimentResult({ anomalyClass: 'faint', protocol: 'reckless', seed: 1 }));
+  assert.equal(sideTechUnlocked('warp_cheat', { alloy_science: 99 }), false);
+  assert.ok(TECHNOLOGIES[SCIENCE_CHAIN_REQUIREMENT.technology]);
+  assert.equal(scienceChainUnlocked({}), false);
+  assert.equal(scienceChainUnlocked({ [SCIENCE_CHAIN_REQUIREMENT.technology]: SCIENCE_CHAIN_REQUIREMENT.level }), true);
+  assert.equal(meetsResearch({ technology: 'star_atlas', level: 2 }, { star_atlas: 3 }), true);
 });
 
-test('protocol odds add up and the pushed protocol finds more breakthroughs', () => {
-  for (const key of Object.keys(PROTOCOLS)) {
-    const odds = protocolOdds(key);
-    assert.deepEqual(Object.keys(odds), QUALITIES);
-    assert.ok(Math.abs(Object.values(odds).reduce((sum, value) => sum + value, 0) - 1) < 0.02);
-  }
-  assert.ok(protocolOdds('push').breakthrough > protocolOdds('steady').breakthrough);
-  assert.equal(protocolOdds('steady').failed, 0);
-});
-
-test('the player view carries no seed and no result before the experiment is complete', () => {
-  const now = new Date('2026-12-13T10:00:00Z');
-  const row = {
-    id: 'e1', anomaly_id: 'a1', anomaly_class: 'stable', phase: 'calibrating', protocol: null, data_cost: 160, seed: 123456,
-    started_at: now.toISOString(), stage_completes_at: new Date(now.getTime() + 600_000).toISOString(), result: null
-  };
-  const calibrating = publicExperiment(row, now);
-  assert.equal(calibrating.secondsLeft, 600);
-  assert.doesNotMatch(JSON.stringify(calibrating), /seed|123456/);
-  const deciding = publicExperiment({ ...row, phase: 'deciding', stage_completes_at: null }, now);
-  assert.deepEqual(deciding.protocols.map((entry) => entry.key), ['steady', 'push']);
-  assert.equal(deciding.result, undefined);
-  const resolving = publicExperiment({ ...row, phase: 'resolving', protocol: 'push' }, now);
-  assert.equal(resolving.result, undefined);
-  assert.doesNotMatch(JSON.stringify(resolving), /seed|123456/);
-  const done = publicExperiment({ ...row, phase: 'complete', result: { quality: 'major', phenomenon: 'cinder_halo' } }, now);
-  assert.equal(done.result.quality, 'major');
-});
-
-test('twelve phenomena, four per class, every yield kind in each class and one plan per side technology', () => {
-  assert.equal(PHENOMENA.length, 12);
-  for (const classKey of Object.keys(ANOMALY_CLASSES)) {
-    const pool = PHENOMENA.filter((entry) => entry.anomalyClass === classKey);
-    assert.equal(pool.length, 4);
-    assert.deepEqual([...new Set(pool.map((entry) => entry.yield))].sort((a, b) => a.localeCompare(b)), ['chain', 'plan', 'weakness']);
-  }
-  const plans = PHENOMENA.filter((entry) => entry.yield === 'plan').map((entry) => entry.techKey).sort((a, b) => a.localeCompare(b));
-  assert.deepEqual(plans, Object.keys(SIDE_TECHS).sort((a, b) => a.localeCompare(b)));
-});
-
-test('no science wait in the first week runs over 30 minutes; scans find every class', () => {
-  for (const anomalyClass of Object.values(ANOMALY_CLASSES)) assert.ok(anomalyClass.stageSeconds <= 1800);
-  const classes = new Set();
-  for (let seed = 1; seed <= 200; seed += 1) classes.add(scanClass(seed));
-  assert.deepEqual([...classes].sort((a, b) => a.localeCompare(b)), ['faint', 'stable', 'volatile']);
-  assert.deepEqual(Object.values(EXPEDITION_ANOMALIES).sort((a, b) => a.localeCompare(b)), ['faint', 'stable', 'volatile']);
-  assert.ok(scienceRoll(5, 'a') >= 0 && scienceRoll(5, 'a') < 1);
-});
-
-test('science titles grow with atlas entries', () => {
+test('science titles grow with research levels across the tree', () => {
+  assert.equal(researchLevelTotal({ alloy_science: 3, star_atlas: 2, bogus: -4 }), 5);
   assert.equal(scienceTitle(0).key, 'surveyor');
-  assert.equal(scienceTitle(2).key, 'observer');
-  assert.equal(scienceTitle(5).key, 'archivist');
-  assert.equal(scienceTitle(12).key, 'luminary');
-  assert.equal(scienceTitle(12).next, null);
+  assert.equal(scienceTitle(4).key, 'observer');
+  assert.equal(scienceTitle(10).key, 'archivist');
+  assert.equal(scienceTitle(18).key, 'luminary');
+  assert.equal(scienceTitle(18).next, null);
   assert.equal(scienceTitle(1).next.key, 'observer');
+});
+
+test('no anomaly rules are left in the science path', () => {
+  const names = Object.keys(scienceEngine);
+  assert.equal(names.some((name) => /anomal|phenomen|protocol|experiment|scan|atlas/i.test(name)), false, names.join(', '));
 });

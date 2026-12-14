@@ -69,9 +69,9 @@ export function missingRequirement(requirements, buildingLevels = {}, techLevels
   return null;
 }
 
-// Expedition fuel is paid in plasma: 40 per ship, doubled for anomaly research; Plasma Containment saves some (B6).
-export function expeditionFuel(missionType, shipCount, techLevels = {}) {
-  return Math.ceil(40 * shipCount * (missionType === 'anomaly_research' ? 2 : 1) * expeditionFuelMultiplier(techLevels));
+// Expedition fuel is paid in plasma: 40 per ship; Plasma Containment saves some (B6).
+export function expeditionFuel(shipCount, techLevels = {}) {
+  return Math.ceil(40 * shipCount * expeditionFuelMultiplier(techLevels));
 }
 
 // Wayfarers fly 10% faster and a group of two or more ships 5% faster.

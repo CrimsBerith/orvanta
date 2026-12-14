@@ -9,6 +9,8 @@
 **Çalışma adı:** ORVANTA (marka/alan adı uygunluğu henüz doğrulanmadı)  
 **Ana slogan:** *The Galaxy Remembers. Build Your Empire. Discover the Unknown.*
 
+> **Karar (14 Aralık 2026):** Anomaliler oyundan tamamen çıkarıldı. Anomali istasyonu, taramalar, deneyler, galaksi atlası ve anomali araştırma seferi artık yok; bilim yolu araştırma ağacıdır. Bu belgede kalan anomali, Exotic Matter ve anomali teknolojisi fikirleri eski tasarım notudur, plana dahil değildir.
+
 > **Ürün özeti:** ORVANTA, MS 3000'de geçen, oyuncuların gezegenler ve yıldız sistemleri üzerinde kendi medeniyetlerini kurduğu, kalıcı ve yaşayan, tarayıcı tabanlı bir galaktik strateji MMO'sudur. İlk sürüm masaüstü ve mobil tarayıcıda çalışır; 2D arayüz, SVG/Canvas harita, statik illüstrasyonlar ve hafif CSS animasyonları kullanır. Oyun; OGame'in anlaşılır kaynak–inşaat–araştırma–filo–keşif döngüsünü korurken bunu daha derin keşif zincirleri, oyuncu ekonomisi, diplomasi, ittifak projeleri, modüler gemi tasarımı ve oyuncu eylemleriyle değişen bir galaksiyle genişletir.
 
 
@@ -460,7 +462,6 @@ Kaynak kıtlığı stratejik karar yaratmalı; oyuncuyu günlük angaryaya zorla
 - Deep Space Scanning
 - Long-Range Sensor Arrays
 - Ancient Language Decoding
-- Anomaly Analysis
 - Xenobiology
 - Relic Preservation
 
@@ -578,10 +579,6 @@ Terk edilmiş koloniler, uzay gemileri, istasyonlar, şehirler ve veri merkezler
 ### B. Ancient Artifacts
 
 Antik teknoloji parçaları, enerji kaynakları, şifreli kayıtlar ve bilinmeyen mühendislik sistemleri.
-
-### C. Cosmic Anomalies
-
-Uzay-zaman bozulmaları, olağandışı enerji alanları, yoğun kütle bölgeleri ve açıklanamayan sinyaller.
 
 ### D. Lost Fleets
 
@@ -1645,7 +1642,6 @@ Oyuncunun her aşamada çevrimiçi olması gerekmez. Görev öncesinde otomatik 
 | Deep Space Exploration | Bilinmeyen bölgeyi incelemek | Yeni sistem, sinyal veya olay |
 | Ancient Ruins | Antik yapı araştırmak | Eser, veri, hikâye zinciri |
 | Derelict Recovery | Terk edilmiş gemi/istasyon | Parça, kayıt veya kurtarılabilir modül |
-| Anomaly Research | Kozmik anomalileri incelemek | Araştırma verisi, özel teknoloji ipucu |
 | First Contact | Bilinmeyen uygarlıkla temas | Diplomasi, tehdit veya kültürel bilgi |
 | Rescue Operation | Yardım çağrısına yanıt vermek | İtibar, NPC ilişkisi, kaynak veya yeni görev |
 | Salvage Mission | Enkaz ve terk edilmiş alanı toplamak | Hurda, materyal, teknoloji parçası |
@@ -2530,7 +2526,6 @@ Mevcut 30 olay tohumuna ek olarak içerik üretim havuzu aşağıdaki olay ailel
 | Historical Echo | Geçmişle bağ | Eski Dünya uydusu, Mars arşivi, kayıp veri merkezi |
 | Derelict Technology | Teknoloji merakı | Terk edilmiş tersane, otonom üretim tesisi |
 | Alien Ecology | Bilinmeyen yaşam | Biyolüminesan okyanus, mineral yaşam formu |
-| Cosmic Anomaly | Gizem | Tekrarlayan zaman sinyali, kütle sapması |
 | Lost Fleet | Askerî tarih | Kayıp konvoy, boş savaş istasyonu |
 | Human Diaspora | İnsan kültürü | Kaybolmuş koloni, dil ve gelenek arşivi |
 | First Contact | Diplomasi | Sessiz sinyal, sınır gözlemcisi |
@@ -2564,10 +2559,6 @@ Aşağıdaki başlıklar olay içeriği üretim kuyruğudur. Her biri için ayr�
 | EVT-048 | The Autonomous Foundry | Derelict Technology | Sistemi devre dışı bırak veya devralmayı dene |
 | EVT-049 | The Prototype Hull | Derelict Technology | Tasarım verisini kopyala veya gövdeyi kurtar |
 | EVT-050 | The Clockwork Dock | Derelict Technology | Üretim protokolünü çöz |
-| EVT-051 | The Repeating Minute | Cosmic Anomaly | Ölçüm yap veya uzaklaş |
-| EVT-052 | The Dark Lens | Cosmic Anomaly | Sensör dizisini yönlendir |
-| EVT-053 | The Blue Shift | Cosmic Anomaly | Rota düzelt veya veri toplamak için yaklaş |
-| EVT-054 | The Unstable Horizon | Cosmic Anomaly | Güvenli geri dönüş veya kontrollü örnekleme |
 | EVT-055 | Convoy 7A | Lost Fleet | Konvoy kayıtlarını ara |
 | EVT-056 | The Empty Bridge | Lost Fleet | Komuta kayıtlarını incele |
 | EVT-057 | The Last Escort | Lost Fleet | Kurtarma sinyaline cevap ver |
@@ -2591,10 +2582,10 @@ Her olay aşağıdaki alanları içermelidir:
 
 ```json
 {
-  "id": "EVT-051",
-  "titleKey": "event.repeating_minute.title",
-  "category": "cosmic_anomaly",
-  "minTech": { "anomaly_detection": 1 },
+  "id": "EVT-047",
+  "titleKey": "event.broken_relay.title",
+  "category": "derelict_technology",
+  "minTech": { "deep_space_scanning": 1 },
   "riskBand": "medium",
   "durationSeconds": { "min": 900, "max": 3600 },
   "requiresChoice": false,
@@ -3314,7 +3305,6 @@ Docked filo güvende olduğu için savunma değersizleşmez: saldırgan kaynak d
 | Core Systems | Sınırlı/korumalı PvP | Yeni oyuncu ve temel ekonomi güvenliği |
 | Frontier Systems | Açık ama kurallı PvP | Risk ve keşif ödülünü dengelemek |
 | Contested Systems | İlan edilmiş çatışma ve bölgesel hedefler | İttifak rekabeti |
-| Anomaly Zones | Görev bazlı tehlike ve PvE/PvP karışımı | Yüksek riskli keşif |
 | Alliance Territory | Anlaşma ve savaş durumuna göre | Diplomatik sınırlar |
 
 Bölgenin PvP kuralı haritada ve görev onayında görünür. Oyuncu hangi varlıkların risk altında olduğunu bilmeden saldırı veya keşif göndermez.
@@ -3356,7 +3346,6 @@ Her görev önce bir **encounter family** seçer, sonra uygun olay havuzundan so
 - Signal Detection
 - Derelict Recovery
 - Ancient Site
-- Scientific Anomaly
 - Civilian Rescue
 - First Contact
 - Hostile Encounter
@@ -3370,8 +3359,7 @@ Aşağıdaki değerler yalnızca ilk prototipte olay ailelerinin göreli sıklı
 | Olay ailesi | Başlangıç ağırlığı |
 |---|---:|
 | Kaynak/veri bulgusu | %24 |
-| Sinyal ve rota ipucu | %18 |
-| Bilimsel anomali | %14 |
+| Sinyal ve rota ipucu | %32 |
 | Enkaz/kayıp gemi | %12 |
 | Antik alan | %10 |
 | Sivil kurtarma/yardım | %8 |

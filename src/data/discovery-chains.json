@@ -883,7 +883,7 @@
     "tier": 1,
     "requires": "science",
     "title": "The Hollow Star",
-    "intro": "Your atlas shows a star whose light arrives a few seconds late. Veyra surveyors want to know why.",
+    "intro": "Your star charts show a star whose light arrives a few seconds late. Veyra surveyors want to know why.",
     "artifact": {
       "key": "starglass_prism",
       "name": "Starglass Prism",

@@ -17,6 +17,7 @@ import {
   chainEvent, chainUnlocked, publicChain, stepOutcome
 } from './discovery-chains.js';
 import { scienceChainOpen } from './science-effects.js';
+import { SCIENCE_CHAIN_REQUIREMENT } from './science-engine.js';
 
 async function playerEmpire(client, userId) {
   const empire = await client.query("SELECT id,empire_level FROM empires WHERE user_id=$1 AND owner_type='player'", [userId]);
@@ -96,7 +97,9 @@ export async function startChain(userId, key) {
   return withTransaction(async (client) => {
     const empire = await playerEmpire(client, userId);
     if (!chainUnlocked(definition, empire.empire_level, { scienceChainOpen: await scienceChainOpen(client, empire.id) })) {
-      const reason = definition.requires === 'science' ? 'a finding in the galaxy atlas' : `Empire level ${CHAIN_TIERS[definition.tier].level}`;
+      const reason = definition.requires === 'science'
+        ? `${SCIENCE_CHAIN_REQUIREMENT.technology} research level ${SCIENCE_CHAIN_REQUIREMENT.level}`
+        : `Empire level ${CHAIN_TIERS[definition.tier].level}`;
       throw new HttpError(409, 'CHAIN_LOCKED', `This chain opens with ${reason}.`);
     }
     // Serialize starts for one empire so two at once cannot pass the limit.

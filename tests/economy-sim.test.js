@@ -22,11 +22,11 @@ test('a 14-day run covers every bot, keeps stock inside storage and prints the r
   for (const part of ['Score by day', 'Longest wait for the next upgrade while online', 'Plan targets']) assert.ok(text.includes(part), part);
 });
 
-test('plan item Y4: six path bots, the scientist studies anomalies, and all six end within 15% on Empire Level', () => {
+test('plan item Y4: six path bots, the scientist researches, and all six end within 15% on Empire Level', () => {
   assert.deepEqual(PATH_BOTS, ['warrior', 'architect', 'explorer', 'trader', 'diplomat', 'scientist']);
   const report = runEconomySimulation({ days: 14, seed: 1 });
   const scientist = report.results.find((r) => r.profile === 'scientist');
-  assert.ok(scientist.totals.experiments >= 20 && scientist.totals.scans >= 20, 'the scientist keeps its station busy');
+  assert.ok(scientist.totals.research >= 10, 'the scientist keeps its research busy');
   assert.ok(scientist.days.at(-1).xp.science > 0);
   assert.equal(report.checks.find((check) => check.key === 'empire_level_spread').pass, true);
   assert.equal(report.checks.find((check) => check.key === 'first_week_wait').pass, true, 'no active wait over 30 minutes in the first week');
@@ -55,8 +55,7 @@ test('wait estimate uses the slowest missing resource and spots costs that can n
 test('shared rules keep the values the game used before they moved into economy.js', () => {
   assert.equal(researchDuration(240, 0, 1), Math.max(30, Math.ceil(240 / 1.1)));
   assert.equal(researchDuration(720, 3, 4), Math.max(30, Math.ceil(720 * Math.pow(1.35, 3) / 1.4)));
-  assert.equal(expeditionFuel('resource_survey', 2), 80);
-  assert.equal(expeditionFuel('anomaly_research', 1), 80);
+  assert.equal(expeditionFuel(2), 80);
   assert.equal(expeditionDuration(90, 'spark', 1), 90);
   assert.equal(expeditionDuration(240, 'wayfarer', 3), Math.ceil(240 * 0.9 * 0.95));
   assert.equal(missingRequirement({ codex: 2, star_atlas: 1 }, { codex: 2 }, { star_atlas: 1 }), null);

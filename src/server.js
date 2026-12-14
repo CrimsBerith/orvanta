@@ -32,7 +32,7 @@ import { NPC_CONTRACTS } from './npc-contract-catalog.js';
 import { claimPirateReward, getPirateBoard, listPirateRewardClaims, startPirateRaid } from './pirate-raids.js';
 import { claimTradeReward, getTradeBoard, listTradeRewardClaims, quoteTradeConvoy, startTradeConvoy } from './trade.js';
 import { acceptOffer, bargainOffer, breakTreaty, declineOffer, getAllianceCharter, getDiplomacyBoard, setAllianceDuty, startEnvoy } from './diplomacy.js';
-import { chooseProtocol, getScienceBoard, setSideTech, startExperiment, startScan } from './science.js';
+import { getScienceBoard, setSideTech } from './science.js';
 import { getNpcReputation } from './npc-reputation-db.js';
 import {
   getCombatTargets, launchAttack, recallFleet, listMyFleets, listBattleReports, getBattleReport,
@@ -649,21 +649,9 @@ async function handleApi(req, res, url) {
     await rateLimit(req, 'alliance-duty', 10, 60_000);
     return sendJson(res, 200, await setAllianceDuty(user.id, await readJson(req)));
   }
-  // Plan item Y3: the science station, experiments, the atlas and side technologies.
+  // Plan item Y3: the science board (what research has given the empire) and side technologies.
   if (method === 'GET' && path === '/api/science') {
     return sendJson(res, 200, await getScienceBoard(user.id));
-  }
-  if (method === 'POST' && (path === '/api/science/scans' || path === '/api/science/experiments')) {
-    await rateLimit(req, 'science-start', 10, 60_000);
-    const body = await readJson(req);
-    const start = path.endsWith('/scans') ? startScan : startExperiment;
-    const result = await start(user.id, body, req.headers['idempotency-key']);
-    return sendJson(res, result.replayed ? 200 : 201, result);
-  }
-  const protocolMatch = path.match(/^\/api\/science\/experiments\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/protocol$/i);
-  if (method === 'POST' && protocolMatch) {
-    await rateLimit(req, 'science-protocol', 20, 60_000);
-    return sendJson(res, 200, await chooseProtocol(user.id, protocolMatch[1], await readJson(req)));
   }
   const sideTechMatch = path.match(/^\/api\/science\/side-techs\/([a-z_]{2,40})$/);
   if (method === 'POST' && sideTechMatch) {

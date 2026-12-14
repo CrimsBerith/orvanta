@@ -29,9 +29,7 @@ const PROGRESS_SQL = Object.freeze({
   // Plan item Y4: an envoy counts once it is home, whether it brought goodwill or an offer.
   envoy_home: `SELECT count(*)::int AS done FROM diplomacy_envoys
     WHERE owner_empire_id=$1 AND status<>'active' AND completes_at>=$2 AND completes_at<=now()`,
-  sign_treaty: `SELECT count(*)::int AS done FROM diplomacy_treaties WHERE empire_id=$1 AND signed_at>=$2`,
-  finish_scan: `SELECT count(*)::int AS done FROM science_scans WHERE empire_id=$1 AND status='completed' AND resolved_at>=$2`,
-  finish_experiment: `SELECT count(*)::int AS done FROM science_experiments WHERE empire_id=$1 AND phase='complete' AND resolved_at>=$2`
+  sign_treaty: `SELECT count(*)::int AS done FROM diplomacy_treaties WHERE empire_id=$1 AND signed_at>=$2`
 });
 
 async function taskProgress(client, empireId, task) {
