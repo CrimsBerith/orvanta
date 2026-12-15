@@ -525,7 +525,7 @@ try {
     }
     record('Responsive: ' + viewport.label + ' overview has no horizontal overflow', dimensions);
     if (viewport.width === 360) {
-      for (const tab of ['buildings', 'research', 'fleet', 'sectors', 'explore', 'community', 'combat', 'trade', 'diplomacy', 'science', 'pirates']) {
+      for (const tab of ['buildings', 'fleet', 'sectors', 'explore', 'community', 'combat', 'trade', 'diplomacy', 'science', 'npc-contracts', 'pirates']) {
         await openTab(tab);
         await noOverflow('Responsive 360px ' + tab + ' panel', 360);
       }
