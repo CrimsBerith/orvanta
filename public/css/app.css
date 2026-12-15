@@ -276,3 +276,265 @@
   #taskBoard .row{align-items:flex-start}
   #taskBoard [data-claim-task]{min-width:84px}
 }
+
+
+/* VO-003: galaxy atlas and sector command visuals. Existing data and controls remain untouched. */
+[data-panel="galaxy"]>h3,
+[data-panel="sectors"]>h3,
+[data-panel="galaxy"]>.divider+h3,
+[data-panel="sectors"]>.divider+h3{
+  display:flex;
+  align-items:center;
+  gap:9px;
+  margin-top:4px;
+  color:#d9f1ff;
+  letter-spacing:.015em;
+}
+[data-panel="galaxy"]>h3::before,
+[data-panel="sectors"]>h3::before,
+[data-panel="galaxy"]>.divider+h3::before,
+[data-panel="sectors"]>.divider+h3::before{
+  content:"";
+  width:3px;
+  height:15px;
+  flex:none;
+  border-radius:9px;
+  background:linear-gradient(180deg,var(--color-accent),#4a8fff);
+  box-shadow:0 0 12px #43d4df55;
+}
+#galaxyCounts{
+  grid-template-columns:repeat(4,minmax(0,1fr));
+}
+#galaxyCounts .resource{
+  min-width:0;
+  padding:13px 14px;
+  background:linear-gradient(145deg,#10263c,#091624);
+  border-color:#24465f;
+}
+#galaxyCounts .resource b{
+  font-size:clamp(20px,2.4vw,27px);
+  font-variant-numeric:tabular-nums;
+}
+#galaxyCounts .resource span{
+  font-size:10px;
+  letter-spacing:.12em;
+}
+[data-panel="galaxy"]>.notice,
+[data-panel="sectors"]>.notice{
+  border-color:#28516a;
+  background:linear-gradient(105deg,#102c40,#0b1b2b);
+  color:#b8d8e8;
+  line-height:1.65;
+}
+#galaxySystems{
+  grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));
+  gap:12px;
+}
+#galaxySystems .system-card{
+  position:relative;
+  isolation:isolate;
+  overflow:hidden;
+  padding:15px;
+  background:
+    radial-gradient(ellipse at 100% 0%,#174a5d66 0,transparent 48%),
+    linear-gradient(150deg,#10253a,#081523 78%);
+  border-color:#28506a;
+  box-shadow:inset 0 1px #ffffff0a,0 10px 24px #0002;
+  transition:border-color var(--motion-normal) ease,transform var(--motion-normal) ease;
+}
+#galaxySystems .system-card:hover{
+  border-color:#43849a;
+  transform:translateY(-2px);
+}
+#galaxySystems .system-card::after{
+  content:"";
+  position:absolute;
+  z-index:-1;
+  width:105px;
+  height:105px;
+  top:-46px;
+  right:-28px;
+  border:1px solid #73dce522;
+  border-radius:50%;
+  box-shadow:0 0 0 10px #43d4df08,0 0 0 22px #43d4df05;
+  pointer-events:none;
+}
+#galaxySystems .system-card h3{
+  color:#e5f7ff;
+  letter-spacing:-.01em;
+}
+#galaxySystems .system-card .system-star{
+  width:11px;
+  height:11px;
+  box-shadow:0 0 8px #54cfe2,0 0 20px #54cfe288;
+}
+#galaxySystems .planet-chip{
+  position:relative;
+  margin-top:10px;
+  padding:11px 12px;
+  background:linear-gradient(100deg,#0d2133,#0a1828);
+  border-color:#203d55;
+  transition:border-color var(--motion-fast) ease,background var(--motion-fast) ease;
+}
+#galaxySystems .planet-chip:hover{
+  border-color:#3a6d83;
+  background:linear-gradient(100deg,#102a3e,#0b1c2c);
+}
+#galaxySystems .planet-chip .row{
+  align-items:flex-start;
+}
+#galaxySystems .planet-chip b{
+  color:#dceefb;
+}
+#galaxySystems .planet-chip .npc-badge,
+#npcDirectory .npc-badge{
+  margin-top:7px;
+}
+#playerDirectory .card,
+#npcDirectory .card,
+#npcMarketOffers .card{
+  background:linear-gradient(150deg,#10243a,#091624);
+  border-color:#24455e;
+  transition:border-color var(--motion-normal) ease,transform var(--motion-normal) ease;
+}
+#playerDirectory .card:hover,
+#npcDirectory .card:hover,
+#npcMarketOffers .card:hover{
+  border-color:#3a7188;
+  transform:translateY(-2px);
+}
+#npcDirectory .relation{
+  display:inline-flex;
+  margin-top:9px;
+  padding:5px 9px;
+  border:1px solid #6b5934;
+  border-radius:99px;
+  background:#292416;
+}
+#npcDirectory .npc-actions{
+  margin-top:12px;
+  padding-top:10px;
+  border-top:1px solid #1a3550;
+}
+#galaxyFeed{
+  max-height:270px;
+  padding:10px 13px;
+  border:1px solid #1d3a52;
+  border-radius:11px;
+  background:#081522;
+}
+#galaxyFeed p{
+  margin:0;
+  padding:10px 0;
+  border-bottom:1px solid #1a3550;
+  line-height:1.65;
+}
+#galaxyFeed p:last-child{border-bottom:0}
+#sectorCards{
+  grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));
+  gap:12px;
+}
+#sectorCards .card{
+  position:relative;
+  isolation:isolate;
+  overflow:hidden;
+  padding:16px;
+  background:
+    radial-gradient(circle at 100% 0%,#1c53644d 0,transparent 43%),
+    linear-gradient(150deg,#10263b,#091624 78%);
+  border-color:#28516a;
+  box-shadow:inset 0 1px #ffffff09;
+}
+#sectorCards .card::before{
+  content:"";
+  position:absolute;
+  z-index:-1;
+  width:76px;
+  height:76px;
+  right:-24px;
+  bottom:-34px;
+  border:1px solid #68d5e322;
+  border-radius:50%;
+  box-shadow:0 0 0 10px #43d4df06,0 0 0 20px #43d4df04;
+}
+#sectorCards .card h3{
+  color:#e1f5ff;
+  font-size:15px;
+}
+#sectorCards .card p{
+  line-height:1.65;
+}
+#sectorCards .green{
+  display:inline-flex;
+  margin-top:8px;
+  padding:5px 9px;
+  border:1px solid #286b58;
+  border-radius:99px;
+  background:#102b28;
+}
+#sectorOperationList .card,
+#megaProjectList .card{
+  background:linear-gradient(145deg,#10243a,#091624);
+  border-color:#24455e;
+}
+#sectorOperationList .card{
+  padding:13px 15px;
+}
+#megaProjectList .card{
+  padding:15px;
+}
+#megaProjectList .bar{
+  height:9px;
+  margin:12px 0 8px;
+  background:#172b40;
+  box-shadow:inset 0 1px 2px #0006;
+}
+#megaProjectList .bar>i{
+  background:linear-gradient(90deg,#4a8fff,#43d4df);
+  box-shadow:0 0 12px #43d4df55;
+}
+#megaProjectList [data-mega-resource]{
+  font-variant-numeric:tabular-nums;
+}
+[data-panel="sectors"] #seasonTag{
+  border-color:#705c35;
+  background:#292416;
+  color:#f0dba9;
+  letter-spacing:.09em;
+  padding:5px 10px;
+}
+#seasonRankings{
+  padding:5px 13px;
+  border:1px solid #203e56;
+  border-radius:11px;
+  background:#091725;
+}
+#seasonRankings .row{
+  padding:10px 0;
+  border-bottom:1px solid #1a3550;
+}
+#seasonRankings .row:last-child{border-bottom:0}
+[data-panel="sectors"] #sectorOperationTarget,
+[data-panel="sectors"] #sectorOperationType,
+[data-panel="sectors"] #megaProjectSector,
+[data-panel="sectors"] #megaProjectType{
+  background-color:#091725;
+}
+[data-panel="sectors"] #launchSectorOperationBtn,
+[data-panel="sectors"] #createMegaProjectBtn{
+  min-height:44px;
+  padding-inline:17px;
+}
+@media(max-width:820px){
+  #galaxyCounts{grid-template-columns:repeat(2,minmax(0,1fr))}
+  #galaxySystems,#sectorCards{grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr))}
+}
+@media(max-width:480px){
+  #galaxyCounts{gap:8px}
+  #galaxyCounts .resource{padding:11px}
+  #galaxySystems .system-card{padding:12px}
+  #galaxySystems .planet-chip{padding:10px}
+  #npcDirectory .npc-actions button{flex:1 1 calc(50% - 6px)}
+  #sectorCards .card{padding:13px}
+  #seasonRankings{padding-inline:10px}
+}
