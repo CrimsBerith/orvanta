@@ -3,7 +3,7 @@
 **Audit date:** 2026-12-15  
 **Branch:** `visual-overhaul/phase-1-design-system`  
 **Pull request:** [#54](https://github.com/CrimsBerith/orvanta/pull/54)  
-**Latest branch HEAD:** `3cf0b3c8539eafe7bae0c408726dfeaf6c2749f6`  
+**Latest branch HEAD at this audit:** `6e37d15b5a6ed401e5144d430c1afc7316247feb`  
 **CSS implementation audited:** `e723c5caa84d57343f004e84121ba3cd6888c2c5`  
 **Base:** `main` at `6c897d43110f4911dc6f2e2260abc20402baee3a`
 
@@ -45,14 +45,14 @@ The selector audit uses the repository's `public/index.html` and all client-side
 
 ## CI and staging verification
 
-Latest branch HEAD: `3cf0b3c8539eafe7bae0c408726dfeaf6c2749f6`
+Latest branch HEAD at the time of the CI run: `6e37d15b5a6ed401e5144d430c1afc7316247feb`
 
 | Event | Workflow run | Result |
 |---|---:|---|
-| pull_request | 49517086210 | PASS |
-| push | 49517078036 | PASS |
+| pull_request | [49518751385](https://github.com/CrimsBerith/orvanta/actions/runs/49518751385) | PASS |
+| push | [49518743474](https://github.com/CrimsBerith/orvanta/actions/runs/49518743474) | PASS |
 
-Both runs completed the `verify-postgres-staging` job successfully. Each included:
+Both runs completed the `verify-postgres-staging` job successfully, with all 27 reported steps passing. Each included:
 - Static checks and unit suite.
 - Balance simulation gate.
 - PostgreSQL migrations and regression tests.
@@ -64,7 +64,7 @@ Both runs completed the `verify-postgres-staging` job successfully. Each include
 - PostgreSQL backup, restore, data-parity and restored-database smoke checks.
 - Immutable application image build and verification-evidence upload.
 
-SonarQube Cloud's check completed with **Quality Gate passed**, **0 security hotspots**, and **3 new issues** reported. The quality gate passing does not mean those three issues are absent; they remain to be inspected and triaged. Sonar reported 0.0% coverage on new code, which is expected for this CSS/docs-only change but is not a coverage claim.
+SonarQube Cloud's check completed with **Quality Gate passed**, **0 security hotspots**, and **3 new issues** reported. The quality gate passing does not mean those three issues are absent; they remain to be inspected and triaged. Sonar reported 0.0% coverage on new code, which is expected for this CSS/docs-only change but is not a coverage claim. The Sonar check reports 3 annotations, but the annotation payload was not retrievable through the connected GitHub interface during this audit; issue descriptions and exact source lines therefore remain unverified.
 
 These automated checks are not a substitute for manual screenshot review of every screen and viewport.
 
