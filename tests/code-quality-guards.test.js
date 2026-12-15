@@ -40,7 +40,9 @@ test('browser E2E starts only a known Chrome binary and talks only to its own De
   assert.match(e2e, /CHROME_NAMES\.includes\(name\)/);
   assert.match(e2e, /new WebSocket\(devtoolsSocketUrl\(/);
   assert.match(e2e, /outputPath\(process\.env\.REPORT_PATH, 'REPORT_PATH'\)/);
-  assert.match(e2e, /outputPath\(process\.env\.SCREENSHOT_PATH, 'SCREENSHOT_PATH'\)/);
+  assert.match(e2e, /outputPath\(rawPath, label\)/, 'all screenshot destinations pass through the repository-local path validator');
+  assert.match(e2e, /saveScreenshot\(process\.env\.SCREENSHOT_PATH, 'SCREENSHOT_PATH'\)/, 'mobile screenshot path uses the validated save helper');
+  assert.match(e2e, /saveScreenshot\(process\.env\.DESKTOP_SCREENSHOT_PATH, 'DESKTOP_SCREENSHOT_PATH'\)/, 'desktop screenshot path uses the validated save helper');
 });
 
 test('client scripts brace every if and loop body', () => {
