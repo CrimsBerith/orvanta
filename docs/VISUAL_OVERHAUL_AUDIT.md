@@ -3,14 +3,15 @@
 **Audit date:** 2026-12-15  
 **Branch:** `visual-overhaul/phase-1-design-system`  
 **Pull request:** [#54](https://github.com/CrimsBerith/orvanta/pull/54)  
-**Audited HEAD:** `e723c5caa84d57343f004e84121ba3cd6888c2c5`  
+**Latest branch HEAD:** `3cf0b3c8539eafe7bae0c408726dfeaf6c2749f6`  
+**CSS implementation audited:** `e723c5caa84d57343f004e84121ba3cd6888c2c5`  
 **Base:** `main` at `6c897d43110f4911dc6f2e2260abc20402baee3a`
 
 ## Executive result
 
-The visual-only implementation through VO-008 is committed to the feature branch. GitHub Actions passed for the latest audited commit on both `push` and `pull_request` events. The pull request remains open and in draft; it has not been merged.
+The visual-only implementation through VO-008 is committed to the feature branch. GitHub Actions passed for the latest branch HEAD on both `push` and `pull_request` events. The pull request remains open and in draft; it has not been merged.
 
-The audit found no missing ID targets among the CSS ID selectors, no unresolved CSS custom-property references, and balanced CSS rule braces. The branch diff against `main` contains only the two visual-overhaul documents and `public/css/app.css`; no HTML, JavaScript, server, API, database, worker, or gameplay files are changed.
+The CSS static audit found no missing ID targets among CSS ID selectors, no unresolved CSS custom-property references, and balanced CSS rule braces. The current PR diff contains exactly four files: three visual-overhaul documents and `public/css/app.css`. No HTML, JavaScript, server, API, database, worker, or gameplay files are changed.
 
 ## Implemented visual work packages
 
@@ -31,27 +32,27 @@ All screen work packages above are presentation-only CSS changes. Existing HTML 
 
 | Check | Result |
 |---|---|
-| Latest branch HEAD matches audited commit | PASS |
+| CSS implementation audited at `e723c5c` | PASS |
 | CSS braces | PASS — 471 opening and 471 closing braces |
 | CSS ID selectors grounded in HTML/client JS | PASS — 106 unique ID selectors, no missing targets |
 | CSS custom-property references | PASS — no unresolved `var(--...)` references |
 | Reduced-motion rule present | PASS |
 | Visible keyboard focus rule present | PASS |
 | Responsive media queries present | PASS — 820px, 560px, 480px and coarse-pointer rules |
-| PR changed-file scope | PASS — 3 files total: 2 docs and `public/css/app.css` |
+| Current PR changed-file scope | PASS — 4 files: 3 docs and `public/css/app.css` |
 
-The selector audit uses the repository's current `public/index.html` and all client-side JavaScript modules as its reference corpus. IDs created or referenced by the client modules are included in the check.
+The selector audit uses the repository's `public/index.html` and all client-side JavaScript modules as its reference corpus. IDs created or referenced by client modules are included. The latest commit after the CSS audit changed documentation only; the CSS implementation was not modified.
 
 ## CI and staging verification
 
-Latest audited commit: `e723c5caa84d57343f004e84121ba3cd6888c2c5`
+Latest branch HEAD: `3cf0b3c8539eafe7bae0c408726dfeaf6c2749f6`
 
 | Event | Workflow run | Result |
 |---|---:|---|
-| pull_request | 49512543966 | PASS |
-| push | 49512535711 | PASS |
+| pull_request | 49517086210 | PASS |
+| push | 49517078036 | PASS |
 
-The successful `verify-postgres-staging` job included:
+Both runs completed the `verify-postgres-staging` job successfully. Each included:
 - Static checks and unit suite.
 - Balance simulation gate.
 - PostgreSQL migrations and regression tests.
@@ -63,17 +64,20 @@ The successful `verify-postgres-staging` job included:
 - PostgreSQL backup, restore, data-parity and restored-database smoke checks.
 - Immutable application image build and verification-evidence upload.
 
+SonarQube Cloud's check completed with **Quality Gate passed**, **0 security hotspots**, and **3 new issues** reported. The quality gate passing does not mean those three issues are absent; they remain to be inspected and triaged. Sonar reported 0.0% coverage on new code, which is expected for this CSS/docs-only change but is not a coverage claim.
+
 These automated checks are not a substitute for manual screenshot review of every screen and viewport.
 
 ## Remaining release gates
 
 The following are **not claimed complete**:
-1. Manual screenshot comparison at 1440×1000, 1024×768, 768×1024, 390×844 and 360×800.
-2. Manual rendered WCAG AA contrast measurement for actual text/background pairs.
-3. Lighthouse or equivalent performance/accessibility/best-practices measurements.
-4. Full keyboard-only and real-device touch review.
-5. Final review/approval and merge of PR #54.
-6. Production deployment and post-deployment verification.
+1. Inspect and triage the three SonarQube Cloud new issues.
+2. Manual screenshot comparison at 1440×1000, 1024×768, 768×1024, 390×844 and 360×800.
+3. Manual rendered WCAG AA contrast measurement for actual text/background pairs.
+4. Lighthouse or equivalent performance/accessibility/best-practices measurements.
+5. Full keyboard-only and real-device touch review.
+6. Final review/approval and merge of PR #54.
+7. Production deployment and post-deployment verification.
 
 The connected browser session was unavailable during this audit, so no manual screenshot inspection was performed. Automated desktop/mobile onboarding checks did pass in CI.
 
@@ -85,4 +89,4 @@ The connected browser session was unavailable during this audit, so no manual sc
 
 ## Next action
 
-Complete manual visual QA and measured contrast/performance checks, address any findings in the same feature branch, then request review of PR #54. Merge and deployment remain separate, explicit release decisions.
+Inspect the three SonarQube Cloud issues, then complete manual visual QA and measured contrast/performance checks. Address any findings in the same feature branch, then request review of PR #54. Merge and deployment remain separate, explicit release decisions.
