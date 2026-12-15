@@ -3,15 +3,15 @@
 **Audit date:** 2026-12-15  
 **Branch:** `visual-overhaul/phase-1-design-system`  
 **Pull request:** [#54](https://github.com/CrimsBerith/orvanta/pull/54)  
-**Latest branch HEAD at this audit:** `6e37d15b5a6ed401e5144d430c1afc7316247feb`  
+**Latest branch HEAD verified:** `b80789798aff6faa3d173cd032eeb54b1dc514f4`  
 **CSS implementation audited:** `e723c5caa84d57343f004e84121ba3cd6888c2c5`  
 **Base:** `main` at `6c897d43110f4911dc6f2e2260abc20402baee3a`
 
 ## Executive result
 
-The visual-only implementation through VO-008 is committed to the feature branch. GitHub Actions passed for the latest branch HEAD on both `push` and `pull_request` events. The pull request remains open and in draft; it has not been merged.
+The visual-only implementation through VO-008 is committed to the feature branch. GitHub Actions passed for the latest verified branch HEAD on both `push` and `pull_request` events. The pull request remains open and in draft; it has not been merged.
 
-The CSS static audit found no missing ID targets among CSS ID selectors, no unresolved CSS custom-property references, and balanced CSS rule braces. The current PR diff contains exactly four files: three visual-overhaul documents and `public/css/app.css`. No HTML, JavaScript, server, API, database, worker, or gameplay files are changed.
+The CSS static audit found no missing ID targets among CSS ID selectors, no unresolved CSS custom-property references, and balanced CSS rule braces. The PR diff contains four files: three visual-overhaul documents and `public/css/app.css`. No HTML, JavaScript, server, API, database, worker, or gameplay files are changed.
 
 ## Implemented visual work packages
 
@@ -41,18 +41,18 @@ All screen work packages above are presentation-only CSS changes. Existing HTML 
 | Responsive media queries present | PASS — 820px, 560px, 480px and coarse-pointer rules |
 | Current PR changed-file scope | PASS — 4 files: 3 docs and `public/css/app.css` |
 
-The selector audit uses the repository's `public/index.html` and all client-side JavaScript modules as its reference corpus. IDs created or referenced by client modules are included. The latest commit after the CSS audit changed documentation only; the CSS implementation was not modified.
+The selector audit uses the repository's `public/index.html` and all client-side JavaScript modules as its reference corpus. IDs created or referenced by client modules are included. Commits after the CSS implementation changed documentation only; the CSS implementation was not modified.
 
 ## CI and staging verification
 
-Latest branch HEAD at the time of the CI run: `6e37d15b5a6ed401e5144d430c1afc7316247feb`
+Verified branch HEAD: `b80789798aff6faa3d173cd032eeb54b1dc514f4`
 
 | Event | Workflow run | Result |
 |---|---:|---|
-| pull_request | [49518751385](https://github.com/CrimsBerith/orvanta/actions/runs/49518751385) | PASS |
-| push | [49518743474](https://github.com/CrimsBerith/orvanta/actions/runs/49518743474) | PASS |
+| pull_request | [49533854465](https://github.com/CrimsBerith/orvanta/actions/runs/49533854465) | PASS |
+| push | [49533848710](https://github.com/CrimsBerith/orvanta/actions/runs/49533848710) | PASS |
 
-Both runs completed the `verify-postgres-staging` job successfully, with all 27 reported steps passing. Each included:
+Both runs completed the `verify-postgres-staging` job successfully. The latest PR run reported all 27 main verification steps passing, including:
 - Static checks and unit suite.
 - Balance simulation gate.
 - PostgreSQL migrations and regression tests.
