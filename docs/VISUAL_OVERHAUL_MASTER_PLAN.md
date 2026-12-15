@@ -1,9 +1,12 @@
 # ORVANTA Visual Overhaul — Master Plan
 
-> Status: Planning baseline
-> Target release: v1.0.0-rc.5 visual polish track
-> Base: `main` at `6c897d43110f4911dc6f2e2260abc20402baee3a`
-> Working branch: `visual-overhaul/phase-1-design-system`
+> Status: VO-001 through VO-008 presentation-only CSS pass implemented on draft PR #54; release QA and asset work remain open.  
+> Target release: v1.0.0-rc.5 visual polish track  
+> Base: `main` at `6c897d43110f4911dc6f2e2260abc20402baee3a`  
+> Working branch: `visual-overhaul/phase-1-design-system`  
+> Latest verified code/test HEAD: `5513c0e48ff0517ac39ba844208c9fc37645e536`
+
+> **Implementation note:** The existing-screen CSS styling pass VO-001—VO-008 is implemented. Browser E2E evidence now covers five overview viewport sizes, all 16 additional navigation panels at 360px, and separate desktop/mobile screenshots. This does **not** close the original asset-production scope, all-screen manual visual review, rendered accessibility checks, Lighthouse measurements, or release approval.
 
 ## 1. Vision
 
@@ -100,7 +103,7 @@ Create a central asset manifest before bulk production. Each asset entry must in
 Initial asset families:
 - Ships: one distinct silhouette per ship class; consistent camera, lighting and background treatment.
 - Planets: variants for each supported planet type; readable at small card sizes.
-- Buildings: a coherent icon/illustration family.
+- Buildings: a coherent building icon/illustration family.
 - NPC portraits: three original fictional portraits matching the existing scripted factions.
 - Mega structures: three signature illustrations.
 - Research and resource icons: one consistent icon grammar.
@@ -144,6 +147,8 @@ Acceptance:
 - Color is never the sole status indicator.
 - English and Turkish strings fit without overlap or truncation of essential information.
 
+**Automated evidence now available:** Latest PR CI reports browser E2E PASS (40/40 steps). Overview overflow is checked at all five viewport sizes; each of the 16 other navigation panels is checked at 360px. Desktop and mobile screenshots are retained as CI artifacts. These automated checks do not replace the manual acceptance items above.
+
 ## 9. Performance budgets
 
 Proposed budgets to validate against the current baseline:
@@ -154,6 +159,8 @@ Proposed budgets to validate against the current baseline:
 - No long-running animation loops when a screen is hidden.
 - Record before/after Lighthouse or equivalent browser measurements for performance, accessibility, best practices and SEO.
 - Do not trade interaction responsiveness for visual effects.
+
+**Latest staging/load evidence:** At 200 virtual users over 60 seconds, the latest verified CI report recorded 8,029 requests, zero reported errors, zero invariant failures, 22.6 ms p95, 398.6 ms p99, and 790.5 ms maximum latency. This is staging load evidence, not a Lighthouse measurement or production performance SLA.
 
 ## 10. Execution sequence and review gates
 
@@ -202,3 +209,14 @@ Exit criteria:
 - No horizontal overflow at the target viewports.
 - Existing verification and browser smoke tests pass.
 - Before/after screenshots attached to the PR.
+
+## 13. Current release status
+
+- [x] VO-001—VO-008 presentation-only CSS implementation is committed to PR #54.
+- [x] Footer text contrast issue found during static review was corrected.
+- [x] Latest push and PR staging CI passed (runs #325 and #326).
+- [x] Browser E2E and automated responsive matrix passed.
+- [ ] Triage the three SonarQube Cloud new issues.
+- [ ] Complete full manual all-screen screenshot review, rendered contrast, keyboard/touch and Lighthouse checks.
+- [ ] Complete/verify original visual asset production and asset manifest.
+- [ ] Final review and merge; production deployment remains a separate decision.
