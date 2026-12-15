@@ -538,3 +538,364 @@
   #sectorCards .card{padding:13px}
   #seasonRankings{padding-inline:10px}
 }
+
+
+
+/* VO-004: fleet hangar, combat command and planetary defense. Presentation only. */
+[data-panel="fleet"]>h2,
+[data-panel="combat"] h2,
+[data-panel="defense"] h2{
+  color:#e5f5ff;
+  letter-spacing:-.025em;
+}
+[data-panel="fleet"]>h2:first-child{
+  display:flex;
+  align-items:center;
+  gap:10px;
+}
+[data-panel="fleet"]>h2:first-child::before{
+  content:"";
+  width:4px;
+  height:22px;
+  flex:none;
+  border-radius:8px;
+  background:linear-gradient(180deg,#43d4df,#4a8fff);
+  box-shadow:0 0 14px #43d4df55;
+}
+#shipInventory{
+  grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));
+  gap:10px;
+}
+#shipInventory>.card{
+  position:relative;
+  overflow:hidden;
+  padding:14px 15px;
+  background:
+    radial-gradient(circle at 100% 0%,#1b59684d 0,transparent 46%),
+    linear-gradient(145deg,#10283e,#091624 78%);
+  border-color:#2b526b;
+  box-shadow:inset 0 1px #ffffff0a;
+}
+#shipInventory>.card::after{
+  content:"";
+  position:absolute;
+  right:-20px;
+  bottom:-35px;
+  width:88px;
+  height:88px;
+  border:1px solid #65d9e322;
+  border-radius:50%;
+  box-shadow:0 0 0 10px #43d4df06,0 0 0 21px #43d4df04;
+  pointer-events:none;
+}
+#shipInventory>.card .row{
+  align-items:center;
+}
+#shipInventory>.card h3{
+  color:#dff5ff;
+  font-size:14px;
+  letter-spacing:.025em;
+}
+#shipInventory>.card .row>b{
+  color:#8cecf0;
+  font-size:22px;
+  font-variant-numeric:tabular-nums;
+}
+#shipCards{
+  grid-template-columns:repeat(auto-fit,minmax(min(100%,225px),1fr));
+  gap:12px;
+}
+#shipCards>.card{
+  position:relative;
+  display:flex;
+  flex-direction:column;
+  min-width:0;
+  padding:16px;
+  overflow:hidden;
+  background:
+    radial-gradient(ellipse at 100% 0%,#194a6045 0,transparent 48%),
+    linear-gradient(150deg,#10253a,#091523 80%);
+  border-color:#284d67;
+  box-shadow:inset 0 1px #ffffff09,0 10px 24px #0002;
+  transition:border-color var(--motion-normal) ease,transform var(--motion-normal) ease;
+}
+#shipCards>.card:hover{
+  border-color:#43849a;
+  transform:translateY(-2px);
+}
+#shipCards>.card h3{
+  color:#e0f5ff;
+  font-size:16px;
+  letter-spacing:.015em;
+}
+#shipCards>.card [data-ship-role]{
+  min-height:34px;
+  margin:4px 0 9px;
+  color:#8edce5;
+  font-size:12px;
+  font-weight:650;
+}
+#shipCards>.card .muted{
+  line-height:1.6;
+}
+#shipCards>.card .row{
+  align-items:center;
+  gap:8px;
+  margin-top:auto;
+  padding-top:12px;
+  border-top:1px solid #1c3a52;
+}
+#shipCards>.card input{
+  max-width:90px;
+  font-variant-numeric:tabular-nums;
+}
+#shipCards>.card button{
+  min-height:40px;
+  padding-inline:16px;
+}
+#colonyPanel>.card{
+  background:linear-gradient(145deg,#10263b,#091624);
+  border-color:#284a63;
+}
+#colonyPanel .row{
+  align-items:center;
+}
+[data-panel="combat"]>.row:first-child{
+  align-items:center;
+  padding-bottom:4px;
+}
+[data-panel="combat"]>.row:first-child>div{
+  min-width:0;
+}
+[data-panel="combat"]>.row:first-child p{
+  max-width:72ch;
+  line-height:1.6;
+}
+[data-panel="combat"]>.row:first-child>button{
+  flex:none;
+}
+[data-panel="combat"]>.notice,
+[data-panel="defense"]>.notice{
+  padding:13px 15px;
+  border-color:#665332;
+  background:linear-gradient(110deg,#2b2519,#15202a);
+  color:#e5d4aa;
+  line-height:1.65;
+}
+[data-panel="combat"] .grid2,
+[data-panel="defense"] .grid2{
+  gap:12px;
+}
+[data-panel="combat"] .grid2>article.card,
+[data-panel="defense"] .grid2>div{
+  min-width:0;
+}
+[data-panel="combat"] article.card,
+#defenseCards>.card{
+  padding:15px;
+  background:
+    radial-gradient(ellipse at 100% 0%,#17465a38 0,transparent 48%),
+    linear-gradient(150deg,#10253a,#091523 82%);
+  border-color:#284b64;
+  box-shadow:inset 0 1px #ffffff08;
+}
+[data-panel="combat"] article.card>h3,
+#defenseCards>.card h3{
+  color:#dff3ff;
+  font-size:14px;
+  letter-spacing:.015em;
+}
+[data-panel="combat"] label,
+[data-panel="defense"] label{
+  display:block;
+  margin:9px 0 5px;
+  color:#a9c4d8;
+  font-size:11px;
+  font-weight:750;
+  letter-spacing:.055em;
+}
+#combatTarget,
+#fleetTemplateSelect,
+#fleetTemplateName,
+#supportHostPlanet,
+#supportOriginPlanet{
+  min-width:0;
+  background-color:#091725;
+  border-color:#294963;
+}
+#combatTargetInfo,
+#commanderRankInfo,
+#peaceStatus{
+  padding:8px 10px;
+  border:1px solid #1d3b53;
+  border-radius:8px;
+  background:#091725;
+  line-height:1.55;
+}
+#commanderRankInfo{
+  color:#c1dce9;
+}
+#peaceStatus{
+  border-color:#315d51;
+  background:#0d2524;
+}
+[data-panel="combat"] #fleetTemplateSelect,
+[data-panel="combat"] #fleetTemplateName{
+  min-height:40px;
+}
+[data-panel="combat"] #attackSpark,
+[data-panel="combat"] #attackFalcon,
+[data-panel="combat"] #attackLance,
+[data-panel="combat"] #attackBastion,
+[data-panel="combat"] #attackWayfarer,
+[data-panel="defense"] input[type="number"]{
+  width:100%;
+  min-width:0;
+  min-height:42px;
+  font-variant-numeric:tabular-nums;
+  background:#081624;
+  border-color:#294963;
+}
+[data-panel="combat"] #launchAttackBtn,
+[data-panel="defense"] #deploySupportBtn{
+  min-height:46px;
+  padding-inline:20px;
+  font-weight:800;
+  letter-spacing:.015em;
+}
+[data-panel="combat"] #launchAttackBtn{
+  background:linear-gradient(105deg,#1b6480,#287e91);
+  border-color:#3d9bab;
+  box-shadow:0 7px 18px #0a647033,inset 0 1px #ffffff20;
+}
+[data-panel="combat"] #launchAttackBtn:disabled{
+  filter:saturate(.35);
+  box-shadow:none;
+}
+#combatTargetList,
+#combatFleets,
+#battleReports,
+#combatNotifications,
+#combatCargoClaims,
+#battleReportDetail,
+#defenseJobs,
+#supportDeployments{
+  min-width:0;
+}
+#combatTargetList>.card,
+#combatFleets>.card,
+#battleReports>.card,
+#combatNotifications>.card,
+#combatCargoClaims>.card,
+#battleReportDetail>.card,
+#defenseJobs>.card,
+#supportDeployments>.card{
+  margin:0 0 8px;
+  padding:11px 12px;
+  background:linear-gradient(120deg,#0e2235,#0a1725);
+  border:1px solid #203e56;
+  border-radius:9px;
+}
+#combatTargetList .row,
+#combatFleets .row,
+#battleReports .row,
+#combatNotifications .row,
+#combatCargoClaims .row,
+#defenseJobs .row,
+#supportDeployments .row{
+  align-items:center;
+  gap:8px;
+}
+#combatTargetList .tag,
+#combatFleets .tag,
+#battleReports .tag,
+#combatNotifications .tag,
+#combatCargoClaims .tag,
+#defenseJobs .tag,
+#supportDeployments .tag{
+  flex:none;
+  white-space:nowrap;
+}
+#battleReportDetail{
+  padding:13px;
+  border:1px solid #274761;
+  border-radius:10px;
+  background:linear-gradient(145deg,#0d2032,#081522);
+  line-height:1.65;
+}
+#defenseCards{
+  grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));
+  gap:12px;
+}
+#defenseCards>.card{
+  transition:border-color var(--motion-normal) ease,transform var(--motion-normal) ease;
+}
+#defenseCards>.card:hover{
+  border-color:#43849a;
+  transform:translateY(-2px);
+}
+#defenseCards>.card .row{
+  align-items:center;
+  gap:8px;
+}
+#defenseCards>.card .row h3{
+  min-width:0;
+}
+#defenseCards>.card .row .tag{
+  flex:none;
+}
+#defenseCards>.card p{
+  line-height:1.65;
+}
+#defenseCards>.card .row label{
+  margin:0;
+}
+#defenseCards>.card .row input{
+  max-width:105px;
+}
+#defenseCards>.card .row button{
+  min-height:40px;
+}
+#defenseJobs,
+#supportDeployments{
+  padding:5px 12px;
+  border:1px solid #203e56;
+  border-radius:10px;
+  background:#091725;
+}
+#defenseJobs>.row,
+#supportDeployments>.card{
+  padding:10px 0;
+  border-bottom:1px solid #1a3550;
+}
+#defenseJobs>.row:last-child,
+#supportDeployments>.card:last-child{
+  border-bottom:0;
+}
+#supportDeployments>.card{
+  background:transparent;
+  border-radius:0;
+  border-inline:0;
+  border-top:0;
+  box-shadow:none;
+}
+@media(max-width:820px){
+  #shipCards{grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr))}
+  #shipInventory{grid-template-columns:repeat(2,minmax(0,1fr))}
+  [data-panel="combat"]>.row:first-child{align-items:flex-start}
+}
+@media(max-width:560px){
+  #shipCards{grid-template-columns:1fr}
+  #shipInventory{grid-template-columns:repeat(2,minmax(0,1fr))}
+  #shipInventory>.card{padding:11px}
+  #shipInventory>.card .row{align-items:flex-start;flex-direction:column;gap:4px}
+  [data-panel="combat"]>.row:first-child{flex-direction:column}
+  [data-panel="combat"]>.row:first-child>button{width:100%}
+  [data-panel="combat"] .grid2{grid-template-columns:1fr}
+  [data-panel="combat"] article.card,
+  #defenseCards>.card{padding:13px}
+  #defenseCards{grid-template-columns:1fr}
+  #defenseCards>.card .row:last-child{align-items:stretch}
+  #defenseCards>.card .row:last-child button{flex:1}
+  #battleReportDetail{padding:11px}
+}
