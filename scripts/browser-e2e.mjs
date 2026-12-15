@@ -238,6 +238,11 @@ try {
     await click('[data-tab="' + tab + '"]');
     await waitFor(() => visible('[data-panel="' + tab + '"]'), tab + ' panel');
   };
+  const dismissToastNotice = async () => {
+    const dismissed = await evaluate('typeof dismissToast === "function" ? (dismissToast(), true) : false');
+    if (!dismissed) throw new Error('Toast dismissal helper is unavailable.');
+    await waitFor(async () => !(await visible('#toast')), 'toast dismissed before screenshot', 3_000);
+  };
   const fieldText = (selector) => evaluate('document.querySelector(' + JSON.stringify(selector) + ')?.textContent || ""');
   // One short-lived client per statement on the disposable database; only used when E2E_DATABASE_URL is set.
   const sql = async (text, params = []) => {
@@ -485,6 +490,7 @@ try {
 
   await click('[data-tab="overview"]');
   await waitFor(() => visible('#planetName'), 'desktop overview before screenshot');
+  await dismissToastNotice();
   await captureDesktopScreenshot?.();
 
   await command('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
@@ -525,7 +531,7 @@ try {
     }
     record('Responsive: ' + viewport.label + ' overview has no horizontal overflow', dimensions);
     if (viewport.width === 360) {
-      for (const tab of ['buildings', 'fleet', 'sectors', 'explore', 'community', 'combat', 'trade', 'diplomacy', 'science', 'npc-contracts', 'pirates']) {
+      for (const tab of ['buildings', 'research', 'fleet', 'combat', 'explore', 'npc-contracts', 'pirates', 'trade', 'diplomacy', 'science', 'defense', 'wreckage', 'galaxy', 'sectors', 'community', 'store']) {
         await openTab(tab);
         await noOverflow('Responsive 360px ' + tab + ' panel', 360);
       }
@@ -554,6 +560,7 @@ try {
     await waitFor(async () => !(await visible('#returnReport')), 'mobile return report closes once read');
     record('Mobile: the return report fits 390px and closes once read');
   }
+  await dismissToastNotice();
   await captureScreenshot?.();
 
   const reloaded = waitEvent('Page.loadEventFired');
