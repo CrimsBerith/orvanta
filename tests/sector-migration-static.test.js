@@ -28,6 +28,7 @@ test('persistent universe migration records world age and preserves old ranking 
   assert.match(universeMigration, /SELECT min\(created_at\) FROM empires/);
   assert.match(universeMigration, /SELECT user_id,SUM\(score\)::bigint[\s\S]*FROM season_player_scores/);
   assert.match(universeMigration, /SELECT alliance_id,SUM\(score\)::bigint[\s\S]*FROM season_alliance_scores/);
+  assert.match(universeMigration, /UPDATE game_seasons SET status='completed'/);
 });
 
 test('operation and contribution rows have idempotency protections', () => {
