@@ -264,7 +264,35 @@ Altı uzun dönem megaproje:
 
 Megaproje katkıları lifetime kaydedilir; sezonluk temizlenmez. Solo ve ittifak katkı yolları birlikte bulunur.
 
-## 11. 800+ gün endgame ve içerik açılımı
+## 11. Dalga tabanlı NPC PvE karşılaşmaları
+
+Mevcut üç sabit, betiklenmiş NPC komşusu korunur. Bunlar gerçek oyuncu gibi davranan hesaplar değildir; harici AI/LLM kullanmaz. Her NPC'nin kendine özgü filo doktrini, risk iştahı, bölgesel hedefi ve görev anlatısı bulunur.
+
+PvE karşılaşmaları çok aşamalı filo operasyonlarına dönüşür:
+
+1. **İz sürme:** Oyuncu sinyal, korsan hareketi veya terk edilmiş üs tespit eder.
+2. **Ön safha:** Hafif keşif/önleme filoları ve savunma unsurlarıyla ilk temas kurulur.
+3. **Ana dalga:** Düşman kompozisyonu önceki dalgaya göre değişir; örneğin eskort, ağır savaş, elektronik harp veya kuşatma grubu.
+4. **Komutan/özel hedef:** Boss benzeri amiral gemisi, komuta istasyonu veya enerji çekirdeği ayrı taktik ister.
+5. **Sonuç ve kurtarma:** Oyuncu enkazı kurtarabilir, veri alabilir, bölgeyi güvenceye alabilir veya kontrollü çekilme yapabilir.
+
+Karşılaşma aileleri:
+- Pirate Convoy: hareketli kargo ve eskort;
+- Derelict Bastion: sabit üs ve savunma katmanları;
+- Rogue Fleet: değişen gemi doktrinleri;
+- Signal Interceptor: keşif/sensör avı;
+- Ancient Guardian: antik istasyon ve özel mekanik;
+- Frontier Siege: uzun süreli kuşatma ve lojistik;
+- Nebula Ambush: görüş/sensör kısıtlamalı karşılaşma;
+- Warlord Relay: birkaç dalganın ardından amiral gemisi.
+
+Her dalga için oyuncuya tehdit sınıfı ve olası kayıp aralığı önceden gösterilmeli. Oyuncu otomatik görev protokolü (güvenli dönüş, hasar eşiğinde çekilme, hedefi tamamla, kurtarma önceliği) seçebilmeli; her dalga için çevrimiçi müdahale zorunlu olmamalı. Aynı PvE haritası sınırsız kaynak üretim noktasına dönüşmemeli. Ödüller görev süresi, filo riski ve imparatorluk ekonomisiyle dengelenmeli; nadir eser ve yeni koordinat gibi kalıcı ilerleme kaynakları bulunmalı.
+
+Bu sistemin esin kaynağı, OGame'in 30 Kasım 2026 tarihli Orion duyurusunda gösterilen dalga tabanlı NPC karşılaşmalarıdır. ORVANTA farkı; mevcut üç NPC komşusunun karakterini korumak, filo protokolü/keşif/kurtarma kararlarını aynı operasyon içinde birleştirmek ve tüm sonucu kalıcı evren haritasına işlemektir.
+
+---
+
+## 12. 800+ gün endgame ve içerik açılımı
 
 Yeni içerik sunucu resetiyle değil, kalıcı keşif katmanlarıyla açılır:
 
