@@ -22,13 +22,13 @@ test('legacy migration remains readable for established-world upgrade compatibil
 });
 
 test('persistent universe migration records world age and preserves old ranking points', () => {
-  for (const table of ['game_universe','universe_player_scores','universe_alliance_scores']) {
+  for (const table of ['game_universe','universe_player_scores','universe_alliance_scores','universe_player_contribution_totals']) {
     assert.ok(universeMigration.includes(`CREATE TABLE IF NOT EXISTS ${table}`), `${table} missing`);
   }
   assert.match(universeMigration, /SELECT min\(created_at\) FROM empires/);
   assert.match(universeMigration, /SELECT user_id,SUM\(score\)::bigint[\s\S]*FROM season_player_scores/);
   assert.match(universeMigration, /SELECT alliance_id,SUM\(score\)::bigint[\s\S]*FROM season_alliance_scores/);
-  assert.match(universeMigration, /UPDATE game_seasons SET status='completed'/);
+  assert.match(universeMigration, /UPDATE game_seasons SET status='completed'/);\n  assert.match(universeMigration, /FROM mega_project_contributions[\\s\\S]*GROUP BY user_id/);
 });
 
 test('operation and contribution rows have idempotency protections', () => {
@@ -71,10 +71,11 @@ test('sector-operation fleets remain included in PvP power accounting', async ()
   assert.doesNotMatch(combat, /FROM sector_operations so/);
 });
 
-test('project contributions use all-time universe scoring rather than a season window', () => {
+test('project contributions use an atomic cached lifetime total rather than scanning season or history windows', () => {
   assert.match(sectors, /request_hash/);
-  assert.match(sectors, /FROM mega_project_contributions WHERE user_id=\$1/);
-  assert.doesNotMatch(sectors, /FROM mega_project_contributions WHERE user_id=\$1 AND created_at/);
+  assert.match(sectors, /universe_player_contribution_totals/);
+  assert.match(sectors, /total_value=universe_player_contribution_totals\.total_value\+EXCLUDED\.total_value/);
+  assert.doesNotMatch(sectors, /FROM mega_project_contributions WHERE user_id=/);
   assert.match(sectors, /universe_player_scores/);
   assert.match(sectors, /universe_alliance_scores/);
   assert.match(sectors, /pg_advisory_xact_lock/);
