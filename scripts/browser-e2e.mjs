@@ -14,11 +14,18 @@ if (!['127.0.0.1', 'localhost', '::1'].includes(base.hostname) || !['http:', 'ht
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 async function waitFor(check, label, timeout = 12_000) {
   const until = Date.now() + timeout;
+  let lastError;
   while (Date.now() < until) {
-    try { if (await check()) return; } catch {}
+    try {
+      if (await check()) return;
+      lastError = undefined;
+    } catch (error) {
+      lastError = error;
+    }
     await sleep(150);
   }
-  throw new Error('Timed out waiting for ' + label);
+  const detail = lastError instanceof Error ? ': ' + lastError.message : '';
+  throw new Error('Timed out waiting for ' + label + detail, lastError ? { cause: lastError } : undefined);
 }
 const CHROME_NAMES = ['google-chrome', 'google-chrome-stable', 'chromium', 'chromium-browser', 'chrome'];
 function isExecutableFile(path) {
