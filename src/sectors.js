@@ -11,7 +11,6 @@ import { runIsolated } from './savepoint.js';
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const IDEMPOTENCY_RE = /^[a-zA-Z0-9._:-]{8,120}$/;
 const MAX_SECTOR_OPERATIONS = 2;
-const SEASON_DAYS = 90;
 
 function assertUuid(value, field) {
   if (typeof value !== 'string' || !UUID_RE.test(value)) throw new HttpError(400, 'INVALID_FIELD', `${field} is invalid.`);
@@ -46,28 +45,28 @@ async function getUserEmpire(client, userId, { refusePeace = false } = {}) {
   return result.rows[0].id;
 }
 
-async function getActiveSeason(client) {
-  const result = await client.query("SELECT * FROM game_seasons WHERE status='active' ORDER BY season_number DESC LIMIT 1");
-  return result.rows[0] || null;
-}
-
-async function addSeasonScores(client, { userId, allianceId, personalPoints, alliancePoints }) {
-  const season = await getActiveSeason(client);
-  if (!season) return;
-  // An empire in peace mode earns no personal season war points (plan item E6).
-  const peaceful = await client.query("SELECT 1 FROM empires WHERE user_id=$1 AND owner_type='player' AND peace_since IS NOT NULL", [userId]);
-  if (personalPoints > 0 && !peaceful.rowCount) {
-    await client.query(
-      `INSERT INTO season_player_scores(season_id,user_id,score) VALUES($1,$2,$3)
-       ON CONFLICT(season_id,user_id) DO UPDATE SET score=season_player_scores.score+EXCLUDED.score,updated_at=now()`,
-      [season.id, userId, Math.floor(personalPoints)]
+async function addUniverseScores(client, { userId, allianceId, personalPoints, alliancePoints }) {
+  const personal = Math.max(0, Math.floor(Number(personalPoints) || 0));
+  const alliance = Math.max(0, Math.floor(Number(alliancePoints) || 0));
+  if (personal > 0) {
+    // Peace mode pauses personal universe-war scoring. Existing lifetime points are retained.
+    const eligible = await client.query(
+      "SELECT 1 FROM empires WHERE user_id=$1 AND owner_type='player' AND peace_since IS NULL",
+      [userId]
     );
+    if (eligible.rowCount) {
+      await client.query(
+        `INSERT INTO universe_player_scores(user_id,score) VALUES($1,$2)
+         ON CONFLICT(user_id) DO UPDATE SET score=universe_player_scores.score+EXCLUDED.score,updated_at=now()`,
+        [userId, personal]
+      );
+    }
   }
-  if (allianceId && alliancePoints > 0) {
+  if (allianceId && alliance > 0) {
     await client.query(
-      `INSERT INTO season_alliance_scores(season_id,alliance_id,score) VALUES($1,$2,$3)
-       ON CONFLICT(season_id,alliance_id) DO UPDATE SET score=season_alliance_scores.score+EXCLUDED.score,updated_at=now()`,
-      [season.id, allianceId, Math.floor(alliancePoints)]
+      `INSERT INTO universe_alliance_scores(alliance_id,score) VALUES($1,$2)
+       ON CONFLICT(alliance_id) DO UPDATE SET score=universe_alliance_scores.score+EXCLUDED.score,updated_at=now()`,
+      [allianceId, alliance]
     );
   }
 }
@@ -113,7 +112,7 @@ export async function listSectors(userId) {
       WHERE e.user_id=$1 AND e.owner_type='player'`, [userId]
   );
   if (!home.rowCount) throw new HttpError(409, 'EMPIRE_REQUIRED', 'Create your empire first.');
-  const [sectors, membership, season] = await Promise.all([
+  const [sectors, membership, universe] = await Promise.all([
     pool.query(
       `SELECT sd.sector_key,sd.display_name,sd.min_x,sd.max_x,sd.min_y,sd.max_y,sd.center_x,sd.center_y,
               sd.control_threshold,sc.controller_alliance_id,sc.controlled_at,sc.control_lock_until,
@@ -127,12 +126,12 @@ export async function listSectors(userId) {
         ORDER BY sd.sector_key`, []
     ),
     pool.query('SELECT alliance_id,role FROM alliance_members WHERE user_id=$1', [userId]),
-    pool.query("SELECT season_number,name,starts_at,ends_at FROM game_seasons WHERE status='active' ORDER BY season_number DESC LIMIT 1", [])
+    pool.query("SELECT name,started_at,GREATEST(0,FLOOR(EXTRACT(EPOCH FROM (now()-started_at))/86400))::int AS age_days FROM game_universe WHERE id=1", [])
   ]);
   return {
     center: { x: Number(home.rows[0].system_x), y: Number(home.rows[0].system_y) },
     alliance: membership.rows[0] || null,
-    season: season.rows[0] || null,
+    universe: universe.rows[0] ? { ...universe.rows[0], ageDays: Number(universe.rows[0].age_days) } : null,
     sectors: sectors.rows.map((row) => ({ ...row, isControlledByMyAlliance: !!membership.rows[0] && row.controller_alliance_id === membership.rows[0].alliance_id }))
   };
 }
@@ -290,7 +289,7 @@ export async function processDueSectorOperations(client, batchSize = 30, { logge
          VALUES($1,$2,$3,$4,$5) ON CONFLICT(operation_id) DO NOTHING`,
         [operation.id, operation.sector_key, operation.owner_user_id, effectiveAllianceId, influence]
       );
-      await addSeasonScores(client, { userId: operation.owner_user_id, allianceId: effectiveAllianceId, personalPoints: influence, alliancePoints: effectiveAllianceId ? influence : 0 });
+      await addUniverseScores(client, { userId: operation.owner_user_id, allianceId: effectiveAllianceId, personalPoints: influence, alliancePoints: effectiveAllianceId ? influence : 0 });
       const outcome = { operationType: operation.operation_type, shipsReturned: manifest, influenceAwarded: influence, sectorKey: operation.sector_key, allianceId: effectiveAllianceId, allianceInfluenceGranted: Boolean(effectiveAllianceId) };
       await client.query("UPDATE sector_operations SET status='completed',influence_awarded=$2,outcome=$3::jsonb,resolved_at=now() WHERE id=$1", [operation.id, influence, JSON.stringify(outcome)]);
       await client.query(
@@ -406,12 +405,12 @@ export async function contributeToMegaProject(userId, projectId, input, idempote
       `UPDATE planets SET metal=metal-$2,nanite=nanite-$3,plasma=plasma-$4,data=data-$5 WHERE id=$1`,
       [planetId,capped.resources.metal,capped.resources.nanite,capped.resources.plasma,capped.resources.data]
     );
-    const season = await getActiveSeason(client);
-    const priorContribution = season ? await client.query(
+    // Count all historical contributions, not a 90-day window, so lifetime points never reset or double-award.
+    const priorContribution = await client.query(
       `SELECT COALESCE(sum((resources->>'metal')::bigint + (resources->>'nanite')::bigint +
                            (resources->>'plasma')::bigint + (resources->>'data')::bigint),0)::bigint AS total
-         FROM mega_project_contributions WHERE user_id=$1 AND created_at >= $2`, [userId, season.starts_at]
-    ) : { rows: [{ total: 0 }] };
+         FROM mega_project_contributions WHERE user_id=$1`, [userId]
+    );
     const previousTotal = Number(priorContribution.rows[0].total || 0);
     const addedTotal = Object.values(capped.resources).reduce((sum,value)=>sum+value,0);
     const score = Math.max(0, Math.floor((previousTotal + addedTotal) / 1000) - Math.floor(previousTotal / 1000));
@@ -466,61 +465,47 @@ export async function processDueMegaProjects(client, batchSize = 20, { logger = 
   return due.rowCount;
 }
 
-export async function rotateSeasonsIfDue(client) {
-  await client.query("SELECT pg_advisory_xact_lock(hashtext('orvanta-season-rotation'))");
-  const current = await client.query("SELECT * FROM game_seasons WHERE status='active' ORDER BY season_number DESC LIMIT 1 FOR UPDATE");
-  if (current.rowCount && new Date(current.rows[0].ends_at).getTime() > Date.now()) return current.rows[0];
-  if (current.rowCount) {
-    const ended = current.rows[0];
-    await client.query("UPDATE game_seasons SET status='completed' WHERE id=$1 AND status='active'", [ended.id]);
-    await client.query(
-      `INSERT INTO galactic_chronicle_events(event_type,title,narrative,metadata)
-       VALUES('season_completed',$1,$2,$3::jsonb)`,
-      [`${ended.name} concluded`,`${ended.name} has concluded. Final rankings are now archived.`,JSON.stringify({seasonId:ended.id,seasonNumber:ended.season_number})]
-    );
-  }
-  const nextNumber = current.rowCount ? Number(current.rows[0].season_number) + 1 : Number((await client.query('SELECT COALESCE(max(season_number),0)+1 AS next_number FROM game_seasons')).rows[0].next_number);
-  const next = await client.query(
-    `INSERT INTO game_seasons(season_number,name,status,starts_at,ends_at)
-     VALUES($1,$2,'active',now(),now()+($3*interval '1 day')) RETURNING *`,
-    [nextNumber,`Season ${nextNumber} · Expanding Frontiers`,SEASON_DAYS]
+/** Permanent universe identity and age. A universe is never rotated or reset by the worker. */
+export async function getUniverseInfo() {
+  const result = await pool.query(
+    `SELECT name,started_at,
+            GREATEST(0,FLOOR(EXTRACT(EPOCH FROM (now()-started_at))/86400))::int AS age_days
+       FROM game_universe WHERE id=1`
   );
-  await client.query(
-    `INSERT INTO galactic_chronicle_events(event_type,title,narrative,metadata)
-     VALUES('season_started',$1,$2,$3::jsonb)`,
-    [`${next.rows[0].name} started`,`A new ${SEASON_DAYS}-day galactic season has begun.`,JSON.stringify({seasonId:next.rows[0].id,seasonNumber:nextNumber})]
-  );
-  return next.rows[0];
+  if (!result.rowCount) return null;
+  return {
+    name: result.rows[0].name,
+    startedAt: result.rows[0].started_at,
+    ageDays: Number(result.rows[0].age_days)
+  };
 }
 
-export async function getCurrentSeason() {
-  const result = await pool.query("SELECT id,season_number,name,status,starts_at,ends_at,EXTRACT(EPOCH FROM (ends_at-now()))::int AS seconds_remaining FROM game_seasons WHERE status='active' ORDER BY season_number DESC LIMIT 1");
-  return result.rows[0] || null;
-}
-
-export async function getSeasonLeaderboard(userId, category = 'players', limit = 50) {
+/** All-time rankings for the current persistent universe. Scores are never reset on a calendar boundary. */
+export async function getUniverseLeaderboard(userId, category = 'players', limit = 50) {
   const safeLimit = Math.max(5,Math.min(100,Number(limit)||50));
-  const season = await getCurrentSeason();
-  if (!season) return { season: null, category, entries: [] };
+  const universe = await getUniverseInfo();
+  if (!universe) return { universe: null, category, entries: [] };
   if (category === 'players') {
     const result = await pool.query(
       `SELECT s.score,s.user_id,u.username,COALESCE(pp.display_name,u.username) AS display_name,e.name AS empire_name,
               row_number() OVER (ORDER BY s.score DESC,s.updated_at ASC) AS rank
-         FROM season_player_scores s JOIN users u ON u.id=s.user_id
+         FROM universe_player_scores s JOIN users u ON u.id=s.user_id
          LEFT JOIN player_profiles pp ON pp.user_id=u.id LEFT JOIN empires e ON e.user_id=u.id AND e.owner_type='player'
-        WHERE s.season_id=$1 AND u.status='active' AND e.peace_since IS NULL ORDER BY s.score DESC,s.updated_at ASC LIMIT $2`, [season.id,safeLimit]
+        WHERE u.status='active' AND e.peace_since IS NULL
+        ORDER BY s.score DESC,s.updated_at ASC LIMIT $1`, [safeLimit]
     );
-    return { season, category, entries: result.rows.map((row)=>({...row,isMe:row.user_id===userId})) };
+    return { universe, category, entries: result.rows.map((row)=>({...row,isMe:row.user_id===userId})) };
   }
   if (category === 'alliances') {
     const result = await pool.query(
-      `SELECT s.score,s.alliance_id,a.name,a.tag,(SELECT count(*)::int FROM alliance_members m WHERE m.alliance_id=a.id) AS member_count,
+      `SELECT s.score,s.alliance_id,a.name,a.tag,
+              (SELECT count(*)::int FROM alliance_members m WHERE m.alliance_id=a.id) AS member_count,
               row_number() OVER (ORDER BY s.score DESC,s.updated_at ASC) AS rank
-         FROM season_alliance_scores s JOIN alliances a ON a.id=s.alliance_id
-        WHERE s.season_id=$1 ORDER BY s.score DESC,s.updated_at ASC LIMIT $2`, [season.id,safeLimit]
+         FROM universe_alliance_scores s JOIN alliances a ON a.id=s.alliance_id
+        ORDER BY s.score DESC,s.updated_at ASC LIMIT $1`, [safeLimit]
     );
     const mine = await pool.query('SELECT alliance_id FROM alliance_members WHERE user_id=$1',[userId]);
-    return { season, category, entries: result.rows.map((row)=>({...row,isMyAlliance:mine.rows[0]?.alliance_id===row.alliance_id})) };
+    return { universe, category, entries: result.rows.map((row)=>({...row,isMyAlliance:mine.rows[0]?.alliance_id===row.alliance_id})) };
   }
   throw new HttpError(400,'INVALID_LEADERBOARD_CATEGORY','Category must be players or alliances.');
 }
