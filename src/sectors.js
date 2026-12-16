@@ -405,15 +405,18 @@ export async function contributeToMegaProject(userId, projectId, input, idempote
       `UPDATE planets SET metal=metal-$2,nanite=nanite-$3,plasma=plasma-$4,data=data-$5 WHERE id=$1`,
       [planetId,capped.resources.metal,capped.resources.nanite,capped.resources.plasma,capped.resources.data]
     );
-    // Count all historical contributions, not a 90-day window, so lifetime points never reset or double-award.
-    const priorContribution = await client.query(
-      `SELECT COALESCE(sum((resources->>'metal')::bigint + (resources->>'nanite')::bigint +
-                           (resources->>'plasma')::bigint + (resources->>'data')::bigint),0)::bigint AS total
-         FROM mega_project_contributions WHERE user_id=$1`, [userId]
-    );
-    const previousTotal = Number(priorContribution.rows[0].total || 0);
+    // Update a cached lifetime total atomically. Never scan an 800-day-old contribution history on every write.
     const addedTotal = Object.values(capped.resources).reduce((sum,value)=>sum+value,0);
-    const score = Math.max(0, Math.floor((previousTotal + addedTotal) / 1000) - Math.floor(previousTotal / 1000));
+    const totalResult = await client.query(
+      `INSERT INTO universe_player_contribution_totals(user_id,total_value) VALUES($1,$2)
+       ON CONFLICT(user_id) DO UPDATE
+         SET total_value=universe_player_contribution_totals.total_value+EXCLUDED.total_value,updated_at=now()
+       RETURNING total_value`,
+      [userId, addedTotal]
+    );
+    const lifetimeTotal = Number(totalResult.rows[0].total_value || 0);
+    const previousTotal = lifetimeTotal - addedTotal;
+    const score = Math.max(0, Math.floor(lifetimeTotal / 1000) - Math.floor(previousTotal / 1000));
     const contribution = await client.query(
       `INSERT INTO mega_project_contributions(project_id,user_id,planet_id,resources,idempotency_key,request_hash)
        VALUES($1,$2,$3,$4::jsonb,$5,$6) RETURNING *`,
