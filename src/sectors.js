@@ -419,7 +419,7 @@ export async function contributeToMegaProject(userId, projectId, input, idempote
        VALUES($1,$2,$3,$4::jsonb,$5,$6) RETURNING *`,
       [projectId,userId,planetId,JSON.stringify(capped.resources),idempotencyKey,requestHash]
     );
-    await addSeasonScores(client, { userId, allianceId: project.alliance_id, personalPoints: score, alliancePoints: score });
+    await addUniverseScores(client, { userId, allianceId: project.alliance_id, personalPoints: score, alliancePoints: score });
     if (ready) {
       await client.query(
         `INSERT INTO galactic_chronicle_events(event_type,sector_key,alliance_id,project_id,title,narrative,metadata)
