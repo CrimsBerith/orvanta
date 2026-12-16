@@ -255,3 +255,24 @@ Bu metrikler oyuncuyu daha uzun süre çevrimiçi tutma hedefi olarak kullanılm
 ---
 
 **İlk somut geliştirme adımı:** 90/180/365 günlük simülasyon ve açık hedef ölçümlemesi. Bu temel doğrulanmadan yeni görev ödüllerini, sürelerini veya filo güçlerini dengelemek doğru olmaz. Ardından Frontier veri modeli ve Expedition v2 ayrı, küçük ve test edilebilir PR'larla uygulanmalıdır.
+
+
+## 12. First implementation evidence — LT-001
+
+The first implementation slice is now on the same development branch:
+
+- `npm run sim:long` runs the existing economy simulator at 90, 180 and 365 days (one seed by default; additional seeds can be supplied).
+- The report records checkpoints at days 30, 60, 90, 180 and 365 for Empire Level/XP, score, building and research levels, fleet count/composition, resource stock/storage and mission totals.
+- The automated test suite now runs all seven current profiles through a 90-day simulation and checks for non-negative resources, storage limits and continuous measurable progression.
+- The CLI deliberately labels itself as an existing-game economy diagnostic. It does **not** claim that Frontier v2 missions or future mastery systems already exist.
+- The new 90-day suite and all existing checks must pass in GitHub Actions before this slice is considered verified.
+
+Commands:
+
+```bash
+npm run sim:long
+npm run sim:long -- --horizons 90 --seeds 1,2,3
+npm run sim:long -- --horizons 180,365 --seeds 1,2,3 --json
+```
+
+A passing 90-day economy simulation is necessary but not sufficient for the months-long product goal. It validates the current economy's ability to run over a longer horizon; it does not prove that players have enough varied exploration content, fleet decisions or long-term goals. Those remain the next implementation slices: persistent Frontier points of interest, Expedition v2 and mission-specific fleet orders.
