@@ -23,7 +23,7 @@ import { processDueChainLegs } from './discovery-chains-db.js';
 import { equippedArtifactBonuses } from './artifacts-db.js';
 import { increaseByBonus } from './artifacts.js';
 import { productionReward } from './production-rewards.js';
-import { processDueSectorOperations, processDueMegaProjects, rotateSeasonsIfDue } from './sectors.js';
+import { processDueSectorOperations, processDueMegaProjects } from './sectors.js';
 import { createFailureCollector } from './savepoint.js';
 import { pruneExpiredData, retentionDue } from './retention.js';
 import { assertWorldInvariants, invariantChecksEnabled } from './invariants.js';
@@ -268,7 +268,6 @@ function workerStages(guard, logger) {
     { name: 'wreckage_expiry', run: (client) => expireWreckageFields(client) },
     { name: 'sector_operations', run: (client) => processDueSectorOperations(client, 30, isolated) },
     { name: 'mega_projects', run: (client) => processDueMegaProjects(client, 20, isolated) },
-    { name: 'seasons', run: (client) => rotateSeasonsIfDue(client) },
     { name: 'retention', when: () => retentionDue(), run: (client) => pruneExpiredData(client) }
   ];
 }
