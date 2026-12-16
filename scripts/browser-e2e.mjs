@@ -14,11 +14,18 @@ if (!['127.0.0.1', 'localhost', '::1'].includes(base.hostname) || !['http:', 'ht
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 async function waitFor(check, label, timeout = 12_000) {
   const until = Date.now() + timeout;
+  let lastError;
   while (Date.now() < until) {
-    try { if (await check()) return; } catch {}
+    try {
+      if (await check()) return;
+      lastError = undefined;
+    } catch (error) {
+      lastError = error;
+    }
     await sleep(150);
   }
-  throw new Error('Timed out waiting for ' + label);
+  const detail = lastError instanceof Error ? ': ' + lastError.message : '';
+  throw new Error('Timed out waiting for ' + label + detail, lastError ? { cause: lastError } : undefined);
 }
 const CHROME_NAMES = ['google-chrome', 'google-chrome-stable', 'chromium', 'chromium-browser', 'chrome'];
 function isExecutableFile(path) {
@@ -89,6 +96,7 @@ const record = (name, extra = {}) => steps.push({ name, status: 'PASS', ...extra
 let command;
 let waitEvent;
 let captureScreenshot;
+let captureDesktopScreenshot;
 
 try {
   for (const stream of [browser.stdout, browser.stderr]) {
@@ -170,13 +178,19 @@ try {
   await command('Runtime.enable');
   await command('Network.enable');
   await command('Emulation.setDeviceMetricsOverride', { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false });
-  captureScreenshot = async () => {
-    if (!process.env.SCREENSHOT_PATH) return;
+  const saveScreenshot = async (rawPath, label) => {
+    if (!rawPath) return false;
     const shot = await command('Page.captureScreenshot', { format: 'png', fromSurface: true });
-    const path = outputPath(process.env.SCREENSHOT_PATH, 'SCREENSHOT_PATH');
+    const path = outputPath(rawPath, label);
     await mkdir(dirname(path), { recursive: true });
     await writeFile(path, Buffer.from(shot.data, 'base64'), { mode: 0o600 });
-    screenshotSaved = true;
+    return true;
+  };
+  captureDesktopScreenshot = async () => {
+    await saveScreenshot(process.env.DESKTOP_SCREENSHOT_PATH, 'DESKTOP_SCREENSHOT_PATH');
+  };
+  captureScreenshot = async () => {
+    if (await saveScreenshot(process.env.SCREENSHOT_PATH, 'SCREENSHOT_PATH')) screenshotSaved = true;
   };
 
   const pageLoaded = waitEvent('Page.loadEventFired');
@@ -231,6 +245,11 @@ try {
     await click('[data-tab="' + tab + '"]');
     await waitFor(() => visible('[data-panel="' + tab + '"]'), tab + ' panel');
   };
+  const dismissToastNotice = async () => {
+    const dismissed = await evaluate('typeof dismissToast === "function" ? (dismissToast(), true) : false');
+    if (!dismissed) throw new Error('Toast dismissal helper is unavailable.');
+    await waitFor(async () => !(await visible('#toast')), 'toast dismissed before screenshot', 3_000);
+  };
   const fieldText = (selector) => evaluate('document.querySelector(' + JSON.stringify(selector) + ')?.textContent || ""');
   // One short-lived client per statement on the disposable database; only used when E2E_DATABASE_URL is set.
   const sql = async (text, params = []) => {
@@ -254,9 +273,12 @@ try {
     `UPDATE empire_return_reports r SET seen_at=now()-interval '2 hours',last_visit_at=now()-interval '2 hours',resources='{}'::jsonb
        FROM empires e JOIN users u ON u.id=e.user_id WHERE r.empire_id=e.id AND u.username=$1`, [username]
   );
-  const noOverflow = async (label) => {
-    const width = await evaluate('document.documentElement.scrollWidth');
-    if (width > 391) throw new Error(label + ' overflows horizontally: ' + width + 'px');
+  const noOverflow = async (label, viewportWidth = 390) => {
+    const dimensions = await evaluate('({ width: window.innerWidth, documentWidth: document.documentElement.scrollWidth })');
+    if (dimensions.documentWidth > viewportWidth + 1) {
+      throw new Error(label + ' overflows horizontally: ' + JSON.stringify(dimensions));
+    }
+    return dimensions;
   };
 
   await openTab('buildings');
@@ -473,6 +495,11 @@ try {
     steps.push({ name: 'Desktop: science, diplomacy, trade and colony flows', status: 'SKIPPED', reason: 'set E2E_DATABASE_URL to give ships and skip timers in the disposable database' });
   }
 
+  await click('[data-tab="overview"]');
+  await waitFor(() => visible('#planetName'), 'desktop overview before screenshot');
+  await dismissToastNotice();
+  await captureDesktopScreenshot?.();
+
   await command('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
   await click('[data-tab="overview"]');
   const mobile = await evaluate('({width:window.innerWidth,documentWidth:document.documentElement.scrollWidth})');
@@ -487,6 +514,42 @@ try {
     await noOverflow('Mobile ' + tab + ' panel');
   }
   record('Mobile: exploration, community, combat and the six path panels fit 390px');
+
+  // Responsive acceptance matrix: validate the overview at every planned viewport,
+  // then exercise every primary panel at the narrowest supported mobile width.
+  const responsiveViewports = [
+    { label: '360x800 narrow mobile', width: 360, height: 800, mobile: true },
+    { label: '390x844 mobile', width: 390, height: 844, mobile: true },
+    { label: '768x1024 tablet portrait', width: 768, height: 1024, mobile: true },
+    { label: '1024x768 tablet landscape', width: 1024, height: 768, mobile: false },
+    { label: '1440x1000 desktop', width: 1440, height: 1000, mobile: false }
+  ];
+  for (const viewport of responsiveViewports) {
+    await command('Emulation.setDeviceMetricsOverride', {
+      width: viewport.width,
+      height: viewport.height,
+      deviceScaleFactor: 1,
+      mobile: viewport.mobile
+    });
+    await openTab('overview');
+    const dimensions = await noOverflow('Responsive ' + viewport.label, viewport.width);
+    if (dimensions.width !== viewport.width) {
+      throw new Error('Responsive viewport did not apply: ' + JSON.stringify(dimensions));
+    }
+    record('Responsive: ' + viewport.label + ' overview has no horizontal overflow', dimensions);
+    if (viewport.width === 360) {
+      for (const tab of ['buildings', 'research', 'fleet', 'combat', 'explore', 'npc-contracts', 'pirates', 'trade', 'diplomacy', 'science', 'defense', 'wreckage', 'galaxy', 'sectors', 'community', 'store']) {
+        await openTab(tab);
+        await noOverflow('Responsive 360px ' + tab + ' panel', 360);
+      }
+      record('Responsive: all primary panels have no horizontal overflow at 360px');
+    }
+  }
+
+  // Restore the mobile reference viewport before capturing the mobile screenshot.
+  await command('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
+  await openTab('overview');
+  await waitFor(() => visible('#planetName'), 'mobile overview before screenshot');
 
   // Plan item F2: the guide card and the return report on a phone.
   await openTab('overview');
@@ -504,6 +567,7 @@ try {
     await waitFor(async () => !(await visible('#returnReport')), 'mobile return report closes once read');
     record('Mobile: the return report fits 390px and closes once read');
   }
+  await dismissToastNotice();
   await captureScreenshot?.();
 
   const reloaded = waitEvent('Page.loadEventFired');
