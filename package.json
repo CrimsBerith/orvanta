@@ -24,6 +24,7 @@
     "sim:economy": "node scripts/economy-sim.mjs",
     "sim:combat": "node scripts/combat-sim.mjs",
     "sim:gate": "node scripts/sim-gate.mjs",
+    "sim:long": "node scripts/long-horizon-sim.mjs",
     "metrics": "node scripts/metrics-report.mjs"
   },
   "dependencies": {
