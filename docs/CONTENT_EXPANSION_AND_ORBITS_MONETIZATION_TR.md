@@ -108,7 +108,7 @@ Mevcut yedi teknoloji korunur. Hedef 36 teknoloji, 8 uzmanlık dalına dağıtı
 - Teknoloji kilitleri şeffaf olmalı; gerekli bina ve teknoloji seviyeleri UI'da gösterilmeli.
 - 100 seviye üst sınırı korunmalı; 100 seviyeye ulaşmak her araştırmada aynı ölçüde güçlü olmak anlamına gelmemeli.
 
-## 5. Gemi kataloğu — 18 sınıf
+## 5. Gemi kataloğu — 24 sınıf
 
 Mevcut altı gemi korunur: Spark, Falcon, Lance, Bastion, Wayfarer, Seed Ark.
 
@@ -307,7 +307,7 @@ Yeni içerik sunucu resetiyle değil, kalıcı keşif katmanlarıyla açılır:
 
 Bunlar zorunlu zaman kilitleri değildir. Benzer içerik oyuncu becerisi, araştırma, keşif ve kaynak yatırımıyla daha erken veya geç açılabilir. 800. gün geldiğinde içerik bitmez; aynı evren yaşamaya devam eder.
 
-## 12. Premium para birimi — ORBITS
+## 13. Premium para birimi — ORBITS
 
 ### Mevcut durum
 
@@ -363,7 +363,7 @@ Günlük giriş serisi veya kaçırma baskısı yaratılmamalı. Ücretsiz ORBIT
 - ORBITS transfer edilemeyen oyun içi lisans/ürün kredisi olarak tasarlanmalı; gerçek para değeri veya oyuncular arası nakit dönüşümü vaat edilmemeli.
 - Ödeme doğrulaması ve mağaza ürünleri test edilmeden gerçek checkout açılmamalı.
 
-## 13. Teknik ve denge kapıları
+## 14. Teknik ve denge kapıları
 
 Her içerik eklenmeden önce:
 1. Catalog schema ve veri migrasyonu.
@@ -377,7 +377,7 @@ Her içerik eklenmeden önce:
 
 Her binanın/teknolojinin etkisi tanımlı tavanlara sahip olmalı. Yeni kaynak eklenirse onun üretim zinciri, tüketim noktası ve depolama dengesi aynı PR'da açıklanmalı. Yeni gemi eklenirse en az bir karşı rolü ve en az bir zayıflığı olmalı. Yeni gezegen eklenirse başka bir gezegenin uzmanlığını tamamen anlamsız kılmamalı.
 
-## 14. Uygulama sırası
+## 15. Uygulama sırası
 
 1. **ORBITS güvenli mağaza revizyonu:** mevcut gerçek ödeme yok; demo/live ayrımı ve pay-to-win ürünlerinin kaldırılması.
 2. **Gezegen ve koloni derinliği:** 14 gezegen arketipi, çevre parametreleri ve biyom/uygarlık altyapısı.
@@ -388,7 +388,7 @@ Her binanın/teknolojinin etkisi tanımlı tavanlara sahip olmalı. Yeni kaynak 
 7. **Anomali, eser ve megaproje:** kalıcı keşif haritası ve uzun hikâye hedefleri.
 8. **800+ gün yatay ustalık:** yeni güç tavanı yerine yeni kararlar, seçenekler, koleksiyonlar ve galaktik miras.
 
-## 15. Kabul kriterleri
+## 16. Kabul kriterleri
 
 - İçerik hedefleri mevcut katalogla çakışmayan, isim/etki/ön koşul/maliyet/süre tanımlı öğelerden oluşur.
 - Hiçbir yeni bina, araştırma, gemi veya gezegen diğer seçenekleri otomatik olarak geçersiz kılmaz.
@@ -400,7 +400,7 @@ Her binanın/teknolojinin etkisi tanımlı tavanlara sahip olmalı. Yeni kaynak 
 - Tüm yeni sistemler sezon veya sıfırlama olmadan kalıcı evren verileriyle çalışır.
 
 
-## 16. Benchmark kaynakları
+## 17. Benchmark kaynakları
 
 Bu hedef katalog, OGame'in birebir içerik kopyası değildir; türün oyunculara sunduğu derinlikten ölçülebilir bir eşik alır.
 
