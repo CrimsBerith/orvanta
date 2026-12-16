@@ -33,6 +33,25 @@ CREATE TABLE IF NOT EXISTS universe_alliance_scores (
 CREATE INDEX IF NOT EXISTS universe_alliance_rank_idx
   ON universe_alliance_scores(score DESC,updated_at ASC);
 
+-- Cached lifetime megaproject contribution value: the live path must not rescan a player's
+-- entire contribution history on every contribution in a multi-year universe.
+CREATE TABLE IF NOT EXISTS universe_player_contribution_totals (
+  user_id UUID PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  total_value BIGINT NOT NULL DEFAULT 0 CHECK (total_value >= 0),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+INSERT INTO universe_player_contribution_totals(user_id,total_value)
+SELECT user_id,
+       SUM(COALESCE((resources->>'metal')::bigint,0) +
+           COALESCE((resources->>'nanite')::bigint,0) +
+           COALESCE((resources->>'plasma')::bigint,0) +
+           COALESCE((resources->>'data')::bigint,0))::bigint
+  FROM mega_project_contributions
+ GROUP BY user_id
+ON CONFLICT(user_id) DO UPDATE
+  SET total_value=EXCLUDED.total_value,updated_at=now();
+
 -- Preserve every point already earned in the legacy 90-day ranking tables.
 -- The old tables stay in place as read-only historical records; runtime scoring no longer writes to them.
 INSERT INTO universe_player_scores(user_id,score)
