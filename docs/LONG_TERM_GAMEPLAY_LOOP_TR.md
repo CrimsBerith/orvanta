@@ -285,7 +285,7 @@ The current code had a rotating 90-day season worker and seasonal player/allianc
 - The old season tables are retained as archival data; they are no longer written by runtime code.
 - The worker no longer starts or completes seasons.
 - `/api/universe/current` exposes universe age and `/api/universe/leaderboard` exposes lifetime player/alliance rankings.
-- Megaproject contribution scoring now uses lifetime contribution totals rather than a rolling 90-day score window.
+- Megaproject contribution scoring uses an atomically incremented lifetime counter, backfilled from history during migration, rather than a rolling 90-day window or repeated full-history scans.
 - There is no server wipe, new-season reset, or season countdown.
 
 The first validation horizon is now 800 days. The CLI reports checkpoints at days 30, 60, 90, 180, 365 and 800. This verifies the existing economy's long-run invariants; it is not yet proof that the not-yet-built Frontier v2 content is sufficiently varied.
