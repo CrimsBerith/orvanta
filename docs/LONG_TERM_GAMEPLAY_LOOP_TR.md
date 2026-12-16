@@ -2,7 +2,7 @@
 
 **Durum:** Tasarım / mühendislik planı — henüz oyun mekaniği kodu değildir  
 **Takip:** [Issue #55](https://github.com/CrimsBerith/orvanta/issues/55)  
-**Hedef:** 30, 60, 90 ve 180. günlerde oyuncunun anlamlı filo, keşif, ekonomi, araştırma ve topluluk hedeflerine sahip kalması  
+**Hedef:** Aynı evrende 800+ gün boyunca oyuncunun anlamlı filo, keşif, ekonomi, araştırma ve topluluk hedeflerine sahip kalması  
 **Koruma:** Mevcut sunucu otoritesi, veri değişmezleri ve üç sabit betiklenmiş NPC modeli korunur.
 
 ---
@@ -251,7 +251,7 @@ Bu metrikler oyuncuyu daha uzun süre çevrimiçi tutma hedefi olarak kullanılm
 
 ---
 
-**İlk somut geliştirme adımı:** 90/180/365 günlük simülasyon ve açık hedef ölçümlemesi. Bu temel doğrulanmadan yeni görev ödüllerini, sürelerini veya filo güçlerini dengelemek doğru olmaz. Ardından Frontier veri modeli ve Expedition v2 ayrı, küçük ve test edilebilir PR'larla uygulanmalıdır.
+**İlk somut geliştirme adımı:** 90/180/365/800 günlük simülasyon ve kalıcı universe-age/lifetime-score altyapısı. Bu temel doğrulanmadan yeni görev ödüllerini, sürelerini veya filo güçlerini dengelemek doğru olmaz. Ardından Frontier veri modeli ve Expedition v2 ayrı, küçük ve test edilebilir PR'larla uygulanmalıdır.
 
 
 ## 12. First implementation evidence — LT-001
@@ -262,7 +262,7 @@ The first implementation slice is now on the same development branch:
 - The report records checkpoints at days 30, 60, 90, 180, 365 and 800 for Empire Level/XP, score, building and research levels, fleet count/composition, resource stock/storage and mission totals.
 - The automated test suite now runs all seven current profiles through a 90-day simulation and checks for non-negative resources, storage limits and continuous measurable progression.
 - The CLI deliberately labels itself as an existing-game economy diagnostic. It does **not** claim that Frontier v2 missions or future mastery systems already exist.
-- The new 90-day suite and all existing checks must pass in GitHub Actions before this slice is considered verified.
+- The 90-day regression, 800-day horizon and all existing checks must pass in GitHub Actions before this slice is considered verified.
 
 Commands:
 
@@ -272,7 +272,7 @@ npm run sim:long -- --horizons 90 --seeds 1,2,3
 npm run sim:long -- --horizons 180,365,800 --seeds 1,2,3 --json
 ```
 
-A passing 90-day economy simulation is necessary but not sufficient for the months-long product goal. It validates the current economy's ability to run over a longer horizon; it does not prove that players have enough varied exploration content, fleet decisions or long-term goals. Those remain the next implementation slices: persistent Frontier points of interest, Expedition v2 and mission-specific fleet orders.
+A passing 90-day economy simulation is necessary but not sufficient for the 800-day persistent-universe goal. It validates the current economy's ability to run over a longer horizon; it does not prove that players have enough varied exploration content, fleet decisions or long-term goals. Those remain the next implementation slices: persistent Frontier points of interest, Expedition v2 and mission-specific fleet orders.
 
 
 ## 13. Persistent universe implementation decision
