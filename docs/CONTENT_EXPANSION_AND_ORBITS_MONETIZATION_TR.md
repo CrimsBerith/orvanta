@@ -27,9 +27,13 @@ Mevcut kodda doğrulanan başlangıç kataloğu: 9 bina, 7 teknoloji, 6 gemi ve 
 
 | İçerik | Mevcut | Hedef | Genişleme |
 |---|---:|---:|---:|
-| Bina / altyapı | 9 | 32 | +23 |
-| Araştırma | 7 | 36 | +29 |
-| Gemi sınıfı | 6 | 18 | +12 |
+| Ortak gezegen binaları | 9 | 32 | +23 |
+| Yaşam formu özel binaları | 0 | 30+ | +30+ |
+| **Toplam bina tasarımı** | **9** | **62+** | **+53+** |
+| Genel araştırma | 7 | 36 | +29 |
+| Yaşam formu araştırmaları | 0 | 40+ | +40+ |
+| **Toplam teknoloji seçeneği** | **7** | **76+** | **+69+** |
+| Gemi sınıfı | 6 | 24 | +18 |
 | Gezegen arketipi | 6 | 14 | +8 |
 | Yaşam formu / uygarlık | 0 | 5 | +5 |
 | Ay / uydu altyapısı | 0 ayrı sistem | 6 yapı | Yeni katman |
@@ -38,7 +42,7 @@ Mevcut kodda doğrulanan başlangıç kataloğu: 9 bina, 7 teknoloji, 6 gemi ve 
 | Keşif anomalisi | Mevcut görev/keşif temeli | 20+ olay/ilgi noktası ailesi | Yeni katman |
 | Megayapı | Yok / tanımlı değil | 6 uzun dönem proje | Yeni katman |
 
-Bunlar tek sürümde çıkacak vaatler değil, ürün kataloğu hedefleridir. Her dal kendi testleri, UI'ı, ekonomi simülasyonu ve API'siyle küçük sürümler halinde uygulanmalıdır.
+Bu hedef, OGame'in dört yaşam formunda 48 özel bina ve 18 araştırma yuvasındaki yaşam formu seçeneklerinden daha geniş bir toplam katalog hedefler. ORVANTA'da 32 ortak gezegen binasına ek olarak beş özgün yaşam formunun her birine en az 6 bina ve 8 araştırma seçeneği ayrılır. Gemi hedefi de mevcut 6 gemiden 24 sınıfa çıkar; böylece yalnızca temel filonun sayısı değil, keşif/lojistik/destek rolleri de genişler.\n\nBunlar tek sürümde çıkacak vaatler değil, ürün kataloğu hedefleridir. Her dal kendi testleri, UI'ı, ekonomi simülasyonu ve API'siyle küçük sürümler halinde uygulanmalıdır.
 
 ## 3. Bina kataloğu — 32 yapı
 
@@ -108,7 +112,7 @@ Mevcut yedi teknoloji korunur. Hedef 36 teknoloji, 8 uzmanlık dalına dağıtı
 
 Mevcut altı gemi korunur: Spark, Falcon, Lance, Bastion, Wayfarer, Seed Ark.
 
-Hedef kataloğa 12 gemi sınıfı eklenir:
+Hedef kataloğa 18 gemi sınıfı eklenir:
 
 | Yeni gemi | Rol | Güçlü yanı | Zayıf yanı |
 |---|---|---|---|
@@ -124,6 +128,12 @@ Hedef kataloğa 12 gemi sınıfı eklenir:
 | Reclaimer | Kurtarma | Enkaz ve terk edilmiş modülleri toplar | Yavaş, savunma ister |
 | Mendicant Tender | Onarım/ikmal | Hasarlı filoya operasyon desteği | Silah gücü zayıf |
 | Nomad Ark | Koloni/lojistik | Uzun mesafe koloni ve ikmal | Çok pahalı ve yavaş |
+| Torpedo Corvette | Hızlı torpido saldırısı | Ağır gemi ve istasyonlara karşı etkili | Nokta savunma ve önleyicilere açık |
+| Veil E-War Craft | Elektronik harp | Sensör şaşırtma ve hedef kilidini bozma | Doğrudan savaş gücü düşük |
+| Prometheus Tanker | Yakıt ikmali | Uzak filolara yakıt aktarır | Silahsız ve korunmaya muhtaç |
+| Drone Tender | İnsansız araç desteği | Keşif/onarım dronları taşır | Dron stoğu ve bakım maliyeti |
+| Terraform Barge | Koloni mühendisliği | Atmosfer/altyapı görevlerini hızlandırır | Savaşta kullanışsız |
+| Gate Layer | Geçit lojistiği | Uzak sistemlerde geçit/relay kurulum görevi | Çok pahalı, yavaş, tek amaçlı |
 
 **Gemi çeşitliliği yalnızca saldırı puanından gelmeyecek.** Sensör, kargo, hız, yakıt, menzil, bakım, zırh, kalkan, elektronik harp, eskort, kurtarma ve ikmal değerleri farklı görevlerde gerçek rol oynamalı.
 
@@ -360,3 +370,14 @@ Her binanın/teknolojinin etkisi tanımlı tavanlara sahip olmalı. Yeni kaynak 
 - Ücretsiz oyuncu ile ücretli oyuncu aynı güç tavanına, gemi istatistiklerine ve temel içeriğe erişebilir.
 - Gerçek ödeme kurulana kadar hiçbir endpoint gerçek ödeme alıyor gibi davranmaz.
 - Tüm yeni sistemler sezon veya sıfırlama olmadan kalıcı evren verileriyle çalışır.
+
+
+## 16. Benchmark kaynakları
+
+Bu hedef katalog, OGame'in birebir içerik kopyası değildir; türün oyunculara sunduğu derinlikten ölçülebilir bir eşik alır.
+
+- OGame yaşam formlarının dört ayrı türde toplam 48 özel binaya sahip olduğu bilgisi: [OGame Lifeform Buildings reference](https://ogame.fandom.com/wiki/Lifeform/Buildings).
+- OGame'in yaşam formu araştırmalarında 18 yuva ve türlere göre seçenekler bulunduğuna ilişkin 2026 tarihli topluluk FAQ'su: [OGame Lifeforms FAQ](https://board.en.ogame.gameforge.com/index.php?thread/153-lifeforms-faq/).
+- OGame'in 30 Kasım 2026 tarihli Orion duyurusu, farklı görev tipleri ve düşman filolarıyla dalga tabanlı NPC karşılaşmalarının da güncel PvE genişleme alanı olduğunu gösteriyor: [Orion global release announcement](https://board.en.ogame.gameforge.com/index.php?thread/858500-orion-global-release/).
+
+ORVANTA'nın farkı; daha çok içerik sayısının yanında kalıcı frontier haritası, offline-safe görev protokolleri, çok rollü filo kompozisyonu, gezegen ekolojisi ve 800+ günlük sıfırlamasız uygarlık ilerlemesini tek bir sistemde birleştirmek olmalı.
