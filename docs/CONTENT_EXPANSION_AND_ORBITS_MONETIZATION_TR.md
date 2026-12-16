@@ -307,7 +307,7 @@ Yeni içerik sunucu resetiyle değil, kalıcı keşif katmanlarıyla açılır:
 
 Bunlar zorunlu zaman kilitleri değildir. Benzer içerik oyuncu becerisi, araştırma, keşif ve kaynak yatırımıyla daha erken veya geç açılabilir. 800. gün geldiğinde içerik bitmez; aynı evren yaşamaya devam eder.
 
-## 13. Premium para birimi — ORBITS
+## 13. Premium para birimi — ORBITS ve OGame benzeri premium hizmetler
 
 ### Mevcut durum
 
@@ -319,29 +319,125 @@ ORVANTA kodunda zaten `ORBITS` adlı premium para birimi bulunuyor:
 - Top-up endpoint yalnızca DEMO wallet için kullanılabiliyor.
 - Gerçek checkout şu anda `PAYMENT_PROVIDER_NOT_CONFIGURED` döndürüyor; gerçek ödeme alınmıyor.
 
-Bu nedenle ikinci bir premium para birimi yaratmak yerine **ORBITS'i ORVANTA'nın Dark Matter eşdeğeri olarak korumak** önerilir. İsim ve ikon özgün marka kimliğiyle görselleştirilebilir.
+Bu nedenle ikinci bir premium para birimi yaratmak yerine **ORBITS'i ORVANTA'nın Dark Matter eşdeğeri olarak korumak** önerilir. İkonu koyu lacivert zemin üzerinde mor/mavi ışık yayan özgün bir uzay maddesi kristali olabilir.
 
-### Mevcut mağaza riski
+### OGame incelemesinden çıkan özellikler
 
-Şu anki katalogda kaynak paketleri, inşa/araştırma hızlandırması, geçici üretim bonusu, üyelik üretim bonusu ve +%5 saldırı şarjı bulunuyor. Bunlar özellikle kalıcı sıralama ve PvP bulunan bir oyunda para harcayan oyuncuya doğrudan güç/tempo avantajı sağlar.
+OGame'in premium sistemi yalnızca kozmetik dükkânı değil. Dark Matter; Commander ve subay hizmetlerini, Merchant işlemlerini, sınıf değiştirmeyi ve bazı hızlandırma/taşıma/ekonomi işlemlerini açıyor.
 
-**Öneri:** ORBITS satın alınabilir olsun; ancak ORBITS ile savaş gücü, kalıcı üretim üstünlüğü veya ilerleme kapısı satın alınmasın. Mevcut güç satan ürünler mağazadan çıkarılmalı veya yalnızca rekabet dışı test/demo moduyla sınırlandırılmalı.
-
-### ORBITS ile alınabilecek ürünler
-
-| Kategori | Ürün örnekleri | Oyun dengesine etkisi |
+| OGame özelliği | OGame'deki işlevi | ORVANTA karşılığı |
 |---|---|---|
-| Gemi kozmetiği | Gövde kaplamaları, motor izi, motor rengi, hangar animasyonu | Sıfır güç etkisi |
-| Gezegen görünümü | Yörünge halkası görünümü, atmosfer efekti, yüzey teması, şehir ışıkları | Sıfır üretim/alan bonusu |
-| Uzay istasyonu görünümü | İstasyon silueti, modül kaplaması, dock animasyonu | Sıfır savunma bonusu |
-| Profil ve kimlik | Komutan portresi, çerçeve, unvan, arma, ittifak bayrağı | Sıfır savaş/ekonomi etkisi |
-| Arayüz | Tema, harita renk paleti, rapor görünümü, ses paketi | Görsel/işitsel |
-| Koleksiyon | Galaktik kronik vitrinleri, holografik eser sergisi, başarı vitrini | Sıfır güç etkisi |
-| Konfor | İlave filo/koloni görünüm şablonu, rapor filtre preset'i, kaydedilmiş plan sayısı | Sadece organizasyon kolaylığı; oyun içi limit ve savaş kapasitesi artırmaz |
+| Commander | İmparatorluk görünümü, inşa kuyruğu, gelişmiş mesaj ve galaksi işlemleri | **ORVANTA Command**: tüm gezegenleri tek ekranda yönetme, rapor filtreleri, hızlı aksiyonlar, görev ve filo şablonları |
+| Fleet Admiral | Ek filo/keşif kapasitesi ve filo kaçış avantajları | **Admiral Advisor**: filo planlayıcı, görev şablonları, dönüş uyarıları ve çoklu operasyon görünümü; ücretle savaş filo slotu veya kaçış bonusu verilmez |
+| Engineer | Enerji ve savunma kurtarma avantajları | **Engineer Advisor**: enerji dağıtım önerisi, savunma hasar/onarım raporu, otomatik öncelik planlayıcısı; gerçek savunma dayanıklılığı veya geri kazanım oranı artmaz |
+| Geologist | Gezegenlerde kaynak üretim bonusu | **Geologist Advisor**: tüm imparatorluk üretim paneli, kaynak tahmini, depo doluluk uyarısı ve gezegenler arası lojistik planı; ücretli üretim yüzdesi yok |
+| Technocrat | Araştırma süresi ve casusluk avantajı | **Technocrat Advisor**: teknoloji ağacı, ön koşul analizi, araştırma planı, tamamlanma bildirimi ve alternatif araştırma rotaları; ücretli araştırma hızı veya gizli istihbarat avantajı yok |
+| Commanding Staff | Commander ve tüm subayları paket olarak açar, küçük ek paket bonusları verir | **Command Staff**: Command + dört Advisor hizmetini tek abonelikte toplar; ek güç bonusu vermez |
+| Merchant | Kaynak takası, hurda satışı ve açık artırma | **Frontier Exchange**: kaynak takas pazarı, gemi/enkaz geri dönüşümü, oyuncu açık artırmaları ve ticaret kayıtları |
+| Oyuncu sınıfları | Collector, General, Explorer oyun tarzları | Industrialist, Vanguard, Pathfinder gibi ORVANTA uzmanlık yolları |
+| İttifak sınıfları | Ekonomi, savaş, keşif yönünde ittifak uzmanlığı | Merchant Guild, War Coalition, Discovery Pact ittifak doktrinleri |
+| Hızlandırma | Bina/araştırma/tersane işlerini Dark Matter ile bitirme veya hızlandırma | ORBITS Time Acceleration: küçük, önceden gösterilen süre indirimi; aynı tür hızlandırma oyun içinden de kazanılabilir |
+| Gezegen taşıma | Gezegen konumunu premium işlemle değiştirme | Relocation Permit: kısıtları, bekleme süresi ve ücretsiz kazanılabilir izinleri olan gezegen taşıma |
 
-ORBITS ile rastgele loot box, gizli olasılıklı gemi, ücretli özel teknoloji, benzersiz savaş gemisi, kaynak paketi, kalıcı üretim yüzdesi, saldırı/kalkan bonusu, ekstra savaş filosu veya keşif şansı satılmamalı.
+Subayların OGame'de üretim, enerji, filo slotu, araştırma süresi ve savunma geri kazanımı gibi gerçek oyun bonusları verdiği; Commander'ın ise imparatorluk görünümü, inşa kuyruğu ve hızlı yönetim özellikleri sağladığı belgeleniyor. OGame oyuncu sınıfları Collector / General / Explorer olarak ekonomi, savaş ve keşif oyun tarzlarını ayırıyor; ittifak sınıfları da ortak yön ve bonuslar veriyor. ORVANTA bu sistemlerin karar çeşitliliğini almalı, birebir sayısal bonuslarını kopyalamamalı.
 
-### Ücretsiz kazanım
+### ORVANTA Command — premium komutan üyeliği
+
+7 / 30 / 90 günlük ORBITS üyeliği olarak sunulabilir. Temel oyunun hiçbir fonksiyonu kilitlenmemeli; Command sadece yönetimi hızlandırmalı.
+
+- **Empire Overview:** Bütün gezegenler, koloniler ve aylar tek tabloda; kaynak, üretim, enerji, bina, araştırma, filo, savunma ve depo durumu.
+- **Empire Compare:** Gezegenleri üretim/uzmanlık ve kaynak stoğuna göre karşılaştırma.
+- **Build & Research Planner:** Ön koşulları kontrol ederek birden fazla sonraki işi planlama. Mevcut ücretsiz inşa kuyruğunun 3/5 slot sınırını artırmaz.
+- **Fleet Command Board:** Kayıtlı filo şablonları, görev protokolleri, dönüş saatleri ve kargo/filo rezervasyon görünümü. Savaş filosu kapasitesini artırmaz.
+- **Advanced Galaxy View:** Harita katmanları, filtreler, keşfedilmiş anomali görünümü, hedef koordinatı notları ve hızlı görev hazırlama.
+- **Message Center:** Savaş, keşif, ticaret, ittifak, ekonomi ve sistem raporları için filtre, arama, sabitleme ve arşivleme.
+- **Trade & Logistics Overview:** Gezegenler arası transfer önerileri, varış ve kaynak tahmini.
+- **Custom Dashboard:** Oyuncunun kendi panel düzenini, renk düzenini ve veri widget'larını kaydetmesi.
+
+Temel inşa, araştırma, filo gönderme, mesajlar ve galaksi görünümü ücretsiz oyuncular için de erişilebilir kalır. Premium olan, gelişmiş toplu görünüm ve organizasyon araçlarıdır.
+
+### Officer Corps — dört Advisor
+
+Her Advisor 7 veya 30 günlüğüne ORBITS ile etkinleştirilebilir. Dördü birlikte Command Staff paketinde yer alır. Her biri görsel olarak özgün bir komutan portresi, rol açıklaması, profil çerçevesi ve kendi rapor/araç ekranına sahip olur.
+
+| Advisor | Portre ve kimlik | Açtığı premium araçlar | Sınır |
+|---|---|---|---|
+| Admiral | Filo amirali | Filo şablonları, görev rotası planı, dönüş/tehlike uyarıları, operasyon takvimi | Ek saldırı filosu, saldırı bonusu veya filo kaçış bonusu yok |
+| Engineer | Başmühendis | Enerji şebekesi analizi, bina önceliği, savunma hasar ve onarım raporu | Ek enerji üretimi veya savunma geri kazanımı yok |
+| Geologist | Baş jeolog | Üretim tahmini, kaynak dengesi, depo alarmı, koloni uzmanlık karşılaştırması | Ek maden/üretim yüzdesi yok |
+| Technocrat | Baş bilim insanı | Araştırma ağacı, teknoloji ön koşulları, maliyet/süre karşılaştırması, araştırma planı | Araştırma hızını veya casusluk gücünü artırmaz |
+
+Advisor paketleri oyuncunun seçtiği role göre yararlı olmalı. Tek bir "hepsini almazsan geride kalırsın" tuzağı oluşmamalı. Tüm araçların temel verisi ve gerekli aksiyonları ücretsiz oyunda da görünür olmalı; premium araçlar daha gelişmiş analiz ve toplu işlem kolaylığı sağlamalı.
+
+### Command Staff paketi
+
+- ORVANTA Command üyeliği;
+- Admiral, Engineer, Geologist ve Technocrat Advisor araçları;
+- Özel Command Staff portresi ve profil çerçevesi;
+- Üyelik boyunca kullanılabilen premium kontrol paneli düzeni;
+- Bir adet özel galaksi haritası teması ve rapor görünümü.
+
+Paketin ilave üretim, saldırı, kalkan, filo slotu, keşif şansı veya araştırma hızı bonusu olmaz.
+
+### Kozmetik ve kimlik mağazası
+
+| Kategori | Ürün örnekleri | Kural |
+|---|---|---|
+| Komutan portreleri | Admiral, Engineer, Geologist, Technocrat ve özgün karakter setleri | Farklı görsel stiller; gerçek kişi taklidi yok |
+| Unvanlar | Frontier Cartographer, First Contact, Void Architect, Star Marshal | Oyun içi başarı unvanları da bulunmalı; ücretli unvanlar başarı iddiası taşımamalı |
+| İttifak armaları | Özel arma, bayrak, renk paleti, ittifak amblemi | İttifak yöneticisi tarafından düzenlenir; savaş bonusu vermez |
+| Gemi kozmetiği | Gövde kaplamaları, motor izi, motor rengi, hangar animasyonu | Sıfır hız/savunma/hasar etkisi |
+| Gezegen görünümü | Yörünge halkası, atmosfer efekti, yüzey teması, şehir ışıkları | Sıfır üretim/alan bonusu |
+| Uzay istasyonu | İstasyon silueti, modül kaplaması, dock animasyonu | Sıfır savunma bonusu |
+| Premium arayüz | Koyu galaktik tema, holografik panel, minimal komuta merkezi, retro sci-fi | Yalnızca görünüm ve kişiselleştirme |
+| Galaksi haritası temaları | Nebula katmanı, yıldız renk seti, sektör sınır stili, keşif haritası katmanları | Harita bilgisi/menzil/tespit avantajı satılmaz |
+| Rapor ve ses paketleri | Savaş raporu çerçevesi, keşif kartı görünümü, UI ses paketi | Bilgi gizlemez veya rakibe karşı avantaj sağlamaz |
+| Koleksiyon vitrini | Antik eser hologramı, kronik duvarı, komutan odası | Kozmetik koleksiyon; nadir oyun içi eserlerin kendisi mağazada satılmaz |
+
+### Frontier Exchange — Merchant benzeri ticaret hizmeti
+
+OGame Merchant modelinden alınacak fikirler ORVANTA ekonomisine uyarlanır:
+
+1. **Resource Exchange:** Metal / Nanite / Plasma / Data arasında sunucu tarafından belirlenen, önceden gösterilen oranla takas. Oyuncu-oyuncu pazarı yine açık kalır; Merchant piyasayı tekelleştirmez.
+2. **Salvage Broker:** Kullanılmayan gemileri standart hurda değerinden geri dönüştürme. Temel hurda işlemi ücretsizdir; ORBITS yalnızca kuyruk/rapor kolaylığı sağlar, daha yüksek iade oranı satın alınamaz.
+3. **Auction Exchange:** Oyuncuların kozmetik, profil öğesi, ittifak armaları ve takas edilebilir kozmetik planlar için oyun içi kaynakla teklif verdiği açık artırma. Gerçek para ile gizli loot box veya rastgele güç eşyası satılmaz.
+4. **Trade Contracts:** Oyuncular/ittifaklar arasında süreli, kayıtlı, iptal kuralları ve teslimat teyidi olan ticaret anlaşmaları.
+
+Takas oranı, komisyon, depo kapasitesi, emir süresi ve iptal kuralları teklif onaylanmadan önce gösterilmelidir. Aynı hesaplar arasında kaynak üretme, alt hesap besleme ve transfer istismarı için sunucu limitleri uygulanmalıdır.
+
+### Oyuncu sınıfları ve ittifak doktrinleri
+
+OGame'in sınıf sisteminden esinlenerek ORVANTA'da oyuncunun uzmanlaşması ve ittifakın ortak doktrini ayrı sistemler olmalı.
+
+**Oyuncu sınıfları (ilk seçim ücretsiz):**
+- **Industrialist:** Bina, koloni, üretim ve lojistik uzmanlığı.
+- **Vanguard:** Filo planlama, eskort, savaş ve savunma uzmanlığı.
+- **Pathfinder:** Keşif, anomali, frontier ve uzun mesafe sefer uzmanlığı.
+
+**İleri uzmanlık yolları (araştırma ile açılır):**
+- Scientist: araştırma, eser analizi, teknoloji zincirleri.
+- Diplomat: NPC ilişkileri, ittifak anlaşmaları, ticaret.
+- Terraformer: gezegen çevresi, yaşam formu ve koloni dönüşümü.
+
+**İttifak doktrinleri:**
+- **Merchant Guild:** Ticaret, kaynak lojistiği, ortak inşa projeleri.
+- **War Coalition:** Koordineli savunma, filo planlaması, savaş lojistiği.
+- **Discovery Pact:** Keşif paylaşımı, ortak bilim projeleri, frontier haritası.
+
+Sınıflar yalnızca premium ödeme yapanlara ait olmamalı. Her oyuncu ilk sınıfını ücretsiz seçer. Değişiklik; oyun içi başarı/araştırma ile kazanılan respec izni veya ORBITS ile satın alınabilen aynı işlevli bir izin kullanılarak yapılabilir. ORBITS sınıfın gücünü artırmaz; sadece yeniden uzmanlaşma hizmetini açabilir.
+
+### ORBITS ile hızlandırma ve premium işlemler
+
+OGame'de görülen zaman kısaltma ve gezegen taşıma işlevleri ORVANTA'da da olabilir, ancak sınırlı ve şeffaf uygulanmalıdır.
+
+- **Time Acceleration:** İnşa, araştırma ve sivil gemi kuyruğunda kalan sürenin küçük bir bölümünü azaltır. Her iş için üst sınır ve oyuncu başına günlük tavan bulunur. Savaş başladıktan sonra, uçuş sırasında veya savaş çözümünde kullanılamaz. Aynı hızlandırma öğeleri keşif/başarı ödülüyle de kazanılabilir.
+- **Planet Relocation Permit:** Gezegen taşıma için ORBITS ile alınabilen veya nadir oyun içi başarıyla kazanılabilen izin. Konum uygunluğu, kolonileşme, filo dönüşü, sektör kontrolü ve tekrar taşıma bekleme süresi sunucu tarafında doğrulanır.
+- **Profile / Alliance Rename:** Oyuncu veya ittifak adını değiştirme hizmeti ORBITS ile satın alınabilir; moderasyon ve isim politikası geçerlidir. İlk isim seçimi ve ilk düzeltme ücretsiz olabilir.
+- **Theme Slots:** Premium tema koleksiyonları satın alınabilir; standart tema seçimi ve okunabilirlik ayarları herkese ücretsizdir.
+
+**Satılmayacaklar:** kaynak paketleri, kalıcı üretim bonusu, saldırı/kalkan bonusu, ücretli fazladan savaş filosu, ek koloni hakkı, özel güçlü gemi, araştırma seviyesi, keşif nadir ödül şansı, ücretli casusluk menzili, kalıcı gezegen alanı veya ittifak sıralamasını etkileyen hizmet.
+
+### Ücretsiz ORBITS kazanımı
 
 ORBITS yalnızca satın alınan para olmamalı. Oyuncular küçük miktarlarda şu yollarla da kazanabilmeli:
 - kalıcı keşif kilometre taşları;
@@ -349,9 +445,10 @@ ORBITS yalnızca satın alınan para olmamalı. Oyuncular küçük miktarlarda �
 - uzun dönem başarılar;
 - yeni oyuncu rehberinin tamamlanması;
 - tek seferlik lifetime başarıları;
-- topluluk/ittifak projelerinde katkı kilometre taşları.
+- topluluk/ittifak projelerinde katkı kilometre taşları;
+- nadir Expedition bulguları.
 
-Günlük giriş serisi veya kaçırma baskısı yaratılmamalı. Ücretsiz ORBITS kazanımı oyunun güç ekonomisine dönüşmemeli; kozmetik seçimi yapmaya yetecek ölçekte olmalı.
+Günlük giriş serisi veya kaçırma baskısı yaratılmamalı. Ücretsiz ORBITS, zaman içinde kozmetik veya sınırlı premium hizmet seçmeye yetecek ölçekte olmalı; oyuncuyu her gün giriş yapmaya zorlamamalı.
 
 ### Ödeme ve güven kuralları
 
@@ -362,6 +459,15 @@ Günlük giriş serisi veya kaçırma baskısı yaratılmamalı. Ücretsiz ORBIT
 - Demo ORBITS gerçek cüzdana ve ödeme ortamına karışmamalı.
 - ORBITS transfer edilemeyen oyun içi lisans/ürün kredisi olarak tasarlanmalı; gerçek para değeri veya oyuncular arası nakit dönüşümü vaat edilmemeli.
 - Ödeme doğrulaması ve mağaza ürünleri test edilmeden gerçek checkout açılmamalı.
+
+### OGame benchmark referansları
+
+- [Gameforge — OGame Player Classes](https://gameforge.com/en-GB/games/ogame-classes-overview.html): Collector / General / Explorer sınıflarının oyun tarzı ve bonus mantığı.
+- [Gameforge — OGame Alliance Classes](https://gameforge.com/en-GB/games/ogame-alliance-classes.html): Warrior / Trader / Discoverer ittifak uzmanlıkları.
+- [Gameforge — OGame play page](https://play.ogame.gameforge.com/forgemasters): sınıf özelliklerine ilişkin resmi tanıtım.
+- [OGame community wiki — Officers](https://sidian.app/s/ogame-wiki/officers): Commander, Admiral, Engineer, Geologist, Technocrat, Commanding Staff ve Merchant açıklamaları. Bonus değerleri evren/sürüm/denge güncellemelerine göre değişebileceği için birebir sabit referans olarak alınmamalı.
+- [OGame forum — Player Classes FAQ](https://board.en.ogame.gameforge.com/index.php?thread/828039-faq-player-classes/): oyuncu sınıflarının ilk seçimi ve sınıf bonusları hakkında topluluk FAQ'su.
+
 
 ## 14. Teknik ve denge kapıları
 
