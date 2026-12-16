@@ -44,7 +44,8 @@ Her oturumun kendi anlamı olmalı. Oyuncu bütün katmanları aynı gün bitirm
 | 1–4 saat | Orta menzilli keşif, eskort, kurtarma veya sektör operasyonu | Birkaç anlamlı olay ve rapor |
 | 1–7 gün | Çok aşamalı frontier seferi, koloni gelişimi, ortak proje | Uzun dönem hedefin adım adım ilerlemesi |
 | 30–90 gün | Frontier keşifleri, filo uzmanlığı, ittifak projeleri ve aylık hikâye bölümleri | Kalıcı evren geçmişi büyür |
-| 90–365 gün | Uzak keşif bölgeleri, filo doktrinleri, koloni uzmanlıkları ve uzun kampanyalar | İmparatorluk yatay ilerler; önceki başarılar korunur |\n| 365–800+ gün | Yeni frontier katmanları, galaktik arşiv, ittifak mirası ve endgame ustalıkları | Aynı dünya 800. günden sonra da devam eder; puan, harita ve tarih sıfırlanmaz |
+| 90–365 gün | Uzak keşif bölgeleri, filo doktrinleri, koloni uzmanlıkları ve uzun kampanyalar | İmparatorluk yatay ilerler; önceki başarılar korunur |
+| 365–800+ gün | Yeni frontier katmanları, galaktik arşiv, ittifak mirası ve endgame ustalıkları | Aynı dünya 800. günden sonra da devam eder; puan, harita ve tarih sıfırlanmaz |
 
 Uzun görevler, oyuncu çevrimdışıyken de önceden belirlenmiş protokole göre güvenli ilerlemelidir. Bir görevin tamamlanması için oyuncunun tam o anda çevrimiçi olması gerekmemelidir.
 
@@ -241,7 +242,8 @@ Bu metrikler oyuncuyu daha uzun süre çevrimiçi tutma hedefi olarak kullanılm
 
 ## 11. Bilinçli olarak yapılmayacaklar
 
-- Sadece görev sürelerini günlerce uzatmak.\n- 90 günlük sezon, server wipe, sıralama reseti veya evreni yeniden başlatmak.
+- Sadece görev sürelerini günlerce uzatmak.
+- 90 günlük sezon, server wipe, sıralama reseti veya evreni yeniden başlatmak.
 - Her gün girilmezse kaybolan kritik ödül veya güç.
 - Tüm yeni içeriği PvP veya büyük ittifaka bağlamak.
 - Sınırsız ham hasar/üretim artışıyla eski oyuncuyu yeni oyuncudan koparmak.
