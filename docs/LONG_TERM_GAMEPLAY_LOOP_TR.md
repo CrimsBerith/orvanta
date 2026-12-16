@@ -13,7 +13,7 @@ ORVANTA'nın hedefi oyuncuyu her birkaç saatte bir zorla oyuna sokmak değil; o
 
 Oyuncu istediğinde 2–5 dakikalık kontrol yapabilmeli; daha uzun bir oturumda filo ve keşif planlamalı; ardından saatler veya birkaç gün süren görevleri güvenli şekilde bırakabilmelidir. Oyuna geri döndüğünde cezalandırılmış bir hesap değil, devam edebileceği yeni raporlar, sonuçlar ve kararlar görmelidir.
 
-**Ana tasarım ilkesi:** Uzun ömür, sayaçları uzatarak değil; kalıcı dünya durumu, yeni kararlar, farklı filo kullanımları, tekrar oynanabilir ama dengeli görevler ve sezonlar boyunca biriken uzmanlık ile sağlanır.
+**Ana tasarım ilkesi:** Uzun ömür, sayaçları uzatarak değil; kalıcı dünya durumu, yeni kararlar, farklı filo kullanımları, tekrar oynanabilir ama dengeli görevler ve aynı evren boyunca biriken uzmanlık ile sağlanır.
 
 ## 2. Mevcut kodun doğrulanmış fotoğrafı
 
@@ -29,7 +29,7 @@ Bu plan hazırlanırken main dalındaki kod ve GDD incelendi. Mevcut sistemler i
 | Gemi kataloğu | 6 kayıt: Spark, Falcon, Lance, Bastion, Wayfarer ve sivil Seed Ark | Savaş dışı gemi rolleri ve filo görevlerinin çeşitlendirilmesi |
 | Araştırma | 7 teknoloji tanımı; teknoloji seviyeleri ayrı ilerliyor | Teknoloji sonrası uzmanlık tercihleri ve daha fazla yatay ilerleme seçeneği |
 | İmparatorluk seviyesi | Seviye üst sınırı 30; temel açılımlar 5, 7, 8 ve 10. seviyelerde | 10. seviyeden sonra daha görünür ve anlamlı uzun dönem ödülleri |
-| Galaktik rekabet | 9 stratejik sektör ve 90 günlük sezon | Sezonu birbirine bağlayan kampanya, kalıcı tarih ve bireysel katkı hedefleri |
+| Galaktik rekabet | 9 stratejik sektör; mevcut kodda 90 günlük sezon döngüsü ve sezonluk skor tabloları bulunuyor | Bu geliştirmeyle sezon döngüsü kaldırılacak; evren yaşı, sektör kontrolü, ittifak tarihi ve oyuncu/ittifak puanları kalıcı olacak |
 
 Bu tablo “oyunda bunların hiçbiri yok” anlamına gelmez. Önemli olan, mevcut parçaların aylar süren tek bir devamlı deneyime bağlanmamış olmasıdır. Özellikle yedi keşif zinciri bittiğinde oyuncunun önünde aynı iki genel sefer türünden fazlası kalmalıdır.
 
@@ -43,8 +43,8 @@ Her oturumun kendi anlamı olmalı. Oyuncu bütün katmanları aynı gün bitirm
 | 10–30 dakika | Filo kompozisyonu kur, keşif hedefi seç, pazar/ittifak işlemi yap | Aktif karar ve planlama |
 | 1–4 saat | Orta menzilli keşif, eskort, kurtarma veya sektör operasyonu | Birkaç anlamlı olay ve rapor |
 | 1–7 gün | Çok aşamalı frontier seferi, koloni gelişimi, ortak proje | Uzun dönem hedefin adım adım ilerlemesi |
-| 30–90 gün | Uzmanlık, bölge hikâyesi, ittifak projeleri, sezon kampanyası | Biriken başarı ve galaktik tarih |
-| 90 gün sonrası | Yeni sezon teması, yeni keşif katmanı ve kalıcı ustalık ilerlemesi | İmparatorluk sıfırlanmadan yeni dönem |
+| 30–90 gün | Frontier keşifleri, filo uzmanlığı, ittifak projeleri ve aylık hikâye bölümleri | Kalıcı evren geçmişi büyür |
+| 90–365 gün | Uzak keşif bölgeleri, filo doktrinleri, koloni uzmanlıkları ve uzun kampanyalar | İmparatorluk yatay ilerler; önceki başarılar korunur |\n| 365–800+ gün | Yeni frontier katmanları, galaktik arşiv, ittifak mirası ve endgame ustalıkları | Aynı dünya 800. günden sonra da devam eder; puan, harita ve tarih sıfırlanmaz |
 
 Uzun görevler, oyuncu çevrimdışıyken de önceden belirlenmiş protokole göre güvenli ilerlemelidir. Bir görevin tamamlanması için oyuncunun tam o anda çevrimiçi olması gerekmemelidir.
 
@@ -118,36 +118,33 @@ Seviye tavanından sonra dört yatay ustalık yolu önerilir:
 - **Industrialist:** Koloni uzmanlığı, üretim planları ve lojistik seçenekleri.
 - **Diplomat:** NPC itibar kayıtları, ittifak görevleri, ortak projeler ve diplomatik seçenekler.
 
-Ustalık ödüllerinin çoğu yeni seçenek, görünür unvan, kronik kaydı, kozmetik, koleksiyon veya alternatif takas sağlamalıdır. Düz ve sınırsız güç artışı yaratılmamalıdır. Herhangi bir sayısal bonus, 90/180 günlük ekonomi ve savaş simülasyonları geçmeden onaylanmamalıdır.
+Ustalık ödüllerinin çoğu yeni seçenek, görünür unvan, kronik kaydı, kozmetik, koleksiyon veya alternatif takas sağlamalıdır. Düz ve sınırsız güç artışı yaratılmamalıdır. Herhangi bir sayısal bonus, 90/180/365/800 günlük ekonomi ve savaş simülasyonları geçmeden onaylanmamalıdır.
 
-## 5. Haftalık, aylık ve 90 günlük kampanya
+## 5. Sezonsuz, kalıcı evren ve sürekli canlı dünya
 
-### Haftalık Operations
+ORVANTA tek bir evrende yıllarca devam eden bir oyun olmalıdır. Her sunucu kendi açılış tarihine sahip olur; evren 90, 180, 365 veya 800 gün sonunda kapanmaz, yeniden başlamaz ve puanları sıfırlanmaz. 800 günlük evrenin ertesi günü 801. gündür; aynı ittifaklar, gezegenler, keşifler, sektörler, kronik ve liderlik tablosu devam eder.
 
-Oyuncuya üç farklı rota arasından seçim sunulur: keşif, filo/PvE ve ekonomi/lojistik. Bunlar zorunlu günlük görevler değildir. Oyuncu haftanın başında katılabilir, ara verebilir ve dönem içinde kaçırdığı aşamaları telafi edebilir.
+### Kalıcı evren kuralları
 
-### Aylık Frontier Chapter
+- Universe age sunucunun/evrenin ilk açıldığı tarihten hesaplanır; oyuncu kayıt tarihinden değil.
+- Empire, gezegen, koloni, araştırma, eser, keşif kaydı, ittifak, sektör nüfuzu ve galaktik kronik kalıcıdır.
+- Bireysel ve ittifak rekabet puanları evren ömrü boyunca birikir. Hiçbir takvim dönemi puanları sıfırlamaz.
+- Eski sezon tabloları ve geçmiş puanlar upgrade sırasında kaybolmaz; migration ile lifetime evren sıralamasına toplanır ve eski tablolar arşiv olarak kalır.
+- Worker hiçbir otomatik sezon kapatma, yeni sezon açma veya sıralama resetleme işi çalıştırmaz.
+- Sektör kontrolü için 12 saatlik taktik kontrol kilidi gibi oyun içi süreler kalabilir; bunlar sezon veya dünya sıfırlaması değildir.
 
-Her ay, aynı sezonun ana hikâyesinde bir bölüm açılır. Örneğin:
+### İçerik takvimi — reset değil, yeni içerik
 
-- İlk bölüm: yeni sinyal ve ilk haritalama.
-- İkinci bölüm: kayıp istasyonun kurtarılması.
-- Üçüncü bölüm: ittifak lojistiği ve bölge güvenliği.
-- Final: oyuncu/ittifak kararlarının galaktik kroniğe işlenmesi.
+Haftalık Operations ve aylık Frontier Chapter yalnızca yeni görev, olay veya hedef açar. Bunlar kalıcı evren puanlarını, haritayı veya oyuncu gelişimini temizlemez. Kaçırılan ana hikâye ve keşif içerikleri sonradan tamamlanabilir; günlük giriş serisi veya zorunlu süre baskısı kullanılmaz.
 
-İçerikler yalnızca savaş üzerinden ilerlememeli. Solo keşif, ticaret, araştırma ve ortak lojistik aynı kampanyaya katkı sunabilmelidir.
+Örnek aylık bölüm akışı:
 
-### 90 günlük Season
+- Yeni sinyal ve frontier koordinatlarının açılması.
+- Kayıp istasyonun araştırılması veya kurtarılması.
+- İttifak lojistiği, sektör güvenliği ve ortak mega proje.
+- Kararların evren kroniğine kalıcı olarak yazılması.
 
-Mevcut 90 günlük sezon yapısı temel alınır:
-
-- Sezonun kendi hikâyesi, frontier koşulları ve bölgesel hedefleri olur.
-- Bireysel ve ittifak katkıları ayrı izlenir.
-- Sezon sonu puan/sıralama ve sezon temalı ödüller yenilenebilir.
-- İmparatorluk, koloniler, araştırma, kazanılmış eserler, temel gemiler, NPC ilişkileri ve kalıcı ustalık silinmez.
-- Sezonu kaçıran oyuncu temel hikâye ve ilerlemenin dışında bırakılmaz; eski sezon kroniği okunabilir kalır.
-
-Yeni sezon yeni bir hedef sunmalıdır; oyuncunun önceki aylardaki emeğini geçersiz kılmamalıdır.
+Savaş, keşif, ticaret, araştırma ve lojistik aynı hikâyeye katkı verebilmelidir. Her ay yeni hedefler eklenebilir ama evrenin yaşı ve geçmişi asla yeniden başlamaz.
 
 ## 6. Solo, casual ve ittifak dengesi
 
@@ -181,7 +178,7 @@ Kontrol edilmesi gerekenler:
 
 Raporlar şunları göstermelidir: gün bazında kaynak stoğu ve üretim, bina/teknoloji ilerlemesi, aktif filo dağılımı, keşif/kontrat tekrar oranı, açık hedef sayısı, kaynak taşması, gemi kaybı ve görevi tamamlanmadan terk etme.
 
-**Çıkış kapısı:** En az üç seed ve farklı oyuncu profilleri boyunca ekonomi çökmez veya kontrolsüz büyümez; 30/60/90. günlerde oyuncu profillerinin hâlâ anlamlı hedefleri vardır.
+**Çıkış kapısı:** En az üç seed ve farklı oyuncu profilleri boyunca ekonomi çökmez veya kontrolsüz büyümez; 30/90/180/365/800. günlerde kaynak/filo değişmezleri korunur ve oyuncular anlamlı hedeflere sahip kalır.
 
 ### Aşama 1 — Frontier data model ve API
 
@@ -209,19 +206,19 @@ Keşif, eskort, kurtarma, bilim ve savaş için tekrar kullanılabilir görev ş
 
 **Çıkış kapısı:** Her rolün gerçek karar farkı vardır; rol çeşitliliği tek bir en iyi filoya çökmez.
 
-### Aşama 4 — Frontier campaigns ve canlı sezonlar
+### Aşama 4 — Frontier campaigns ve kalıcı canlı içerik
 
-Haftalık operasyonlar, aylık hikâye bölümleri ve 90 günlük sezon kampanyası eklenir. İlk etapta bir tam sezon içerik paketiyle sınırlı başlanır; içerik üretim araçları ve ölçümleme oturduktan sonra genişletilir.
+Haftalık operasyonlar, aylık hikâye bölümleri, tekrarlanabilir görev kombinasyonları ve yeni frontier bölgeleri eklenir. İçerik takvimi yalnızca yeni hedefler yayınlar; sunucu, sıralama veya oyuncu gelişimi resetlenmez.
 
-**Çıkış kapısı:** Sezon bittiğinde kalıcı oyuncu ilerlemesi korunur; yeni sezon yeni hedef sunar; yalnızca sezon puanları ve sezonluk yarışma durumu yenilenir.
+**Çıkış kapısı:** 800+ günlük evrende yeni içerik eklenmeye devam eder; oyuncu/ittifak puanları, sektör nüfuzu, harita, ilişkiler ve koleksiyon aynı evrende korunur.
 
 ## 9. Kabul kriterleri
 
 - Oyuncunun mevcut yedi hikâye zinciri bittikten sonra da keşif için en az iki anlamlı görev rotası bulunur.
 - 30, 60 ve 90 günlük simülasyonlarda Explorer, Combat, Economy ve Casual profillerinin ilerlemesi tek bir zorunlu aktiviteye bağlı kalmaz.
-- 90 gün sonrası için kalıcı ustalık, frontier kampanyası, sektör/ittifak hedefi veya koleksiyon hedefi devam eder.
+- 800. günden sonra da kalıcı ustalık, frontier kampanyası, sektör/ittifak hedefi ve koleksiyon hedefleri devam eder.
 - Uzun seferler gerçek zamanlı müdahale gerektirmez; offline protokoller oyuncu tercihine uyar.
-- Sezon değişiminde imparatorluk, teknoloji, koloni, eser ve ilişki ilerlemesi kaybolmaz.
+- 800. günden sonra da imparatorluk, teknoloji, koloni, eser, ilişki, harita ve lifetime sıralama ilerlemesi korunur.
 - Solo oyuncu temel içerik ve kalıcı ilerleme için ittifaka mecbur kalmaz.
 - Günlük seri ve kaçırma baskısı yoktur.
 - Kaynak, gemi rezervasyonu, görev çözümü, idempotency ve ledger invariant testlerinde ihlal sayısı sıfırdır.
@@ -231,20 +228,20 @@ Haftalık operasyonlar, aylık hikâye bölümleri ve 90 günlük sezon kampanya
 
 Sadece oturum süresi veya DAU yeterli değildir. Kohort bazında şu metrikler izlenmelidir:
 
-- D1 / D7 / D30 / D60 / D90 geri dönüş.
+- D1 / D7 / D30 / D60 / D90 / D180 / D365 / D800 geri dönüş.
 - Oyuncunun 7, 30 ve 90. günlerde tamamladığı farklı görev türü sayısı.
 - Keşif zincirinden frontier görevlerine geçiş oranı.
 - Filo rolü ve kompozisyon çeşitliliği.
 - Görevlerin başarı, geri çekilme, kayıp ve tamamlanma oranları.
 - Solo ve ittifak oyuncularının hedef tamamlama farkı.
 - Uzun süre sonra dönen oyuncunun ilk oturumda yeniden hedef bulma oranı.
-- Sezon sonrası kalıcı ilerlemeye devam etme oranı.
+- 365. ve 800. günlerde kalıcı evrende devam eden oyuncu oranı.
 
 Bu metrikler oyuncuyu daha uzun süre çevrimiçi tutma hedefi olarak kullanılmamalıdır. Amaç, oyuncunun oyundan değer alıp istediğinde geri dönebileceği kadar içerik ve anlam sunmaktır.
 
 ## 11. Bilinçli olarak yapılmayacaklar
 
-- Sadece görev sürelerini günlerce uzatmak.
+- Sadece görev sürelerini günlerce uzatmak.\n- 90 günlük sezon, server wipe, sıralama reseti veya evreni yeniden başlatmak.
 - Her gün girilmezse kaybolan kritik ödül veya güç.
 - Tüm yeni içeriği PvP veya büyük ittifaka bağlamak.
 - Sınırsız ham hasar/üretim artışıyla eski oyuncuyu yeni oyuncudan koparmak.
@@ -261,8 +258,8 @@ Bu metrikler oyuncuyu daha uzun süre çevrimiçi tutma hedefi olarak kullanılm
 
 The first implementation slice is now on the same development branch:
 
-- `npm run sim:long` runs the existing economy simulator at 90, 180 and 365 days (one seed by default; additional seeds can be supplied).
-- The report records checkpoints at days 30, 60, 90, 180 and 365 for Empire Level/XP, score, building and research levels, fleet count/composition, resource stock/storage and mission totals.
+- `npm run sim:long` runs the existing economy simulator at 90, 180, 365 and 800 days (one seed by default; additional seeds can be supplied).
+- The report records checkpoints at days 30, 60, 90, 180, 365 and 800 for Empire Level/XP, score, building and research levels, fleet count/composition, resource stock/storage and mission totals.
 - The automated test suite now runs all seven current profiles through a 90-day simulation and checks for non-negative resources, storage limits and continuous measurable progression.
 - The CLI deliberately labels itself as an existing-game economy diagnostic. It does **not** claim that Frontier v2 missions or future mastery systems already exist.
 - The new 90-day suite and all existing checks must pass in GitHub Actions before this slice is considered verified.
@@ -272,7 +269,21 @@ Commands:
 ```bash
 npm run sim:long
 npm run sim:long -- --horizons 90 --seeds 1,2,3
-npm run sim:long -- --horizons 180,365 --seeds 1,2,3 --json
+npm run sim:long -- --horizons 180,365,800 --seeds 1,2,3 --json
 ```
 
 A passing 90-day economy simulation is necessary but not sufficient for the months-long product goal. It validates the current economy's ability to run over a longer horizon; it does not prove that players have enough varied exploration content, fleet decisions or long-term goals. Those remain the next implementation slices: persistent Frontier points of interest, Expedition v2 and mission-specific fleet orders.
+
+
+## 13. Persistent universe implementation decision
+
+The current code had a rotating 90-day season worker and seasonal player/alliance score tables. This no longer matches the product direction. The implementation in this PR replaces the live rotation and rankings with a permanent universe clock and lifetime score tables.
+
+- Migration `038_persistent_universe.sql` creates one persistent universe record per server database and backfills lifetime player/alliance scores by summing legacy season records.
+- The old season tables are retained as archival data; they are no longer written by runtime code.
+- The worker no longer starts or completes seasons.
+- `/api/universe/current` exposes universe age and `/api/universe/leaderboard` exposes lifetime player/alliance rankings.
+- Megaproject contribution scoring now uses lifetime contribution totals rather than a rolling 90-day score window.
+- There is no server wipe, new-season reset, or season countdown.
+
+The first validation horizon is now 800 days. The CLI reports checkpoints at days 30, 60, 90, 180, 365 and 800. This verifies the existing economy's long-run invariants; it is not yet proof that the not-yet-built Frontier v2 content is sufficiently varied.
