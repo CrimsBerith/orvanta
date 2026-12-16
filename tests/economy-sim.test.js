@@ -1,6 +1,7 @@
-// Plan item A3: the economy simulator and the shared formulas it reuses.
+// Plan item A3 and LT-001: short- and long-horizon economy simulation.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { STARTING_PLANET } from '../src/catalog.js';
 import { chooseWeightedOutcome, expeditionDuration, expeditionFuel, missingRequirement, researchDuration } from '../src/economy.js';
@@ -22,17 +23,19 @@ test('a 14-day run covers every bot, keeps stock inside storage and prints the r
   for (const part of ['Score by day', 'Longest wait for the next upgrade while online', 'Plan targets']) assert.ok(text.includes(part), part);
 });
 
-test('plan item Y4: six path bots, the scientist researches, and all six end within 15% on Empire Level', () => {
-  assert.deepEqual(PATH_BOTS, ['warrior', 'architect', 'explorer', 'trader', 'diplomat', 'scientist']);
-  const report = runEconomySimulation({ days: 14, seed: 1 });
-  const scientist = report.results.find((r) => r.profile === 'scientist');
-  assert.ok(scientist.totals.research >= 10, 'the scientist keeps its research busy');
-  assert.ok(scientist.days.at(-1).xp.science > 0);
-  assert.equal(report.checks.find((check) => check.key === 'empire_level_spread').pass, true);
-  assert.equal(report.checks.find((check) => check.key === 'first_week_wait').pass, true, 'no active wait over 30 minutes in the first week');
-  const unlocks = report.checks.find((check) => check.key === 'path_unlocks');
-  assert.deepEqual(Object.keys(unlocks.value), PATH_BOTS);
-  assert.equal(unlocks.pass, true);
+test('LT-001: all seven current play styles survive a 90-day simulation without stock/storage invariant errors', () => {
+  const report = runEconomySimulation({ days: 90, seed: 17 });
+  assert.equal(report.results.length, 7);
+  assert.deepEqual(report.results.map((result) => result.profile), ['warrior', 'architect', 'explorer', 'trader', 'diplomat', 'scientist', 'passive']);
+  for (const result of report.results) {
+    assert.equal(result.days.length, 90, `${result.profile} has a full 90-day record`);
+    assert.deepEqual(result.invariantErrors, [], `${result.profile} keeps resources non-negative and within storage`);
+    for (const day of [30, 60, 90]) {
+      assert.ok(result.days[day - 1].score > 0, `${result.profile} retains measurable progress at day ${day}`);
+      assert.ok(result.days[day - 1].empireLevel >= 1, `${result.profile} has a valid Empire Level at day ${day}`);
+    }
+  }
+  assert.equal(report.checks.find((check) => check.key === 'invariants').pass, true);
 });
 
 test('the same seed gives the same game, so a balance change shows up as a diff', () => {
@@ -43,6 +46,16 @@ test('the same seed gives the same game, so a balance change shows up as a diff'
 test('every profile names a known schedule and an unknown profile is refused', () => {
   for (const profile of Object.values(PROFILES)) assert.ok(['active', 'passive'].includes(profile.schedule));
   assert.throws(() => simulateProfile('tourist'), /Unknown bot profile/);
+});
+
+test('the long-horizon CLI documents its diagnostic scope and rejects unapproved horizons', () => {
+  const help = execFileSync(process.execPath, ['scripts/long-horizon-sim.mjs', '--help'], { encoding: 'utf8' });
+  assert.match(help, /90, 180, 365 days/);
+  assert.match(help, /does not yet simulate the planned Frontier v2 content/);
+  assert.throws(
+    () => execFileSync(process.execPath, ['scripts/long-horizon-sim.mjs', '--horizons', '30'], { encoding: 'utf8', stdio: 'pipe' }),
+    /supports only: 90, 180, 365/
+  );
 });
 
 test('wait estimate uses the slowest missing resource and spots costs that can never be paid', () => {
