@@ -49,4 +49,7 @@ SELECT alliance_id,SUM(score)::bigint
 ON CONFLICT(alliance_id) DO UPDATE
   SET score=EXCLUDED.score,updated_at=now();
 
+-- Complete the obsolete active season row after its scores have been archived into lifetime totals.
+UPDATE game_seasons SET status='completed' WHERE status IN ('scheduled','active');
+
 COMMIT;
