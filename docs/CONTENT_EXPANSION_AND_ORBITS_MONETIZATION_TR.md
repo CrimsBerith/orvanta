@@ -377,7 +377,7 @@ Her binanın/teknolojinin etkisi tanımlı tavanlara sahip olmalı. Yeni kaynak 
 Bu hedef katalog, OGame'in birebir içerik kopyası değildir; türün oyunculara sunduğu derinlikten ölçülebilir bir eşik alır.
 
 - OGame yaşam formlarının dört ayrı türde toplam 48 özel binaya sahip olduğu bilgisi: [OGame Lifeform Buildings reference](https://ogame.fandom.com/wiki/Lifeform/Buildings).
-- OGame'in yaşam formu araştırmalarında 18 yuva ve türlere göre seçenekler bulunduğuna ilişkin 2026 tarihli topluluk FAQ'su: [OGame Lifeforms FAQ](https://board.en.ogame.gameforge.com/index.php?thread/153-lifeforms-faq/).
-- OGame'in 30 Kasım 2026 tarihli Orion duyurusu, farklı görev tipleri ve düşman filolarıyla dalga tabanlı NPC karşılaşmalarının da güncel PvE genişleme alanı olduğunu gösteriyor: [Orion global release announcement](https://board.en.ogame.gameforge.com/index.php?thread/858500-orion-global-release/).
+- OGame'in yaşam formu araştırmalarında 18 yuva ve türlere göre seçenekler bulunduğuna ilişkin 2026 tarihli topluluk FAQ'su: [OGame Lifeforms FAQ](https://forum.origin.ogame.gameforge.com/thread/153-lifeforms-faq/).
+- OGame'in 30 Kasım 2026 tarihli Orion duyurusu, farklı görev tipleri ve düşman filolarıyla dalga tabanlı NPC karşılaşmalarının da güncel PvE genişleme alanı olduğunu gösteriyor: [Orion global release announcement](https://board.us.ogame.gameforge.com/index.php?pageNo=2&user-post-list%2F36131-admin-shinesun%2F=).
 
 ORVANTA'nın farkı; daha çok içerik sayısının yanında kalıcı frontier haritası, offline-safe görev protokolleri, çok rollü filo kompozisyonu, gezegen ekolojisi ve 800+ günlük sıfırlamasız uygarlık ilerlemesini tek bir sistemde birleştirmek olmalı.
