@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 // Long-horizon economy diagnostics (plan item LT-001).
-// Usage: npm run sim:long -- [--horizons 90,180,365] [--seeds 1,2,3] [--json]
+// Usage: npm run sim:long -- [--horizons 90,180,365,800] [--seeds 1,2,3] [--json]
 import { runEconomySimulation } from '../src/economy-sim.js';
 
-const ALLOWED_HORIZONS = Object.freeze([90, 180, 365]);
-const CHECKPOINT_DAYS = Object.freeze([30, 60, 90, 180, 365]);
+const ALLOWED_HORIZONS = Object.freeze([90, 180, 365, 800]);
+const CHECKPOINT_DAYS = Object.freeze([30, 60, 90, 180, 365, 800]);
 
 function usage() {
   return [
@@ -14,7 +14,7 @@ function usage() {
     '',
     'The simulator uses the current authoritative economy, expedition, contract and combat formulas.',
     'It reports existing-game economy survival only; it does not yet simulate the planned Frontier v2 content.',
-    'Allowed horizons: 90, 180, 365 days. Seeds: integers from 1 to 20.'
+    'Allowed horizons: 90, 180, 365, 800 days. Seeds: integers from 1 to 20.'
   ].join('\n');
 }
 
