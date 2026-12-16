@@ -1,7 +1,7 @@
 // Plan item A3 and LT-001: short- and long-horizon economy simulation.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { STARTING_PLANET } from '../src/catalog.js';
 import { chooseWeightedOutcome, expeditionDuration, expeditionFuel, missingRequirement, researchDuration } from '../src/economy.js';
@@ -52,10 +52,9 @@ test('the long-horizon CLI documents its diagnostic scope and rejects unapproved
   const help = execFileSync(process.execPath, ['scripts/long-horizon-sim.mjs', '--help'], { encoding: 'utf8' });
   assert.match(help, /90, 180, 365 days/);
   assert.match(help, /does not yet simulate the planned Frontier v2 content/);
-  assert.throws(
-    () => execFileSync(process.execPath, ['scripts/long-horizon-sim.mjs', '--horizons', '30'], { encoding: 'utf8', stdio: 'pipe' }),
-    /supports only: 90, 180, 365/
-  );
+  const invalid = spawnSync(process.execPath, ['scripts/long-horizon-sim.mjs', '--horizons', '30'], { encoding: 'utf8' });
+  assert.notEqual(invalid.status, 0);
+  assert.match(invalid.stderr, /supports only: 90, 180, 365/);
 });
 
 test('wait estimate uses the slowest missing resource and spots costs that can never be paid', () => {
