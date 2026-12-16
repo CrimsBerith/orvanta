@@ -24,13 +24,16 @@ function listOption(name, fallback, allowed, { min = 1, max = 20 } = {}) {
   const raw = process.argv[index + 1];
   if (!raw || raw.startsWith('--')) throw new Error(`--${name} requires a comma-separated list.`);
   const values = raw.split(',').map((part) => Number(part.trim()));
-  if (!values.length || values.some((value) => !Number.isInteger(value) || value < min || value > max)) {
-    throw new Error(`--${name} values must be whole numbers from ${min} to ${max}.`);
+  if (!values.length || values.some((value) => !Number.isInteger(value))) {
+    throw new Error(`--${name} values must be whole numbers.`);
   }
-  if (new Set(values).size !== values.length) throw new Error(`--${name} cannot contain duplicates.`);
   if (allowed && values.some((value) => !allowed.includes(value))) {
     throw new Error(`--${name} supports only: ${allowed.join(', ')}.`);
   }
+  if (values.some((value) => value < min || value > max)) {
+    throw new Error(`--${name} values must be from ${min} to ${max}.`);
+  }
+  if (new Set(values).size !== values.length) throw new Error(`--${name} cannot contain duplicates.`);
   return values;
 }
 
