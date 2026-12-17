@@ -53,12 +53,14 @@ export function buildingTimeReduction(techLevels = {}) {
 export const BUILD_RATE_KE_PER_HOUR = 2500;
 export const RESEARCH_RATE_KE_PER_HOUR = 2500;
 export const SHIPYARD_RATE_KE_PER_HOUR = 2500;
+/** A single, visible universe-speed setting calibrates action time without changing cost or production math. */
+export const UNIVERSE_SPEED = 10;
 
 function durationFromCost(costs, ratePerHour, infrastructureFactor, multiplier = 1) {
   const value = resourceValue(costs);
   const factor = Math.max(1, Number(infrastructureFactor) || 1);
   const safeMultiplier = Math.max(0.01, Number(multiplier) || 1);
-  return Math.max(15, Math.ceil((value / (ratePerHour * factor)) * 3600 * safeMultiplier));
+  return Math.max(15, Math.ceil((value / (ratePerHour * factor * UNIVERSE_SPEED)) * 3600 * safeMultiplier));
 }
 
 export function buildingDurationFromCost(costs, roboticsLevel = 0, naniteLevel = 0, reduction = 0, otherMultiplier = 1) {
