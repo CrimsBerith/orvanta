@@ -40,6 +40,11 @@ export function buildingCost(base, targetLevel, growth = BUILDING_COST_GROWTH) {
   return Object.fromEntries(Object.entries(base).map(([key, value]) => [key, Math.ceil(value * scale)]));
 }
 
+// Build-time reduction from Alloy Science: 1% per level, capped by the research-tree rule.
+export function buildingTimeReduction(techLevels = {}) {
+  return techEffect(techLevels, 'alloy_science', 'buildTime');
+}
+
 export function buildingDuration(baseSeconds, currentLevel, reduction = 0) {
   const raw = Math.ceil(twoStageTimer(baseSeconds, currentLevel, 1.3));
   return Math.max(15, Math.ceil(raw * (1 - Math.min(0.75, Math.max(0, reduction)))));
