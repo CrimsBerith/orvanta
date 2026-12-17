@@ -228,7 +228,7 @@ export function calcProductionRates({ buildings, planetType, techLevels = {}, ac
   if (!type) throw new Error('Unknown planet type');
   const levels = Object.fromEntries(buildings.map((b) => [b.building_key, Number(b.level)]));
   const energyCoreLevel = levels.energy_core || 0;
-  const energyProduction = Math.floor(20 * energyCoreLevel * Math.pow(1.09, Math.max(0, energyCoreLevel - 1)));
+  const energyProduction = Math.floor(20 * energyCoreLevel * Math.pow(1.10, Math.max(0, energyCoreLevel - 1)));
   const grid = allocateEnergy(levels, energyProduction, energyPriority);
   const efficiency = (key) => Number(grid.energyEfficiencyByBuilding?.[key] ?? 1);
   const metalLevel = levels.deep_bore || 0;
