@@ -69,12 +69,12 @@ Candidate model:
     EnergyDemand(building) = baseDemand(building) × level × 1.10^(level − 1)
     EnergyOutput(core) = baseEnergy × level × 1.10^(level − 1)
 
-When demand exceeds supply, all energy-consuming production receives a common efficiency ratio:
+When demand exceeds supply, the saved priority order is honored and the marginal facility receives a proportional efficiency ratio; no facility is shut down merely because demand exceeds supply by a small amount:
 
-    energyEfficiency = min(1, energyProduced / energyDemand)
-    ActualOutput = GrossOutput × energyEfficiency
+    facilityEfficiency = suppliedEnergyForFacility / requestedEnergyForFacility
+    ActualOutput(facility) = GrossOutput(facility) × facilityEfficiency
 
-Do not abruptly stop an entire mine because of a one-unit energy shortfall. A player-selected priority is only retained if it represents a separate, explicit system (for example, critical facilities) and does not create unexplained output cliffs.
+Do not abruptly stop an entire mine because of a one-unit energy shortfall. The saved priority order remains an explicit ORVANTA strategy: earlier facilities get power first, and only the marginal facility receives partial power. The UI shows its exact percentage.
 
 ## 5. Time must be derived from cost and infrastructure
 

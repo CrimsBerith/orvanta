@@ -507,7 +507,7 @@ export async function startBuilding(userId, planetIdInput, buildingKey) {
     const targetLevel = currentLevel + 1;
     // Plan item Y3: Patient Foundry, when switched on, trades a lower cost for a longer build.
     const sideTech = await empireSideTechFactors(client, planet.empire_id);
-    const costs = scaleCost(buildingCost(definition.base, targetLevel), sideTech.buildingCost);
+    const costs = scaleCost(buildingCost(definition.base, targetLevel, definition.costGrowth), sideTech.buildingCost);
     if (!canAfford(planet, costs)) throw new HttpError(409, 'INSUFFICIENT_RESOURCES', 'Not enough resources.', { costs });
     const reduction = buildingTimeReduction(techs);
     const artifacts = await equippedArtifactBonuses(client, planet.empire_id);
@@ -592,7 +592,7 @@ export async function startResearch(userId, planetIdInput, technologyKey) {
     assertRequirementLevels(definition.requirements, levels, techs);
     const currentLevel = techs[technologyKey] || 0;
     const targetLevel = currentLevel + 1;
-    const costs = researchCost(definition.base, targetLevel);
+    const costs = researchCost(definition.base, targetLevel, definition.costGrowth);
     if (!canAfford(planet, costs)) throw new HttpError(409, 'INSUFFICIENT_RESOURCES', 'Not enough resources.', { costs });
     const labLevel = levels.codex || 0;
     let durationSeconds = researchDuration(definition.baseSeconds, currentLevel, labLevel, techs);

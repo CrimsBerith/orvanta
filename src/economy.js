@@ -7,24 +7,20 @@ export const RESOURCE_KEYS = ['metal', 'nanite', 'plasma', 'data'];
 export const RESOURCE_CAPACITY_KEYS = Object.freeze({ metal: 'metal_capacity', nanite: 'nanite_capacity', plasma: 'plasma_capacity', data: 'data_capacity' });
 
 /**
- * The early-game curve (plan item B1). Costs grow by EARLY_COST_GROWTH per level up to EARLY_LEVELS, then by
- * the old steep factor; timers grow gently and stay at or under EARLY_TIMER_CAP_SECONDS until EARLY_LEVELS.
+ * OGame-inspired geometric upgrade costs. Every item declares its own growth factor in catalog.js;
+ * there is no level-12 breakpoint or hidden late-game multiplier.
  */
+export const BUILDING_COST_GROWTH = 1.5;
+export const RESEARCH_COST_GROWTH = 2.0;
 export const EARLY_LEVELS = 12;
-export const EARLY_COST_GROWTH = 1.30;
-export const BUILDING_COST_GROWTH = 1.48;
-export const RESEARCH_EARLY_COST_GROWTH = 1.35;
-export const RESEARCH_COST_GROWTH = 1.55;
 export const EARLY_TIMER_GROWTH = 1.35;
 export const EARLY_TIMER_CAP_SECONDS = 30 * 60;
 
-function twoStageScale(level, earlyGrowth, lateGrowth) {
-  const steps = level - 1;
-  const early = Math.min(steps, EARLY_LEVELS - 1);
-  return Math.pow(earlyGrowth, early) * Math.pow(lateGrowth, Math.max(0, steps - early));
+function geometricCostScale(targetLevel, growth) {
+  if (!Number.isFinite(growth) || growth < 1) throw new HttpError(500, 'INVALID_COST_GROWTH', 'Catalog cost growth must be a finite value of at least 1.');
+  return Math.pow(growth, targetLevel - 1);
 }
 
-/** A timer that grows gently and stays within the cap while the current level is below EARLY_LEVELS, then grows by `lateGrowth`. */
 function twoStageTimer(baseSeconds, currentLevel, lateGrowth) {
   const level = Math.max(0, currentLevel);
   const early = Math.min(level, EARLY_LEVELS - 1);
@@ -38,10 +34,15 @@ function assertTargetLevel(targetLevel) {
   if (targetLevel > 100) throw new HttpError(409, 'MAX_LEVEL', 'This is already at the highest level (100).', { maxLevel: 100 });
 }
 
-export function buildingCost(base, targetLevel) {
+export function buildingCost(base, targetLevel, growth = BUILDING_COST_GROWTH) {
   assertTargetLevel(targetLevel);
-  const scale = twoStageScale(targetLevel, EARLY_COST_GROWTH, BUILDING_COST_GROWTH);
+  const scale = geometricCostScale(targetLevel, growth);
   return Object.fromEntries(Object.entries(base).map(([key, value]) => [key, Math.ceil(value * scale)]));
+}
+
+// Build-time reduction from Alloy Science: 1% per level, capped by the research-tree rule.
+export function buildingTimeReduction(techLevels = {}) {
+  return techEffect(techLevels, 'alloy_science', 'buildTime');
 }
 
 export function buildingDuration(baseSeconds, currentLevel, reduction = 0) {
@@ -49,19 +50,13 @@ export function buildingDuration(baseSeconds, currentLevel, reduction = 0) {
   return Math.max(15, Math.ceil(raw * (1 - Math.min(0.75, Math.max(0, reduction)))));
 }
 
-export function researchCost(base, targetLevel) {
+export function researchCost(base, targetLevel, growth = RESEARCH_COST_GROWTH) {
   assertTargetLevel(targetLevel);
-  const scale = twoStageScale(targetLevel, RESEARCH_EARLY_COST_GROWTH, RESEARCH_COST_GROWTH);
+  const scale = geometricCostScale(targetLevel, growth);
   return Object.fromEntries(Object.entries(base).map(([key, value]) => [key, Math.ceil(value * scale)]));
 }
 
-// Build-time reduction from Alloy Science: 1% per level, at most 50%.
-export function buildingTimeReduction(techLevels = {}) {
-  return techEffect(techLevels, 'alloy_science', 'buildTime');
-}
-
-// Research time shrinks 10% per Codex level and with Quantum Mind (plan item B6); it grows gently while early,
-// then 40% per technology level.
+/** Research time shrinks 10% per Codex level and with Quantum Mind; the timer curve is a separate model step. */
 export function researchDuration(baseSeconds, currentLevel, codexLevel = 0, techLevels = {}) {
   const seconds = twoStageTimer(baseSeconds, currentLevel, 1.4) / (1 + codexLevel * 0.10) * researchTimeMultiplier(techLevels);
   return Math.max(30, Math.ceil(seconds));
@@ -117,20 +112,19 @@ export function storageHours(planet, ratesPerHour) {
   }));
 }
 
-/** Buildings that draw from the energy grid, with their draw per level. The Energy Core feeds it. */
-export const ENERGY_CONSUMERS = Object.freeze({ deep_bore: 4, nanite_hive: 5, star_siphon: 3, memory_core: 2 });
-/** Grid order when the player has set none: the first building is powered first and stopped last. */
+/**
+ * Base energy demand per level. Each powered facility scales with the same 1.09 mine curve used by production.
+ * Priority is an explicit ORVANTA policy: earlier facilities receive full power first; the marginal facility
+ * receives a proportional share rather than switching off abruptly.
+ */
+export const ENERGY_CONSUMERS = Object.freeze({ deep_bore: 10, nanite_hive: 10, star_siphon: 20, memory_core: 5 });
 export const DEFAULT_ENERGY_PRIORITY = Object.freeze(['deep_bore', 'nanite_hive', 'star_siphon', 'memory_core']);
-/** Plasma yield by star class; an unknown class counts as a G star. */
 export const STAR_CLASS_PLASMA = Object.freeze({ O: 1.4, B: 1.3, A: 1.2, F: 1.1, G: 1.0, K: 0.85, M: 0.7 });
-/** Nanite stock grows this share per hour on top of the hive's base output, slowing near hive capacity. */
 export const NANITE_GROWTH_PER_HOUR = 0.04;
-/** Hive capacity is this many hours of the hive's base output. */
 export const HIVE_CAPACITY_HOURS = 80;
 const MIN_SLOT = 1;
 const MAX_SLOT = 8;
 
-/** Keeps known consumers once, in the given order, then adds any missing ones in the default order. */
 export function normalizeEnergyPriority(order) {
   const seen = new Set();
   const result = [];
@@ -146,33 +140,53 @@ function clampSlot(slot) {
   return Number.isFinite(value) ? Math.min(MAX_SLOT, Math.max(MIN_SLOT, Math.round(value))) : 4;
 }
 
-/** Inner orbits give about 1.5x plasma, the outermost slot about 0.6x, scaled by the star's class. */
 export function plasmaLocationMultiplier(slot, starClass) {
   const orbit = 1.5 - (clampSlot(slot) - MIN_SLOT) * 0.9 / (MAX_SLOT - MIN_SLOT);
   const star = STAR_CLASS_PLASMA[String(starClass || 'G').toUpperCase()] ?? 1;
   return Number((orbit * star).toFixed(4));
 }
 
-/** Outer orbits (slots 6 to 8) make up for weak plasma with 5% more metal per slot past 5. */
 export function outerOrbitMetalMultiplier(slot) {
   return 1 + Math.max(0, clampSlot(slot) - 5) * 0.05;
 }
 
+function energyDraw(base, level) {
+  const safeLevel = Math.max(0, Math.floor(Number(level) || 0));
+  return safeLevel > 0 ? base * safeLevel * Math.pow(1.10, safeLevel - 1) : 0;
+}
+
 /**
- * Powers consumers in priority order. Buildings are stopped from the bottom of the order until the rest fit,
- * so a shortfall stops only the lowest buildings and every powered one runs at full output.
+ * Allocates energy in the saved priority order. The last facility may run at a partial percentage.
+ * This avoids the old all-or-nothing production cliffs while preserving player control over critical output.
  */
 export function allocateEnergy(levels, energyProduction, priority) {
   const order = normalizeEnergyPriority(priority);
-  const draws = order.map((key) => ({ key, draw: (levels[key] || 0) * ENERGY_CONSUMERS[key] })).filter((item) => item.draw > 0);
-  const energyDemand = draws.reduce((sum, item) => sum + item.draw, 0);
-  let used = energyDemand;
-  const stopped = [];
-  for (let i = draws.length - 1; i >= 0 && used > energyProduction; i -= 1) {
-    used -= draws[i].draw;
-    stopped.unshift(draws[i].key);
+  const requested = Object.fromEntries(order.map((key) => [key, energyDraw(ENERGY_CONSUMERS[key], levels[key])]));
+  const energyDemand = Object.values(requested).reduce((sum, value) => sum + value, 0);
+  let remaining = Math.max(0, Number(energyProduction) || 0);
+  let energyUsed = 0;
+  const energyEfficiencyByBuilding = {};
+  const stoppedBuildings = [];
+  const partialBuildings = [];
+  for (const key of order) {
+    const draw = requested[key];
+    if (draw <= 0) { energyEfficiencyByBuilding[key] = 1; continue; }
+    const supplied = Math.min(draw, remaining);
+    const efficiency = supplied / draw;
+    energyEfficiencyByBuilding[key] = Number(efficiency.toFixed(6));
+    energyUsed += supplied;
+    remaining -= supplied;
+    if (efficiency <= 0) stoppedBuildings.push(key);
+    else if (efficiency < 1) partialBuildings.push(key);
   }
-  return { energyPriority: order, energyDemand, energyUsed: used, stoppedBuildings: stopped };
+  return {
+    energyPriority: order,
+    energyDemand: Number(energyDemand.toFixed(4)),
+    energyUsed: Number(energyUsed.toFixed(4)),
+    energyEfficiencyByBuilding,
+    stoppedBuildings,
+    partialBuildings
+  };
 }
 
 /** Hourly output of a level-1 producer before bonuses (plan item B1 raised these for a faster first week). */
@@ -219,13 +233,13 @@ export function calcProductionRates({ buildings, planetType, techLevels = {}, ac
   if (!type) throw new Error('Unknown planet type');
   const levels = Object.fromEntries(buildings.map((b) => [b.building_key, Number(b.level)]));
   const energyCoreLevel = levels.energy_core || 0;
-  const energyProduction = Math.floor(20 * energyCoreLevel * Math.pow(1.12, Math.max(0, energyCoreLevel - 1)));
+  const energyProduction = Math.floor(20 * energyCoreLevel * Math.pow(1.10, Math.max(0, energyCoreLevel - 1)));
   const grid = allocateEnergy(levels, energyProduction, energyPriority);
-  const running = (key) => (grid.stoppedBuildings.includes(key) ? 0 : levels[key] || 0);
-  const metalLevel = running('deep_bore');
-  const naniteLevel = running('nanite_hive');
-  const plasmaLevel = running('star_siphon');
-  const dataLevel = running('memory_core');
+  const efficiency = (key) => Number(grid.energyEfficiencyByBuilding?.[key] ?? 1);
+  const metalLevel = levels.deep_bore || 0;
+  const naniteLevel = levels.nanite_hive || 0;
+  const plasmaLevel = levels.star_siphon || 0;
+  const dataLevel = levels.memory_core || 0;
 
   // Plan item B6: the research tree raises output (Alloy Science, Plasma Containment, Quantum Mind, Overseer AI).
   const research = researchOutputMultipliers(techLevels);
@@ -238,16 +252,16 @@ export function calcProductionRates({ buildings, planetType, techLevels = {}, ac
   const penalty = (resource) => (type.penalty === resource ? type.penaltyMultiplier : 1);
   const typeMultiplier = (resource) => (type.bonus === resource ? type.multiplier : 1) * penalty(resource)
     * roleProductionMultiplier(colonyRole, resource) * workforce * research[resource];
-  const curve = (base, level, multiplier = 1) => (level > 0 ? base * level * Math.pow(1.09, level - 1) * multiplier : 0);
+  const curve = (base, level, multiplier = 1) => (level > 0 ? base * level * Math.pow(1.10, level - 1) * multiplier : 0);
   const plasmaMultiplier = plasmaLocationMultiplier(planetSlot, starClass);
-  const naniteBase = curve(PRODUCTION_BASE.nanite, naniteLevel, typeMultiplier('nanite'));
+  const naniteBase = curve(PRODUCTION_BASE.nanite, naniteLevel, typeMultiplier('nanite')) * efficiency('nanite_hive');
 
   const rates = {
-    metal: curve(PRODUCTION_BASE.metal, metalLevel, typeMultiplier('metal') * outerOrbitMetalMultiplier(planetSlot)) * paidBonus,
+    metal: curve(PRODUCTION_BASE.metal, metalLevel, typeMultiplier('metal') * outerOrbitMetalMultiplier(planetSlot)) * efficiency('deep_bore') * paidBonus,
     nanite: naniteBase * paidBonus,
-    plasma: curve(PRODUCTION_BASE.plasma, plasmaLevel, typeMultiplier('plasma') * plasmaMultiplier) * paidBonus,
+    plasma: curve(PRODUCTION_BASE.plasma, plasmaLevel, typeMultiplier('plasma') * plasmaMultiplier) * efficiency('star_siphon') * paidBonus,
     // The Memory Core gives only a small, linear base; battles, exploration and missions are the real data source.
-    data: (2 * dataLevel * typeMultiplier('data') + (type.bonus === 'research' ? dataLevel * 0.3 : 0)) * paidBonus
+    data: (2 * dataLevel * typeMultiplier('data') + (type.bonus === 'research' ? dataLevel * 0.3 : 0)) * efficiency('memory_core') * paidBonus
   };
   const naniteGrowth = naniteLevel > 0
     ? { ratePerHour: NANITE_GROWTH_PER_HOUR, hiveCapacity: Math.floor(naniteBase * HIVE_CAPACITY_HOURS) }
@@ -259,6 +273,8 @@ export function calcProductionRates({ buildings, planetType, techLevels = {}, ac
     energyDemand: grid.energyDemand,
     energyUsed: grid.energyUsed,
     energyPriority: grid.energyPriority,
+    energyEfficiencyByBuilding: grid.energyEfficiencyByBuilding,
+    partialBuildings: grid.partialBuildings,
     stoppedBuildings: grid.stoppedBuildings,
     plasmaMultiplier,
     population: { cap: popCap, growthPerHour: populationGrowthPerHour(planetType), workforce: Number(workforce.toFixed(4)) }
