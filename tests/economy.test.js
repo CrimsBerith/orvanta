@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildingCost, buildingDuration, researchCost, researchDuration, calcProductionRates, allocateEnergy, DEFAULT_ENERGY_PRIORITY, accrueResources, accrueResourcesWithBonusWindows, canAfford, applyResourceGrant } from '../src/economy.js';
+import { buildingCost, buildingDuration, buildingDurationFromCost, researchDurationFromCost, shipProductionDuration, researchCost, researchDuration, calcProductionRates, allocateEnergy, DEFAULT_ENERGY_PRIORITY, accrueResources, accrueResourcesWithBonusWindows, canAfford, applyResourceGrant } from '../src/economy.js';
 
 test('building costs use one geometric curve with an explicit per-building factor', () => {
   const base = { metal: 500, nanite: 200 };
@@ -31,6 +31,19 @@ test('build and research timers grow gently and stay within 30 minutes below lev
   }
   assert.ok(buildingDuration(600, 12) > 1800, 'from level 12 on, timers move into hours');
   assert.equal(buildingDuration(600, 14), Math.ceil(1800 * Math.pow(1.3, 3)));
+});
+
+test('construction, research and ship timers derive from KE cost and the correct facility', () => {
+  const upgrade = { metal: 1000, nanite: 100, plasma: 0, data: 0 }; // 1150 KE
+  assert.equal(buildingDurationFromCost(upgrade, 0, 0), Math.ceil(1150 / 2500 * 3600));
+  assert.equal(buildingDurationFromCost(upgrade, 2, 0), Math.ceil(1150 / (2500 * 3) * 3600));
+  assert.equal(buildingDurationFromCost(upgrade, 0, 1), Math.ceil(1150 / (2500 * 2) * 3600));
+  const research = { metal: 800, nanite: 400, plasma: 0, data: 40 }; // 1520 KE
+  assert.equal(researchDurationFromCost(research, 1), Math.ceil(1520 / (2500 * 2) * 3600));
+  const ship = { metal: 300, nanite: 180, plasma: 80 }; // 730 KE
+  assert.equal(shipProductionDuration(ship, 1, 0), Math.ceil(730 / (2500 * 2) * 3600));
+  assert.equal(shipProductionDuration(ship, 1, 1), Math.ceil(730 / (2500 * 4) * 3600));
+  assert.ok(buildingDurationFromCost(upgrade, 2, 1) < buildingDurationFromCost(upgrade, 1, 0));
 });
 
 test('energy scales with facility level and partially powers the marginal priority building', () => {
