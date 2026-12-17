@@ -205,6 +205,9 @@ function needsStorage(state, wanted) {
 function growthBuilding(state, extra = []) {
   const wanted = [...PRODUCTION_BUILDINGS, 'robotics_bay', 'nanite_foundry', ...extra];
   if (needsStorage(state, wanted) && canBuildNext(state, 'storage_sphere')) return 'storage_sphere';
+  // Once the prerequisites are ready, the first Nanite Foundry is a high-value infrastructure investment.
+  if (!(state.levels.nanite_foundry || 0) && (state.levels.robotics_bay || 0) >= 5 && (state.levels.codex || 0) >= 4
+    && canBuildNext(state, 'nanite_foundry') && canAfford(state.planet, nextBuildingCost(state, 'nanite_foundry'))) return 'nanite_foundry';
   const options = wanted.filter((key) => canBuildNext(state, key));
   if (!options.length) return null;
   const cheapest = options.toSorted((a, b) => resourceValue(nextBuildingCost(state, a)) - resourceValue(nextBuildingCost(state, b)))[0];
