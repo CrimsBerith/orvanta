@@ -43,7 +43,7 @@ test('a deeper shortfall partially powers the highest-priority mine first', () =
   const grid = allocateEnergy({ deep_bore: 3, nanite_hive: 2, star_siphon: 2, memory_core: 1 }, 20, []);
   assert.equal(grid.energyDemand, 40.72);
   assert.deepEqual(grid.partialBuildings, ['nanite_hive']);
-  assert.deepEqual(grid.stoppedBuildings, ['nanite_hive', 'star_siphon', 'memory_core']);
+  assert.deepEqual(grid.stoppedBuildings, ['star_siphon', 'memory_core']);
   assert.equal(grid.energyUsed, 20);
   assert.equal(grid.energyEfficiencyByBuilding.deep_bore, 1);
   assert.ok(grid.energyEfficiencyByBuilding.nanite_hive > 0 && grid.energyEfficiencyByBuilding.nanite_hive < 1);
