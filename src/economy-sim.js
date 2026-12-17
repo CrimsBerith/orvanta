@@ -228,7 +228,7 @@ function firstResearch(state, keys) {
 /** The open technology with the lowest level, so a bot works through the whole tree. */
 function lowestResearch(state, keys) {
   const open = keys.filter((key) => !missingRequirement(TECHNOLOGIES[key].requirements, state.levels, state.techs)
-    && fitsStorage(state, researchCost(TECHNOLOGIES[key].base, (state.techs[key] || 0) + 1)));
+    && fitsStorage(state, researchCost(TECHNOLOGIES[key].base, (state.techs[key] || 0) + 1, TECHNOLOGIES[key].costGrowth)));
   return open.reduce((best, key) => (best === null || (state.techs[key] || 0) < (state.techs[best] || 0) ? key : best), null);
 }
 
