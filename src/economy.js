@@ -12,10 +12,20 @@ export const RESOURCE_CAPACITY_KEYS = Object.freeze({ metal: 'metal_capacity', n
  */
 export const BUILDING_COST_GROWTH = 1.5;
 export const RESEARCH_COST_GROWTH = 2.0;
+export const EARLY_LEVELS = 12;
+export const EARLY_TIMER_GROWTH = 1.35;
+export const EARLY_TIMER_CAP_SECONDS = 30 * 60;
 
 function geometricCostScale(targetLevel, growth) {
   if (!Number.isFinite(growth) || growth < 1) throw new HttpError(500, 'INVALID_COST_GROWTH', 'Catalog cost growth must be a finite value of at least 1.');
   return Math.pow(growth, targetLevel - 1);
+}
+
+function twoStageTimer(baseSeconds, currentLevel, lateGrowth) {
+  const level = Math.max(0, currentLevel);
+  const early = Math.min(level, EARLY_LEVELS - 1);
+  const earlySeconds = Math.min(EARLY_TIMER_CAP_SECONDS, baseSeconds * Math.pow(EARLY_TIMER_GROWTH, early));
+  return earlySeconds * Math.pow(lateGrowth, Math.max(0, level - early));
 }
 
 /** Levels stop at 100. Reaching for 101 is a refusal the player can see (409 MAX_LEVEL), not a server error (D7). */
@@ -31,7 +41,7 @@ export function buildingCost(base, targetLevel, growth = BUILDING_COST_GROWTH) {
 }
 
 export function buildingDuration(baseSeconds, currentLevel, reduction = 0) {
-  const raw = Math.ceil(Math.max(15, Number(baseSeconds) || 0) * Math.pow(1.3, Math.max(0, currentLevel)));
+  const raw = Math.ceil(twoStageTimer(baseSeconds, currentLevel, 1.3));
   return Math.max(15, Math.ceil(raw * (1 - Math.min(0.75, Math.max(0, reduction)))));
 }
 
@@ -41,15 +51,9 @@ export function researchCost(base, targetLevel, growth = RESEARCH_COST_GROWTH) {
   return Object.fromEntries(Object.entries(base).map(([key, value]) => [key, Math.ceil(value * scale)]));
 }
 
-// Build-time reduction from Alloy Science: 1% per level, at most 50%.
-export function buildingTimeReduction(techLevels = {}) {
-  return techEffect(techLevels, 'alloy_science', 'buildTime');
-}
-
-// Research time shrinks 10% per Codex level and with Quantum Mind.
+/** Research time shrinks 10% per Codex level and with Quantum Mind; the timer curve is a separate model step. */
 export function researchDuration(baseSeconds, currentLevel, codexLevel = 0, techLevels = {}) {
-  const seconds = Math.max(30, Number(baseSeconds) || 0) * Math.pow(1.4, Math.max(0, currentLevel))
-    / (1 + codexLevel * 0.10) * researchTimeMultiplier(techLevels);
+  const seconds = twoStageTimer(baseSeconds, currentLevel, 1.4) / (1 + codexLevel * 0.10) * researchTimeMultiplier(techLevels);
   return Math.max(30, Math.ceil(seconds));
 }
 
@@ -143,7 +147,7 @@ export function outerOrbitMetalMultiplier(slot) {
 
 function energyDraw(base, level) {
   const safeLevel = Math.max(0, Math.floor(Number(level) || 0));
-  return safeLevel > 0 ? base * safeLevel * Math.pow(1.09, safeLevel - 1) : 0;
+  return safeLevel > 0 ? base * safeLevel * Math.pow(1.10, safeLevel - 1) : 0;
 }
 
 /**
