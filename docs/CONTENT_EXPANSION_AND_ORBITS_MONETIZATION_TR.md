@@ -323,27 +323,60 @@ Bu nedenle ikinci bir premium para birimi yaratmak yerine **ORBITS'i ORVANTA'nı
 
 ### OGame incelemesinden çıkan özellikler
 
-OGame'in premium sistemi yalnızca kozmetik dükkânı değil. Dark Matter; Commander ve subay hizmetlerini, Merchant işlemlerini, sınıf değiştirmeyi ve bazı hızlandırma/taşıma/ekonomi işlemlerini açıyor.
+OGame'in premium sistemi yalnızca kozmetik dükkânı değildir. Dark Matter; Commander ve subay hizmetlerini, Merchant işlemlerini, sınıf değiştirmeyi ve bazı hızlandırma/taşıma/ekonomi işlemlerini açar. Erişilebilir OGame kaynaklarında Geologist için yaklaşık +%10 maden üretimi, Engineer için +%10 enerji, Technocrat için -%25 araştırma süresi ve Admiral için ek filo yuvaları raporlanıyor. Commanding Staff paketinde üretim/enerji bonuslarına ek +%2 yüzde puanı ve filo/istihbarat ayrıcalıkları da bulunabiliyor. Değerler sürüme ve evren ayarına göre değişebilir. <https://sidian.app/s/ogame-wiki/officers> <https://deepwiki.com/lanedirt/OGameX/2.4-resource-production> <https://board.en.ogame.gameforge.com/index.php?postID=6201996&thread%2F548906-formula-thread-v3%2F=>
 
-| OGame özelliği | OGame'deki işlevi | ORVANTA karşılığı |
-|---|---|---|
-| Commander | İmparatorluk görünümü, inşa kuyruğu, gelişmiş mesaj ve galaksi işlemleri | **ORVANTA Command**: tüm gezegenleri tek ekranda yönetme, rapor filtreleri, hızlı aksiyonlar, görev ve filo şablonları |
-| Fleet Admiral | Ek filo/keşif kapasitesi ve filo kaçış avantajları | **Admiral Advisor**: filo planlayıcı, görev şablonları, dönüş uyarıları ve çoklu operasyon görünümü; ücretle savaş filo slotu veya kaçış bonusu verilmez |
-| Engineer | Enerji ve savunma kurtarma avantajları | **Engineer Advisor**: enerji dağıtım önerisi, savunma hasar/onarım raporu, otomatik öncelik planlayıcısı; gerçek savunma dayanıklılığı veya geri kazanım oranı artmaz |
-| Geologist | Gezegenlerde kaynak üretim bonusu | **Geologist Advisor**: tüm imparatorluk üretim paneli, kaynak tahmini, depo doluluk uyarısı ve gezegenler arası lojistik planı; ücretli üretim yüzdesi yok |
-| Technocrat | Araştırma süresi ve casusluk avantajı | **Technocrat Advisor**: teknoloji ağacı, ön koşul analizi, araştırma planı, tamamlanma bildirimi ve alternatif araştırma rotaları; ücretli araştırma hızı veya gizli istihbarat avantajı yok |
-| Commanding Staff | Commander ve tüm subayları paket olarak açar, küçük ek paket bonusları verir | **Command Staff**: Command + dört Advisor hizmetini tek abonelikte toplar; ek güç bonusu vermez |
-| Merchant | Kaynak takası, hurda satışı ve açık artırma | **Frontier Exchange**: kaynak takas pazarı, gemi/enkaz geri dönüşümü, oyuncu açık artırmaları ve ticaret kayıtları |
-| Oyuncu sınıfları | Collector, General, Explorer oyun tarzları | Industrialist, Vanguard, Pathfinder gibi ORVANTA uzmanlık yolları |
-| İttifak sınıfları | Ekonomi, savaş, keşif yönünde ittifak uzmanlığı | Merchant Guild, War Coalition, Discovery Pact ittifak doktrinleri |
-| Hızlandırma | Bina/araştırma/tersane işlerini Dark Matter ile bitirme veya hızlandırma | ORBITS Time Acceleration: küçük, önceden gösterilen süre indirimi; aynı tür hızlandırma oyun içinden de kazanılabilir |
-| Gezegen taşıma | Gezegen konumunu premium işlemle değiştirme | Relocation Permit: kısıtları, bekleme süresi ve ücretsiz kazanılabilir izinleri olan gezegen taşıma |
+| Premium hizmet | OGame'de referans alınan güç | ORVANTA bireysel bonusu | Command Staff ile toplam |
+|---|---|---:|---:|
+| Geologist / üretim | Yaklaşık +%10 maden üretimi | **+%5 kaynak üretimi** | **+%7** |
+| Technocrat / araştırma | Yaklaşık -%25 araştırma süresi | **-%10 araştırma süresi** | **-%10** |
+| Engineer / enerji | Yaklaşık +%10 enerji üretimi | **+%5 enerji üretimi** | **+%7** |
+| Admiral / filo | +2 filo yuvası ve kaçış avantajı | **+%5 filo hızı, -%3 yakıt tüketimi** | **+%5 hız, -%3 yakıt** |
+| Commander | Empire View, kuyruk ve gelişmiş yönetim | **-%5 bina inşa süresi** | **-%5** |
+| Command Staff | Subayların tüm bonusları ve ek +%2 üretim/enerji gibi paket avantajları | Beş hizmeti birleştirir | Geologist ve Engineer'a ayrıca **+2 yüzde puanı** |
 
-Subayların OGame'de üretim, enerji, filo slotu, araştırma süresi ve savunma geri kazanımı gibi gerçek oyun bonusları verdiği; Commander'ın ise imparatorluk görünümü, inşa kuyruğu ve hızlı yönetim özellikleri sağladığı belgeleniyor. OGame oyuncu sınıfları Collector / General / Explorer olarak ekonomi, savaş ve keşif oyun tarzlarını ayırıyor; ittifak sınıfları da ortak yön ve bonuslar veriyor. ORVANTA bu sistemlerin karar çeşitliliğini almalı, birebir sayısal bonuslarını kopyalamamalı.
+ORVANTA bonusları OGame'den bilerek daha düşük ayarlanmıştır. Geologist ve Engineer yaklaşık yarı güçte, Technocrat araştırma indirimi belirgin ölçüde düşük, Admiral ise ilave savaş filosu veya kaçış avantajı yerine filo hızı/yakıt verimliliği alır. Bonuslar küçük ama fark edilir olmalıdır.
+
+### ORVANTA Premium Officer Bonus Matrix — kesin değerler
+
+**Bütün bonuslar geçici üyelik avantajıdır.** 7 / 30 / 90 günlük lisansla etkinleşir; süresi bitince normal değerlere döner. Etkinleşmeden önce başlamış işlere geriye dönük uygulanmaz.
+
+| Rol | Bireysel bonus | Command Staff / beş subay aktifken | ORBITS kaynaklı mutlak tavan |
+|---|---|---|---|
+| Geologist | Metal, Nanite, Plasma ve Data bina üretimine +%5 | +2 yüzde puanı | En fazla +%7 kaynak üretimi |
+| Technocrat | Yeni başlatılan araştırma süresine -%10 | Ek bonus yok | En fazla -%10 araştırma süresi |
+| Engineer | Enerji üretimine +%5 | +2 yüzde puanı | En fazla +%7 enerji üretimi |
+| Admiral | Filo hareket hızına +%5, görev yakıt maliyetine -%3 | Ek bonus yok | En fazla +%5 hız ve -%3 yakıt |
+| Commander | Yeni bina işlerinin süresine -%5 | Ek bonus yok | En fazla -%5 inşa süresi |
+| Command Staff | Beş premium hizmeti tek pakette sağlar | Geologist ve Engineer bonuslarına +2 yüzde puanı | Yukarıdaki kategori tavanları geçerlidir |
+
+**Bonus kapsamı ve birikme kuralları**
+- **Geologist:** Yalnızca gezegenlerdeki üretim binalarının doğal üretimine uygulanır. Keşif ödülü, görev ganimeti, oyuncu ticareti veya satın alınan kaynaklara uygulanmaz.
+- **Technocrat:** Yalnızca lisans aktifken başlatılan araştırmaya uygulanır. Devam eden araştırmanın süresi yeniden hesaplanmaz.
+- **Engineer:** Enerji üretimini artırır; enerji tüketimini, kalkan gücünü veya savaş hasarını değiştirmez.
+- **Admiral:** Filo hareket süresi ve görev yakıtına uygulanır. Saldırı, kalkan, kaçış, filo slotu, keşif nadirliği veya eşzamanlı görev kapasitesi sağlamaz.
+- **Commander:** Yeni başlatılan bina inşa süresini azaltır. İnşa kuyruğu slotu, paralel inşa hattı, bina maliyeti veya gemi üretim süresi artışı sağlamaz.
+- Command Staff, beş hizmetin tamamını kapsar. Beş subay ayrı ayrı alınmış ve aynı anda aktifse aynı +2 yüzde puanlık üretim/enerji sinerjisi açılır. Paket ile bireysel lisansların bonusları iki kez uygulanmaz.
+- Aynı etkiyi veren mağaza ürünü, etkinlik bonusu veya hızlandırma sınırsız biçimde birikemez. Her bonus hesap tarafından sunucu tarafında hesaplanır ve iş başlangıcında kaydedilir.
+- Üretim bonusu, taban üretim hesabına tek bir sınırlı katsayı olarak uygulanır; bileşik biçimde tekrar tekrar çarpılmaz.
+- Bütün bonuslar geçicidir; hesapta kalıcı güç katsayısı veya ömür boyu birikim oluşturmaz.
+
+**Zaman hızlandırma ile birlikte üst sınırlar**
+- Bina inşası: Commander bonusu ve anlık hızlandırmalar birlikte normal süreyi toplamda en fazla **%10** kısaltabilir.
+- Araştırma: Technocrat bonusu ve anlık hızlandırmalar birlikte normal süreyi toplamda en fazla **%15** kısaltabilir.
+- Sivil gemi üretimi: anlık hızlandırmalar toplam süreyi en fazla **%8** kısaltabilir.
+- Satın alınan ve kazanılan anlık hızlandırmaların toplamı hesap başına en fazla **30 dakika / 24 saat** olabilir.
+- Hızlandırma PvP çözümüne, savaş sonucuna veya uçuş halindeki filoya uygulanamaz.
+
+**Ücretsiz erişim ve uzun dönem adaleti**
+- Aynı yüzde bonusları oyun içi Officer Contract / Advisor License ödülleriyle de kazanılabilir. ORBITS süreklilik ve kolaylık sağlar; bonusların tek erişim yolu değildir.
+- Ücretsiz lisanslar kalıcı başarı, keşif kilometre taşı ve uzun dönem görev ödüllerinden verilir; günlük giriş serisi veya kaçırma baskısı kullanılmaz.
+- Her yeni bonus, 90/180/365/800 günlük ekonomi simülasyonunda premium kullanan ve kullanmayan oyuncu profilleriyle karşılaştırılmadan canlıya alınmaz.
+
+**Denge kararı:** Bu sistem sıfır pay-to-win değildir; küçük ve kontrol edilen geçici bir premium avantajıdır. Amaç OGame benzeri hissedilir subay bonusları sunarken OGame referans değerlerinin altında kalmak, etki tavanı koymak ve aynı bonusları oynayarak da kazanılabilir tutmaktır.
 
 ### ORVANTA Command — premium komutan üyeliği
 
-7 / 30 / 90 günlük ORBITS üyeliği olarak sunulabilir. Temel oyunun hiçbir fonksiyonu kilitlenmemeli; Command sadece yönetimi hızlandırmalı.
+7 / 30 / 90 günlük ORBITS üyeliği olarak sunulabilir. Temel oyunun hiçbir fonksiyonu kilitlenmemeli; Command yönetim kolaylığına ek olarak Premium Officer Bonus Matrix bölümündeki -%5 bina inşa süresi bonusunu sağlar.
 
 - **Empire Overview:** Bütün gezegenler, koloniler ve aylar tek tabloda; kaynak, üretim, enerji, bina, araştırma, filo, savunma ve depo durumu.
 - **Empire Compare:** Gezegenleri üretim/uzmanlık ve kaynak stoğuna göre karşılaştırma.
@@ -403,7 +436,7 @@ Hızlandırma ve taşınma izinleri de başarı/etkinlik/keşif üzerinden kazan
 - Üyelik boyunca kullanılabilen premium kontrol paneli düzeni;
 - Bir adet özel galaksi haritası teması ve rapor görünümü.
 
-Paketin ilave üretim, saldırı, kalkan, filo slotu, keşif şansı veya araştırma hızı bonusu olmaz.
+Paket Premium Officer Bonus Matrix bölümündeki sınırlı yüzde sinerjilerini sağlar: Geologist ve Engineer bonuslarına +2 yüzde puanı ekler. Diğer Advisor bonuslarını birleştirir; saldırı, kalkan, ek filo/koloni slotu, casusluk veya keşif nadirliği bonusu vermez.
 
 ### Kozmetik ve kimlik mağazası
 
@@ -456,12 +489,12 @@ Sınıflar yalnızca premium ödeme yapanlara ait olmamalı. Her oyuncu ilk sın
 
 OGame'de görülen zaman kısaltma ve gezegen taşıma işlevleri ORVANTA'da da olabilir, ancak sınırlı ve şeffaf uygulanmalıdır.
 
-- **Time Acceleration:** İnşa, araştırma ve sivil gemi kuyruğunda kalan sürenin küçük bir bölümünü azaltır. Her iş için üst sınır ve oyuncu başına günlük tavan bulunur. Savaş başladıktan sonra, uçuş sırasında veya savaş çözümünde kullanılamaz. Aynı hızlandırma öğeleri keşif/başarı ödülüyle de kazanılabilir.
+- **Time Acceleration:** İnşa/araştırma/sivil gemi üretimi kalan süresini kısaltır. Advisor bonuslarıyla birlikte üst sınır bina için -%10, araştırma için -%15, sivil gemi üretimi için -%8'dir. Satın alınan ve kazanılan anlık hızlandırmaların toplamı hesap başına 30 dakika/24 saat ile sınırlıdır. Savaş, PvP çözümü ve uçuş halindeki filolarda kullanılamaz; aynı hızlandırma oyun içinden de kazanılabilir.
 - **Planet Relocation Permit:** Gezegen taşıma için ORBITS ile alınabilen veya nadir oyun içi başarıyla kazanılabilen izin. Konum uygunluğu, kolonileşme, filo dönüşü, sektör kontrolü ve tekrar taşıma bekleme süresi sunucu tarafında doğrulanır.
 - **Profile / Alliance Rename:** Oyuncu veya ittifak adını değiştirme hizmeti ORBITS ile satın alınabilir; moderasyon ve isim politikası geçerlidir. İlk isim seçimi ve ilk düzeltme ücretsiz olabilir.
 - **Theme Slots:** Premium tema koleksiyonları satın alınabilir; standart tema seçimi ve okunabilirlik ayarları herkese ücretsizdir.
 
-**Satılmayacaklar:** kaynak paketleri, kalıcı üretim bonusu, saldırı/kalkan bonusu, ücretli fazladan savaş filosu, ek koloni hakkı, özel güçlü gemi, araştırma seviyesi, keşif nadir ödül şansı, ücretli casusluk menzili, kalıcı gezegen alanı veya ittifak sıralamasını etkileyen hizmet.
+**Satılmayacaklar:** kaynak paketleri, kalıcı üretim bonusu, saldırı/kalkan bonusu, ücretli fazladan savaş filosu, ek koloni hakkı, özel güçlü gemi, araştırma seviyesi, keşif nadir ödül şansı, ücretli casusluk menzili, kalıcı gezegen alanı veya ittifak sıralamasını etkileyen hizmet. Yalnızca Premium Officer Bonus Matrix'te tanımlanan süreli, sınırlı ve oyun içinden de kazanılabilir yüzde bonusları istisnadır.
 
 ### Ücretsiz ORBITS kazanımı
 
@@ -526,7 +559,7 @@ Her binanın/teknolojinin etkisi tanımlı tavanlara sahip olmalı. Yeni kaynak 
 - Hiçbir yeni bina, araştırma, gemi veya gezegen diğer seçenekleri otomatik olarak geçersiz kılmaz.
 - En az dört geçerli oyun tarzı (ekonomi, savaş, keşif, lojistik/bilim) 90/180/365/800 gün boyunca oynanabilir kalır.
 - Solo oyuncu temel araştırma, uygarlık, keşif ve megaproje ilerlemesine erişebilir.
-- ORBITS mağazasında satın alınan hiçbir ürün doğrudan hasar, kalkan, üretim, kaynak, araştırma seviyesi, gemi gücü veya galaktik sıralama üstünlüğü vermez.
+- ORBITS mağazası yalnızca Premium Officer Bonus Matrix'teki geçici ve tavanlı yüzde avantajlarını verebilir; doğrudan hasar, kalkan, ek filo kapasitesi, kaynak paketi, kalıcı üretim, araştırma seviyesi veya galaktik sıralama puanı satamaz.
 - Ücretsiz oyuncu ile ücretli oyuncu aynı güç tavanına, gemi istatistiklerine ve temel içeriğe erişebilir.
 - Gerçek ödeme kurulana kadar hiçbir endpoint gerçek ödeme alıyor gibi davranmaz.
 - Tüm yeni sistemler sezon veya sıfırlama olmadan kalıcı evren verileriyle çalışır.
