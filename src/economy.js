@@ -1,4 +1,5 @@
 import { PLANET_TYPES, STARTING_PLANET } from './catalog.js';
+import { resourceValue } from './empire-level.js';
 import { HttpError } from './errors.js';
 import { roleProductionMultiplier } from './colony-rules.js';
 import { expeditionFuelMultiplier, expeditionTimeMultiplier, researchOutputMultipliers, researchTimeMultiplier, techEffect } from './research-tree.js';
@@ -43,6 +44,39 @@ export function buildingCost(base, targetLevel, growth = BUILDING_COST_GROWTH) {
 // Build-time reduction from Alloy Science: 1% per level, capped by the research-tree rule.
 export function buildingTimeReduction(techLevels = {}) {
   return techEffect(techLevels, 'alloy_science', 'buildTime');
+}
+
+/**
+ * OGame-style durations are calculated from the KE value of the exact bundle paid, then accelerated by
+ * the facilities that do that work. Rates are KE per hour; all modifiers are applied once after the base.
+ */
+export const BUILD_RATE_KE_PER_HOUR = 2500;
+export const RESEARCH_RATE_KE_PER_HOUR = 2500;
+export const SHIPYARD_RATE_KE_PER_HOUR = 2500;
+
+function durationFromCost(costs, ratePerHour, infrastructureFactor, multiplier = 1) {
+  const value = resourceValue(costs);
+  const factor = Math.max(1, Number(infrastructureFactor) || 1);
+  const safeMultiplier = Math.max(0.01, Number(multiplier) || 1);
+  return Math.max(15, Math.ceil((value / (ratePerHour * factor)) * 3600 * safeMultiplier));
+}
+
+export function buildingDurationFromCost(costs, roboticsLevel = 0, naniteLevel = 0, reduction = 0, otherMultiplier = 1) {
+  const robotics = 1 + Math.max(0, Math.floor(Number(roboticsLevel) || 0));
+  const nanite = Math.pow(2, Math.max(0, Math.floor(Number(naniteLevel) || 0)));
+  const techFactor = 1 - Math.min(0.75, Math.max(0, Number(reduction) || 0));
+  return durationFromCost(costs, BUILD_RATE_KE_PER_HOUR, robotics * nanite, techFactor * otherMultiplier);
+}
+
+export function researchDurationFromCost(costs, codexLevel = 0, techLevels = {}, otherMultiplier = 1) {
+  const lab = 1 + Math.max(0, Math.floor(Number(codexLevel) || 0));
+  return durationFromCost(costs, RESEARCH_RATE_KE_PER_HOUR, lab, researchTimeMultiplier(techLevels) * otherMultiplier);
+}
+
+export function shipProductionDuration(costs, slipwayLevel = 0, naniteLevel = 0, otherMultiplier = 1) {
+  const yard = 1 + Math.max(0, Math.floor(Number(slipwayLevel) || 0));
+  const nanite = Math.pow(2, Math.max(0, Math.floor(Number(naniteLevel) || 0)));
+  return durationFromCost(costs, SHIPYARD_RATE_KE_PER_HOUR, yard * nanite, otherMultiplier);
 }
 
 export function buildingDuration(baseSeconds, currentLevel, reduction = 0) {
