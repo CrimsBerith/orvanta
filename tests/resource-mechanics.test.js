@@ -9,18 +9,25 @@ import {
 const rows = (levels) => Object.entries(levels).map(([building_key, level]) => ({ building_key, level }));
 const production = (levels, extra = {}) => calcProductionRates({ buildings: rows(levels), planetType: 'terran', ...extra });
 
-test('a short grid stops only the lowest building in the order; the rest run at full output', () => {
-  // Energy core 1 gives 20; demand is 8 + 5 + 6 + 2 = 21, so removing the 2 of the Memory Core is enough.
+test('a short grid fully powers the top mines and partially powers the marginal one', () => {
+  // At 20 energy: Deep Bore uses 8.8, Nanite Hive 5, Star Siphon gets 6.2 of 13.2, Memory Core gets none.
   const levels = { energy_core: 1, deep_bore: 2, nanite_hive: 1, star_siphon: 2, memory_core: 1 };
   const short = production(levels);
   const ample = production({ ...levels, energy_core: 10 });
   assert.equal(short.energyProduction, 20);
-  assert.equal(short.energyDemand, 21);
+  assert.equal(short.energyDemand, 29);
+  assert.deepEqual(short.partialBuildings, ['star_siphon']);
   assert.deepEqual(short.stoppedBuildings, ['memory_core']);
-  assert.equal(short.energyUsed, 19);
+  assert.equal(short.energyUsed, 20);
+  assert.equal(short.energyEfficiencyByBuilding.deep_bore, 1);
+  assert.equal(short.energyEfficiencyByBuilding.nanite_hive, 1);
+  assert.ok(short.energyEfficiencyByBuilding.star_siphon > 0 && short.energyEfficiencyByBuilding.star_siphon < 1);
+  assert.equal(short.ratesPerHour.metal, ample.ratesPerHour.metal);
+  assert.equal(short.ratesPerHour.nanite, ample.ratesPerHour.nanite);
+  assert.ok(short.ratesPerHour.plasma > 0 && short.ratesPerHour.plasma < ample.ratesPerHour.plasma);
   assert.equal(short.ratesPerHour.data, 0);
-  for (const key of ['metal', 'nanite', 'plasma']) assert.equal(short.ratesPerHour[key], ample.ratesPerHour[key], key);
   assert.deepEqual(ample.stoppedBuildings, []);
+  assert.deepEqual(ample.partialBuildings, []);
 });
 
 test('the player order decides which building stops first', () => {
@@ -32,11 +39,14 @@ test('the player order decides which building stops first', () => {
   assert.deepEqual(result.energyPriority, ['memory_core', 'nanite_hive', 'star_siphon', 'deep_bore']);
 });
 
-test('a deeper shortfall stops buildings from the bottom up until the rest fit', () => {
+test('a deeper shortfall partially powers the highest-priority mine first', () => {
   const grid = allocateEnergy({ deep_bore: 3, nanite_hive: 2, star_siphon: 2, memory_core: 1 }, 20, []);
-  assert.equal(grid.energyDemand, 30);
-  assert.deepEqual(grid.stoppedBuildings, ['nanite_hive', 'star_siphon', 'memory_core']);
-  assert.equal(grid.energyUsed, 12);
+  assert.equal(grid.energyDemand, 40.72);
+  assert.deepEqual(grid.partialBuildings, ['nanite_hive']);
+  assert.deepEqual(grid.stoppedBuildings, ['star_siphon', 'memory_core']);
+  assert.equal(grid.energyUsed, 20);
+  assert.equal(grid.energyEfficiencyByBuilding.deep_bore, 1);
+  assert.ok(grid.energyEfficiencyByBuilding.nanite_hive > 0 && grid.energyEfficiencyByBuilding.nanite_hive < 1);
   assert.deepEqual(allocateEnergy({ deep_bore: 1 }, 0, []).stoppedBuildings, ['deep_bore']);
   assert.deepEqual(allocateEnergy({}, 0, []).stoppedBuildings, []);
 });

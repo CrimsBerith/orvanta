@@ -17,7 +17,7 @@ export const EARLY_TIMER_GROWTH = 1.35;
 export const EARLY_TIMER_CAP_SECONDS = 30 * 60;
 
 function geometricCostScale(targetLevel, growth) {
-  if (!Number.isFinite(growth) || growth < 1) throw new HttpError(500, 'INVALID_COST_GROWTH', 'Catalog cost growth must be a finite value of at least 1.');
+  if (!Number.isFinite(growth) || growth < 1) throw new Error('Catalog cost growth must be a finite value of at least 1.');
   return Math.pow(growth, targetLevel - 1);
 }
 
@@ -117,7 +117,7 @@ export function storageHours(planet, ratesPerHour) {
  * Priority is an explicit ORVANTA policy: earlier facilities receive full power first; the marginal facility
  * receives a proportional share rather than switching off abruptly.
  */
-export const ENERGY_CONSUMERS = Object.freeze({ deep_bore: 10, nanite_hive: 10, star_siphon: 20, memory_core: 5 });
+export const ENERGY_CONSUMERS = Object.freeze({ deep_bore: 4, nanite_hive: 5, star_siphon: 6, memory_core: 2 });
 export const DEFAULT_ENERGY_PRIORITY = Object.freeze(['deep_bore', 'nanite_hive', 'star_siphon', 'memory_core']);
 export const STAR_CLASS_PLASMA = Object.freeze({ O: 1.4, B: 1.3, A: 1.2, F: 1.1, G: 1.0, K: 0.85, M: 0.7 });
 export const NANITE_GROWTH_PER_HOUR = 0.04;
@@ -263,7 +263,7 @@ export function calcProductionRates({ buildings, planetType, techLevels = {}, ac
     // The Memory Core gives only a small, linear base; battles, exploration and missions are the real data source.
     data: (2 * dataLevel * typeMultiplier('data') + (type.bonus === 'research' ? dataLevel * 0.3 : 0)) * efficiency('memory_core') * paidBonus
   };
-  const naniteGrowth = naniteLevel > 0
+  const naniteGrowth = naniteLevel > 0 && naniteBase > 0
     ? { ratePerHour: NANITE_GROWTH_PER_HOUR, hiveCapacity: Math.floor(naniteBase * HIVE_CAPACITY_HOURS) }
     : null;
   return {
