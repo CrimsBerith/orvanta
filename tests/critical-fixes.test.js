@@ -62,6 +62,7 @@ test('worker isolates every stage and every looped item, and records failures in
     'fleet_missions', 'npc_pve_missions', 'pirate_raids', 'trade_convoys', 'diplomacy', 'sector_operations', 'mega_projects', 'seasons']) {
     assert.match(worker, new RegExp(`name: '${stage}'`));
   }
+  assert.doesNotMatch(worker, /name: 'seasons'/, 'the persistent universe must not run a season rotation stage');
   assert.match(worker, /await guard\.run\(client, `stage \$\{stage\.name\}`, \(\) => stage\.run\(client\)\)/);
   // Plan item O3: defenses and allied fleets are in place before attacks land.
   assert.ok(worker.indexOf("name: 'defense_jobs'") < worker.indexOf("name: 'fleet_missions'"));
