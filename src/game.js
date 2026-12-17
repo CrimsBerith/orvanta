@@ -6,7 +6,7 @@ import { withTransaction, pool } from './db.js';
 import { shipBuildTimeMultiplier } from './research-tree.js';
 import { BUILDINGS, EXPEDITION_TYPES, PLANET_TYPES, SHIPS, STARTING_BUILDINGS, STARTING_SHIPS, TECHNOLOGIES } from './catalog.js';
 import {
-  accrueResourcesWithBonusWindows, applyResourceGrant, buildingCost, buildingDuration, buildingTimeReduction, calcProductionRates, canAfford,
+  accrueResourcesWithBonusWindows, applyResourceGrant, buildingCost, buildingDurationFromCost, buildingTimeReduction, researchDurationFromCost, shipProductionDuration, calcProductionRates, canAfford,
   DEFAULT_ENERGY_PRIORITY, ENERGY_CONSUMERS, expeditionDuration, expeditionFuel, missingRequirement, normalizeEnergyPriority, RESOURCE_KEYS,
   researchCost, researchDuration
 } from './economy.js';
@@ -513,7 +513,7 @@ export async function startBuilding(userId, planetIdInput, buildingKey) {
     const artifacts = await equippedArtifactBonuses(client, planet.empire_id);
     // Artifacts (plan item D3) shorten it; the first-ten-minutes guide (plan item C3) caps the one build it asks for.
     const seconds = applyGuideCap(
-      Math.ceil(reduceByBonus(buildingDuration(definition.baseSeconds, currentLevel, reduction), artifacts.building_time) * sideTech.buildingTime),
+      Math.ceil(reduceByBonus(buildingDurationFromCost(costs, levels.robotics_bay || 0, levels.nanite_foundry || 0, reduction), artifacts.building_time) * sideTech.buildingTime),
       await guideTimerCap(client, planet.empire_id, 'building', buildingKey)
     );
     await client.query(
@@ -595,7 +595,7 @@ export async function startResearch(userId, planetIdInput, technologyKey) {
     const costs = researchCost(definition.base, targetLevel, definition.costGrowth);
     if (!canAfford(planet, costs)) throw new HttpError(409, 'INSUFFICIENT_RESOURCES', 'Not enough resources.', { costs });
     const labLevel = levels.codex || 0;
-    let durationSeconds = researchDuration(definition.baseSeconds, currentLevel, labLevel, techs);
+    let durationSeconds = researchDurationFromCost(costs, labLevel, techs);
     if (await hasPlanetMegaBonus(client, userId, planetId, 'research_array')) durationSeconds = applyMegaSpeedup(durationSeconds, 'research_array', 30);
     durationSeconds = reduceByBonus(durationSeconds, (await equippedArtifactBonuses(client, empire.id)).research_time);
     durationSeconds = applyGuideCap(durationSeconds, await guideTimerCap(client, empire.id, 'research'));
@@ -624,7 +624,10 @@ export async function startShipJob(userId, planetIdInput, shipKey, quantity) {
     );
     if (!planetResult.rowCount) throw new HttpError(404, 'PLANET_NOT_FOUND', 'Planet not found.');
     const planet = (await settlePlanetEconomy(client, planetResult.rows[0])).planet;
-    const slipway = await client.query("SELECT level FROM buildings WHERE planet_id=$1 AND building_key='slipway'", [planetId]);
+    const [slipway, naniteFoundry] = await Promise.all([
+      client.query("SELECT level FROM buildings WHERE planet_id=$1 AND building_key='slipway'", [planetId]),
+      client.query("SELECT level FROM buildings WHERE planet_id=$1 AND building_key='nanite_foundry'", [planetId])
+    ]);
     if (!slipway.rowCount || Number(slipway.rows[0].level) < 1) throw new HttpError(409, 'SLIPWAY_REQUIRED', 'Build a Slipway first.');
     if (definition.requirements) {
       const buildingRows = await client.query('SELECT building_key,level FROM buildings WHERE planet_id=$1', [planetId]);
@@ -638,8 +641,10 @@ export async function startShipJob(userId, planetIdInput, shipKey, quantity) {
     // A shipyard colony (plan item B4) builds faster.
     // Drydock Doctrine (plan item B6) shortens it too.
     const techs = await empireTechLevels(client, empire.rows[0].id);
-    let durationSeconds = Math.ceil(definition.buildSeconds * quantity * (COLONY_ROLES[planet.colony_role]?.shipBuildTime ?? 1)
-      * shipBuildTimeMultiplier(techs));
+    let durationSeconds = shipProductionDuration(
+      costs, Number(slipway.rows[0].level), Number(naniteFoundry.rows[0]?.level || 0),
+      (COLONY_ROLES[planet.colony_role]?.shipBuildTime ?? 1) * shipBuildTimeMultiplier(techs)
+    );
     if (await hasPlanetMegaBonus(client, userId, planetId, 'orbital_shipyard')) durationSeconds = applyMegaSpeedup(durationSeconds, 'orbital_shipyard', 30);
     await client.query(
       `UPDATE planets SET metal=metal-$2, nanite=nanite-$3, plasma=plasma-$4 WHERE id=$1`,

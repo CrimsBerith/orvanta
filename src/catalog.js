@@ -16,7 +16,9 @@ export const BUILDINGS = Object.freeze({
   slipway: { costGrowth: 2, name: 'Slipway', base: { metal: 1500, nanite: 900, plasma: 300 }, baseSeconds: 360, requirements: { codex: 1 }, production: null },
   memory_core: { costGrowth: 1.6, name: 'Memory Core', base: { metal: 700, nanite: 1000, plasma: 100 }, baseSeconds: 240, requirements: { codex: 1 }, production: 'data' },
   storage_sphere: { costGrowth: 2, name: 'Storage Sphere', base: { metal: 1000, nanite: 500, plasma: 0 }, baseSeconds: 120, requirements: {}, production: 'storage' },
-  orbital_ring: { costGrowth: 2, name: 'Orbital Ring', base: { metal: 2400, nanite: 1400, plasma: 700 }, baseSeconds: 600, requirements: { slipway: 2 }, production: null }
+  orbital_ring: { costGrowth: 2, name: 'Orbital Ring', base: { metal: 2400, nanite: 1400, plasma: 700 }, baseSeconds: 600, requirements: { slipway: 2 }, production: null },
+  robotics_bay: { costGrowth: 2, name: 'Robotics Bay', base: { metal: 600, nanite: 300, plasma: 100 }, baseSeconds: 600, requirements: {}, production: null },
+  nanite_foundry: { costGrowth: 2, name: 'Nanite Foundry', base: { metal: 8000, nanite: 6000, plasma: 2500, data: 1000 }, baseSeconds: 3600, requirements: { robotics_bay: 5, codex: 4 }, production: null }
 });
 
 // Plan item B6: every technology sits in one of five branches (see research-tree.js for its effect).
