@@ -1,0 +1,165 @@
+# ORVANTA — OGame-inspired mathematical balance model
+
+Status: design contract for implementation and simulation. This document does not claim that the target model is already live.
+
+## 1. Design intent
+
+ORVANTA should feel like a persistent browser strategy universe: plan an economy, invest in infrastructure, research, specialize planets, build fleets, make alliances, explore, and compete over territory. The same small set of mathematical rules must explain the cost, time, output, energy demand, travel fuel, combat value and strategic payoff of every choice.
+
+OGame is the mechanical reference for consistency, not a source of copied names, art or exact content. ORVANTA retains its own resource identities (metal, nanite, plasma, data), planet archetypes, NPC factions, discovery chains, sectors, alliances and permanent no-season universe.
+
+## 2. The current implementation baseline
+
+The audited branch currently has:
+- 9 buildings, 7 technologies, 5 combat ships plus the Seed Ark, 6 planet archetypes and 4 defense structures.
+- A production curve of base × level × 1.09^(level−1).
+- Building cost growth of 1.30 through level 12, then 1.48; research cost growth of 1.35 through level 12, then 1.55.
+- Building and research durations driven by separate level-based timer curves rather than the actual resource cost and facility levels.
+- Flat energy demand per mine level, exponential Energy Core production, and whole-building stop/start priority allocation.
+- Passive ship upkeep and colony administration deductions.
+- PvP protection, power-range checks, limited incoming attacks, a six-round battle engine, ship-role counters, wreckage and alliance defense.
+
+This is the baseline, not the target.
+
+## 3. Canonical economic vocabulary
+
+Use one resource-equivalent unit (KE) where cross-resource comparisons are required:
+- Metal = 1 KE
+- Nanite = 1.5 KE
+- Plasma = 2 KE
+- Data = 3 KE
+
+Resource-specific production and requirements remain visible in their native units. KE is used for payback reports, score accounting, rewards and construction-time calculations; it must not hide the actual resource bundle a player must pay.
+
+Every user-facing upgrade should be explainable with five numbers: next-level cost, expected duration, hourly output change, energy demand change and estimated payback time.
+
+## 4. Cost and production curves
+
+### 4.1 Costs
+
+Remove the hidden level-12 breakpoint. Each catalog entry declares an explicit costGrowth value, and the next-level cost is:
+
+    Cost(resource, targetLevel) = ceil(BaseCost(resource) × costGrowth^(targetLevel − 1))
+
+Initial calibration candidates:
+- Resource extractors: 1.50 geometric growth.
+- Energy infrastructure: 1.50 geometric growth.
+- Data production / specialist extractors: 1.60 where the added value justifies it.
+- Utility and advanced facilities: 2.00, with exceptions documented per building.
+- Research: an explicit per-technology growth factor; default 2.00, lower only where the technology has a deliberately longer progression ladder.
+
+These are tuning starting points, not hard-coded values to merge without simulation. Each item must declare its factor in the catalog. No global magic multiplier may silently change after a particular level.
+
+### 4.2 Production
+
+Use one readable producer curve:
+
+    GrossOutput(resource) = baseOutput(resource) × level × outputGrowth^(level − 1)
+
+Initial candidate outputGrowth is 1.10. Apply planet type, star class, orbit, colony role, population/workforce and research as named multipliers. Apply each multiplier once. The output must never be multiplied twice by the same effect through the API, worker and settlement paths.
+
+The four resources need deliberately different base outputs and costs; equal level does not imply equal economic value. Data remains more specialized and can continue to come mainly from exploration, combat and missions rather than becoming a fourth unlimited mine.
+
+### 4.3 Energy
+
+Energy production and mine energy consumption must follow compatible growth curves. A higher-level mine must not become almost free to power solely because its demand grows linearly while its production grows exponentially.
+
+Candidate model:
+
+    EnergyDemand(building) = baseDemand(building) × level × 1.10^(level − 1)
+    EnergyOutput(core) = baseEnergy × level × 1.10^(level − 1)
+
+When demand exceeds supply, all energy-consuming production receives a common efficiency ratio:
+
+    energyEfficiency = min(1, energyProduced / energyDemand)
+    ActualOutput = GrossOutput × energyEfficiency
+
+Do not abruptly stop an entire mine because of a one-unit energy shortfall. A player-selected priority is only retained if it represents a separate, explicit system (for example, critical facilities) and does not create unexplained output cliffs.
+
+## 5. Time must be derived from cost and infrastructure
+
+Construction, research and ship production must not have independent exponential timer curves unrelated to the resource cost.
+
+Use the KE value of the actual next-level cost and a named facility factor. OGame's familiar principle is resource cost divided by a work-rate constant, then accelerated by the appropriate facility level and universe speed. ORVANTA should follow this principle with its own calibrated constants.
+
+Candidate formulas:
+
+    BuildHours = BuildCostKE / (BUILD_RATE × (1 + AssemblyBayLevel) × 2^NaniteAcceleration × UniverseBuildSpeed)
+
+    ResearchHours = ResearchCostKE / (RESEARCH_RATE × (1 + CodexLevel × UniverseResearchSpeed))
+
+    ShipHours = ShipCostKE / (SHIP_RATE × (1 + SlipwayLevel) × 2^NaniteAcceleration × UniverseBuildSpeed)
+
+- Assembly Bay (or a clearly named equivalent) is the construction/robotics facility.
+- Codex is the research-lab level.
+- Slipway is the shipyard level.
+- Nanite acceleration is a separate, capped facility factor; it must not be accidentally granted by a resource producer unless that dual role is intentional and tested.
+- Technology, artifact and officer modifiers apply after the base duration, with documented additive/multiplicative stacking and hard caps.
+- User-facing minimum and maximum timer limits must be explicit rules, not hidden clamps that break payback.
+
+The constants and any universe-speed factor are to be selected by running the bot profiles and 90/180/365/800-day simulations, not by copying OGame's raw constants into ORVANTA's differently scaled KE economy.
+
+## 6. Resource sinks and fleet costs
+
+Make every drain visible and strategically motivated.
+
+- Fleet plasma is consumed when a fleet launches; travel distance, fleet composition and drive research determine the amount.
+- Parked ships should not silently drain resources unless ORVANTA deliberately adopts a maintenance mechanic and exposes the rate before construction.
+- Additional colonies should not pay an opaque percentage tax by default. Their actual opportunity costs are colonization ships, expansion logistics, buildings, energy and fleet protection.
+- Trade commissions and explicit market costs can remain as visible economic sinks.
+- A resource must never be deducted by both the action and the worker for the same event.
+
+This is a design decision to test against the post-day-7 stock-growth target; it is not a pre-authorized change to live player balances.
+
+## 7. Research, specialization and progression
+
+Research must unlock meaningful choices, not merely add a percentage that reaches its cap and then becomes a resource sink.
+
+- Separate output, energy, construction, research, shipyard, drive, combat and exploration research.
+- Show both the immediate effect and the next milestone.
+- Every capped effect must have a useful post-cap choice (alternate branch, module, mastery, unlock or specialization).
+- Planet archetypes should create trade-offs. No archetype should dominate every resource/every role.
+- Colony roles should make specialization valuable without making a single role optimal for every account.
+- Empire Level 10–30 needs meaningful unlocks; levels beyond 30 need a mastery/prestige plan if the cap is raised.
+- Maintain an active, low-frequency and passive play path. Passive progression should be balanced for a sustainable 40–60% of the active reference pace, without requiring constant logins.
+
+## 8. Combat and competition
+
+Keep ORVANTA's six-round battles and server-owned stats, but make the balance test representative:
+- Equal-KE single-type ship matchups.
+- Mixed fleet compositions with support, cargo and specialist ships.
+- Planetary defenses and allied defense fleets.
+- Counter effectiveness, exchange ratio, surviving KE and fuel/flight time.
+- Multiple deterministic seeds and enough trials to avoid tuning to a lucky sample.
+- PvP target power bands, newcomer protection, attack cooldowns, daily incoming limits and plunder must be reviewed together.
+
+No paid attack damage, paid shield, paid rare-drop chance or paid extra combat fleet slot. Any paid economic officer bonus must be temporary, capped, auditable, and earnable through gameplay; free and paid market exchange rates remain identical.
+
+## 9. Persistent-universe rules
+
+- No seasons, no wipes, no scheduled ranking resets.
+- Day 800 continues into day 801 in the same universe.
+- Lifetime leaderboards retain historical progress.
+- Catch-up must come from mechanics (new content, exploration, specialization, alliance projects and carefully capped assistance), not wiping the world.
+- Long-term content must give established players meaningful goals without making a new player's first month hopeless.
+
+## 10. Validation gates
+
+A feature is not balanced because its formula looks plausible. It is balanced only when the exact production code is tested.
+
+1. Unit tests for cost, output, energy efficiency, time, upkeep, travel fuel, reward and score formulas.
+2. Property tests for monotonicity, non-negative values, capacity bounds and resource conservation.
+3. Economy simulations for builder, researcher, explorer, warrior, trader, diplomat, scientist and passive profiles.
+4. Combat matrix with equal-KE mixed fleets and multiple seeds.
+5. 90, 180, 365 and 800-day checkpoints: Empire Level, buildings, research, fleet strength, output, stock, queue wait, energy efficiency, spend and payback.
+6. PostgreSQL migrations/regressions, two-account staging journey, browser E2E, load and backup/restore.
+7. Report misses as misses. Do not silently downgrade a failed balance target to informational-only.
+
+## 11. External mechanic references
+
+- OGame mine costs use geometric per-level growth; common examples are 1.5× for Metal Mine and 1.6× for Crystal Mine.
+- OGame mine output follows a level × roughly 1.1^level curve.
+- OGame construction time is derived from resource cost and reduced by Robotics/Nanite infrastructure and universe speed.
+- OGame research time is tied to research cost and Research Lab level.
+
+These principles are described in OGame mechanics references and a current calculator; OGame values vary by building, research and universe configuration. ORVANTA's own values must be calibrated to its KE weights and progression targets.
