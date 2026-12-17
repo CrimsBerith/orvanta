@@ -4,14 +4,14 @@ const megaEffects={galactic_gate:'20% faster sector operations',orbital_shipyard
 function megaName(type){return t('srv.mega.'+type,String(type||'').replaceAll('_',' '))}
 async function renderSectors(){
   try{
-    const [overview,operations,projects,season,rankings]=await Promise.all([
-      api('/api/sectors'),api('/api/sectors/operations'),api('/api/megastructures'),api('/api/seasons/current'),api('/api/seasons/leaderboard?category='+encodeURIComponent($('seasonRankCategory').value||'players'))
+    const [overview,operations,projects,universe,rankings]=await Promise.all([
+      api('/api/sectors'),api('/api/sectors/operations'),api('/api/megastructures'),api('/api/universe/current'),api('/api/universe/leaderboard?category='+encodeURIComponent($('universeRankCategory').value||'players'))
     ]);
     const sectors=overview.sectors||[];
     const options=sectors.map(s=>`<option value="${esc(s.sector_key)}">${esc(s.display_name)}</option>`).join('');
     setOptions($('sectorOperationTarget'),options);
     setOptions($('megaProjectSector'),sectors.filter(s=>s.isControlledByMyAlliance).map(s=>`<option value="${esc(s.sector_key)}">${esc(s.display_name)}</option>`).join('')||`<option value="">${esc(t('sectors.noneControlled','No sector controlled by your alliance'))}</option>`);
-    $('seasonTag').textContent=season.season?t('sectors.seasonLeft','{name} · {duration} left',{name:season.season.name,duration:fmtDuration(Math.max(0,Number(season.season.seconds_remaining||0)))}):t('sectors.noSeason','NO ACTIVE SEASON');
+    $('universeAgeTag').textContent=universe.universe?t('sectors.universeAge','{name} · Day {age}',{name:universe.universe.name,age:fmt(universe.universe.ageDays)}):t('sectors.noUniverse','UNIVERSE UNAVAILABLE');
     $('sectorCards').innerHTML=sectors.map(s=>{
       const leaders=(s.influence_leaders||[]).slice(0,3).map(x=>`${esc(x.tag)} ${fmt(x.points)}`).join(' · ')||esc(t('sectors.noInfluence','No influence recorded'));
       const controller=s.controller_tag?`${esc(s.controller_tag)} · ${esc(s.controller_name)}`:esc(t('galaxy.unclaimed','Unclaimed'));
@@ -25,7 +25,7 @@ async function renderSectors(){
       const contributionInputs=project.canContribute?`<div class="grid2">${['metal','nanite','plasma','data'].map(k=>`<div><label for="mega-resource-${esc(project.id)}-${k}">${esc(resourceTitle(k))}</label><input id="mega-resource-${esc(project.id)}-${k}" type="number" min="0" max="1000000" value="0" data-mega-resource="${k}"></div>`).join('')}</div><button data-mega-contribute="${esc(project.id)}" aria-label="${esc(t('sectors.contributeNamed','Contribute resources from {planet} to the {project}',{planet:currentPlanet()?.name||'',project:megaName(project.project_type)}))}" style="margin-top:8px">${esc(t('sectors.contributeFrom','Contribute from {planet}',{planet:currentPlanet()?.name||''}))}</button>`:(project.isMyAlliance&&project.status==='funding'&&!project.sector_held?`<p class="muted small">${esc(t('sectors.lostSector','Your alliance lost this sector. Retake it to keep funding the project.'))}</p>`:'');
       return `<article class="card" data-mega-card="${esc(project.id)}"><div class="row"><h3>${esc(megaName(project.project_type).toLocaleUpperCase(locale()))}</h3><span class="tag">${esc(statusTag(project.status))}</span></div><p class="muted small">${esc(project.alliance_tag)} · ${esc(project.sector_name)}</p><p class="small">${effect}</p><div class="bar"><i style="width:${pct}%"></i></div><p class="muted small">${esc(t('sectors.funding','Funding progress: {percent}% · Contributors: {count}',{percent:pct,count:fmt(project.contribution_count)}))}</p><p class="muted small">${['metal','nanite','plasma','data'].map(k=>`${esc(resourceTitle(k))}: ${fmt(fund[k]||0)} / ${fmt(req[k]||0)}`).join(' · ')}</p>${project.status==='building'?`<p class="small">${esc(t('sectors.constructionCompletes','Construction completes'))} ${whenHtml(project.completes_at)}</p>`:''}${contributionInputs}</article>`;
     }).join('')||emptyState(t('sectors.noProjects','No megastructure projects announced. Your alliance must control a sector before its officers can start one.')));
-    $('seasonRankings').innerHTML=(rankings.entries||[]).map(row=>`<div class="row"><span><b>#${fmt(row.rank)}</b> ${esc(row.display_name||row.name||row.tag)} ${row.isMe||row.isMyAlliance?`<span class="tag">${esc(t('sectors.youTag','YOU'))}</span>`:''}</span><b class="gold">${esc(t('sectors.points','{score} pts',{score:fmt(row.score)}))}</b></div>`).join('')||emptyState(t('sectors.noScores','No seasonal scores yet. Complete sector operations or support an alliance megaproject.'));
+    $('universeRankings').innerHTML=(rankings.entries||[]).map(row=>`<div class="row"><span><b>#${fmt(row.rank)}</b> ${esc(row.display_name||row.name||row.tag)} ${row.isMe||row.isMyAlliance?`<span class="tag">${esc(t('sectors.youTag','YOU'))}</span>`:''}</span><b class="gold">${esc(t('sectors.points','{score} pts',{score:fmt(row.score)}))}</b></div>`).join('')||emptyState(t('sectors.noScores','No universe scores yet. Complete sector operations or support an alliance megaproject.'));
     document.querySelectorAll('[data-mega-contribute]').forEach(button=>{button.onclick=()=>contributeMegaProject(button.dataset.megaContribute);});
   }catch(error){loadFailed('sectorCards',error,renderSectors)}
 }

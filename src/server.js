@@ -55,7 +55,7 @@ import { deployAllianceDefense, listEligibleAllianceDefensePlanets, listAlliance
 import { recordSessionStart } from './metrics.js';
 import { deleteFleetTemplate, listFleetTemplates, saveFleetTemplate } from './fleet-templates.js';
 import { enterPeace, getPeaceStatus, leavePeace } from './peace.js';
-import { listSectors, getSectorDetail, listSectorOperations, startSectorOperation, listMegaProjects, createMegaProject, contributeToMegaProject, getCurrentSeason, getSeasonLeaderboard } from './sectors.js';
+import { listSectors, getSectorDetail, listSectorOperations, startSectorOperation, listMegaProjects, createMegaProject, contributeToMegaProject, getUniverseInfo, getUniverseLeaderboard } from './sectors.js';
 
 const root = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const publicDir = resolve(root, 'public');
@@ -405,7 +405,7 @@ async function handleApi(req, res, url) {
     return sendJson(res, 200, await claimSalvageRewards(user.id, salvageClaimMatch[1], stringField(body.planetId, 'planetId', { min: 36, max: 36, pattern: /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i })));
   }
 
-  // Sector control, alliance megastructures and seasonal leaderboards.
+  // Sector control, alliance megastructures and permanent universe rankings.
   if (method === 'GET' && path === '/api/sectors') {
     return sendJson(res, 200, await listSectors(user.id));
   }
@@ -439,13 +439,13 @@ async function handleApi(req, res, url) {
     const result = await contributeToMegaProject(user.id, megaContributionMatch[1], body, req.headers['idempotency-key']);
     return sendJson(res, result.replayed ? 200 : 201, result);
   }
-  if (method === 'GET' && path === '/api/seasons/current') {
-    return sendJson(res, 200, { season: await getCurrentSeason() });
+  if (method === 'GET' && path === '/api/universe/current') {
+    return sendJson(res, 200, { universe: await getUniverseInfo() });
   }
-  if (method === 'GET' && path === '/api/seasons/leaderboard') {
+  if (method === 'GET' && path === '/api/universe/leaderboard') {
     const category = url.searchParams.get('category') || 'players';
     const limit = url.searchParams.has('limit') ? integerField(Number(url.searchParams.get('limit')), 'limit', { min: 5, max: 100 }) : 50;
-    return sendJson(res, 200, await getSeasonLeaderboard(user.id, category, limit));
+    return sendJson(res, 200, await getUniverseLeaderboard(user.id, category, limit));
   }
 
   // Alliances: invitations are explicit and one player can belong to one alliance.
