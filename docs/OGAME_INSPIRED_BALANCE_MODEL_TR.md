@@ -41,12 +41,12 @@ Remove the hidden level-12 breakpoint. Each catalog entry declares an explicit c
 
     Cost(resource, targetLevel) = ceil(BaseCost(resource) × costGrowth^(targetLevel − 1))
 
-Initial calibration candidates:
-- Resource extractors: 1.50 geometric growth.
-- Energy infrastructure: 1.50 geometric growth.
-- Data production / specialist extractors: 1.60 where the added value justifies it.
-- Utility and advanced facilities: 2.00, with exceptions documented per building.
-- Research: an explicit per-technology growth factor; default 2.00, lower only where the technology has a deliberately longer progression ladder.
+Initial calibrated factors:
+- Core resource extractors (Deep Bore, Nanite Hive, Star Siphon): 1.30 geometric growth. This keeps the first-week economy playable at ORVANTA's starting output scale.
+- Energy Core: 1.30 geometric growth, so energy infrastructure grows at the same early resource cadence.
+- Data production (Memory Core): 1.60, reflecting its higher KE value and specialist role.
+- Robotics Bay, Nanite Foundry, storage, shipyard and other utility facilities: 2.00, with exceptions documented per building.
+- Research: explicit per-technology growth; current technologies use 2.00 in this first pass.
 
 These are tuning starting points, not hard-coded values to merge without simulation. Each item must declare its factor in the catalog. No global magic multiplier may silently change after a particular level.
 
