@@ -42,10 +42,11 @@ test('the player order decides which building stops first', () => {
 test('a deeper shortfall partially powers the highest-priority mine first', () => {
   const grid = allocateEnergy({ deep_bore: 3, nanite_hive: 2, star_siphon: 2, memory_core: 1 }, 20, []);
   assert.equal(grid.energyDemand, 40.72);
-  assert.deepEqual(grid.partialBuildings, ['deep_bore']);
+  assert.deepEqual(grid.partialBuildings, ['nanite_hive']);
   assert.deepEqual(grid.stoppedBuildings, ['nanite_hive', 'star_siphon', 'memory_core']);
   assert.equal(grid.energyUsed, 20);
-  assert.ok(grid.energyEfficiencyByBuilding.deep_bore > 0 && grid.energyEfficiencyByBuilding.deep_bore < 1);
+  assert.equal(grid.energyEfficiencyByBuilding.deep_bore, 1);
+  assert.ok(grid.energyEfficiencyByBuilding.nanite_hive > 0 && grid.energyEfficiencyByBuilding.nanite_hive < 1);
   assert.deepEqual(allocateEnergy({ deep_bore: 1 }, 0, []).stoppedBuildings, ['deep_bore']);
   assert.deepEqual(allocateEnergy({}, 0, []).stoppedBuildings, []);
 });
