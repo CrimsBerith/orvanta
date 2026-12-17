@@ -391,7 +391,7 @@ Temel inşa, araştırma, filo gönderme, mesajlar ve galaksi görünümü ücre
 
 ### Officer Corps — dört Advisor
 
-Her Advisor 7 veya 30 günlüğüne ORBITS ile etkinleştirilebilir. Dördü birlikte Command Staff paketinde yer alır. Her biri görsel olarak özgün bir komutan portresi, rol açıklaması, profil çerçevesi ve kendi rapor/araç ekranına sahip olur.
+Her Advisor 7 / 30 / 90 günlüğüne ORBITS ile etkinleştirilebilir. Dördü birlikte Command Staff paketinde yer alır. Her biri görsel olarak özgün bir komutan portresi, rol açıklaması, profil çerçevesi ve kendi rapor/araç ekranına sahip olur.
 
 | Advisor | Portre ve kimlik | Açtığı premium araçlar | Geçici yüzde bonusu ve sınır |
 |---|---|---|---|
