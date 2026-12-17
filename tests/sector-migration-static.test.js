@@ -80,7 +80,8 @@ test('project contributions use an atomic cached lifetime total rather than scan
   assert.doesNotMatch(sectors, /SELECT\s+SUM\s*\([\s\S]*?FROM mega_project_contributions[\s\S]*?WHERE user_id=/);
   assert.match(sectors, /universe_player_scores/);
   assert.match(sectors, /universe_alliance_scores/);
-  assert.match(sectors, /pg_advisory_xact_lock/);
+  // Contributions by one player are serialized on the user row before idempotency and cached-total updates.
+  assert.match(sectors, /SELECT id FROM users WHERE id=\$1 FOR UPDATE/);
 });
 
 test('sector-operation completion revalidates the original alliance membership before granting influence', async () => {
