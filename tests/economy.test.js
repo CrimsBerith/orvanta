@@ -1,21 +1,23 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildingCost, buildingDuration, researchCost, researchDuration, calcProductionRates, accrueResources, accrueResourcesWithBonusWindows, canAfford, applyResourceGrant } from '../src/economy.js';
+import { buildingCost, buildingDuration, researchCost, researchDuration, calcProductionRates, allocateEnergy, DEFAULT_ENERGY_PRIORITY, accrueResources, accrueResourcesWithBonusWindows, canAfford, applyResourceGrant } from '../src/economy.js';
 
-test('building cost grows by 1.30 per level up to level 12, then by 1.48', () => {
+test('building costs use one geometric curve with an explicit per-building factor', () => {
   const base = { metal: 500, nanite: 200 };
-  assert.deepEqual(buildingCost(base, 1), { metal: 500, nanite: 200 });
-  assert.deepEqual(buildingCost(base, 2), { metal: 650, nanite: 260 });
-  assert.equal(buildingCost(base, 10).metal, Math.ceil(500 * Math.pow(1.3, 9)));
-  assert.equal(buildingCost(base, 12).metal, Math.ceil(500 * Math.pow(1.3, 11)));
-  assert.equal(buildingCost(base, 13).metal, Math.ceil(500 * Math.pow(1.3, 11) * 1.48));
-  assert.equal(buildingCost(base, 15).metal, Math.ceil(500 * Math.pow(1.3, 11) * Math.pow(1.48, 3)));
+  assert.deepEqual(buildingCost(base, 1, 1.5), { metal: 500, nanite: 200 });
+  assert.deepEqual(buildingCost(base, 2, 1.5), { metal: 750, nanite: 300 });
+  assert.equal(buildingCost(base, 10, 1.5).metal, Math.ceil(500 * Math.pow(1.5, 9)));
+  assert.equal(buildingCost(base, 12, 1.5).metal, Math.ceil(500 * Math.pow(1.5, 11)));
+  assert.equal(buildingCost(base, 13, 1.5).metal, Math.ceil(500 * Math.pow(1.5, 12)));
+  assert.equal(buildingCost(base, 15, 1.5).metal, Math.ceil(500 * Math.pow(1.5, 14)));
+  assert.equal(buildingCost(base, 4, 2.0).metal, Math.ceil(500 * Math.pow(2, 3)));
 });
 
-test('research cost grows by 1.35 per level up to level 12, then by 1.55', () => {
-  assert.equal(researchCost({ metal: 100, data: 20 }, 1).metal, 100);
-  assert.equal(researchCost({ metal: 100, data: 20 }, 2).metal, 135);
-  assert.equal(researchCost({ metal: 100 }, 13).metal, Math.ceil(100 * Math.pow(1.35, 11) * 1.55));
+test('research costs use one geometric curve and may declare an item-specific factor', () => {
+  assert.equal(researchCost({ metal: 100, data: 20 }, 1, 2.0).metal, 100);
+  assert.equal(researchCost({ metal: 100, data: 20 }, 2, 2.0).metal, 200);
+  assert.equal(researchCost({ metal: 100 }, 13, 2.0).metal, Math.ceil(100 * Math.pow(2, 12)));
+  assert.equal(researchCost({ metal: 100 }, 3, 1.75).metal, Math.ceil(100 * Math.pow(1.75, 2)));
 });
 
 test('build and research timers grow gently and stay within 30 minutes below level 12', () => {
@@ -29,6 +31,19 @@ test('build and research timers grow gently and stay within 30 minutes below lev
   }
   assert.ok(buildingDuration(600, 12) > 1800, 'from level 12 on, timers move into hours');
   assert.equal(buildingDuration(600, 14), Math.ceil(1800 * Math.pow(1.3, 3)));
+});
+
+test('energy scales with facility level and partially powers the marginal priority building', () => {
+  const levels = { deep_bore: 1, nanite_hive: 1, star_siphon: 1, memory_core: 1 };
+  const grid = allocateEnergy(levels, 47, DEFAULT_ENERGY_PRIORITY);
+  assert.equal(grid.energyDemand, 49);
+  assert.equal(grid.energyUsed, 47);
+  assert.equal(grid.energyEfficiencyByBuilding.deep_bore, 1);
+  assert.equal(grid.energyEfficiencyByBuilding.nanite_hive, 1);
+  assert.equal(grid.energyEfficiencyByBuilding.star_siphon, 1);
+  assert.equal(grid.energyEfficiencyByBuilding.memory_core, 0.6);
+  assert.deepEqual(grid.partialBuildings, ['memory_core']);
+  assert.deepEqual(grid.stoppedBuildings, []);
 });
 
 test('planet specialization changes the matching production rate', () => {
