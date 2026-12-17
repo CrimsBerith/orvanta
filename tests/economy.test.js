@@ -35,13 +35,13 @@ test('build and research timers grow gently and stay within 30 minutes below lev
 
 test('energy scales with facility level and partially powers the marginal priority building', () => {
   const levels = { deep_bore: 1, nanite_hive: 1, star_siphon: 1, memory_core: 1 };
-  const grid = allocateEnergy(levels, 43, DEFAULT_ENERGY_PRIORITY);
-  assert.equal(grid.energyDemand, 45);
-  assert.equal(grid.energyUsed, 43);
+  const grid = allocateEnergy(levels, 16, DEFAULT_ENERGY_PRIORITY);
+  assert.equal(grid.energyDemand, 17);
+  assert.equal(grid.energyUsed, 16);
   assert.equal(grid.energyEfficiencyByBuilding.deep_bore, 1);
   assert.equal(grid.energyEfficiencyByBuilding.nanite_hive, 1);
   assert.equal(grid.energyEfficiencyByBuilding.star_siphon, 1);
-  assert.equal(grid.energyEfficiencyByBuilding.memory_core, 0.6);
+  assert.equal(grid.energyEfficiencyByBuilding.memory_core, 0.5);
   assert.deepEqual(grid.partialBuildings, ['memory_core']);
   assert.deepEqual(grid.stoppedBuildings, []);
 });
