@@ -459,6 +459,19 @@ OGame'in sınıf sisteminden esinlenerek ORVANTA'da oyuncunun uzmanlaşması ve 
 
 Sınıflar yalnızca premium ödeme yapanlara ait olmamalı. Her oyuncu ilk sınıfını ücretsiz seçer. Değişiklik; oyun içi başarı/araştırma ile kazanılan respec izni veya ORBITS ile satın alınabilen aynı işlevli bir izin kullanılarak yapılabilir. ORBITS sınıfın gücünü artırmaz; sadece yeniden uzmanlaşma hizmetini açabilir.
 
+### Mevcut kod mağazasından canlı sürüme geçmeden önce yapılacak temizlik
+
+Mevcut `STORE_PRODUCTS` kataloğunda kaynak paketleri, 15 dakikalık inşa/araştırma hızlandırmaları, +%20 üretim overdrive'ı, +%5 saldırı charge'ı ve +%5 üretim bonuslu üyelik ürünü bulunuyor. Bunlar yeni Advisor bonuslarıyla birlikte bırakılırsa belirlenen sınırlar aşılabilir.
+
+Canlı ödeme açılmadan önce:
+- `industrial_reserve`, `research_cache` ve `fleet_fuel_reserve` kaynak paketleri kaldırılır. Kaynaklar oyun içi üretim, keşif ve ticaretten gelir.
+- `industrial_overdrive` (+%20 üretim) ve `frontier_membership_7d` (+%5 üretim) üretim bonuslarını kaybeder. Üyelik ürünü ORVANTA Command'a dönüşür ve yalnızca burada tanımlanan -%5 bina inşa süresi / yönetim araçlarını verir.
+- `combat_protocol_charge` (+%5 saldırı) kaldırılır. ORBITS saldırı veya savunma bonusu satmaz.
+- `construction_overdrive` ve `quantum_research_burst` bağımsız, sınırsız hızlandırma olarak satılmaz. Etkileri ortak Time Acceleration sistemine taşınır ve kategori tavanları ile hesap başına 30 dakika / 24 saat sınırına tabi olur.
+- Demo cüzdanı ve ledger kayıtları korunur. Eski ürün kimlikleri yeni sürümde farklı etkilerle yeniden kullanılmaz; geçmiş satın almalar arşiv olarak kalır.
+
+Bu temizlik, premium yüzdelerin güvenilir biçimde sınırlandırılması için gerçek ödeme açılmadan önce zorunlu kabul kriteridir.
+
 ### ORBITS ile hızlandırma ve premium işlemler
 
 OGame'de görülen zaman kısaltma ve gezegen taşıma işlevleri ORVANTA'da da olabilir, ancak sınırlı ve şeffaf uygulanmalıdır.
