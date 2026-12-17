@@ -369,6 +369,32 @@ Her Advisor 7 veya 30 günlüğüne ORBITS ile etkinleştirilebilir. Dördü bir
 
 Advisor paketleri oyuncunun seçtiği role göre yararlı olmalı. Tek bir "hepsini almazsan geride kalırsın" tuzağı oluşmamalı. Tüm araçların temel verisi ve gerekli aksiyonları ücretsiz oyunda da görünür olmalı; premium araçlar daha gelişmiş analiz ve toplu işlem kolaylığı sağlamalı.
 
+### Premium güç dengesi — kesin limitler
+
+ORVANTA, OGame'in premium özellik çeşitliliğini örnek alır; ancak subayların kalıcı ve birikimli güç bonuslarını aynen kopyalamaz. Bu tasarımda ORBITS'in doğrudan rekabet gücü etkisi sıfırdır.
+
+| Premium hizmet | OGame'de örneklenen güç seviyesi | ORVANTA kararı |
+|---|---|---|
+| Geologist / üretim | Yaklaşık +%10 maden üretimi | +%0 üretim; yalnızca üretim analizi ve tahmin |
+| Technocrat / araştırma | Yaklaşık -%25 araştırma süresi | +%0 araştırma hızı; yalnızca ağaç, plan ve maliyet karşılaştırması |
+| Engineer / enerji | Yaklaşık +%10 enerji, bazı sürümlerde savunma avantajı | +%0 enerji ve savunma; şebeke analizi ve rapor |
+| Admiral / filo | +2 filo slotu ve kaçış avantajı listeleniyor | +%0 saldırı/kaçış ve +0 savaş filosu; filo şablonu ve uyarı |
+| Commander | Empire View, kuyruk ve gelişmiş yönetim | Benzer yönetim araçları; temel oyun işlevleri ücretsiz kalır |
+| Command Staff | Subay bonuslarının birleşimi | Advisor araçlarının paketi; ek sayısal bonus yok |
+
+**Etki ölçeği:**
+- Doğrudan savaş gücü, üretim, enerji, araştırma hızı, casusluk, keşif nadirliği ve filo kapasitesi: **0% premium bonus**.
+- Komuta paneli / rapor / filtre / şablon kolaylığı: premium üyeliğin asıl değeri.
+- Zaman hızlandırma: tek işte kalan sürenin en fazla **%5'i**, hesap başına toplam en fazla **30 dakika / 24 saat** azaltılabilir. Bu tavan ücretli ve ücretsiz kazanılan hızlandırmaların toplamına uygulanır. Savaş, filo uçuşu, PvP çözümü veya anlık teslimat sırasında kullanılamaz.
+- Sınıf değişimi: ilk seçim ücretsizdir; değişim için oyun içinde kazanılabilir veya ORBITS ile alınabilir izin gerekir. Her değişimden sonra **14 günlük bekleme süresi** vardır; ORBITS bu bekleme süresini atlayamaz.
+- Gezegen taşıma: ORBITS izniyle veya oyun içi başarıyla yapılabilir; **30 günlük bekleme süresi** ve uygunluk kontrolleri herkes için aynıdır. Ücret taşıma bekleme süresini atlamaz, özel kaynak yuvası açmaz.
+- Merchant / Exchange: premium oyuncuya daha iyi takas kuru, daha düşük piyasa komisyonu veya daha değerli hurda oranı vermez. Ücretli kolaylık yalnızca toplu emir, kayıtlı filtre ve analiz ekranlarıdır.
+- Oyuncu ve ittifak sınıfları: ilk seçim ve bütün sınıf bonusları oyun içinde herkese açıktır. ORBITS yalnızca bekleme süresi aynı kalan respec iznini satın alabilir.
+
+Hızlandırma ve taşınma izinleri de başarı/etkinlik/keşif üzerinden kazanılabilir olmalıdır. Premium ürün hiçbir temel oyun sisteminin tek erişim yolu olamaz.
+
+**Önemli:** OGame'deki örnek değerler sürüm ve evren ayarına göre değişebilir; burada tarihsel/erişilebilir kaynaklarda raporlanan değerler yalnızca güç kıyaslaması içindir. ORVANTA için yukarıdaki yüzdeler ve limitler tasarım hedefidir, canlı oyunda uygulanmış mekanik değildir.
+
 ### Command Staff paketi
 
 - ORVANTA Command üyeliği;
