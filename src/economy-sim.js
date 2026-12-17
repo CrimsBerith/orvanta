@@ -5,7 +5,7 @@ import { scaleExpeditionReward, shipBuildTimeMultiplier } from './research-tree.
 import { EMPIRE_UNLOCKS, EVENT_HOURS, buildLines, contractPath, empireLevelForXp, empireXpFor, empireXpForHours, expeditionHours, queueSlots, resourceValue } from './empire-level.js';
 import { BUILDINGS, EXPEDITION_TYPES, SHIPS, STARTING_BUILDINGS, STARTING_PLANET, STARTING_SHIPS, TECHNOLOGIES } from './catalog.js';
 import {
-  RESOURCE_CAPACITY_KEYS, RESOURCE_KEYS, STARTING_POPULATION, accrueResources, applyResourceGrant, buildingCost, buildingDuration, buildingTimeReduction,
+  RESOURCE_CAPACITY_KEYS, RESOURCE_KEYS, STARTING_POPULATION, accrueResources, applyResourceGrant, buildingCost, buildingDurationFromCost, buildingTimeReduction, researchDurationFromCost, shipProductionDuration,
   calcProductionRates, canAfford, chooseWeightedOutcome, expeditionDuration, expeditionFuel, integrateNaniteStock, missingRequirement, researchCost,
   researchDuration, STORAGE_TARGET_HOURS, storageCapacity, storageHours
 } from './economy.js';
@@ -203,8 +203,11 @@ function needsStorage(state, wanted) {
  * upgrade would leave the grid short; otherwise picks the cheapest next level.
  */
 function growthBuilding(state, extra = []) {
-  const wanted = [...PRODUCTION_BUILDINGS, ...extra];
+  const wanted = [...PRODUCTION_BUILDINGS, 'robotics_bay', 'nanite_foundry', ...extra];
   if (needsStorage(state, wanted) && canBuildNext(state, 'storage_sphere')) return 'storage_sphere';
+  // Once the prerequisites are ready, the first Nanite Foundry is a high-value infrastructure investment.
+  if (!(state.levels.nanite_foundry || 0) && (state.levels.robotics_bay || 0) >= 5 && (state.levels.codex || 0) >= 4
+    && canBuildNext(state, 'nanite_foundry') && canAfford(state.planet, nextBuildingCost(state, 'nanite_foundry'))) return 'nanite_foundry';
   const options = wanted.filter((key) => canBuildNext(state, key));
   if (!options.length) return null;
   const cheapest = options.toSorted((a, b) => resourceValue(nextBuildingCost(state, a)) - resourceValue(nextBuildingCost(state, b)))[0];
@@ -394,7 +397,7 @@ function tryBuild(state, onlineStep) {
     }
     spend(state, costs);
     state.totals.buildingValue += resourceValue(costs);
-    const seconds = buildingDuration(BUILDINGS[key].baseSeconds, level, buildingTimeReduction(state.techs));
+    const seconds = buildingDurationFromCost(costs, plan.levels.robotics_bay || 0, plan.levels.nanite_foundry || 0, buildingTimeReduction(state.techs));
     state.day.maxTimerSeconds = Math.max(state.day.maxTimerSeconds, seconds);
     // The jobs already queued keep their times; the new one takes the build line where it can start soonest.
     state.jobCounter = (state.jobCounter || 0) + 1;
@@ -417,7 +420,7 @@ function tryResearch(state) {
   if (!canAfford(state.planet, costs)) return;
   spend(state, costs);
   state.totals.researchValue += resourceValue(costs);
-  const seconds = researchDuration(TECHNOLOGIES[key].baseSeconds, level, state.levels.codex || 0, state.techs);
+  const seconds = researchDurationFromCost(costs, state.levels.codex || 0, state.techs);
   state.day.maxTimerSeconds = Math.max(state.day.maxTimerSeconds, seconds);
   state.research = { key, target: level + 1, costs, completesAt: state.t + seconds };
 }
@@ -430,7 +433,7 @@ function tryShips(state) {
     const costs = Object.fromEntries(Object.entries(SHIPS[order.key].costs).map(([key, value]) => [key, value * order.quantity]));
     if (!canAfford(state.planet, costs)) return;
     spend(state, costs);
-    state.shipJobs.push({ key: order.key, quantity: order.quantity, completesAt: state.t + Math.ceil(SHIPS[order.key].buildSeconds * order.quantity * shipBuildTimeMultiplier(state.techs)) });
+    state.shipJobs.push({ key: order.key, quantity: order.quantity, completesAt: state.t + shipProductionDuration(costs, state.levels.slipway || 0, state.levels.nanite_foundry || 0, shipBuildTimeMultiplier(state.techs)) });
   }
 }
 
