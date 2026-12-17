@@ -82,22 +82,29 @@ Construction, research and ship production must not have independent exponential
 
 Use the KE value of the actual next-level cost and a named facility factor. OGame's familiar principle is resource cost divided by a work-rate constant, then accelerated by the appropriate facility level and universe speed. ORVANTA should follow this principle with its own calibrated constants.
 
-Candidate formulas:
+Implemented first-pass formulas (PR #67):
 
-    BuildHours = BuildCostKE / (BUILD_RATE × (1 + AssemblyBayLevel) × 2^NaniteAcceleration × UniverseBuildSpeed)
+    BuildSeconds = CostKE / (2500 × (1 + RoboticsBayLevel) × 2^NaniteFoundryLevel) × 3600
+    ResearchSeconds = CostKE / (2500 × (1 + CodexLevel)) × 3600 × researchModifiers
+    ShipSeconds = CostKE / (2500 × (1 + SlipwayLevel) × 2^NaniteFoundryLevel) × 3600 × shipModifiers
 
-    ResearchHours = ResearchCostKE / (RESEARCH_RATE × (1 + CodexLevel × UniverseResearchSpeed))
-
-    ShipHours = ShipCostKE / (SHIP_RATE × (1 + SlipwayLevel) × 2^NaniteAcceleration × UniverseBuildSpeed)
-
-- Assembly Bay (or a clearly named equivalent) is the construction/robotics facility.
+- Robotics Bay is the construction/robotics facility.
 - Codex is the research-lab level.
-- Slipway is the shipyard level.
-- Nanite acceleration is a separate, capped facility factor; it must not be accidentally granted by a resource producer unless that dual role is intentional and tested.
-- Technology, artifact and officer modifiers apply after the base duration, with documented additive/multiplicative stacking and hard caps.
-- User-facing minimum and maximum timer limits must be explicit rules, not hidden clamps that break payback.
+- Slipway is the shipyard level and still controls concurrent ship-production lanes.
+- Nanite Foundry doubles construction and ship-production speed per level.
+- CostKE uses the canonical resource weights in section 3.
+- Technology, artifact, colony-role and mega-project modifiers apply after the base duration, with existing per-effect caps preserved.
+- Durations have an explicit 15-second lower bound.
 
-The constants and any universe-speed factor are to be selected by running the bot profiles and 90/180/365/800-day simulations, not by copying OGame's raw constants into ORVANTA's differently scaled KE economy.
+The initial rate constants are calibration candidates and must be validated by bot profiles and 90/180/365/800-day simulations. They are not copied raw from OGame; the shared KE weights and ORVANTA starting stock require their own calibration.
+
+## 5.1 Implemented timer infrastructure in the first pass
+
+Two facilities now exist in the catalog:
+- **Robotics Bay**: reduces construction time through the (1 + level) work-rate multiplier.
+- **Nanite Foundry**: halves construction and ship-production duration per level; requires Robotics Bay level 5 and Codex level 4.
+
+These are real game catalog entries, not just a specification. Their impact still requires CI and long-horizon validation before the PR can be treated as balanced.
 
 ## 6. Resource sinks and fleet costs
 
