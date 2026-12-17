@@ -39,9 +39,10 @@ test('locked buildings do not count as something to do', () => {
     { building_key: 'star_siphon', level: 10 }, { building_key: 'energy_core', level: 10 },
     { building_key: 'codex', level: codex }
   ];
-  const stock = { metal: 700, nanite: 1000, plasma: 100, data: 0 };
-  assert.equal(isIdleSnapshot(snapshot({ ...stock, buildings: levels(0) })), true);
-  assert.equal(isIdleSnapshot(snapshot({ ...stock, buildings: levels(1) })), false, 'unlocked, the Memory Core is something to do');
+  const lockedStock = { metal: 500, nanite: 1000, plasma: 100, data: 0 };
+  const unlockedStock = { metal: 700, nanite: 1000, plasma: 100, data: 0 };
+  assert.equal(isIdleSnapshot(snapshot({ ...lockedStock, buildings: levels(0) })), true);
+  assert.equal(isIdleSnapshot(snapshot({ ...unlockedStock, buildings: levels(1) })), false, 'unlocked, the Memory Core is something to do');
 });
 
 test('metrics are judged against the plan targets', () => {
