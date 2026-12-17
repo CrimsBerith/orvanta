@@ -82,7 +82,7 @@ Construction, research and ship production must not have independent exponential
 
 Use the KE value of the actual next-level cost and a named facility factor. OGame's familiar principle is resource cost divided by a work-rate constant, then accelerated by the appropriate facility level and universe speed. ORVANTA should follow this principle with its own calibrated constants.
 
-Implemented first-pass formulas (PR #67):
+Implemented first-pass formulas (PR #68):
 
     BuildSeconds = CostKE / (2500 × (1 + RoboticsBayLevel) × 2^NaniteFoundryLevel) × 3600
     ResearchSeconds = CostKE / (2500 × (1 + CodexLevel)) × 3600 × researchModifiers
