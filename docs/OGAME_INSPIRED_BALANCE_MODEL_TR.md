@@ -84,9 +84,9 @@ Use the KE value of the actual next-level cost and a named facility factor. OGam
 
 Implemented first-pass formulas (PR #68):
 
-    BuildSeconds = CostKE / (2500 × (1 + RoboticsBayLevel) × 2^NaniteFoundryLevel) × 3600
-    ResearchSeconds = CostKE / (2500 × (1 + CodexLevel)) × 3600 × researchModifiers
-    ShipSeconds = CostKE / (2500 × (1 + SlipwayLevel) × 2^NaniteFoundryLevel) × 3600 × shipModifiers
+    BuildSeconds = CostKE / (2500 × UniverseSpeed10 × (1 + RoboticsBayLevel) × 2^NaniteFoundryLevel) × 3600
+    ResearchSeconds = CostKE / (2500 × UniverseSpeed10 × (1 + CodexLevel)) × 3600 × researchModifiers
+    ShipSeconds = CostKE / (2500 × UniverseSpeed10 × (1 + SlipwayLevel) × 2^NaniteFoundryLevel) × 3600 × shipModifiers
 
 - Robotics Bay is the construction/robotics facility.
 - Codex is the research-lab level.
@@ -94,6 +94,7 @@ Implemented first-pass formulas (PR #68):
 - Nanite Foundry doubles construction and ship-production speed per level.
 - CostKE uses the canonical resource weights in section 3.
 - Technology, artifact, colony-role and mega-project modifiers apply after the base duration, with existing per-effect caps preserved.
+- Universe Speed is an explicit shared speed factor of 10 for construction, research and ship production; it changes time only, never costs, output or combat strength.
 - Durations have an explicit 15-second lower bound.
 
 The initial rate constants are calibration candidates and must be validated by bot profiles and 90/180/365/800-day simulations. They are not copied raw from OGame; the shared KE weights and ORVANTA starting stock require their own calibration.
