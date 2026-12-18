@@ -74,6 +74,7 @@ test('planet geometry and moon persistence follow the capacity migration', () =>
 
 test('fleet recall has a durable timestamp for Sensor Phalanx visibility filtering', () => {
   assert.match(fleetRecallMigration, /ADD COLUMN IF NOT EXISTS recalled_at TIMESTAMPTZ/);
+  assert.match(fleetRecallMigration, /UPDATE fleet_missions[\\s\\S]*mission_type='deployment' AND status='returning'[\\s\\S]*recalled_at IS NULL/);
   assert.match(fleetRecallMigration, /CREATE INDEX IF NOT EXISTS fleet_missions_recalled_idx/);
 });
 
