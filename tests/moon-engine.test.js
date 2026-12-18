@@ -62,3 +62,19 @@ test('Sensor Phalanx visibility respects deployment, return and moon endpoint ru
   assert.equal(isPhalanxMovementVisible(moonToMoon, origin), false);
   assert.equal(isPhalanxMovementVisible({ ...attack, status: 'recalled' }, origin), false);
 });
+
+
+test('recalled deployments disappear from every Sensor Phalanx view', async () => {
+  const { isPhalanxMovementVisible } = await import('../src/moon-engine.js');
+  const origin = '00000000-0000-4000-8000-000000000001';
+  const target = '00000000-0000-4000-8000-000000000002';
+  const recalled = {
+    mission_type: 'deployment',
+    status: 'returning',
+    origin_planet_id: origin,
+    target_planet_id: target,
+    recalled_at: '2026-12-18T00:00:00.000Z'
+  };
+  assert.equal(isPhalanxMovementVisible(recalled, origin), false);
+  assert.equal(isPhalanxMovementVisible(recalled, target), false);
+});

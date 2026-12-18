@@ -690,7 +690,7 @@ export async function recallFleet(userId, missionId) {
     await refundCombatCharge(client, mission);
     const elapsed = Math.max(30, Math.min(Number(mission.flight_seconds), Math.ceil((Date.now() - new Date(mission.started_at).getTime()) / 1000)));
     const updated = await client.query(
-      `UPDATE fleet_missions SET status='returning',survivor_manifest=ship_manifest,cargo='{}'::jsonb,
+      `UPDATE fleet_missions SET status='returning',survivor_manifest=ship_manifest,cargo='{}'::jsonb,recalled_at=now(),
          next_event_at=now()+($2 * interval '1 second'),updated_at=now()
        WHERE id=$1 RETURNING *`, [missionId, elapsed]
     );

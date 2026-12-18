@@ -54,6 +54,7 @@ export function isPhalanxMovementVisible(movement, scannedPlanetId) {
   const target = movement.targetPlanetId ?? movement.target_planet_id ?? null;
   const type = movement.missionType ?? movement.mission_type ?? '';
   if (!scannedPlanetId) return false;
+  if (type === 'deployment' && (movement.recalledAt ?? movement.recalled_at)) return false;
   if (movement.status === 'returning') return Boolean(origin && origin === scannedPlanetId);
   if (movement.status !== 'outbound') return false;
   if (type === 'deployment') return Boolean(target && target === scannedPlanetId);

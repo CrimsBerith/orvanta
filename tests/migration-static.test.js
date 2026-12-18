@@ -7,6 +7,7 @@ const migration = await readFile(migrationUrl, 'utf8');
 const onboardingMigration = await readFile(new URL('../migrations/003_npc_onboarding_inbox.sql', import.meta.url), 'utf8');
 const storageMigration = await readFile(new URL('../migrations/039_early_economy_capacity.sql', import.meta.url), 'utf8');
 const planetMoonMigration = await readFile(new URL('../migrations/040_planet_fields_and_moons.sql', import.meta.url), 'utf8');
+const fleetRecallMigration = await readFile(new URL('../migrations/041_fleet_recall_audit.sql', import.meta.url), 'utf8');
 
 test('starter sector seeds the intended 27 by 27 system grid', () => {
   assert.match(migration, /generate_series\(-13,13\) AS x_grid\(gx\)/);
@@ -68,4 +69,10 @@ test('planet geometry and moon persistence follow the capacity migration', () =>
   assert.match(planetMoonMigration, /CREATE TABLE IF NOT EXISTS moon_transport_missions/);
   assert.match(planetMoonMigration, /CREATE TABLE IF NOT EXISTS moon_phalanx_scans/);
   assert.match(planetMoonMigration, /CREATE TABLE IF NOT EXISTS moon_destruction_missions/);
+});
+
+
+test('fleet recall has a durable timestamp for Sensor Phalanx visibility filtering', () => {
+  assert.match(fleetRecallMigration, /ADD COLUMN IF NOT EXISTS recalled_at TIMESTAMPTZ/);
+  assert.match(fleetRecallMigration, /CREATE INDEX IF NOT EXISTS fleet_missions_recalled_idx/);
 });

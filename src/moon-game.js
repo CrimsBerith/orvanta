@@ -328,7 +328,9 @@ export async function scanMoonPhalanx(userId, moonIdInput, targetPlanetIdInput) 
 
     const [planetFlights, moonFlights] = await Promise.all([
       client.query(
-        `SELECT id,mission_type,status,ship_manifest,created_at,next_event_at
+        `SELECT id,mission_type,status,ship_manifest,survivor_manifest,recalled_at,
+                COALESCE(CASE WHEN status='returning' THEN survivor_manifest ELSE ship_manifest END,ship_manifest) AS visible_manifest,
+                created_at,next_event_at
            FROM fleet_missions WHERE status IN ('outbound','returning')
              AND (origin_planet_id=$1 OR target_planet_id=$1)
            ORDER BY next_event_at`, [targetPlanetId]
@@ -350,7 +352,7 @@ export async function scanMoonPhalanx(userId, moonIdInput, targetPlanetIdInput) 
     const movements = [
       ...visiblePlanetFlights.map((row) => ({
         id: row.id, type: row.mission_type, status: row.status,
-        ships: safeJson(row.ship_manifest), startedAt: row.created_at, nextEventAt: row.next_event_at
+        ships: safeJson(row.visible_manifest), startedAt: row.created_at, nextEventAt: row.next_event_at
       })),
       ...visibleMoonFlights.map((row) => ({
         id: row.id, type: 'moon_transport', status: row.status,
