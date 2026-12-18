@@ -58,7 +58,7 @@ test('early economy capacity migration raises storage defaults and existing buff
 test('planet geometry and moon persistence follow the capacity migration', () => {
   assert.match(planetMoonMigration, /ADD COLUMN IF NOT EXISTS diameter_km INTEGER NOT NULL DEFAULT 15000/);
   assert.match(planetMoonMigration, /ADD COLUMN IF NOT EXISTS temperature_c SMALLINT NOT NULL DEFAULT 30/);
-  assert.match(planetMoonMigration, /UPDATE planets[\\s\\S]*SET temperature_c = CASE planet_slot[\\s\\S]*WHEN 1 THEN 240[\\s\\S]*WHEN 15 THEN -110/);
+  assert.match(planetMoonMigration, /UPDATE planets[\s\S]*SET temperature_c = CASE planet_slot[\s\S]*WHEN 1 THEN 240[\s\S]*WHEN 15 THEN -110/);
   assert.match(planetMoonMigration, /CHECK \(planet_slot BETWEEN 1 AND 15\)/);
   assert.match(planetMoonMigration, /UPDATE planets p[\s\S]*WHERE field_usage\.id=p\.id/);
   assert.match(planetMoonMigration, /CREATE TABLE IF NOT EXISTS moons/);

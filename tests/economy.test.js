@@ -4,7 +4,7 @@ import { BUILDINGS } from '../src/catalog.js';
 import { buildingCost, buildingDuration, buildingDurationFromCost, researchDurationFromCost, shipProductionDuration, UNIVERSE_SPEED, researchCost, researchDuration, calcProductionRates, allocateEnergy, DEFAULT_ENERGY_PRIORITY, accrueResources, accrueResourcesWithBonusWindows, canAfford, applyResourceGrant } from '../src/economy.js';
 
 test('the early resource economy uses calibrated producer and storage growth factors', () => {
-  assert.equal(BUILDINGS.deep_bore.costGrowth, 1.24);
+  assert.equal(BUILDINGS.deep_bore.costGrowth, 1.25);
   assert.equal(BUILDINGS.nanite_hive.costGrowth, 1.25);
   assert.equal(BUILDINGS.star_siphon.costGrowth, 1.25);
   assert.equal(BUILDINGS.storage_sphere.costGrowth, 1.6);

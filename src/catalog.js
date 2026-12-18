@@ -8,7 +8,7 @@ export const PLANET_TYPES = Object.freeze({
 });
 
 export const BUILDINGS = Object.freeze({
-  deep_bore: { costGrowth: 1.24, name: 'Deep Bore', base: { metal: 500, nanite: 200, plasma: 0 }, baseSeconds: 90, requirements: {}, production: 'metal' },
+  deep_bore: { costGrowth: 1.25, name: 'Deep Bore', base: { metal: 475, nanite: 190, plasma: 0 }, baseSeconds: 90, requirements: {}, production: 'metal' },
   nanite_hive: { costGrowth: 1.25, name: 'Nanite Hive', base: { metal: 700, nanite: 350, plasma: 0 }, baseSeconds: 120, requirements: {}, production: 'nanite' },
   star_siphon: { costGrowth: 1.25, name: 'Star Siphon', base: { metal: 800, nanite: 450, plasma: 100 }, baseSeconds: 180, requirements: { deep_bore: 2 }, production: 'plasma' },
   energy_core: { costGrowth: 1.3, name: 'Energy Core', base: { metal: 400, nanite: 180, plasma: 0 }, baseSeconds: 60, requirements: {}, production: 'energy' },

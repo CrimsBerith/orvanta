@@ -122,7 +122,7 @@ async function doMoonShip(moonId){
 }
 async function renderMoonPanel(planet){
   const panel=$('moonPanel');
-  if(!panel)return;
+  if(!panel){return;}
   if(!planet?.moon){panel.style.display='none';panel.innerHTML='';return;}
   const planetId=planet.id;
   panel.style.display='';
