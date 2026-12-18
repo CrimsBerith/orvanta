@@ -7,7 +7,7 @@ import { combatGateFailures, runCombatMatrix } from '../src/combat-sim.js';
 
 test('plan item F1: every gated economy target passes, and each tracked target still misses', () => {
   const report = runEconomySimulation({ days: 14, seed: 1 });
-  assert.deepEqual(gateFailures(report.checks), []);
+  assert.deepEqual(gateFailures(report.checks), [], JSON.stringify(report.checks));
   const keys = report.checks.map((check) => check.key);
   for (const key of Object.keys(TRACKED_ONLY)) {
     assert.ok(keys.includes(key), `${key} is a real check`);
