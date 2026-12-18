@@ -159,6 +159,14 @@ test('ordinary PvP and Moon Destruction share defender serialization and attack 
   assert.match(moonGameSource, /ATTACK_PAIR_COOLDOWN_MINUTES/);
 });
 
+test('moon transport permits ship-only missions while charging fuel separately', () => {
+  const start = moonGameSource.indexOf('export async function startMoonTransport');
+  const end = moonGameSource.indexOf('async function endpointByMission', start);
+  const transport = moonGameSource.slice(start, end);
+  assert.doesNotMatch(transport, /EMPTY_CARGO/);
+  assert.match(transport, /const required = \{ \.\.\.cargo, plasma: cargo\.plasma \+ travel\.fuelCost \}/);
+});
+
 test('moon transport enforces the combined fleet cargo capacity on the server', () => {
   const start = moonGameSource.indexOf('export async function startMoonTransport');
   const end = moonGameSource.indexOf('async function endpointByMission', start);
