@@ -92,6 +92,9 @@ test('mission responses never include the battle or expedition seed', async () =
   assert.match(combat, /return \{ mission: withoutSecretFields\(updated\.rows\[0\]\), returnSeconds/);
   const game = await source('game.js');
   assert.match(game, /expedition: withoutSecretFields\(expedition\.rows\[0\]\)/);
+  const moonGame = await source('moon-game.js');
+  assert.match(moonGame, /import \{ withoutSecretFields \} from '\.\/public-rows\.js'/);
+  assert.match(moonGame, /mission: withoutSecretFields\(mission\.rows\[0\]\), distance, flightSeconds/);
   const contracts = await source('npc-contracts.js');
   assert.match(contracts, /replayed: true, mission: withoutSecretFields\(row\)/);
   assert.match(contracts, /replayed: false, mission: withoutSecretFields\(mission\.rows\[0\]\)/);
