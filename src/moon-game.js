@@ -4,6 +4,7 @@ import { HttpError } from './errors.js';
 import { SHIPS } from './catalog.js';
 import { calculateFleetTravel, calculatePvpEligibility, simulateBattle } from './combat-engine.js';
 import { areAllied, empirePowerScore, ATTACK_PAIR_COOLDOWN_MINUTES } from './combat.js';
+import { withoutSecretFields } from './public-rows.js';
 import { attackFleetSlots } from './empire-level.js';
 import { inPeace } from './peace-mode.js';
 import { dailyIncomingLimit, isProtected, protectionPhase } from './protection.js';
@@ -807,7 +808,7 @@ export async function launchMoonDestruction(userId, input = {}) {
        VALUES($1,'moon.destruction.launched','moon_destruction_mission',$2,$3::jsonb)`,
       [userId, mission.rows[0].id, JSON.stringify({ targetEmpireId: target.target_empire_id, moonId, distance, ships, seed })]
     );
-    return { mission: mission.rows[0], distance, flightSeconds: travel.flightSeconds, fuelCost: travel.fuelCost, dailyIncomingLimit: limit };
+    return { mission: withoutSecretFields(mission.rows[0]), distance, flightSeconds: travel.flightSeconds, fuelCost: travel.fuelCost, dailyIncomingLimit: limit };
   });
 }
 
