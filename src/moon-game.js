@@ -256,7 +256,7 @@ export async function scanMoonPhalanx(userId, moonIdInput, targetPlanetIdInput) 
     const planet = target.rows[0];
     const distance = Math.abs(Number(planet.system_x) - Number(moon.system_x)) + Math.abs(Number(planet.system_y) - Number(moon.system_y));
     const range = sensorPhalanxRange(level);
-    if (distance < 1 || distance > range) {
+    if (distance > range) {
       throw new HttpError(409, 'PHALANX_OUT_OF_RANGE', 'The target planet is outside this Sensor Phalanx range.', { distance, range });
     }
     if (Number(moon.plasma) < MOON_SCAN_COST) throw new HttpError(409, 'INSUFFICIENT_RESOURCES', 'A Sensor Phalanx scan costs 5,000 Plasma.', { required: MOON_SCAN_COST, available: Number(moon.plasma) });
