@@ -115,4 +115,41 @@ CREATE TABLE IF NOT EXISTS moon_phalanx_scans (
 );
 CREATE INDEX IF NOT EXISTS moon_phalanx_scans_owner_idx ON moon_phalanx_scans(moon_id,created_at DESC);
 
+
+CREATE UNIQUE INDEX IF NOT EXISTS moon_building_jobs_one_active_idx
+  ON moon_building_jobs(moon_id) WHERE status='active';
+
+CREATE TABLE IF NOT EXISTS moon_ship_jobs (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  moon_id UUID NOT NULL REFERENCES moons(id) ON DELETE CASCADE,
+  ship_key TEXT NOT NULL,
+  quantity INTEGER NOT NULL CHECK (quantity BETWEEN 1 AND 100),
+  costs JSONB NOT NULL CHECK (jsonb_typeof(costs)='object'),
+  duration_seconds INTEGER NOT NULL CHECK (duration_seconds > 0),
+  status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active','completed','cancelled')),
+  completes_at TIMESTAMPTZ NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS moon_ship_jobs_due_idx ON moon_ship_jobs(completes_at) WHERE status='active';
+
+CREATE TABLE IF NOT EXISTS moon_destruction_missions (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  owner_empire_id UUID NOT NULL REFERENCES empires(id) ON DELETE CASCADE,
+  owner_user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  origin_planet_id UUID NOT NULL REFERENCES planets(id) ON DELETE CASCADE,
+  target_moon_id UUID REFERENCES moons(id) ON DELETE SET NULL,
+  ship_manifest JSONB NOT NULL CHECK (jsonb_typeof(ship_manifest)='object'),
+  seed BIGINT NOT NULL,
+  flight_seconds INTEGER NOT NULL CHECK (flight_seconds >= 1),
+  fuel_cost BIGINT NOT NULL CHECK (fuel_cost >= 0),
+  status TEXT NOT NULL DEFAULT 'outbound' CHECK (status IN ('outbound','returning','completed','failed')),
+  arrives_at TIMESTAMPTZ NOT NULL,
+  returns_at TIMESTAMPTZ,
+  outcome JSONB,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  resolved_at TIMESTAMPTZ
+);
+CREATE INDEX IF NOT EXISTS moon_destruction_due_idx ON moon_destruction_missions(status,arrives_at) WHERE status='outbound';
+CREATE INDEX IF NOT EXISTS moon_destruction_owner_idx ON moon_destruction_missions(owner_empire_id,created_at DESC);
+
 COMMIT;
