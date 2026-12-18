@@ -16,6 +16,10 @@ import {
 } from './security.js';
 import { resolveClientIp } from './client-ip.js';
 import { launchColony, setColonyRole } from './colonies.js';
+import {
+  getMoonSnapshot, startMoonBuilding, startMoonShipJob, startMoonDefenseJob, scanMoonPhalanx,
+  transferShipsThroughJumpGate, startMoonTransport, claimMoonTransportOverflow, launchMoonDestruction
+} from './moon-game.js';
 import { claimTask, getTaskBoard } from './tasks.js';
 import { claimGuideStep, getGuide, skipGuide } from './guide-progress.js';
 import { chooseChainStep, dispatchChainLeg, listChains, startChain } from './discovery-chains-db.js';
@@ -843,6 +847,55 @@ async function handleApi(req, res, url) {
   if (method === 'POST' && path === '/api/colonies') {
     await rateLimit(req, 'colony-launch', 10, 60_000);
     return sendJson(res, 201, await launchColony(user.id, await readJson(req)));
+  }
+
+  const moonMatch = path.match(/^\/api\/moons\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i);
+  if (method === 'GET' && moonMatch) {
+    return sendJson(res, 200, await getMoonSnapshot(user.id, moonMatch[1]));
+  }
+  const moonBuildingMatch = path.match(/^\/api\/moons\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/buildings$/i);
+  if (method === 'POST' && moonBuildingMatch) {
+    await rateLimit(req, 'moon-building', 20, 60_000);
+    const body = await readJson(req);
+    return sendJson(res, 201, await startMoonBuilding(user.id, moonBuildingMatch[1], body.buildingKey));
+  }
+  const moonShipMatch = path.match(/^\/api\/moons\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/ships$/i);
+  if (method === 'POST' && moonShipMatch) {
+    await rateLimit(req, 'moon-shipyard', 20, 60_000);
+    const body = await readJson(req);
+    return sendJson(res, 201, await startMoonShipJob(user.id, moonShipMatch[1], body.shipKey, body.quantity));
+  }
+  const moonDefenseMatch = path.match(/^\/api\/moons\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/defenses$/i);
+  if (method === 'POST' && moonDefenseMatch) {
+    await rateLimit(req, 'moon-defense', 20, 60_000);
+    const body = await readJson(req);
+    return sendJson(res, 201, await startMoonDefenseJob(user.id, moonDefenseMatch[1], body.defenseKey, body.quantity));
+  }
+  const phalanxMatch = path.match(/^\/api\/moons\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/phalanx-scans$/i);
+  if (method === 'POST' && phalanxMatch) {
+    await rateLimit(req, 'moon-phalanx', 12, 60_000);
+    const body = await readJson(req);
+    return sendJson(res, 200, await scanMoonPhalanx(user.id, phalanxMatch[1], body.targetPlanetId));
+  }
+  const jumpGateMatch = path.match(/^\/api\/moons\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/jump-gate$/i);
+  if (method === 'POST' && jumpGateMatch) {
+    await rateLimit(req, 'moon-jump-gate', 12, 60_000);
+    const body = await readJson(req);
+    return sendJson(res, 200, await transferShipsThroughJumpGate(user.id, jumpGateMatch[1], body.destinationMoonId, body.ships));
+  }
+  if (method === 'POST' && path === '/api/moon-transports') {
+    await rateLimit(req, 'moon-transport', 15, 60_000);
+    return sendJson(res, 201, await startMoonTransport(user.id, await readJson(req)));
+  }
+  const moonClaimMatch = path.match(/^\/api\/moon-transport-claims\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/claim$/i);
+  if (method === 'POST' && moonClaimMatch) {
+    await rateLimit(req, 'moon-transport-claim', 20, 60_000);
+    const body = await readJson(req);
+    return sendJson(res, 200, await claimMoonTransportOverflow(user.id, moonClaimMatch[1], body.planetId));
+  }
+  if (method === 'POST' && path === '/api/moon-destruction') {
+    await rateLimit(req, 'moon-destruction', 5, 60_000);
+    return sendJson(res, 201, await launchMoonDestruction(user.id, await readJson(req)));
   }
   const roleMatch = path.match(/^\/api\/planets\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/role$/i);
   if (method === 'POST' && roleMatch) {

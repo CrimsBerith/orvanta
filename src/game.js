@@ -518,7 +518,8 @@ export async function startBuilding(userId, planetIdInput, buildingKey) {
     }
     const buildingRows = await client.query('SELECT building_key,level FROM buildings WHERE planet_id=$1', [planetId]);
     const techRows = await client.query('SELECT technology_key,level FROM technologies WHERE empire_id=$1', [planet.empire_id]);
-    const levels = projectedLevels(Object.fromEntries(buildingRows.rows.map((r) => [r.building_key, Number(r.level)])), queue);
+    const completedLevels = Object.fromEntries(buildingRows.rows.map((r) => [r.building_key, Number(r.level)]));
+    const levels = projectedLevels(completedLevels, queue);
     const techs = Object.fromEntries(techRows.rows.map((r) => [r.technology_key, Number(r.level)]));
     assertRequirementLevels(definition.requirements, levels, techs);
     const currentLevel = levels[buildingKey] || 0;
