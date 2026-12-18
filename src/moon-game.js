@@ -626,6 +626,35 @@ export async function claimMoonTransportOverflow(userId, claimIdInput, destinati
   });
 }
 
+export async function listMoonDestructionTargets(userId, originPlanetIdInput) {
+  const originPlanetId = uuidField(originPlanetIdInput, 'originPlanetId');
+  return withTransaction(async (client) => {
+    const origin = await ownedPlanet(client, userId, originPlanetId, false);
+    const result = await client.query(
+      `SELECT m.id AS moon_id,m.name AS moon_name,m.diameter_km,
+              p.id AS planet_id,p.name AS planet_name,p.system_x,p.system_y,p.planet_slot,
+              e.name AS empire_name
+         FROM moons m
+         JOIN planets p ON p.id=m.planet_id
+         JOIN empires e ON e.id=m.empire_id
+         JOIN users u ON u.id=e.user_id AND u.status='active'
+        WHERE e.owner_type='player' AND e.public_visibility=TRUE AND e.user_id<>$1
+          AND p.system_x BETWEEN $2-40 AND $2+40
+          AND p.system_y BETWEEN $3-40 AND $3+40
+          AND abs(p.system_x-$2)+abs(p.system_y-$3)<=40
+        ORDER BY abs(p.system_x-$2)+abs(p.system_y-$3),p.system_x,p.system_y,p.planet_slot
+        LIMIT 1000`,
+      [userId, Number(origin.system_x), Number(origin.system_y)]
+    );
+    return { targets: result.rows.map((row) => ({
+      moonId: row.moon_id, moonName: row.moon_name, diameterKm: Number(row.diameter_km),
+      planetId: row.planet_id, planetName: row.planet_name,
+      systemX: Number(row.system_x), systemY: Number(row.system_y), slot: Number(row.planet_slot),
+      empireName: row.empire_name,
+      distance: Math.max(1, Math.abs(Number(row.system_x)-Number(origin.system_x)) + Math.abs(Number(row.system_y)-Number(origin.system_y)))
+    })) };
+  });
+}
 export async function launchMoonDestruction(userId, input = {}) {
   const originPlanetId = uuidField(input.originPlanetId, 'originPlanetId');
   const moonId = uuidField(input.moonId, 'moonId');
