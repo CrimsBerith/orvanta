@@ -12,6 +12,29 @@ ALTER TABLE planets ADD CONSTRAINT planets_diameter_km_check CHECK (diameter_km 
 ALTER TABLE planets DROP CONSTRAINT IF EXISTS planets_temperature_c_check;
 ALTER TABLE planets ADD CONSTRAINT planets_temperature_c_check CHECK (temperature_c BETWEEN -200 AND 400);
 
+-- Older planets had no stored climate. Assign the midpoint of their orbital slot's
+-- published range as a stable legacy backfill; newly created planets use a seeded roll.
+UPDATE planets
+   SET temperature_c = CASE planet_slot
+     WHEN 1 THEN 240
+     WHEN 2 THEN 190
+     WHEN 3 THEN 140
+     WHEN 4 THEN 90
+     WHEN 5 THEN 80
+     WHEN 6 THEN 70
+     WHEN 7 THEN 60
+     WHEN 8 THEN 50
+     WHEN 9 THEN 40
+     WHEN 10 THEN 30
+     WHEN 11 THEN 20
+     WHEN 12 THEN 10
+     WHEN 13 THEN -30
+     WHEN 14 THEN -70
+     WHEN 15 THEN -110
+     ELSE 30
+   END
+ WHERE temperature_c = 30;
+
 -- Preserve existing empires: backfill enough diameter-derived fields for every already-built level
 -- plus 20 free spaces. Existing levels are never deleted or made impossible to maintain by this migration.
 WITH field_usage AS (
