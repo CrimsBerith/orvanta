@@ -106,3 +106,16 @@ test('Moon Destruction UI lists only public enemy player moons and launches thro
   assert.match(empireUiSource, /api\('\/api\/moon-destruction\/targets\?originPlanetId='/);
   assert.match(empireUiSource, /ships:\{singularity_engine:quantity\}/);
 });
+
+
+test('Moon Destruction history exposes safe status and outcome summaries only', () => {
+  const start = moonGameSource.indexOf('export async function listMyMoonDestructionMissions');
+  const end = moonGameSource.indexOf('export async function launchMoonDestruction', start);
+  const history = moonGameSource.slice(start, end);
+  assert.match(history, /WHERE mdm\.owner_user_id=\$1/);
+  assert.match(history, /mdm\.status,mdm\.flight_seconds,mdm\.fuel_cost/);
+  assert.match(history, /targetMoonDestroyed: Boolean\(outcome\.moonDestroyed\)/);
+  assert.match(history, /returningShipCount:/);
+  assert.doesNotMatch(history, /seed:|shipManifest:|ship_manifest AS/);
+  assert.match(moonServerSource, /GET' && path === '\/api\/moon-destruction\/missions'/);
+});
