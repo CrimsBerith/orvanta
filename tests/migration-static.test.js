@@ -108,6 +108,15 @@ test('Moon Destruction UI lists only public enemy player moons and launches thro
 });
 
 
+test('Moon Destruction launch revalidates the 40-step range on the server', () => {
+  const start = moonGameSource.indexOf('export async function launchMoonDestruction');
+  const end = moonGameSource.indexOf('async function redirectMoonTraffic', start);
+  const launch = moonGameSource.slice(start, end);
+  assert.match(moonGameSource, /const MOON_DESTRUCTION_MAX_DISTANCE = 40/);
+  assert.match(launch, /distance > MOON_DESTRUCTION_MAX_DISTANCE/);
+  assert.match(launch, /MOON_DESTRUCTION_OUT_OF_RANGE/);
+});
+
 test('Moon Destruction history exposes safe status and outcome summaries only', () => {
   const start = moonGameSource.indexOf('export async function listMyMoonDestructionMissions');
   const end = moonGameSource.indexOf('export async function launchMoonDestruction', start);
