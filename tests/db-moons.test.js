@@ -139,6 +139,21 @@ if (!database) {
     const attacker = await createPlayer(pool, { prefix: 'ma' });
     const defender = await createPlayer(pool, { prefix: 'md' });
     const targetMoon = await createMoon(defender, defender.planetId, 'Defender Moon');
+    const attackerHome = await planetRow(pool, attacker.planetId);
+    const freeSlot = await pool.query(
+      `SELECT s.slot FROM generate_series(1,15) AS s(slot)
+        WHERE NOT EXISTS (
+          SELECT 1 FROM planets p
+           WHERE p.system_x=$1 AND p.system_y=$2 AND p.planet_slot=s.slot
+        )
+        ORDER BY s.slot LIMIT 1`,
+      [attackerHome.system_x, attackerHome.system_y]
+    );
+    assert.ok(freeSlot.rowCount);
+    await pool.query(
+      'UPDATE planets SET system_x=$2,system_y=$3,planet_slot=$4 WHERE id=$1',
+      [defender.planetId, attackerHome.system_x, attackerHome.system_y, freeSlot.rows[0].slot]
+    );
     const planetIds = [attacker.planetId, defender.planetId];
     await pool.query(
       `UPDATE planets
