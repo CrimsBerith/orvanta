@@ -163,7 +163,7 @@ Baseline behaviour:
 - No Plasma/fuel cost.
 - No resource transfer.
 - Both gates enter cooldown after a successful jump.
-- Level 1 cooldown: 60 minutes; higher levels reduce cooldown to `max(60 seconds, 3600 / gateLevel)`.
+- Level 1 cooldown: 60 minutes; upgrades reduce the cooldown, with an approximate measured curve of 60 minutes × 0.88^(level−1), bounded by 10 minutes at standard fleet speed. Universe fleet speed divides the cooldown. This is a configurable parity calibration, not a claim that the inferred community curve is an exact published server equation.
 - A failed or invalid jump does not consume cooldown.
 - The operation is atomic: ships must be removed from the origin and credited to the destination exactly once.
 - Gate cooldown is stored on each moon and survives worker restarts.
