@@ -22,7 +22,7 @@ import { dailyIncomingLimit, hasOutgrownProtection, isProtected, plunderRate, pr
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const RESOURCE_KEYS = ['metal', 'nanite', 'plasma', 'data'];
-const ATTACK_PAIR_COOLDOWN_MINUTES = 30;
+export const ATTACK_PAIR_COOLDOWN_MINUTES = 30;
 
 function validateId(value, name) {
   if (typeof value !== 'string' || !UUID_RE.test(value)) throw new HttpError(400, 'INVALID_FIELD', `${name} is invalid.`);
@@ -243,15 +243,21 @@ export async function launchAttack(userId, input, idempotencyHeader) {
     await client.query("SELECT pg_advisory_xact_lock(hashtextextended('pvp-target:' || $1::text, 0))", [target.target_empire_id]);
 
     const pairCooldown = await client.query(
-      `SELECT created_at FROM pvp_attack_history
-        WHERE attacker_empire_id=$1 AND defender_empire_id=$2
-          AND created_at>now()-($3 * interval '1 minute')
+      `SELECT created_at FROM (
+         SELECT created_at FROM pvp_attack_history WHERE attacker_empire_id=$1 AND defender_empire_id=$2
+         UNION ALL
+         SELECT created_at FROM moon_destruction_missions WHERE owner_empire_id=$1 AND defender_empire_id=$2
+       ) attacks
+        WHERE created_at>now()-($3 * interval '1 minute')
         ORDER BY created_at DESC LIMIT 1`, [attackerEmpire.id, target.target_empire_id, ATTACK_PAIR_COOLDOWN_MINUTES]
     );
     if (pairCooldown.rowCount) throw new HttpError(429, 'TARGET_COOLDOWN', 'You attacked this empire recently. Try again later.');
     const dailyIncoming = await client.query(
-      `SELECT count(*)::int AS count FROM pvp_attack_history
-        WHERE defender_empire_id=$1 AND created_at>now()-interval '24 hours'`, [target.target_empire_id]
+      `SELECT
+         (SELECT count(*)::int FROM pvp_attack_history WHERE defender_empire_id=$1 AND created_at>now()-interval '24 hours')
+         +
+         (SELECT count(*)::int FROM moon_destruction_missions WHERE defender_empire_id=$1 AND created_at>now()-interval '24 hours')
+         AS count`, [target.target_empire_id]
     );
     const targetPhase = protectionPhase({ protectionUntil: target.pvp_protection_until, powerScore: defenderScore });
     if (dailyIncoming.rows[0].count >= dailyIncomingLimit(targetPhase.phase)) {
