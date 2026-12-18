@@ -25,6 +25,16 @@ test('a solar system has all 15 orbital positions', () => {
   }
 });
 
+test('OGame orbital slots specialise inner Nanite and middle Metal output', () => {
+  const slots = [1, 2, 3, 4, 6, 7, 8, 9, 10, 15].map(slot => [slot, generatePlanetProfile(12000, 10020, slot).slotBonuses]);
+  assert.deepEqual(slots[0][1], { metal: 1, nanite: 1.4 });
+  assert.deepEqual(slots[1][1], { metal: 1, nanite: 1.3 });
+  assert.deepEqual(slots[2][1], { metal: 1, nanite: 1.2 });
+  assert.deepEqual(slots[4][1], { metal: 1.17, nanite: 1 });
+  assert.deepEqual(slots[6][1], { metal: 1.35, nanite: 1 });
+  assert.deepEqual(slots[9][1], { metal: 1, nanite: 1 });
+});
+
 test('planet sizes are deterministic and follow position-specific size and temperature bands', () => {
   const a = generatePlanetProfile(10001, 10002, 8);
   const b = generatePlanetProfile(10001, 10002, 8);
@@ -94,12 +104,12 @@ test('moon diameter is a debris-sensitive 11-value roll', () => {
   assert.equal(moonDiameterFromDebris(2000000, 10), 8944);
 });
 
-test('moon field cap combines its diameter with Lunar Base levels', () => {
+test('moon fields are opened only by Lunar Base and are not capped by moon diameter', () => {
   assert.equal(moonFieldCapacity(8000, 0), 1);
   assert.equal(moonFieldCapacity(8000, 1), 4);
   assert.equal(moonFieldCapacity(8000, 5), 16);
-  assert.equal(moonFieldCapacity(8000, 30), 64);
-  assert.equal(moonFieldCapacity(5000, 30), 25);
+  assert.equal(moonFieldCapacity(8000, 30), 91);
+  assert.equal(moonFieldCapacity(5000, 30), 91);
 });
 
 test('moon destruction, Sensor Phalanx and Jump Gate formulas are bounded', () => {
@@ -111,6 +121,9 @@ test('moon destruction, Sensor Phalanx and Jump Gate formulas are bounded', () =
   assert.equal(sensorPhalanxRange(5), 24);
   assert.equal(sensorPhalanxRange(8), 63);
   assert.equal(jumpGateCooldownSeconds(1), 3600);
-  assert.equal(jumpGateCooldownSeconds(5), 720);
-  assert.equal(jumpGateCooldownSeconds(100), 60);
+  assert.equal(jumpGateCooldownSeconds(5), 2159);
+  assert.equal(jumpGateCooldownSeconds(10), 1019);
+  assert.equal(jumpGateCooldownSeconds(15), 600);
+  assert.equal(jumpGateCooldownSeconds(5, 2), 1080);
+  assert.equal(jumpGateCooldownSeconds(100), 600);
 });
