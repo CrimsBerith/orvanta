@@ -9,6 +9,7 @@ import {
 } from './combat-engine.js';
 import { splitSurvivorsAcrossSources } from './wreckage-engine.js';
 import { calculateWreckageFromLosses } from './wreckage-engine.js';
+import { createMoonFromBattle } from './moon-engine.js';
 import { createWreckageField } from './wreckage.js';
 import { withoutSecretFields } from './public-rows.js';
 import { runIsolated } from './savepoint.js';
@@ -519,6 +520,8 @@ async function resolveOutboundMission(client, mission) {
     cargoResult.wreckage = calculateBattleCargo({ defenderResources: {}, attackerSurvivors: {}, attackerLosses: battle.attackerLosses, defenderLosses: battle.defenderLosses }).wreckage;
   }
 
+  // Moon formation uses only ship debris. Defence wreckage joins the salvage field but not the moon roll.
+  const moonEligibleDebris = Number(cargoResult.wreckage.metal || 0) + Number(cargoResult.wreckage.nanite || 0);
   const defenseWreckage = calculateWreckageFromLosses({ defenseLosses: battle.defenderStructureLosses });
   for (const resource of ['metal', 'nanite', 'plasma']) cargoResult.wreckage[resource] += defenseWreckage[resource];
 
@@ -553,6 +556,17 @@ async function resolveOutboundMission(client, mission) {
       JSON.stringify({ attackerStrengthRemaining: battle.attackerStrengthRemaining, defenderStrengthRemaining: battle.defenderStrengthRemaining, attackerBonus: battle.attackerBonus, defenderStructureLosses: battle.defenderStructureLosses, supportLosses, defenderShare: keptWreckage, defeat })]
   );
   const report = reportResult.rows[0];
+  const moonFormation = await createMoonFromBattle(client, {
+    planet: target,
+    battleId: report.id,
+    debris: moonEligibleDebris,
+    seed: mission.seed
+  });
+  await client.query(
+    'UPDATE battle_reports SET summary=summary || $2::jsonb WHERE id=$1',
+    [report.id, JSON.stringify({ moonFormation })]
+  );
+  report.summary = { ...(report.summary || {}), moonFormation };
   // Combat points: the attacker for a win; the defender for a win or for any attacking ship it destroyed.
   if (battle.outcome === 'attacker_won') await awardBattleXp(client, { empireId: mission.owner_empire_id, sourceId: report.id });
   const attackerShipsLost = Object.values(battle.attackerLosses).some((count) => Number(count) > 0);
