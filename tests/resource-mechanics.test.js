@@ -3,8 +3,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   accrueResources, allocateEnergy, calcProductionRates, DEFAULT_ENERGY_PRIORITY, HIVE_CAPACITY_HOURS, integrateNaniteStock,
-  normalizeEnergyPriority, outerOrbitMetalMultiplier, plasmaLocationMultiplier, PRODUCTION_BASE
+  normalizeEnergyPriority, plasmaLocationMultiplier, PRODUCTION_BASE
 } from '../src/economy.js';
+import { planetSlotBonuses } from '../src/planet-fields.js';
 
 const rows = (levels) => Object.entries(levels).map(([building_key, level]) => ({ building_key, level }));
 const production = (levels, extra = {}) => calcProductionRates({ buildings: rows(levels), planetType: 'terran', ...extra });
@@ -58,26 +59,30 @@ test('energy priority keeps known grid buildings once and fills the rest in defa
     ['star_siphon', 'memory_core', 'deep_bore', 'nanite_hive']);
 });
 
-test('plasma depends on orbit and star class', () => {
-  assert.equal(plasmaLocationMultiplier(1, 'G'), 1.5);
-  assert.equal(plasmaLocationMultiplier(8, 'G'), 0.6);
-  assert.equal(plasmaLocationMultiplier(1, 'A'), 1.8);
-  assert.equal(plasmaLocationMultiplier(1, 'K'), 1.275);
-  assert.equal(plasmaLocationMultiplier(1, 'unknown'), 1.5);
-  assert.equal(plasmaLocationMultiplier(99, 'G'), 0.6, 'slots are clamped to 1–8');
-  const inner = production({ energy_core: 10, deep_bore: 2, star_siphon: 3 }, { planetSlot: 1, starClass: 'G' });
-  const outer = production({ energy_core: 10, deep_bore: 2, star_siphon: 3 }, { planetSlot: 8, starClass: 'G' });
-  assert.ok(Math.abs(inner.ratesPerHour.plasma / outer.ratesPerHour.plasma - 2.5) < 0.001);
-  assert.equal(inner.plasmaMultiplier, 1.5);
+test('plasma output follows planet temperature and star class', () => {
+  assert.equal(plasmaLocationMultiplier(0, 'G'), 1.36);
+  assert.equal(plasmaLocationMultiplier(100, 'G'), 0.96);
+  assert.equal(plasmaLocationMultiplier(0, 'A'), 1.632);
+  assert.equal(plasmaLocationMultiplier(0, 'K'), 1.156);
+  assert.equal(plasmaLocationMultiplier(0, 'unknown'), 1.36);
+
+  const levels = { energy_core: 10, star_siphon: 3 };
+  const cold = production(levels, { temperatureC: -100, starClass: 'G' });
+  const warm = production(levels, { temperatureC: 100, starClass: 'G' });
+  assert.equal(cold.plasmaMultiplier, 1.76);
+  assert.equal(warm.plasmaMultiplier, 0.96);
+  assert.ok(cold.ratesPerHour.plasma > warm.ratesPerHour.plasma);
 });
 
-test('outer orbits get a metal bonus that makes up for weak plasma', () => {
-  assert.equal(outerOrbitMetalMultiplier(5), 1);
-  assert.equal(outerOrbitMetalMultiplier(6), 1.05);
-  assert.equal(outerOrbitMetalMultiplier(8), 1.15);
+test('orbital slots specialise Nanite on inner positions and Metal on positions 6–10', () => {
+  assert.deepEqual(planetSlotBonuses(1), { metal: 1, nanite: 1.4 });
+  assert.deepEqual(planetSlotBonuses(3), { metal: 1, nanite: 1.2 });
+  assert.deepEqual(planetSlotBonuses(6), { metal: 1.17, nanite: 1 });
+  assert.deepEqual(planetSlotBonuses(8), { metal: 1.35, nanite: 1 });
+  assert.deepEqual(planetSlotBonuses(10), { metal: 1.17, nanite: 1 });
   const middle = production({ energy_core: 10, deep_bore: 4 }, { planetSlot: 4 });
-  const outer = production({ energy_core: 10, deep_bore: 4 }, { planetSlot: 8 });
-  assert.ok(Math.abs(outer.ratesPerHour.metal / middle.ratesPerHour.metal - 1.15) < 0.001);
+  const outerMiddle = production({ energy_core: 10, deep_bore: 4 }, { planetSlot: 8 });
+  assert.ok(Math.abs(outerMiddle.ratesPerHour.metal / middle.ratesPerHour.metal - 1.35) < 0.001);
 });
 
 test('the Memory Core gives only a small linear data base', () => {

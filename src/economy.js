@@ -2,6 +2,7 @@ import { PLANET_TYPES, STARTING_PLANET } from './catalog.js';
 import { resourceValue } from './empire-level.js';
 import { HttpError } from './errors.js';
 import { roleProductionMultiplier } from './colony-rules.js';
+import { plasmaTemperatureMultiplier as coldPlanetPlasmaMultiplier, planetSlotBonuses } from './planet-fields.js';
 import { expeditionFuelMultiplier, expeditionTimeMultiplier, researchOutputMultipliers, researchTimeMultiplier, techEffect } from './research-tree.js';
 
 export const RESOURCE_KEYS = ['metal', 'nanite', 'plasma', 'data'];
@@ -158,9 +159,6 @@ export const DEFAULT_ENERGY_PRIORITY = Object.freeze(['deep_bore', 'nanite_hive'
 export const STAR_CLASS_PLASMA = Object.freeze({ O: 1.4, B: 1.3, A: 1.2, F: 1.1, G: 1.0, K: 0.85, M: 0.7 });
 export const NANITE_GROWTH_PER_HOUR = 0.04;
 export const HIVE_CAPACITY_HOURS = 80;
-const MIN_SLOT = 1;
-const MAX_SLOT = 8;
-
 export function normalizeEnergyPriority(order) {
   const seen = new Set();
   const result = [];
@@ -171,19 +169,11 @@ export function normalizeEnergyPriority(order) {
   return result;
 }
 
-function clampSlot(slot) {
-  const value = Number(slot);
-  return Number.isFinite(value) ? Math.min(MAX_SLOT, Math.max(MIN_SLOT, Math.round(value))) : 4;
-}
-
-export function plasmaLocationMultiplier(slot, starClass) {
-  const orbit = 1.5 - (clampSlot(slot) - MIN_SLOT) * 0.9 / (MAX_SLOT - MIN_SLOT);
+/** Cold orbital temperatures increase Plasma output; star class is an additional universe modifier. */
+export function plasmaLocationMultiplier(temperatureC = 30, starClass = 'G') {
+  const temperatureMultiplier = coldPlanetPlasmaMultiplier(temperatureC);
   const star = STAR_CLASS_PLASMA[String(starClass || 'G').toUpperCase()] ?? 1;
-  return Number((orbit * star).toFixed(4));
-}
-
-export function outerOrbitMetalMultiplier(slot) {
-  return 1 + Math.max(0, clampSlot(slot) - 5) * 0.05;
+  return Number((temperatureMultiplier * star).toFixed(4));
 }
 
 function energyDraw(base, level) {
@@ -264,7 +254,7 @@ export function workforceMultiplier(population, cap) {
   return 1 + WORKFORCE_BONUS * Math.min(1, Math.max(0, Number(population)) / cap);
 }
 
-export function calcProductionRates({ buildings, planetType, techLevels = {}, activeBonuses = [], planetSlot = 4, starClass = 'G', energyPriority = [], colonyRole = null, population = null }) {
+export function calcProductionRates({ buildings, planetType, techLevels = {}, activeBonuses = [], planetSlot = 4, starClass = 'G', temperatureC = 30, energyPriority = [], colonyRole = null, population = null }) {
   const type = PLANET_TYPES[planetType];
   if (!type) throw new Error('Unknown planet type');
   const levels = Object.fromEntries(buildings.map((b) => [b.building_key, Number(b.level)]));
@@ -289,11 +279,12 @@ export function calcProductionRates({ buildings, planetType, techLevels = {}, ac
   const typeMultiplier = (resource) => (type.bonus === resource ? type.multiplier : 1) * penalty(resource)
     * roleProductionMultiplier(colonyRole, resource) * workforce * research[resource];
   const curve = (base, level, multiplier = 1) => (level > 0 ? base * level * Math.pow(1.10, level - 1) * multiplier : 0);
-  const plasmaMultiplier = plasmaLocationMultiplier(planetSlot, starClass);
-  const naniteBase = curve(PRODUCTION_BASE.nanite, naniteLevel, typeMultiplier('nanite')) * efficiency('nanite_hive');
+  const plasmaMultiplier = plasmaLocationMultiplier(temperatureC, starClass);
+  const slotBonuses = planetSlotBonuses(planetSlot);
+  const naniteBase = curve(PRODUCTION_BASE.nanite, naniteLevel, typeMultiplier('nanite') * slotBonuses.nanite) * efficiency('nanite_hive');
 
   const rates = {
-    metal: curve(PRODUCTION_BASE.metal, metalLevel, typeMultiplier('metal') * outerOrbitMetalMultiplier(planetSlot)) * efficiency('deep_bore') * paidBonus,
+    metal: curve(PRODUCTION_BASE.metal, metalLevel, typeMultiplier('metal') * slotBonuses.metal) * efficiency('deep_bore') * paidBonus,
     nanite: naniteBase * paidBonus,
     plasma: curve(PRODUCTION_BASE.plasma, plasmaLevel, typeMultiplier('plasma') * plasmaMultiplier) * efficiency('star_siphon') * paidBonus,
     // The Memory Core gives only a small, linear base; battles, exploration and missions are the real data source.

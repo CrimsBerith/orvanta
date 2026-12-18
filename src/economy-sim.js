@@ -100,7 +100,7 @@ function createState(profile, seed) {
 }
 
 /** The simulated home world sits in a middle orbit of a G star, the most common case. */
-export const SIM_LOCATION = Object.freeze({ planetSlot: 4, starClass: 'G' });
+export const SIM_LOCATION = Object.freeze({ planetSlot: 4, starClass: 'G', temperatureC: 30 });
 
 function production(state, levels = state.levels) {
   const buildings = Object.entries(levels).map(([building_key, level]) => ({ building_key, level }));
@@ -209,9 +209,7 @@ function needsStorage(state, wanted) {
  */
 function growthBuilding(state, extra = []) {
   const wanted = [...PRODUCTION_BUILDINGS, 'robotics_bay', 'nanite_foundry', ...extra];
-  // Keep the storage buffer ahead of further mine growth. When it is not affordable yet, the queue waits
-  // for this exact upgrade instead of spending the next resource packet on another producer.
-  if (needsStorage(state, wanted) && canBuildNext(state, 'storage_sphere')) return 'storage_sphere';
+  if (needsStorage(state, wanted) && canStartBuilding(state, 'storage_sphere')) return 'storage_sphere';
   // Once the prerequisites are ready, the first Nanite Foundry is a high-value infrastructure investment.
   if (!(state.levels.nanite_foundry || 0) && (state.levels.robotics_bay || 0) >= 5 && (state.levels.codex || 0) >= 4
     && canBuildNext(state, 'nanite_foundry') && canAfford(state.planet, nextBuildingCost(state, 'nanite_foundry'))) return 'nanite_foundry';
