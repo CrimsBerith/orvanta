@@ -18,7 +18,7 @@ import { resolveClientIp } from './client-ip.js';
 import { launchColony, setColonyRole } from './colonies.js';
 import {
   getMoonSnapshot, startMoonBuilding, startMoonShipJob, startMoonDefenseJob, scanMoonPhalanx,
-  transferShipsThroughJumpGate, startMoonTransport, claimMoonTransportOverflow, launchMoonDestruction
+  transferShipsThroughJumpGate, startMoonTransport, claimMoonTransportOverflow, listMoonDestructionTargets, launchMoonDestruction
 } from './moon-game.js';
 import { claimTask, getTaskBoard } from './tasks.js';
 import { claimGuideStep, getGuide, skipGuide } from './guide-progress.js';
@@ -892,6 +892,11 @@ async function handleApi(req, res, url) {
     await rateLimit(req, 'moon-transport-claim', 20, 60_000);
     const body = await readJson(req);
     return sendJson(res, 200, await claimMoonTransportOverflow(user.id, moonClaimMatch[1], body.planetId));
+  }
+  if (method === 'GET' && path === '/api/moon-destruction/targets') {
+    await rateLimit(req, 'moon-destruction-targets', 15, 60_000);
+    const originPlanetId = uuidField(url.searchParams.get('originPlanetId'), 'originPlanetId');
+    return sendJson(res, 200, await listMoonDestructionTargets(user.id, originPlanetId));
   }
   if (method === 'POST' && path === '/api/moon-destruction') {
     await rateLimit(req, 'moon-destruction', 5, 60_000);
