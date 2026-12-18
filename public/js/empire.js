@@ -142,6 +142,32 @@ async function doMoonJump(moonId){
     await refresh();
   }catch(e){toast(e.message,true)}
 }
+async function doMoonTransport(moonId){
+  try{
+    const destination=$('moonTransportDestination').value;
+    const [kind,destinationId]=String(destination).split(':');
+    if(!destinationId||!['planet','moon'].includes(kind)){throw new Error(t('moon.chooseDestination','Choose a destination planet or moon.'));}
+    const shipKey=$('moonTransportShip').value;
+    const quantity=Number($('moonTransportQuantity').value||1);
+    if(!Number.isInteger(quantity)||quantity<1||quantity>500){throw new Error(t('moon.gateQuantityRange','Choose between 1 and 500 ships.'));}
+    const cargo=Object.fromEntries(['metal','nanite','plasma','data'].map(key=>[key,Number($('moonCargo_'+key).value||0)]));
+    if(Object.values(cargo).some(value=>!Number.isSafeInteger(value)||value<0)||Object.values(cargo).every(value=>value===0)){throw new Error(t('moon.cargoRequired','Enter at least one whole, non-negative cargo amount.'));}
+    const body={originMoonId:moonId,ships:{[shipKey]:quantity},cargo};
+    if(kind==='planet'){body.targetPlanetId=destinationId;}else{body.targetMoonId=destinationId;}
+    const result=await api('/api/moon-transports',{method:'POST',body:JSON.stringify(body)});
+    toast(t('moon.transportStarted','Transport launched · {duration} · fuel {fuel}',{duration:fmtDuration(result.flightSeconds),fuel:fmt(result.fuelCost)}));
+    await refresh();
+  }catch(e){toast(e.message,true)}
+}
+async function claimMoonOverflow(claimId){
+  try{
+    const planetId=$('moonClaimPlanet_'+claimId).value;
+    if(!planetId){throw new Error(t('moon.chooseClaimPlanet','Choose a planet for the overflow cargo.'));}
+    const result=await api(`/api/moon-transport-claims/${claimId}/claim`,{method:'POST',body:JSON.stringify({planetId})});
+    toast(t('moon.claimed','Overflow cargo claimed to {planet}.',{planet:state.empire?.planets?.find(p=>p.id===planetId)?.name||planetId}));
+    await refresh();
+  }catch(e){toast(e.message,true)}
+}
 async function renderMoonPanel(planet){
   const panel=$('moonPanel');
   if(!panel){return;}
@@ -175,6 +201,22 @@ async function renderMoonPanel(planet){
     const gateWait=Math.max(0,gateReadyAt-Date.now());
     const gateStatus=Number(levels.jump_gate||0)<1?t('moon.notReady','Not built'):gateWait>0?t('moon.recharging','Ready in {duration}',{duration:fmtDuration(gateWait/1000)}):t('moon.ready','Ready');
     const gateEnabled=Number(levels.jump_gate||0)>0&&Number(techs.hyperspace_technology||0)>=7&&destinationMoons.length>0&&gateShips.length>0&&!gateWait;
+    const transportShips=(data.ships||[]).filter(x=>Number(x.quantity)>0);
+    const transportDestinations=(state.empire?.planets||[]).flatMap(x=>[
+      {value:'planet:'+x.id,label:t('moon.planetDestination','Planet · {name}',{name:x.name})},
+      ...(x.moon?[{value:'moon:'+x.moon.id,label:t('moon.moonDestination','Moon · {name}',{name:x.moon.name})}]:[])
+    ]).filter(x=>x.value!=='moon:'+moon.id);
+    const transportMissionRows=(data.activeTransports||[]).map(x=>{
+      const status=x.status==='returning'?t('moon.transportReturning','Returning'):t('moon.transportOutbound','Outbound');
+      const next=x.status==='returning'?x.returns_at:x.arrives_at;
+      return '<div class="row small"><span>'+esc(status)+'</span><span class="muted">'+whenHtml(next)+'</span></div>';
+    }).join('')||'<div class="small muted">'+esc(t('moon.noTransports','No active transports.'))+'</div>';
+    const claimRows=(data.transportClaims||[]).map(x=>{
+      const cargo=Object.entries(x.resources||{}).filter(([,v])=>Number(v)>0).map(([k,v])=>t('moon.cargoLine','{amount} {resource}',{amount:fmt(v),resource:t('resource.label.'+k,k)})).join(' · ');
+      const planetOptions=(state.empire?.planets||[]).map(p=>'<option value="'+esc(p.id)+'">'+esc(p.name)+'</option>').join('');
+      return '<div class="card"><div class="small">'+esc(cargo)+'</div><div class="row" style="margin-top:8px"><select id="moonClaimPlanet_'+esc(x.id)+'">'+planetOptions+'</select><button data-moon-claim="'+esc(x.id)+'">'+esc(t('moon.claimOverflow','Claim overflow'))+'</button></div></div>';
+    }).join('')||'<div class="small muted">'+esc(t('moon.noClaims','No overflow cargo waiting to be claimed.'))+'</div>';
+
     panel.innerHTML=`<div class="row"><div><h2>${esc(t('moon.title','Lunar outpost · {name}',{name:moon.name||planet.moon.name}))}</h2><div class="muted small">${esc(t('moon.coordinates','Parent {planet} · {coords}',{planet:moon.parentPlanetName||planet.name,coords:`${moon.systemX}:${moon.systemY}:${moon.slot}`}))} · ${esc(t('moon.diameter','{km} km diameter',{km:fmt(moon.diameterKm)}))}</div></div><span class="tag">${esc(t('moon.fields','Fields {used}/{capacity} · {available} free',{used:fmt(data.fields?.used||0),capacity:fmt(data.fields?.capacity||0),available:fmt(data.fields?.available||0)}))}</span></div>
       <div class="resources" style="margin-top:10px">${resources}</div>
       <div class="grid2" style="margin-top:12px">
@@ -184,12 +226,18 @@ async function renderMoonPanel(planet){
       <div class="grid2" style="margin-top:10px">
         <div class="card"><h3>${esc(t('moon.defenses','Moon defenses'))}</h3>${defenses}${data.activeDefenseJob?`<div class="small muted">${esc(t('moon.defenseInProgress','Defense construction is in progress'))}</div>`:''}<label for="moonDefenseKey" class="small">${esc(t('moon.defenseType','Defense structure'))}</label><select id="moonDefenseKey">${defenseOptions}</select><label for="moonDefenseQuantity" class="small">${esc(t('moon.defenseQuantity','Quantity'))}</label><input id="moonDefenseQuantity" type="number" min="1" max="100" value="1"><button id="moonDefenseBtn" ${Number(levels.slipway||0)<1||Boolean(data.activeDefenseJob)?'disabled':''}>${esc(t('moon.buildDefense','Build defenses'))}</button></div>
         <div class="card"><h3>${esc(t('moon.jumpGate','Jump Gate'))}</h3><div class="small muted">${esc(t('moon.jumpGateStatus','Jump Gate status: {status}',{status:gateStatus}))}</div><label for="moonGateDestination" class="small">${esc(t('moon.gateDestination','Destination moon'))}</label><select id="moonGateDestination">${destinationMoons.map(x=>`<option value="${esc(x.moon.id)}">${esc(x.moon.name)} · ${esc(x.name)}</option>`).join('')}</select><label for="moonGateShip" class="small">${esc(t('moon.gateShip','Ships to transfer'))}</label><select id="moonGateShip">${gateShips.map(x=>`<option value="${esc(x.ship_key)}">${esc(shipInfo[x.ship_key]||x.ship_key)} · ${fmt(x.quantity)} available</option>`).join('')}</select><label for="moonGateQuantity" class="small">${esc(t('moon.gateQuantity','Quantity'))}</label><input id="moonGateQuantity" type="number" min="1" max="500" value="1"><button id="moonGateBtn" ${gateEnabled?'':'disabled'}>${esc(t('moon.transferShips','Transfer ships instantly'))}</button>${!destinationMoons.length?`<div class="small muted">${esc(t('moon.noDestinations','No other owned moons are available.'))}</div>`:''}</div>
+      </div>
+      <div class="grid2" style="margin-top:10px">
+        <div class="card"><h3>${esc(t('moon.transport','Moon cargo transport'))}</h3><div class="small muted">${esc(t('moon.transportHint','Send stationed ships and cargo from this moon to one of your planets or moons. Plasma fuel is charged separately.'))}</div><label for="moonTransportDestination" class="small">${esc(t('moon.transportDestination','Destination'))}</label><select id="moonTransportDestination">${transportDestinations.map(x=>'<option value="'+esc(x.value)+'">'+esc(x.label)+'</option>').join('')}</select><label for="moonTransportShip" class="small">${esc(t('moon.transportShip','Transport ship'))}</label><select id="moonTransportShip">${transportShips.map(x=>'<option value="'+esc(x.ship_key)+'">'+esc(shipInfo[x.ship_key]||x.ship_key)+' · '+fmt(x.quantity)+' available</option>').join('')}</select><label for="moonTransportQuantity" class="small">${esc(t('moon.quantity','Quantity'))}</label><input id="moonTransportQuantity" type="number" min="1" max="500" value="1">${['metal','nanite','plasma','data'].map(k=>'<label for="moonCargo_'+k+'" class="small">'+esc(t('resource.label.'+k,k))+'</label><input id="moonCargo_'+k+'" type="number" min="0" step="1" value="0">').join('')}<button id="moonTransportBtn" ${transportShips.length&&transportDestinations.length?'':'disabled'}>${esc(t('moon.launchTransport','Launch transport'))}</button><div class="divider"></div><h3>${esc(t('moon.activeTransports','Active transports'))}</h3>${transportMissionRows}</div>
+        <div class="card"><h3>${esc(t('moon.overflowClaims','Overflow cargo claims'))}</h3><div class="small muted">${esc(t('moon.overflowHint','Cargo that did not fit at arrival can be claimed to any of your planets.'))}</div>${claimRows}</div>
       </div>`;
-
+    
     $('moonBuildBtn').onclick=()=>doMoonBuild(moon.id);
     $('moonShipBtn').onclick=()=>doMoonShip(moon.id);
     $('moonDefenseBtn').onclick=()=>doMoonDefense(moon.id);
     $('moonGateBtn').onclick=()=>doMoonJump(moon.id);
+    $('moonTransportBtn').onclick=()=>doMoonTransport(moon.id);
+    document.querySelectorAll('[data-moon-claim]').forEach(btn=>{btn.onclick=()=>claimMoonOverflow(btn.dataset.moonClaim);});
   }catch(e){
     if(currentPlanet()?.id!==planetId){return;}
     panel.innerHTML=`<div class="row"><h2>${esc(t('moon.title','Lunar outpost · {name}',{name:planet.moon.name}))}</h2><span class="tag">${esc(t('common.unavailable','Unavailable'))}</span></div><p class="small muted">${esc(e.message||t('moon.loadFailed','Moon data could not be loaded.'))}</p>`;
