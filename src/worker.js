@@ -27,7 +27,7 @@ import { processDueSectorOperations, processDueMegaProjects, rotateSeasonsIfDue 
 import { createFailureCollector } from './savepoint.js';
 import { pruneExpiredData, retentionDue } from './retention.js';
 import { assertWorldInvariants, invariantChecksEnabled } from './invariants.js';
-import { processDueMoonBuildingJobs, processDueMoonShipJobs, processDueMoonTransportMissions, processDueMoonDestruction } from './moon-game.js';
+import { processDueMoonBuildingJobs, processDueMoonShipJobs, processDueMoonDefenseJobs, processDueMoonTransportMissions, processDueMoonDestruction } from './moon-game.js';
 
 const WORKER_LOCK_NAMESPACE = 1329749590;
 const WORKER_LOCK_ID = 1;
@@ -245,6 +245,7 @@ function workerStages(guard, logger) {
     { name: 'construction', run: (client) => processConstruction(client, guard) },
     { name: 'moon_buildings', run: (client) => processDueMoonBuildingJobs(client, guard) },
     { name: 'moon_shipyard', run: (client) => processDueMoonShipJobs(client, guard) },
+    { name: 'moon_defense', run: (client) => processDueMoonDefenseJobs(client, guard) },
     { name: 'research', run: (client) => processResearch(client, guard) },
     { name: 'ships', run: (client) => processShips(client, guard) },
     { name: 'defense_jobs', run: (client) => processDueDefenseJobs(client, 50, isolated) },
