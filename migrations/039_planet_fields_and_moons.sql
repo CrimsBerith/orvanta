@@ -12,6 +12,21 @@ ALTER TABLE planets ADD CONSTRAINT planets_diameter_km_check CHECK (diameter_km 
 ALTER TABLE planets DROP CONSTRAINT IF EXISTS planets_temperature_c_check;
 ALTER TABLE planets ADD CONSTRAINT planets_temperature_c_check CHECK (temperature_c BETWEEN -200 AND 400);
 
+-- Preserve existing empires: backfill enough diameter-derived fields for every already-built level
+-- plus 20 free spaces. Existing levels are never deleted or made impossible to maintain by this migration.
+WITH field_usage AS (
+  SELECT p.id, COALESCE(SUM(b.level),0)::bigint AS used
+    FROM planets p LEFT JOIN buildings b ON b.planet_id=p.id
+   GROUP BY p.id
+)
+UPDATE planets p
+   SET diameter_km = GREATEST(
+     p.diameter_km,
+     (CEIL(SQRT(GREATEST(225,field_usage.used+20)+1) * 1000)::integer - 1)
+   )
+  FROM field_usage
+ WHERE field_usage.id=p.id;
+
 -- OGame-compatible orbital positions 1..15; existing reservations remain valid.
 ALTER TABLE colony_missions DROP CONSTRAINT IF EXISTS colony_missions_planet_slot_check;
 ALTER TABLE colony_missions ADD CONSTRAINT colony_missions_planet_slot_check CHECK (planet_slot BETWEEN 1 AND 15);
