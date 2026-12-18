@@ -149,6 +149,8 @@ CREATE TABLE IF NOT EXISTS moon_destruction_missions (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   owner_empire_id UUID NOT NULL REFERENCES empires(id) ON DELETE CASCADE,
   owner_user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  defender_empire_id UUID NOT NULL REFERENCES empires(id) ON DELETE CASCADE,
+  target_planet_id UUID NOT NULL REFERENCES planets(id) ON DELETE CASCADE,
   origin_planet_id UUID NOT NULL REFERENCES planets(id) ON DELETE CASCADE,
   target_moon_id UUID REFERENCES moons(id) ON DELETE SET NULL,
   ship_manifest JSONB NOT NULL CHECK (jsonb_typeof(ship_manifest)='object'),
