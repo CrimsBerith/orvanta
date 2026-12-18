@@ -2,7 +2,7 @@ import test from 'node:test';
 import { clientSource } from './helpers/client-source.js';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { BUILDINGS, TECHNOLOGIES } from '../src/catalog.js';
+import { TECHNOLOGIES } from '../src/catalog.js';
 import { MOON_BUILDINGS } from '../src/moon-game.js';
 import { astrophysicsColonyRights, astrophysicsSlotRange } from '../src/planet-fields.js';
 import { calcProductionRates, expeditionDuration, expeditionFuel, researchDuration } from '../src/economy.js';
