@@ -8,6 +8,9 @@ const onboardingMigration = await readFile(new URL('../migrations/003_npc_onboar
 const storageMigration = await readFile(new URL('../migrations/039_early_economy_capacity.sql', import.meta.url), 'utf8');
 const planetMoonMigration = await readFile(new URL('../migrations/040_planet_fields_and_moons.sql', import.meta.url), 'utf8');
 const fleetRecallMigration = await readFile(new URL('../migrations/041_fleet_recall_audit.sql', import.meta.url), 'utf8');
+const moonGameSource = await readFile(new URL('../src/moon-game.js', import.meta.url), 'utf8');
+const moonServerSource = await readFile(new URL('../src/server.js', import.meta.url), 'utf8');
+const empireUiSource = await readFile(new URL('../public/js/empire.js', import.meta.url), 'utf8');
 
 test('starter sector seeds the intended 27 by 27 system grid', () => {
   assert.match(migration, /generate_series\(-13,13\) AS x_grid\(gx\)/);
@@ -87,4 +90,19 @@ test('Sensor Phalanx target lookup enforces public galaxy visibility server-side
   assert.match(scan, /FROM planets p JOIN empires e ON e\.id=p\.empire_id/);
   assert.match(scan, /e\.public_visibility=TRUE/);
   assert.match(scan, /e\.owner_type='npc' AND np\.enabled=TRUE AND np\.is_starter_npc=TRUE/);
+});
+
+
+test('Moon Destruction UI lists only public enemy player moons and launches through the guarded API', () => {
+  const start = moonGameSource.indexOf('export async function listMoonDestructionTargets');
+  const end = moonGameSource.indexOf('export async function launchMoonDestruction', start);
+  const targetList = moonGameSource.slice(start, end);
+  assert.match(targetList, /e\.owner_type='player'/);
+  assert.match(targetList, /e\.public_visibility=TRUE/);
+  assert.match(targetList, /e\.user_id<>\$1/);
+  assert.match(targetList, /abs\(p\.system_x-\$2\)\+abs\(p\.system_y-\$3\)<=40/);
+  assert.match(moonServerSource, /GET' && path === '\/api\/moon-destruction\/targets'/);
+  assert.match(moonServerSource, /launchMoonDestruction\(user\.id, await readJson\(req\)\)/);
+  assert.match(empireUiSource, /api\('\/api\/moon-destruction\/targets\?originPlanetId='/);
+  assert.match(empireUiSource, /ships:\{singularity_engine:quantity\}/);
 });
