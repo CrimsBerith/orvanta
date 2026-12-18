@@ -390,13 +390,39 @@ export async function getEmpireSnapshot(userId) {
       `SELECT planet_id,${QUEUE_JOB_COLUMNS} FROM building_jobs WHERE planet_id=ANY($1::uuid[]) AND status IN ('active','queued')
         ORDER BY planet_id, (status='active') DESC, queue_position NULLS FIRST, created_at`, [planetIds]
     )).rows);
+    const moons = rowsByPlanet(planetIds, (await client.query(
+      'SELECT id,planet_id,name,diameter_km,jump_gate_ready_at FROM moons WHERE planet_id=ANY($1::uuid[])', [planetIds]
+    )).rows);
     const planets = planetResult.rows.map((planet) => {
       const settled = computePlanetEconomy(planet, context);
       const buildQueue = queues.get(planet.id).map(({ costs, ...job }) => job);
+      const buildings = context.buildingsByPlanet.get(planet.id) || [];
+      const completedLevels = Object.fromEntries(buildings.map((building) => [building.building_key, Number(building.level)]));
+      const fieldsUsed = buildingFieldsUsed(completedLevels);
+      const fieldCapacity = planetFieldCapacity({
+        diameterKm: Number(planet.diameter_km),
+        terraformerLevel: completedLevels.terraformer || 0
+      });
+      const pendingTerraformerLevels = buildQueue
+        .filter((job) => job.building_key === 'terraformer')
+        .reduce((max, job) => Math.max(max, Number(job.target_level) || 0), completedLevels.terraformer || 0);
+      const moon = moons.get(planet.id)[0] || null;
       return {
         ...settled.planet,
         isHome: planet.id === empire.home_planet_id,
-        buildings: context.buildingsByPlanet.get(planet.id) || [],
+        buildings,
+        fields: {
+          used: fieldsUsed,
+          queued: buildQueue.length,
+          reserved: fieldsUsed + buildQueue.length,
+          capacity: fieldCapacity,
+          available: Math.max(0, fieldCapacity - fieldsUsed - buildQueue.length),
+          afterTerraformer: planetFieldCapacity({
+            diameterKm: Number(planet.diameter_km),
+            terraformerLevel: pendingTerraformerLevels
+          })
+        },
+        moon: moon ? { id: moon.id, name: moon.name, diameterKm: Number(moon.diameter_km), jumpGateReadyAt: moon.jump_gate_ready_at } : null,
         activeBuildingJob: buildQueue.find((job) => job.status === 'active') || null,
         buildQueue,
         buildQueueSlots: unlocks.queueSlots,
