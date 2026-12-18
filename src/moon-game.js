@@ -656,13 +656,27 @@ export async function processDueMoonDestruction(client, guard) {
   for (const mission of due.rows) {
     await guard.run(client, `moon_destruction ${mission.id}`, async () => {
       const moonResult = await client.query(
-        'SELECT m.* FROM moons m WHERE m.id=$1 FOR UPDATE', [mission.target_moon_id]
+        `SELECT m.*,p.id AS parent_planet_id,e.peace_since
+           FROM moons m JOIN planets p ON p.id=m.planet_id JOIN empires e ON e.id=m.empire_id
+          WHERE m.id=$1 FOR UPDATE OF m`, [mission.target_moon_id]
       );
       if (!moonResult.rowCount) {
-        await client.query("UPDATE moon_destruction_missions SET status='failed',outcome=$2::jsonb,resolved_at=now() WHERE id=$1", [mission.id, JSON.stringify({ reason: 'MOON_MISSING' })]);
+        const returningShips = safeJson(mission.ship_manifest);
+        await client.query(
+          "UPDATE moon_destruction_missions SET status='returning',returns_at=now()+(flight_seconds * interval '1 second'),outcome=$2::jsonb WHERE id=$1",
+          [mission.id, JSON.stringify({ reason: 'MOON_MISSING', returningShips })]
+        );
         return;
       }
       const moon = moonResult.rows[0];
+      if (inPeace(moon.peace_since)) {
+        const returningShips = safeJson(mission.ship_manifest);
+        await client.query(
+          "UPDATE moon_destruction_missions SET status='returning',returns_at=now()+(flight_seconds * interval '1 second'),outcome=$2::jsonb WHERE id=$1",
+          [mission.id, JSON.stringify({ reason: 'TARGET_ENTERED_PEACE', returningShips })]
+        );
+        return;
+      }
       const [defenderShips, defenderDefenses] = await Promise.all([
         client.query('SELECT ship_key,quantity FROM moon_ship_inventory WHERE moon_id=$1 AND quantity>0 FOR UPDATE', [moon.id]),
         client.query('SELECT defense_key,quantity FROM moon_defense_inventory WHERE moon_id=$1 AND quantity>0 FOR UPDATE', [moon.id])
