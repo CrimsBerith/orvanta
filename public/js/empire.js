@@ -120,6 +120,28 @@ async function doMoonShip(moonId){
     await refresh();
   }catch(e){toast(e.message,true)}
 }
+async function doMoonDefense(moonId){
+  try{
+    const defenseKey=$('moonDefenseKey').value;
+    const quantity=Number($('moonDefenseQuantity').value||1);
+    if(!Number.isInteger(quantity)||quantity<1||quantity>100)throw new Error(t('fleet.quantityRange','Choose between 1 and 100.'));
+    const result=await api(`/api/moons/${moonId}/defenses`,{method:'POST',body:JSON.stringify({defenseKey,quantity})});
+    toast(t('moon.defenseStarted','{count} {name} defense queued · {duration}',{count:fmt(quantity),name:result.job?.defense_key||defenseKey,duration:fmtDuration(result.durationSeconds)}));
+    await refresh();
+  }catch(e){toast(e.message,true)}
+}
+async function doMoonJump(moonId){
+  try{
+    const destinationMoonId=$('moonGateDestination').value;
+    const shipKey=$('moonGateShip').value;
+    const quantity=Number($('moonGateQuantity').value||1);
+    if(!destinationMoonId)throw new Error(t('moon.noDestinations','No other owned moons are available.'));
+    if(!Number.isInteger(quantity)||quantity<1||quantity>500)throw new Error(t('moon.gateQuantityRange','Choose between 1 and 500 ships.'));
+    const result=await api(`/api/moons/${moonId}/jump-gate`,{method:'POST',body:JSON.stringify({destinationMoonId,ships:{[shipKey]:quantity}})});
+    toast(t('moon.jumpComplete','{count} {name} transferred instantly · cooldown {duration}',{count:fmt(quantity),name:shipInfo[shipKey]||shipKey,duration:fmtDuration(result.cooldownSeconds?.origin||0)}));
+    await refresh();
+  }catch(e){toast(e.message,true)}
+}
 async function renderMoonPanel(planet){
   const panel=$('moonPanel');
   if(!panel){return;}
@@ -127,7 +149,7 @@ async function renderMoonPanel(planet){
   const planetId=planet.id;
   panel.style.display='';
   try{
-    const data=await api(`/api/moons/${planet.moon.id}`);
+    const [data,defenseCatalog]=await Promise.all([api(`/api/moons/${planet.moon.id}`),api('/api/defense/catalog')]);
     if(currentPlanet()?.id!==planetId)return;
     const moon=data.moon||{};
     const levels=Object.fromEntries((data.buildings||[]).map(x=>[x.building_key,Number(x.level)]));
@@ -146,9 +168,28 @@ async function renderMoonPanel(planet){
     const busy=Boolean(data.activeBuildingJob);
     const shipyard=Number(levels.slipway||0);
     const shipOptions=Object.entries(shipInfo).map(([key,name])=>`<option value="${key}">${esc(name)}</option>`).join('');
-    panel.innerHTML=`<div class="row"><div><h2>${esc(t('moon.title','Lunar outpost · {name}',{name:moon.name||planet.moon.name}))}</h2><div class="muted small">${esc(t('moon.coordinates','Parent {planet} · {coords}',{planet:moon.parentPlanetName||planet.name,coords:`${moon.systemX}:${moon.systemY}:${moon.slot}`}))} · ${esc(t('moon.diameter','{km} km diameter',{km:fmt(moon.diameterKm)}))}</div></div><span class="tag">${esc(t('moon.fields','Fields {used}/{capacity} · {available} free',{used:fmt(data.fields?.used||0),capacity:fmt(data.fields?.capacity||0),available:fmt(data.fields?.available||0)}))}</span></div><div class="resources" style="margin-top:10px">${resources}</div><div class="grid2" style="margin-top:12px"><div class="card"><h3>${esc(t('moon.facilities','Moon facilities'))}</h3>${facilities}<div class="small muted">${busy?esc(t('moon.constructionBusy','Construction in progress')):esc(t('moon.constructionReady','Construction queue available'))}</div><label for="moonBuildingKey" class="small">${esc(t('moon.buildStructure','Build structure'))}</label><select id="moonBuildingKey">${buildingOptions}</select><button id="moonBuildBtn" ${busy||Number(data.fields?.available||0)<1?'disabled':''}>${esc(t('moon.startConstruction','Start construction'))}</button></div><div class="card"><h3>${esc(t('moon.shipyard','Moon shipyard'))}</h3>${ships}${activeJobs}<div class="small muted">${esc(t('moon.shipyardLanes','{lanes} shipyard lane(s)',{lanes:fmt(shipyard)}))}</div><label for="moonShipKey" class="small">${esc(t('moon.shipType','Ship type'))}</label><select id="moonShipKey">${shipOptions}</select><label for="moonShipQuantity" class="small">${esc(t('moon.quantity','Quantity'))}</label><input id="moonShipQuantity" type="number" min="1" max="100" value="1"><button id="moonShipBtn" ${shipyard<1?'disabled':''}>${esc(t('moon.buildShips','Queue ships'))}</button></div></div><div class="card" style="margin-top:10px"><h3>${esc(t('moon.defenses','Moon defenses'))}</h3>${defenses}${data.activeDefenseJob?`<div class="small muted">${esc(t('moon.defenseInProgress','Defense construction is in progress'))}</div>`:''}</div><div class="small muted" style="margin-top:8px">${esc(t('moon.jumpGateStatus','Jump Gate recharge: {status}',{status:moon.jumpGateReadyAt?whenHtml(moon.jumpGateReadyAt):t('moon.notReady','Not built')}))}</div>`;
+    const defenseOptions=(defenseCatalog.defenses||[]).map(d=>`<option value="${esc(d.key)}">${esc(d.name)}</option>`).join('');
+    const destinationMoons=(state.empire?.planets||[]).filter(x=>x.moon&&x.moon.id!==moon.id);
+    const gateShips=(data.ships||[]).filter(x=>Number(x.quantity)>0);
+    const gateReadyAt=Date.parse(moon.jumpGateReadyAt||'')||0;
+    const gateWait=Math.max(0,gateReadyAt-Date.now());
+    const gateStatus=Number(levels.jump_gate||0)<1?t('moon.notReady','Not built'):gateWait>0?t('moon.recharging','Ready in {duration}',{duration:fmtDuration(gateWait/1000)}):t('moon.ready','Ready');
+    const gateEnabled=Number(levels.jump_gate||0)>0&&Number(techs.hyperspace_technology||0)>=7&&destinationMoons.length>0&&gateShips.length>0&&!gateWait;
+    panel.innerHTML=`<div class="row"><div><h2>${esc(t('moon.title','Lunar outpost · {name}',{name:moon.name||planet.moon.name}))}</h2><div class="muted small">${esc(t('moon.coordinates','Parent {planet} · {coords}',{planet:moon.parentPlanetName||planet.name,coords:`${moon.systemX}:${moon.systemY}:${moon.slot}`}))} · ${esc(t('moon.diameter','{km} km diameter',{km:fmt(moon.diameterKm)}))}</div></div><span class="tag">${esc(t('moon.fields','Fields {used}/{capacity} · {available} free',{used:fmt(data.fields?.used||0),capacity:fmt(data.fields?.capacity||0),available:fmt(data.fields?.available||0)}))}</span></div>
+      <div class="resources" style="margin-top:10px">${resources}</div>
+      <div class="grid2" style="margin-top:12px">
+        <div class="card"><h3>${esc(t('moon.facilities','Moon facilities'))}</h3>${facilities}<div class="small muted">${busy?esc(t('moon.constructionBusy','Construction in progress')):esc(t('moon.constructionReady','Construction queue available'))}</div><label for="moonBuildingKey" class="small">${esc(t('moon.buildStructure','Build structure'))}</label><select id="moonBuildingKey">${buildingOptions}</select><button id="moonBuildBtn" ${busy||Number(data.fields?.available||0)<1?'disabled':''}>${esc(t('moon.startConstruction','Start construction'))}</button></div>
+        <div class="card"><h3>${esc(t('moon.shipyard','Moon shipyard'))}</h3>${ships}${activeJobs}<div class="small muted">${esc(t('moon.shipyardLanes','{lanes} shipyard lane(s)',{lanes:fmt(shipyard)}))}</div><label for="moonShipKey" class="small">${esc(t('moon.shipType','Ship type'))}</label><select id="moonShipKey">${shipOptions}</select><label for="moonShipQuantity" class="small">${esc(t('moon.quantity','Quantity'))}</label><input id="moonShipQuantity" type="number" min="1" max="100" value="1"><button id="moonShipBtn" ${shipyard<1?'disabled':''}>${esc(t('moon.buildShips','Queue ships'))}</button></div>
+      </div>
+      <div class="grid2" style="margin-top:10px">
+        <div class="card"><h3>${esc(t('moon.defenses','Moon defenses'))}</h3>${defenses}${data.activeDefenseJob?`<div class="small muted">${esc(t('moon.defenseInProgress','Defense construction is in progress'))}</div>`:''}<label for="moonDefenseKey" class="small">${esc(t('moon.defenseType','Defense structure'))}</label><select id="moonDefenseKey">${defenseOptions}</select><label for="moonDefenseQuantity" class="small">${esc(t('moon.defenseQuantity','Quantity'))}</label><input id="moonDefenseQuantity" type="number" min="1" max="100" value="1"><button id="moonDefenseBtn" ${Number(levels.slipway||0)<1||Boolean(data.activeDefenseJob)?'disabled':''}>${esc(t('moon.buildDefense','Build defenses'))}</button></div>
+        <div class="card"><h3>${esc(t('moon.jumpGate','Jump Gate'))}</h3><div class="small muted">${esc(t('moon.jumpGateStatus','Jump Gate status: {status}',{status:gateStatus}))}</div><label for="moonGateDestination" class="small">${esc(t('moon.gateDestination','Destination moon'))}</label><select id="moonGateDestination">${destinationMoons.map(x=>`<option value="${esc(x.moon.id)}">${esc(x.moon.name)} · ${esc(x.name)}</option>`).join('')}</select><label for="moonGateShip" class="small">${esc(t('moon.gateShip','Ships to transfer'))}</label><select id="moonGateShip">${gateShips.map(x=>`<option value="${esc(x.ship_key)}">${esc(shipInfo[x.ship_key]||x.ship_key)} · ${fmt(x.quantity)} available</option>`).join('')}</select><label for="moonGateQuantity" class="small">${esc(t('moon.gateQuantity','Quantity'))}</label><input id="moonGateQuantity" type="number" min="1" max="500" value="1"><button id="moonGateBtn" ${gateEnabled?'':'disabled'}>${esc(t('moon.transferShips','Transfer ships instantly'))}</button>${!destinationMoons.length?`<div class="small muted">${esc(t('moon.noDestinations','No other owned moons are available.'))}</div>`:''}</div>
+      </div>`;
+
     $('moonBuildBtn').onclick=()=>doMoonBuild(moon.id);
     $('moonShipBtn').onclick=()=>doMoonShip(moon.id);
+    $('moonDefenseBtn').onclick=()=>doMoonDefense(moon.id);
+    $('moonGateBtn').onclick=()=>doMoonJump(moon.id);
   }catch(e){
     if(currentPlanet()?.id!==planetId)return;
     panel.innerHTML=`<div class="row"><h2>${esc(t('moon.title','Lunar outpost · {name}',{name:planet.moon.name}))}</h2><span class="tag">${esc(t('common.unavailable','Unavailable'))}</span></div><p class="small muted">${esc(e.message||t('moon.loadFailed','Moon data could not be loaded.'))}</p>`;
