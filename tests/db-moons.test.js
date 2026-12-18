@@ -14,7 +14,8 @@ if (!database) {
     startMoonTransport,
     processDueMoonTransportMissions,
     scanMoonPhalanx,
-    transferShipsThroughJumpGate
+    transferShipsThroughJumpGate,
+    launchMoonDestruction
   } = await import('../src/moon-game.js');
 
   test.after(() => database.drop(pool));
@@ -132,6 +133,49 @@ if (!database) {
     assert.deepEqual(visible.ships, { spark: 1 });
     assert.equal(Object.hasOwn(visible, 'cargo'), false, 'Phalanx never exposes cargo');
     assert.equal(Number((await pool.query('SELECT plasma FROM moons WHERE id=$1', [moon.id])).rows[0].plasma), plasmaBeforeScan - 5000);
+  });
+
+  test('Moon Destruction launch hides its seed and shares PvP cooldowns', async () => {
+    const attacker = await createPlayer(pool, { prefix: 'ma' });
+    const defender = await createPlayer(pool, { prefix: 'md' });
+    const targetMoon = await createMoon(defender, defender.planetId, 'Defender Moon');
+    const planetIds = [attacker.planetId, defender.planetId];
+    await pool.query(
+      `UPDATE planets
+          SET metal=2000,nanite=2000,plasma=1000000,data=100,
+              metal_capacity=1000000,nanite_capacity=1000000,plasma_capacity=1000000,data_capacity=1000000,
+              last_economy_at=now()
+        WHERE id=ANY($1::uuid[])`,
+      [planetIds]
+    );
+    await pool.query(
+      "UPDATE empires SET pvp_protection_until=now()-interval '1 day',peace_since=NULL WHERE id=ANY($1::uuid[])",
+      [[attacker.empireId, defender.empireId]]
+    );
+    await setShips(pool, attacker, { singularity_engine: 1 });
+    await setShips(pool, defender, { singularity_engine: 1 });
+
+    const launched = await launchMoonDestruction(attacker.userId, {
+      originPlanetId: attacker.planetId,
+      moonId: targetMoon.id,
+      ships: { singularity_engine: 1 }
+    });
+    assert.ok(launched.mission.id);
+    assert.equal(Object.hasOwn(launched.mission, 'seed'), false, 'the deterministic combat seed stays server-side');
+    assert.equal(Object.hasOwn(launched.mission, 'request_hash'), false);
+    assert.equal(Number((await pool.query(
+      'SELECT count(*)::int AS count FROM moon_destruction_missions WHERE id=$1 AND seed IS NOT NULL',
+      [launched.mission.id]
+    )).rows[0].count), 1, 'the server still stores the seed for deterministic resolution');
+
+    await assert.rejects(
+      () => launchMoonDestruction(attacker.userId, {
+        originPlanetId: attacker.planetId,
+        moonId: targetMoon.id,
+        ships: { singularity_engine: 1 }
+      }),
+      (error) => error.code === 'TARGET_COOLDOWN'
+    );
   });
 
   test('Jump Gate transfers stationed ships instantly and puts both gates on cooldown', async () => {
