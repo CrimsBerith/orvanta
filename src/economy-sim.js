@@ -209,7 +209,7 @@ function needsStorage(state, wanted) {
  */
 function growthBuilding(state, extra = []) {
   const wanted = [...PRODUCTION_BUILDINGS, 'robotics_bay', 'nanite_foundry', ...extra];
-  if (needsStorage(state, wanted) && canBuildNext(state, 'storage_sphere')) return 'storage_sphere';
+  if (needsStorage(state, wanted) && canStartBuilding(state, 'storage_sphere')) return 'storage_sphere';
   // Once the prerequisites are ready, the first Nanite Foundry is a high-value infrastructure investment.
   if (!(state.levels.nanite_foundry || 0) && (state.levels.robotics_bay || 0) >= 5 && (state.levels.codex || 0) >= 4
     && canBuildNext(state, 'nanite_foundry') && canAfford(state.planet, nextBuildingCost(state, 'nanite_foundry'))) return 'nanite_foundry';
@@ -384,6 +384,15 @@ function planView(state) {
 }
 
 /** Fills the construction queue (three jobs, five from Empire Level 10) while the bot can pay. */
+function recordLongestWait(state) {
+  const wait = state.waiting;
+  if (!wait || wait.onlineSeconds < (state.day.maxWaitSeconds || 0)) return;
+  state.day.maxWaitSeconds = wait.onlineSeconds;
+  state.day.maxWaitKey = wait.key;
+  state.day.maxWaitSinceSeconds = wait.since;
+  state.day.maxWaitEstimateSeconds = wait.estimate;
+}
+
 function tryBuild(state, onlineStep) {
   while (state.buildQueue.length < queueSlots(empireLevel(state))) {
     const plan = planView(state);
@@ -398,10 +407,11 @@ function tryBuild(state, onlineStep) {
         state.waiting = { key: waitKey, since: state.t, onlineSeconds: 0, estimate: key ? estimateWaitSeconds(state.planet, production(state).ratesPerHour, costs) : Infinity };
       }
       state.waiting.onlineSeconds += onlineStep;
+      recordLongestWait(state);
       return;
     }
     if (state.waiting) {
-      state.day.maxWaitSeconds = Math.max(state.day.maxWaitSeconds, state.waiting.onlineSeconds);
+      recordLongestWait(state);
       state.waiting = null;
     }
     spend(state, costs);
@@ -630,11 +640,11 @@ function act(state, onlineStep) {
 }
 
 function openDay(state, index) {
-  state.day = { day: index + 1, builds: 0, expeditions: 0, contracts: 0, maxWaitSeconds: 0, maxTimerSeconds: 0, fullStorageMinutes: 0, producedValue: 0, upkeepValue: 0 };
+  state.day = { day: index + 1, builds: 0, expeditions: 0, contracts: 0, maxWaitSeconds: 0, maxWaitKey: null, maxWaitSinceSeconds: null, maxWaitEstimateSeconds: null, maxTimerSeconds: 0, fullStorageMinutes: 0, producedValue: 0, upkeepValue: 0 };
 }
 
 function closeDay(state) {
-  if (state.waiting) state.day.maxWaitSeconds = Math.max(state.day.maxWaitSeconds, state.waiting.onlineSeconds);
+  if (state.waiting) recordLongestWait(state);
   const rates = production(state).ratesPerHour;
   const hours = storageHours(state.planet, rates);
   state.days.push({
@@ -710,8 +720,9 @@ export function runEconomySimulation({ days = 14, seed = 1 } = {}) {
     { key: 'path_unlocks', label: `Each play style reaches every Empire unlock (level ${LAST_UNLOCK_LEVEL}) in ${days} days`, value: unlockDays, pass: Object.values(unlockDays).every((day) => day !== null) },
     { key: 'invariants', label: 'Stock never negative or over storage', value: results.reduce((sum, r) => sum + r.invariantErrors.length, 0), pass: results.every((r) => r.invariantErrors.length === 0) }
   ];
-  const dayEndHours = results.flatMap((r) => r.days.map((day) => day.storageHours));
-  const storage = { average: dayEndHours.reduce((sum, value) => sum + value, 0) / dayEndHours.length, lowest: Math.min(...dayEndHours) };
+  const dayEndHours = results.flatMap((r) => r.days.map((day) => ({ profile: r.profile, day: day.day, hours: day.storageHours })));
+  const lowestStorage = dayEndHours.reduce((lowest, entry) => entry.hours < lowest.hours ? entry : lowest, dayEndHours[0]);
+  const storage = { average: dayEndHours.reduce((sum, entry) => sum + entry.hours, 0) / dayEndHours.length, lowest: lowestStorage.hours, lowestProfile: lowestStorage.profile, lowestDay: lowestStorage.day };
   checks.push({ key: 'storage_hours', label: `Storage holds ${STORAGE_TARGET_HOURS} h of output on average, never under ${STORAGE_FLOOR_HOURS} h`, value: storage, pass: storage.average >= STORAGE_TARGET_HOURS && storage.lowest >= STORAGE_FLOOR_HOURS });
   checks.push({ key: 'nanite_growth_cap', label: `Nanite growth never past hive capacity over ${days} days`, value: naniteGrowthOvershoot(results, days), pass: naniteGrowthOvershoot(results, days) === 0 });
   const stock = stockGrowthAfterGrace(results);
