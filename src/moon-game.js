@@ -119,7 +119,7 @@ export async function getMoonSnapshot(userId, moonIdInput) {
     pool.query("SELECT id,ship_key,quantity,completes_at,status FROM moon_ship_jobs WHERE moon_id=$1 AND status='active' ORDER BY created_at", [moonId]),
     pool.query("SELECT id,mission_id,resources,created_at FROM moon_transport_claims WHERE owner_empire_id=$1 AND claimed_at IS NULL ORDER BY created_at DESC LIMIT 20", [moon.empire_id]),
     pool.query('SELECT technology_key,level FROM technologies WHERE empire_id=$1', [moon.empire_id]),
-    pool.query('SELECT id,status,origin_planet_id,origin_moon_id,target_planet_id,target_moon_id,arrives_at,returns_at,created_at FROM moon_transport_missions WHERE owner_empire_id=$1 AND status IN ('outbound','returning') ORDER BY created_at DESC LIMIT 10', [moon.empire_id])
+    pool.query("SELECT id,status,origin_planet_id,origin_moon_id,target_planet_id,target_moon_id,arrives_at,returns_at,created_at FROM moon_transport_missions WHERE owner_empire_id=$1 AND status IN ('outbound','returning') ORDER BY created_at DESC LIMIT 10", [moon.empire_id])
   ]);
   const levels = safeBuildingRows(buildings.rows);
   const used = buildingFieldsUsed(levels);
