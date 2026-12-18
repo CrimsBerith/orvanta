@@ -27,8 +27,9 @@ import { equippedArtifactBonuses } from './artifacts-db.js';
 import { empireSideTechFactors } from './science-effects.js';
 import { scaleCost } from './science-engine.js';
 import { reduceByBonus } from './artifacts.js';
+import { buildingFieldsUsed, generatePlanetProfile, planetFieldCapacity, validatePlanetBuildFields } from './planet-fields.js';
 
-const MAX_PLANETS_PER_SYSTEM = 8;
+const MAX_PLANETS_PER_SYSTEM = 15;
 const FALLBACK_SPAWN_ATTEMPTS = 20;
 const STARTER_SPAWN_ATTEMPTS = 5;
 
@@ -141,7 +142,7 @@ function productionInputsFrom(planet, context) {
   return {
     buildings: context.buildingsByPlanet.get(planet.id) || [], planetType: planet.planet_type, techLevels: context.techLevels,
     planetSlot: planet.planet_slot, starClass: context.starClassOf(planet), energyPriority: planet.energy_priority,
-    colonyRole: planet.colony_role || null, population: Number(planet.population)
+    colonyRole: planet.colony_role || null, population: Number(planet.population), temperatureC: Number(planet.temperature_c ?? 30)
   };
 }
 
@@ -249,10 +250,11 @@ async function insertIntoLockedSystem(client, empireId, planetName, planetType, 
   );
   if (!free.rowCount) return null;
   const slot = free.rows[0].slot;
+  const profile = generatePlanetProfile(x, y, Number(slot));
   const result = await client.query(
-    `INSERT INTO planets(empire_id,name,planet_type,system_x,system_y,planet_slot)
-     VALUES($1,$2,$3,$4,$5,$6) RETURNING *`,
-    [empireId, planetName, planetType, x, y, Number(slot)]
+    `INSERT INTO planets(empire_id,name,planet_type,system_x,system_y,planet_slot,diameter_km,temperature_c)
+     VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING *`,
+    [empireId, planetName, planetType, x, y, Number(slot), profile.diameterKm, profile.temperature]
   );
   return result.rows[0];
 }
