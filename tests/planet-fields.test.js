@@ -16,6 +16,12 @@ test('a solar system has all 15 orbital positions', () => {
     assert.equal(profile.slot, slot);
     assert.ok(profile.diameterKm > 0);
     assert.equal(profile.baseFields, planetFieldsFromDiameter(profile.diameterKm));
+    const slotBand = {
+      1: [96, 172], 2: [104, 176], 3: [112, 182], 4: [118, 208], 5: [133, 232],
+      6: [146, 242], 7: [152, 248], 8: [156, 252], 9: [150, 246], 10: [142, 232],
+      11: [136, 210], 12: [125, 186], 13: [114, 172], 14: [100, 168], 15: [90, 164]
+    }[slot];
+    assert.ok(profile.baseFields >= slotBand[0] && profile.baseFields <= slotBand[1], `slot ${slot} fields in published band`);
   }
 });
 
