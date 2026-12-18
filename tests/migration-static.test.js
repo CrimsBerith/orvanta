@@ -12,6 +12,7 @@ const moonAttackIndexMigration = await readFile(new URL('../migrations/042_moon_
 const moonGameSource = await readFile(new URL('../src/moon-game.js', import.meta.url), 'utf8');
 const combatSource = await readFile(new URL('../src/combat.js', import.meta.url), 'utf8');
 const moonServerSource = await readFile(new URL('../src/server.js', import.meta.url), 'utf8');
+const coloniesSource = await readFile(new URL('../src/colonies.js', import.meta.url), 'utf8');
 const empireUiSource = await readFile(new URL('../public/js/empire.js', import.meta.url), 'utf8');
 
 test('starter sector seeds the intended 27 by 27 system grid', () => {
@@ -117,6 +118,24 @@ test('ordinary PvP counts Moon Destruction missions toward the same active comba
   const activeFleetLimit = combatSource.slice(start, end);
   assert.match(activeFleetLimit, /FROM fleet_missions WHERE owner_user_id=\$1 AND status IN \('outbound','returning'\)/);
   assert.match(activeFleetLimit, /FROM moon_destruction_missions WHERE owner_user_id=\$1 AND status IN \('outbound','returning'\)/);
+});
+
+test('moon transport locks endpoint pairs in a stable order', () => {
+  const start = moonGameSource.indexOf('export async function startMoonTransport');
+  const end = moonGameSource.indexOf('async function endpointByMission', start);
+  const transport = moonGameSource.slice(start, end);
+  assert.match(transport, /endpointRequests\.sort\(\(a, b\) => lockKey\(a\)\.localeCompare\(lockKey\(b\)\)\)/);
+});
+
+test('Moon Destruction and colony arrival follow the empire-first lock order', () => {
+  const moonStart = moonGameSource.indexOf('export async function launchMoonDestruction');
+  const moonEnd = moonGameSource.indexOf('async function redirectMoonTraffic', moonStart);
+  const moonLaunch = moonGameSource.slice(moonStart, moonEnd);
+  assert.ok(moonLaunch.indexOf("SELECT * FROM empires WHERE user_id=$1") < moonLaunch.indexOf('ownedPlanet(client, userId, originPlanetId)'));
+  const colonyStart = coloniesSource.indexOf('async function resolveColonyMission');
+  const colonyEnd = coloniesSource.indexOf('export async function processDueColonyMissions', colonyStart);
+  const resolver = coloniesSource.slice(colonyStart, colonyEnd);
+  assert.ok(resolver.indexOf('SELECT * FROM empires WHERE id=$1') < resolver.indexOf('SELECT 1 FROM galaxy_systems'));
 });
 
 test('Moon Destruction shared attack and active-fleet queries have supporting indexes', () => {
