@@ -264,7 +264,12 @@ export async function launchAttack(userId, input, idempotencyHeader) {
       throw new HttpError(429, 'DEFENDER_DAILY_LIMIT', 'This player has reached the daily incoming attack launch limit.');
     }
     const activeFleets = await client.query(
-      "SELECT count(*)::int AS count FROM fleet_missions WHERE owner_user_id=$1 AND status IN ('outbound','returning')", [userId]
+      `SELECT
+         (SELECT count(*)::int FROM fleet_missions WHERE owner_user_id=$1 AND status IN ('outbound','returning'))
+         +
+         (SELECT count(*)::int FROM moon_destruction_missions WHERE owner_user_id=$1 AND status IN ('outbound','returning'))
+         AS count`,
+      [userId]
     );
     // Five fleets, one more from Empire Level 8 (plan item C1).
     const fleetSlots = attackFleetSlots(Number(attackerEmpire.empire_level || 1));
