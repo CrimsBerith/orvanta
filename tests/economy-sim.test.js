@@ -99,7 +99,7 @@ test('the simulator starts from the same stock and storage as a new planet row',
   // Migration 015 renamed crystal to nanite and isotope to plasma; migration 039 raises the final capacity defaults.
   assert.deepEqual(STARTING_PLANET.resources, { metal: fallback('metal'), nanite: fallback('crystal'), plasma: fallback('isotope'), data: fallback('data') });
   assert.deepEqual(STARTING_PLANET.capacity, {
-    metal: capacityDefault('metal_capacity'), nanite: capacityDefault('crystal_capacity'),
-    plasma: capacityDefault('isotope_capacity'), data: capacityDefault('data_capacity')
+    metal: capacityDefault('metal_capacity'), nanite: capacityDefault('nanite_capacity'),
+    plasma: capacityDefault('plasma_capacity'), data: capacityDefault('data_capacity')
   });
 });
