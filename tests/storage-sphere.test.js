@@ -14,6 +14,10 @@ test('a new planet keeps its starting storage until the Storage Sphere is built'
   });
 });
 
+test('Storage Sphere cost and capacity use the same geometric growth curve', () => {
+  assert.equal(BUILDINGS.storage_sphere.costGrowth, STORAGE_GROWTH);
+});
+
 test('each Storage Sphere level multiplies every storage by the same factor', () => {
   assert.equal(storageCapacity(1).metal_capacity, Math.floor(STARTING_PLANET.capacity.metal * STORAGE_GROWTH));
   assert.equal(storageCapacity(5).plasma_capacity, Math.floor(STARTING_PLANET.capacity.plasma * Math.pow(STORAGE_GROWTH, 5)));
