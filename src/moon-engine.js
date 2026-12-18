@@ -1,0 +1,43 @@
+import {
+  moonCreationChancePercent, moonDiameterFromDebris
+} from './planet-fields.js';
+
+/** Seed-derived moon formation: chance roll is 0–99 and diameter roll is 0–10. */
+export function resolveMoonCreation({ metalAndNaniteDebris, seed }) {
+  const debris = Math.max(0, Number(metalAndNaniteDebris) || 0);
+  let value;
+  try { value = BigInt(String(seed)); } catch { value = 0n; }
+  if (value < 0n) value = -value;
+  const chancePercent = moonCreationChancePercent(debris);
+  const chanceRoll = Number(value % 100n);
+  const sizeRoll = Number((value / 100n) % 11n);
+  const created = chancePercent > 0 && chanceRoll < chancePercent;
+  return {
+    eligibleDebris: debris,
+    chancePercent,
+    chanceRoll,
+    sizeRoll,
+    created,
+    diameterKm: created ? moonDiameterFromDebris(debris, sizeRoll) : null
+  };
+}
+
+/** A single planet can form at most one moon. The battle report id makes the origin auditable. */
+export async function createMoonFromBattle(client, { planet, battleId, debris, seed }) {
+  const outcome = resolveMoonCreation({ metalAndNaniteDebris: debris, seed });
+  if (!outcome.created) return { ...outcome, reason: outcome.chancePercent < 1 ? 'DEBRIS_BELOW_THRESHOLD' : 'ROLL_FAILED' };
+
+  const existing = await client.query('SELECT id FROM moons WHERE planet_id=$1', [planet.id]);
+  if (existing.rowCount) return { ...outcome, created: false, diameterKm: null, reason: 'MOON_ALREADY_EXISTS' };
+
+  const name = `${String(planet.name || 'Planet').slice(0, 25)} Moon`;
+  const inserted = await client.query(
+    `INSERT INTO moons(planet_id,empire_id,name,diameter_km,created_by_battle_id)
+     VALUES($1,$2,$3,$4,$5)
+     ON CONFLICT(planet_id) DO NOTHING
+     RETURNING id,name,diameter_km`,
+    [planet.id, planet.defender_empire_id, name, outcome.diameterKm, battleId]
+  );
+  if (!inserted.rowCount) return { ...outcome, created: false, diameterKm: null, reason: 'MOON_ALREADY_EXISTS' };
+  return { ...outcome, reason: 'FORMED', moon: inserted.rows[0] };
+}
