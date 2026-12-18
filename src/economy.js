@@ -1,6 +1,7 @@
 import { PLANET_TYPES, STARTING_PLANET } from './catalog.js';
 import { HttpError } from './errors.js';
 import { roleProductionMultiplier } from './colony-rules.js';
+import { plasmaTemperatureMultiplier as coldPlanetPlasmaMultiplier } from './planet-fields.js';
 import { expeditionFuelMultiplier, expeditionTimeMultiplier, researchOutputMultipliers, researchTimeMultiplier, techEffect } from './research-tree.js';
 
 export const RESOURCE_KEYS = ['metal', 'nanite', 'plasma', 'data'];
@@ -127,8 +128,6 @@ export const STAR_CLASS_PLASMA = Object.freeze({ O: 1.4, B: 1.3, A: 1.2, F: 1.1,
 export const NANITE_GROWTH_PER_HOUR = 0.04;
 /** Hive capacity is this many hours of the hive's base output. */
 export const HIVE_CAPACITY_HOURS = 80;
-const MIN_SLOT = 1;
-const MAX_SLOT = 8;
 
 /** Keeps known consumers once, in the given order, then adds any missing ones in the default order. */
 export function normalizeEnergyPriority(order) {
@@ -141,21 +140,11 @@ export function normalizeEnergyPriority(order) {
   return result;
 }
 
-function clampSlot(slot) {
-  const value = Number(slot);
-  return Number.isFinite(value) ? Math.min(MAX_SLOT, Math.max(MIN_SLOT, Math.round(value))) : 4;
-}
-
-/** Inner orbits give about 1.5x plasma, the outermost slot about 0.6x, scaled by the star's class. */
-export function plasmaLocationMultiplier(slot, starClass) {
-  const orbit = 1.5 - (clampSlot(slot) - MIN_SLOT) * 0.9 / (MAX_SLOT - MIN_SLOT);
+/** Cold planets yield more Plasma (ORVANTA's Deuterium analogue); star class stays an ORVANTA modifier. */
+export function plasmaLocationMultiplier(temperatureC = 90, starClass = 'G') {
+  const temperatureMultiplier = coldPlanetPlasmaMultiplier(temperatureC);
   const star = STAR_CLASS_PLASMA[String(starClass || 'G').toUpperCase()] ?? 1;
-  return Number((orbit * star).toFixed(4));
-}
-
-/** Outer orbits (slots 6 to 8) make up for weak plasma with 5% more metal per slot past 5. */
-export function outerOrbitMetalMultiplier(slot) {
-  return 1 + Math.max(0, clampSlot(slot) - 5) * 0.05;
+  return Number((temperatureMultiplier * star).toFixed(4));
 }
 
 /**
@@ -214,7 +203,7 @@ export function workforceMultiplier(population, cap) {
   return 1 + WORKFORCE_BONUS * Math.min(1, Math.max(0, Number(population)) / cap);
 }
 
-export function calcProductionRates({ buildings, planetType, techLevels = {}, activeBonuses = [], planetSlot = 4, starClass = 'G', energyPriority = [], colonyRole = null, population = null }) {
+export function calcProductionRates({ buildings, planetType, techLevels = {}, activeBonuses = [], planetSlot = 4, starClass = 'G', temperatureC = 90, energyPriority = [], colonyRole = null, population = null }) {
   const type = PLANET_TYPES[planetType];
   if (!type) throw new Error('Unknown planet type');
   const levels = Object.fromEntries(buildings.map((b) => [b.building_key, Number(b.level)]));
@@ -239,11 +228,11 @@ export function calcProductionRates({ buildings, planetType, techLevels = {}, ac
   const typeMultiplier = (resource) => (type.bonus === resource ? type.multiplier : 1) * penalty(resource)
     * roleProductionMultiplier(colonyRole, resource) * workforce * research[resource];
   const curve = (base, level, multiplier = 1) => (level > 0 ? base * level * Math.pow(1.09, level - 1) * multiplier : 0);
-  const plasmaMultiplier = plasmaLocationMultiplier(planetSlot, starClass);
+  const plasmaMultiplier = plasmaLocationMultiplier(temperatureC, starClass);
   const naniteBase = curve(PRODUCTION_BASE.nanite, naniteLevel, typeMultiplier('nanite'));
 
   const rates = {
-    metal: curve(PRODUCTION_BASE.metal, metalLevel, typeMultiplier('metal') * outerOrbitMetalMultiplier(planetSlot)) * paidBonus,
+    metal: curve(PRODUCTION_BASE.metal, metalLevel, typeMultiplier('metal')) * paidBonus,
     nanite: naniteBase * paidBonus,
     plasma: curve(PRODUCTION_BASE.plasma, plasmaLevel, typeMultiplier('plasma') * plasmaMultiplier) * paidBonus,
     // The Memory Core gives only a small, linear base; battles, exploration and missions are the real data source.
