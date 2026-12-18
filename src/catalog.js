@@ -8,9 +8,9 @@ export const PLANET_TYPES = Object.freeze({
 });
 
 export const BUILDINGS = Object.freeze({
-  deep_bore: { costGrowth: 1.3, name: 'Deep Bore', base: { metal: 500, nanite: 200, plasma: 0 }, baseSeconds: 90, requirements: {}, production: 'metal' },
-  nanite_hive: { costGrowth: 1.3, name: 'Nanite Hive', base: { metal: 700, nanite: 350, plasma: 0 }, baseSeconds: 120, requirements: {}, production: 'nanite' },
-  star_siphon: { costGrowth: 1.3, name: 'Star Siphon', base: { metal: 800, nanite: 450, plasma: 100 }, baseSeconds: 180, requirements: { deep_bore: 2 }, production: 'plasma' },
+  deep_bore: { costGrowth: 1.25, name: 'Deep Bore', base: { metal: 500, nanite: 200, plasma: 0 }, baseSeconds: 90, requirements: {}, production: 'metal' },
+  nanite_hive: { costGrowth: 1.25, name: 'Nanite Hive', base: { metal: 700, nanite: 350, plasma: 0 }, baseSeconds: 120, requirements: {}, production: 'nanite' },
+  star_siphon: { costGrowth: 1.25, name: 'Star Siphon', base: { metal: 800, nanite: 450, plasma: 100 }, baseSeconds: 180, requirements: { deep_bore: 2 }, production: 'plasma' },
   energy_core: { costGrowth: 1.3, name: 'Energy Core', base: { metal: 400, nanite: 180, plasma: 0 }, baseSeconds: 60, requirements: {}, production: 'energy' },
   codex: { costGrowth: 2, name: 'Codex', base: { metal: 900, nanite: 600, plasma: 100 }, baseSeconds: 240, requirements: {}, production: null },
   slipway: { costGrowth: 2, name: 'Slipway', base: { metal: 1500, nanite: 900, plasma: 300 }, baseSeconds: 360, requirements: { codex: 1 }, production: null },
@@ -32,12 +32,12 @@ export const TECHNOLOGIES = Object.freeze({
   overseer_ai: { name: 'Overseer AI', costGrowth: 2.0, branch: 'ai', base: { metal: 2000, nanite: 2400, plasma: 800, data: 600 }, baseSeconds: 900, requirements: { codex: 4, quantum_mind: 2 } }
 });
 
-// What a new empire starts with. The resource numbers are the planets table defaults (migration 001).
+// What a new empire starts with. Resources retain migration 001 defaults; capacities use migration 039.
 export const STARTING_BUILDINGS = Object.freeze({ deep_bore: 1, nanite_hive: 1, star_siphon: 1, energy_core: 2, codex: 1, memory_core: 0 });
 export const STARTING_SHIPS = Object.freeze({ spark: 2 });
 export const STARTING_PLANET = Object.freeze({
   resources: Object.freeze({ metal: 1200, nanite: 700, plasma: 400, data: 100 }),
-  capacity: Object.freeze({ metal: 10000, nanite: 8000, plasma: 6000, data: 5000 })
+  capacity: Object.freeze({ metal: 12000, nanite: 9600, plasma: 7200, data: 6000 })
 });
 
 // The one ship catalog: build costs and time, travel, cargo and combat stats. Combat, wreckage,

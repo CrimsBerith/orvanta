@@ -10,16 +10,17 @@ OGame is the mechanical reference for consistency, not a source of copied names,
 
 ## 2. The current implementation baseline
 
-The audited branch currently has:
-- 9 buildings, 7 technologies, 5 combat ships plus the Seed Ark, 6 planet archetypes and 4 defense structures.
-- A production curve of base × level × 1.09^(level−1).
-- Building cost growth of 1.30 through level 12, then 1.48; research cost growth of 1.35 through level 12, then 1.55.
-- Building and research durations driven by separate level-based timer curves rather than the actual resource cost and facility levels.
-- Flat energy demand per mine level, exponential Energy Core production, and whole-building stop/start priority allocation.
+The current implementation branch has:
+- 11 buildings, 7 technologies, 5 combat ships plus the Seed Ark, 6 planet archetypes and 4 defense structures.
+- A production curve of base × level × 1.10^(level−1), with planet, population, research and role multipliers applied once.
+- Explicit per-item geometric costs: core extractors 1.25, Energy Core 1.30, Memory Core 1.60, Storage Sphere 1.60, and most utility facilities/research 2.00.
+- Construction, research and ship-production durations derived from the resource-equivalent value of their actual costs and their controlling facilities.
+- Proportional energy allocation: the final facility in priority order can receive partial power instead of an all-or-nothing shutdown.
+- Storage capacity defaults and existing planet buffers expanded by 20% in migration 039, without changing stored resource balances.
 - Passive ship upkeep and colony administration deductions.
 - PvP protection, power-range checks, limited incoming attacks, a six-round battle engine, ship-role counters, wreckage and alliance defense.
 
-This is the baseline, not the target.
+This is the current implementation baseline for the staged balance work; it is not a claim that every simulator target has passed.
 
 ## 3. Canonical economic vocabulary
 
@@ -42,9 +43,10 @@ Remove the hidden level-12 breakpoint. Each catalog entry declares an explicit c
     Cost(resource, targetLevel) = ceil(BaseCost(resource) × costGrowth^(targetLevel − 1))
 
 Initial calibrated factors:
-- Core resource extractors (Deep Bore, Nanite Hive, Star Siphon): 1.30 geometric growth. This keeps the first-week economy playable at ORVANTA's starting output scale.
+- Core resource extractors (Deep Bore, Nanite Hive, Star Siphon): 1.25 geometric growth. This was lowered from 1.30 after the active-path simulator exposed 48–61 minute resource waits during the first week.
 - Energy Core: 1.30 geometric growth, so energy infrastructure grows at the same early resource cadence.
 - Data production (Memory Core): 1.60, reflecting its higher KE value and specialist role.
+- Storage capacity and storage cost each grow by 1.60 per Storage Sphere level; migration 039 expands the starting and existing capacity buffers by 20% without changing stock.
 - Robotics Bay, Nanite Foundry, storage, shipyard and other utility facilities: 2.00, with exceptions documented per building.
 - Research: explicit per-technology growth; current technologies use 2.00 in this first pass.
 
