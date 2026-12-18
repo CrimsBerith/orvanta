@@ -8,6 +8,7 @@ const onboardingMigration = await readFile(new URL('../migrations/003_npc_onboar
 const storageMigration = await readFile(new URL('../migrations/039_early_economy_capacity.sql', import.meta.url), 'utf8');
 const planetMoonMigration = await readFile(new URL('../migrations/040_planet_fields_and_moons.sql', import.meta.url), 'utf8');
 const fleetRecallMigration = await readFile(new URL('../migrations/041_fleet_recall_audit.sql', import.meta.url), 'utf8');
+const moonAttackIndexMigration = await readFile(new URL('../migrations/042_moon_attack_performance_indexes.sql', import.meta.url), 'utf8');
 const moonGameSource = await readFile(new URL('../src/moon-game.js', import.meta.url), 'utf8');
 const combatSource = await readFile(new URL('../src/combat.js', import.meta.url), 'utf8');
 const moonServerSource = await readFile(new URL('../src/server.js', import.meta.url), 'utf8');
@@ -116,6 +117,13 @@ test('ordinary PvP counts Moon Destruction missions toward the same active comba
   const activeFleetLimit = combatSource.slice(start, end);
   assert.match(activeFleetLimit, /FROM fleet_missions WHERE owner_user_id=\$1 AND status IN \('outbound','returning'\)/);
   assert.match(activeFleetLimit, /FROM moon_destruction_missions WHERE owner_user_id=\$1 AND status IN \('outbound','returning'\)/);
+});
+
+test('Moon Destruction shared attack and active-fleet queries have supporting indexes', () => {
+  assert.match(moonAttackIndexMigration, /moon_destruction_pair_recent_idx[\s\S]*owner_empire_id,defender_empire_id,created_at DESC/);
+  assert.match(moonAttackIndexMigration, /moon_destruction_defender_daily_idx[\s\S]*defender_empire_id,created_at DESC/);
+  assert.match(moonAttackIndexMigration, /moon_destruction_active_owner_idx[\s\S]*owner_user_id[\s\S]*status IN \('outbound','returning'\)/);
+  assert.match(moonAttackIndexMigration, /fleet_missions_active_owner_idx[\s\S]*owner_user_id[\s\S]*status IN \('outbound','returning'\)/);
 });
 
 test('ordinary PvP and Moon Destruction share defender serialization and attack limits', () => {
