@@ -108,6 +108,14 @@ test('Moon Destruction UI lists only public enemy player moons and launches thro
 });
 
 
+test('moon transport enforces the combined fleet cargo capacity on the server', () => {
+  const start = moonGameSource.indexOf('export async function startMoonTransport');
+  const end = moonGameSource.indexOf('async function endpointByMission', start);
+  const transport = moonGameSource.slice(start, end);
+  assert.match(transport, /calculateFleetCargoCapacity\(ships\)/);
+  assert.match(transport, /CARGO_CAPACITY_EXCEEDED/);
+});
+
 test('Moon Destruction launch revalidates the 40-step range on the server', () => {
   const start = moonGameSource.indexOf('export async function launchMoonDestruction');
   const end = moonGameSource.indexOf('async function redirectMoonTraffic', start);
