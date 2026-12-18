@@ -105,6 +105,19 @@ CREATE TABLE IF NOT EXISTS moon_transport_missions (
 CREATE INDEX IF NOT EXISTS moon_transport_due_idx ON moon_transport_missions(status,arrives_at) WHERE status IN ('outbound','returning');
 CREATE INDEX IF NOT EXISTS moon_transport_owner_idx ON moon_transport_missions(owner_empire_id,created_at DESC);
 
+ALTER TABLE moon_transport_missions
+  ADD COLUMN IF NOT EXISTS outcome JSONB NOT NULL DEFAULT '{}'::jsonb;
+
+CREATE TABLE IF NOT EXISTS moon_transport_claims (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  mission_id UUID NOT NULL UNIQUE REFERENCES moon_transport_missions(id) ON DELETE CASCADE,
+  owner_empire_id UUID NOT NULL REFERENCES empires(id) ON DELETE CASCADE,
+  resources JSONB NOT NULL CHECK (jsonb_typeof(resources)='object'),
+  claimed_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS moon_transport_claims_owner_idx ON moon_transport_claims(owner_empire_id,created_at DESC) WHERE claimed_at IS NULL;
+
 CREATE TABLE IF NOT EXISTS moon_phalanx_scans (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   moon_id UUID NOT NULL REFERENCES moons(id) ON DELETE CASCADE,
