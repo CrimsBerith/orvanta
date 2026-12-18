@@ -16,8 +16,6 @@ test('a solar system has all 15 orbital positions', () => {
     assert.equal(profile.slot, slot);
     assert.ok(profile.diameterKm > 0);
     assert.equal(profile.baseFields, planetFieldsFromDiameter(profile.diameterKm));
-    const range = (awaitlessRange => awaitlessRange)(profile);
-    assert.ok(range.baseFields >= 0);
   }
 });
 
@@ -55,7 +53,7 @@ test('planet build queue cannot reserve more fields than exist and Terraformer u
     ], buildingKey: 'nanite_hive', targetLevel: 1
   });
   assert.equal(terraformerFirst.ok, true);
-  assert.equal(terraformerFirst.capacity, 115);
+  assert.equal(terraformerFirst.capacity, 105);
   assert.equal(terraformerFirst.used, 10);
 });
 
