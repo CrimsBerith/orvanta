@@ -184,7 +184,7 @@ function fitsStorage(state, costs) {
 }
 
 function nextBuildingCost(state, key) {
-  return buildingCost(BUILDINGS[key].base, (state.levels[key] || 0) + 1);
+  return buildingCost(BUILDINGS[key].base, (state.levels[key] || 0) + 1, BUILDINGS[key].costGrowth);
 }
 
 function canBuildNext(state, key) {
@@ -377,7 +377,7 @@ function tryBuild(state, onlineStep) {
     const plan = planView(state);
     const key = withSupply(plan, state.profile.nextBuilding(plan));
     const level = plan.levels[key] || 0;
-    const costs = key ? buildingCost(BUILDINGS[key].base, level + 1) : null;
+    const costs = key ? buildingCost(BUILDINGS[key].base, level + 1, BUILDINGS[key].costGrowth) : null;
     if (!key || !canAfford(state.planet, costs)) {
       // Only an empty queue is a wait; with nothing it can build at all the bot is stuck, and that counts too.
       if (state.buildQueue.length) return;

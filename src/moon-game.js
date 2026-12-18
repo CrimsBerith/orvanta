@@ -24,7 +24,7 @@ const MOON_BREAKER_KEY = 'singularity_engine';
 const MAX_MOON_SHIP_COUNT = 500;
 const MAX_MOON_FLEET = 1000;
 
-export const MOON_BUILDINGS = Object.freeze({
+export export const MOON_BUILDINGS = Object.freeze({
   lunar_base: Object.freeze({ label: 'Lunar Base', base: { metal: 20000, nanite: 40000, plasma: 20000, data: 0 }, requirements: {} }),
   robotics_factory: Object.freeze({ label: 'Robotics Factory', base: { metal: 400, nanite: 120, plasma: 200, data: 0 }, requirements: { lunar_base: 1 } }),
   slipway: Object.freeze({ label: 'Shipyard', base: { metal: 1000, nanite: 500, plasma: 300, data: 0 }, requirements: { lunar_base: 1 } }),

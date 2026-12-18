@@ -78,7 +78,7 @@ export function plasmaTemperatureMultiplier(maxTemperatureC) {
   return Number(Math.max(0.1, 1.36 - 0.004 * temperature).toFixed(4));
 }
 
-/** Official OGame orbital specialisation: inner slots favour Crystal (ORVANTA Nanite), 6–10 favour Metal. */
+/** Official OGame orbital specialisation: inner slots favour Nanite; positions 6–10 favour Metal. */
 export function planetSlotBonuses(slot) {
   const position = assertSystemSlot(slot);
   const nanite = ({ 1: 1.40, 2: 1.30, 3: 1.20 })[position] || 1;
@@ -175,7 +175,7 @@ export function moonDiameterFromDebris(metalAndNaniteDebris, sizeRoll = 5) {
   return Math.floor(1000 * Math.sqrt(10 + roll + 300 * p0));
 }
 
-/** Moon fields are the lesser of its diameter-derived maximum and 1 + 3 fields per Lunar Base level. */
+/** Moon fields are opened only by Lunar Base; moon diameter does not impose a field ceiling. */
 export function moonFieldCapacity(_diameterKm, lunarBaseLevel) {
   // OGame moons have no diameter-derived field ceiling. Lunar Base alone opens 3 fields per level.
   return 1 + 3 * Math.max(0, Math.floor(Number(lunarBaseLevel) || 0));
@@ -193,13 +193,13 @@ export function deathStarLossChancePercent(diameterKm) {
   return diameter ? Math.max(0, Math.min(100, Math.sqrt(diameter) / 2)) : 0;
 }
 
-/** Level 1 can scan one adjacent system; later levels follow level² - 1. */
+/** Level 1 scans within the same solar system; range is level² - 1 systems in each direction. */
 export function sensorPhalanxRange(level) {
   const safeLevel = Math.max(0, Math.floor(Number(level) || 0));
   return safeLevel < 1 ? 0 : safeLevel * safeLevel - 1;
 }
 
-/** Both ends of a Jump Gate recharge; level 1 is 60 minutes, higher levels reduce it to 60/level minutes. */
+/** Both ends recharge according to the published level table; level 1 is 60 minutes and level 5 is 36 minutes. */
 export function jumpGateCooldownSeconds(level, fleetSpeed = 1) {
   const safeLevel = Math.max(1, Math.min(15, Math.floor(Number(level) || 1)));
   const speed = Math.max(1, Number(fleetSpeed) || 1);

@@ -39,9 +39,9 @@ function assertTargetLevel(targetLevel) {
   if (targetLevel > 100) throw new HttpError(409, 'MAX_LEVEL', 'This is already at the highest level (100).', { maxLevel: 100 });
 }
 
-export function buildingCost(base, targetLevel) {
+export function buildingCost(base, targetLevel, earlyGrowth = EARLY_COST_GROWTH) {
   assertTargetLevel(targetLevel);
-  const scale = twoStageScale(targetLevel, EARLY_COST_GROWTH, BUILDING_COST_GROWTH);
+  const scale = twoStageScale(targetLevel, earlyGrowth, BUILDING_COST_GROWTH);
   return Object.fromEntries(Object.entries(base).map(([key, value]) => [key, Math.ceil(value * scale)]));
 }
 
@@ -141,7 +141,7 @@ export function normalizeEnergyPriority(order) {
 }
 
 /** Cold planets yield more Plasma (ORVANTA's Deuterium analogue); star class stays an ORVANTA modifier. */
-export function plasmaLocationMultiplier(temperatureC = 90, starClass = 'G') {
+export function plasmaLocationMultiplier(temperatureC = 30, starClass = 'G') {
   const temperatureMultiplier = coldPlanetPlasmaMultiplier(temperatureC);
   const star = STAR_CLASS_PLASMA[String(starClass || 'G').toUpperCase()] ?? 1;
   return Number((temperatureMultiplier * star).toFixed(4));
@@ -203,7 +203,7 @@ export function workforceMultiplier(population, cap) {
   return 1 + WORKFORCE_BONUS * Math.min(1, Math.max(0, Number(population)) / cap);
 }
 
-export function calcProductionRates({ buildings, planetType, techLevels = {}, activeBonuses = [], planetSlot = 4, starClass = 'G', temperatureC = 90, energyPriority = [], colonyRole = null, population = null }) {
+export function calcProductionRates({ buildings, planetType, techLevels = {}, activeBonuses = [], planetSlot = 4, starClass = 'G', temperatureC = 30, energyPriority = [], colonyRole = null, population = null }) {
   const type = PLANET_TYPES[planetType];
   if (!type) throw new Error('Unknown planet type');
   const levels = Object.fromEntries(buildings.map((b) => [b.building_key, Number(b.level)]));

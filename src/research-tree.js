@@ -24,6 +24,13 @@ export const TECH_EFFECTS = Object.freeze({
   overseer_ai: Object.freeze({ allOutput: [0.01, 0.15] })
 });
 
+// Researches without passive percentage bonuses still have explicit, testable gameplay unlocks.
+export const TECH_UNLOCKS = Object.freeze({
+  energy_technology: Object.freeze({ kind: 'building', key: 'terraformer', level: 12 }),
+  astrophysics: Object.freeze({ kind: 'colonies', minimumLevel: 1 }),
+  hyperspace_technology: Object.freeze({ kind: 'moon_building', key: 'jump_gate', level: 7 })
+});
+
 function level(techLevels, key) {
   const value = Number(techLevels?.[key]);
   return Number.isFinite(value) && value > 0 ? Math.floor(value) : 0;

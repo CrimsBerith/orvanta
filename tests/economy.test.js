@@ -1,6 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { BUILDINGS } from '../src/catalog.js';
 import { buildingCost, buildingDuration, researchCost, researchDuration, calcProductionRates, accrueResources, accrueResourcesWithBonusWindows, canAfford, applyResourceGrant } from '../src/economy.js';
+
+test('the three core extractors use the calibrated early-game cost growth', () => {
+  for (const key of ['deep_bore', 'nanite_hive', 'star_siphon']) assert.equal(BUILDINGS[key].costGrowth, 1.25);
+  assert.equal(buildingCost({ metal: 500 }, 2, BUILDINGS.deep_bore.costGrowth).metal, 625);
+});
 
 test('building cost grows by 1.30 per level up to level 12, then by 1.48', () => {
   const base = { metal: 500, nanite: 200 };
