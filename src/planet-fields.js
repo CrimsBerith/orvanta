@@ -156,7 +156,7 @@ export function astrophysicsColonyRights(level) {
   return value < 1 ? 0 : Math.floor((value + 1) / 2);
 }
 
-/** OGame moon chance from a battle: 1% per complete 100,000 metal+crystal debris, capped at 20%. */
+/** OGame moon chance from a battle: 1% per complete 100,000 metal+Nanite debris, capped at 20%. */
 export function moonCreationChancePercent(metalAndNaniteDebris) {
   const debris = Math.max(0, Number(metalAndNaniteDebris) || 0);
   return Math.min(20, Math.floor(debris / 100_000));
