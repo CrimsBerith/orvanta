@@ -1,7 +1,7 @@
 import { PLANET_TYPES, STARTING_PLANET } from './catalog.js';
 import { HttpError } from './errors.js';
 import { roleProductionMultiplier } from './colony-rules.js';
-import { plasmaTemperatureMultiplier as coldPlanetPlasmaMultiplier } from './planet-fields.js';
+import { plasmaTemperatureMultiplier as coldPlanetPlasmaMultiplier, planetSlotBonuses } from './planet-fields.js';
 import { expeditionFuelMultiplier, expeditionTimeMultiplier, researchOutputMultipliers, researchTimeMultiplier, techEffect } from './research-tree.js';
 
 export const RESOURCE_KEYS = ['metal', 'nanite', 'plasma', 'data'];
@@ -229,11 +229,12 @@ export function calcProductionRates({ buildings, planetType, techLevels = {}, ac
     * roleProductionMultiplier(colonyRole, resource) * workforce * research[resource];
   const curve = (base, level, multiplier = 1) => (level > 0 ? base * level * Math.pow(1.09, level - 1) * multiplier : 0);
   const plasmaMultiplier = plasmaLocationMultiplier(temperatureC, starClass);
+  const slotBonuses = planetSlotBonuses(planetSlot);
   const naniteBase = curve(PRODUCTION_BASE.nanite, naniteLevel, typeMultiplier('nanite'));
 
   const rates = {
-    metal: curve(PRODUCTION_BASE.metal, metalLevel, typeMultiplier('metal')) * paidBonus,
-    nanite: naniteBase * paidBonus,
+    metal: curve(PRODUCTION_BASE.metal, metalLevel, typeMultiplier('metal') * slotBonuses.metal) * paidBonus,
+    nanite: naniteBase * slotBonuses.nanite * paidBonus,
     plasma: curve(PRODUCTION_BASE.plasma, plasmaLevel, typeMultiplier('plasma') * plasmaMultiplier) * paidBonus,
     // The Memory Core gives only a small, linear base; battles, exploration and missions are the real data source.
     data: (2 * dataLevel * typeMultiplier('data') + (type.bonus === 'research' ? dataLevel * 0.3 : 0)) * paidBonus
