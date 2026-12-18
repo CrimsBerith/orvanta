@@ -151,17 +151,19 @@ async function returnArk(client, mission, reason) {
 }
 
 async function resolveColonyMission(client, mission) {
-  await client.query('SELECT 1 FROM galaxy_systems WHERE system_x=$1 AND system_y=$2 FOR UPDATE', [mission.system_x, mission.system_y]);
-  const taken = await client.query(
-    'SELECT 1 FROM planets WHERE system_x=$1 AND system_y=$2 AND planet_slot=$3', [mission.system_x, mission.system_y, mission.planet_slot]
-  );
-  if (taken.rowCount) return returnArk(client, mission, 'SLOT_TAKEN');
-  const empire = (await client.query('SELECT * FROM empires WHERE id=$1 FOR NO KEY UPDATE', [mission.empire_id])).rows[0];
+  // Match launchColony lock order: empire first, then the destination system.
+  const empireResult = await client.query('SELECT * FROM empires WHERE id=$1 FOR NO KEY UPDATE', [mission.empire_id]);
+  const empire = empireResult.rows[0];
   if (!empire) {
     // Finding D5: a mission whose empire is gone is closed, so it does not stay outbound and come up every cycle.
     await client.query("UPDATE colony_missions SET status='returned',outcome=$2 WHERE id=$1", [mission.id, JSON.stringify({ reason: 'EMPIRE_MISSING', arkReturned: false })]);
     return null;
   }
+  await client.query('SELECT 1 FROM galaxy_systems WHERE system_x=$1 AND system_y=$2 FOR UPDATE', [mission.system_x, mission.system_y]);
+  const taken = await client.query(
+    'SELECT 1 FROM planets WHERE system_x=$1 AND system_y=$2 AND planet_slot=$3', [mission.system_x, mission.system_y, mission.planet_slot]
+  );
+  if (taken.rowCount) return returnArk(client, mission, 'SLOT_TAKEN');
   // This outbound mission is still included in colonyRightsUsage; it owns one reserved right until arrival.
   const usage = await colonyRightsUsage(client, empire);
   if (usage.used > usage.total || !canColonizeSlot(mission.planet_slot, usage.astrophysicsLevel)) {
