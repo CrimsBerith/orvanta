@@ -203,7 +203,7 @@ export function sensorPhalanxRange(level) {
 export function jumpGateCooldownSeconds(level, fleetSpeed = 1) {
   const safeLevel = Math.max(1, Math.min(15, Math.floor(Number(level) || 1)));
   const speed = Math.max(1, Number(fleetSpeed) || 1);
-  // Calibrated to OGame's published/observed recharge curve: L1 60m, L5 ~36m, L10 ~17m,
-  // reaching the 10m / fleet-speed floor at high levels.
-  return Math.max(Math.ceil(600 / speed), Math.ceil((3600 * Math.pow(0.88, safeLevel - 1)) / speed));
+  // Published/observed OGame recharge table at fleet speed 1. Level 15 is the 10-minute floor.
+  const cooldownByLevel = [3600, 3180, 2820, 2460, 2160, 1860, 1620, 1380, 1140, 1020, 840, 780, 720, 660, 600];
+  return Math.max(1, Math.ceil(cooldownByLevel[safeLevel - 1] / speed));
 }
