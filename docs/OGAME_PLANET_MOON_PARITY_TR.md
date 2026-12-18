@@ -94,13 +94,10 @@ There is exactly one moon per planet. A failed roll does not create a placeholde
 
 ## 5. Moon fields and building restrictions
 
-Moon maximum field capacity is bounded by its diameter:
-`moonSizeFieldLimit = floor((moonDiameterKm / 1000)^2)`
+Moon field capacity is controlled only by Lunar Base:
+`moonFields = 1 + 3 * lunarBaseLevel`
 
-Lunar Base controls how many of those fields are opened:
-`moonFields = min(moonSizeFieldLimit, 1 + 3 * lunarBaseLevel)`
-
-Each Lunar Base level itself occupies one field. Lunar Base cannot be demolished. Moon diameter is not itself a source of extra active fields; it determines the upper cap and the difficulty of a Moon Destruction mission.
+A newly formed moon starts with one field. Each Lunar Base level opens three additional fields, and the Lunar Base itself occupies one field. Moon diameter does not impose a separate field ceiling; it affects Moon Destruction probabilities, not construction capacity. Lunar Base cannot be demolished.
 
 Moon structures supported by the OGame model:
 - Lunar Base: moon-only; opens 3 fields per level; cannot be demolished.
@@ -130,7 +127,7 @@ A moon can be selected as an origin or destination for supported fleet operation
 ## 7. Sensor Phalanx
 
 Baseline range:
-- Level 1: one adjacent system.
+- Level 1: the same solar system only (range 0 systems in either direction).
 - Level 2 and above: `level^2 - 1` systems in each direction, clipped to the current galaxy.
 
 A scan consumes 5,000 Plasma (ORVANTA's Deuterium analogue) from the scanning moon. It returns only movements visible to the Phalanx. It never shows cargo.

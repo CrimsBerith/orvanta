@@ -7,8 +7,10 @@ import {
 } from '../src/combat-sim.js';
 import { counterMultiplier } from '../src/combat-engine.js';
 
-test('matrix covers every combat ship in the catalog', () => {
-  assert.deepEqual([...MATRIX_SHIPS].sort((a, b) => a.localeCompare(b)), Object.keys(SHIPS).filter((key) => !SHIPS[key].civilian).sort((a, b) => a.localeCompare(b)));
+test('matrix covers standard combat ships; the moon-breaker stays in its special mission lane', () => {
+  assert.deepEqual([...MATRIX_SHIPS].sort((a, b) => a.localeCompare(b)), Object.keys(SHIPS).filter((key) => !SHIPS[key].civilian && !SHIPS[key].moonBreaker).sort((a, b) => a.localeCompare(b)));
+  assert.equal(SHIPS.singularity_engine.moonBreaker, true);
+  assert.equal(MATRIX_SHIPS.includes('singularity_engine'), false);
   for (const [stronger, weaker] of ROLE_TRIANGLE) {
     assert.ok(MATRIX_SHIPS.includes(stronger));
     assert.ok(MATRIX_SHIPS.includes(weaker));

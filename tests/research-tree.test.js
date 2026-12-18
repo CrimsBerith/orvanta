@@ -2,10 +2,12 @@ import test from 'node:test';
 import { clientSource } from './helpers/client-source.js';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { TECHNOLOGIES } from '../src/catalog.js';
+import { BUILDINGS, TECHNOLOGIES } from '../src/catalog.js';
+import { MOON_BUILDINGS } from '../src/moon-game.js';
+import { astrophysicsColonyRights, astrophysicsSlotRange } from '../src/planet-fields.js';
 import { calcProductionRates, expeditionDuration, expeditionFuel, researchDuration } from '../src/economy.js';
 import {
-  RESEARCH_BRANCHES, TECH_EFFECTS, researchTree, scaleExpeditionReward, shipBuildTimeMultiplier, techEffect
+  RESEARCH_BRANCHES, TECH_EFFECTS, TECH_UNLOCKS, researchTree, scaleExpeditionReward, shipBuildTimeMultiplier, techEffect
 } from '../src/research-tree.js';
 
 const BUILDINGS = [
@@ -19,8 +21,18 @@ test('the tree has five branches and every branch holds at least one technology'
   for (const branch of researchTree()) assert.ok(branch.technologies.length >= 1, `${branch.branch} is empty`);
   for (const [key, tech] of Object.entries(TECHNOLOGIES)) {
     assert.ok(RESEARCH_BRANCHES[tech.branch], `${key} has no branch`);
-    assert.ok(TECH_EFFECTS[key], `${key} has no effect`);
+    assert.ok(TECH_EFFECTS[key] || TECH_UNLOCKS[key], `${key} has no passive effect or gameplay unlock`);
   }
+});
+
+test('unlock technologies gate their corresponding systems and structures', () => {
+  assert.deepEqual(TECH_UNLOCKS.energy_technology, { kind: 'building', key: 'terraformer', level: 12 });
+  assert.equal(BUILDINGS.terraformer.requirements.energy_technology, 12);
+  assert.deepEqual(TECH_UNLOCKS.astrophysics, { kind: 'colonies', minimumLevel: 1 });
+  assert.equal(astrophysicsColonyRights(1), 1);
+  assert.deepEqual(astrophysicsSlotRange(1), { min: 4, max: 12 });
+  assert.deepEqual(TECH_UNLOCKS.hyperspace_technology, { kind: 'moon_building', key: 'jump_gate', level: 7 });
+  assert.equal(MOON_BUILDINGS.jump_gate.requirements.hyperspace_technology, 7);
 });
 
 test('the four technologies that did nothing now change the game', () => {
