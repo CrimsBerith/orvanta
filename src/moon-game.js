@@ -507,7 +507,7 @@ async function updateEndpointResources(client, endpoint, values) {
 export async function startMoonTransport(userId, input = {}) {
   const ships = normalizeMoonManifest(input.ships, { allowCivilian: true });
   const cargo = normalizeMoonCargo(input.cargo);
-  if (Object.values(cargo).every((n) => n === 0)) throw new HttpError(400, 'EMPTY_CARGO', 'Include at least one resource in the transport.');
+  // A transport may move ships without resource cargo; fuel is charged separately below.
   const requestedCargo = RESOURCE_KEYS.reduce((sum, key) => sum + cargo[key], 0);
   const cargoCapacity = calculateFleetCargoCapacity(ships);
   if (requestedCargo > cargoCapacity) {
