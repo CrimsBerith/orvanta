@@ -3,11 +3,14 @@ BEGIN;
 -- Planet geometry and field limits. Existing worlds receive a neutral 15,000 km diameter
 -- (225 base fields) so no existing building levels are removed by the migration.
 ALTER TABLE planets
-  ADD COLUMN IF NOT EXISTS diameter_km INTEGER NOT NULL DEFAULT 15000;
+  ADD COLUMN IF NOT EXISTS diameter_km INTEGER NOT NULL DEFAULT 15000,
+  ADD COLUMN IF NOT EXISTS temperature_c SMALLINT NOT NULL DEFAULT 30;
 ALTER TABLE planets DROP CONSTRAINT IF EXISTS planets_planet_slot_range;
 ALTER TABLE planets ADD CONSTRAINT planets_planet_slot_range CHECK (planet_slot BETWEEN 1 AND 15);
 ALTER TABLE planets DROP CONSTRAINT IF EXISTS planets_diameter_km_check;
 ALTER TABLE planets ADD CONSTRAINT planets_diameter_km_check CHECK (diameter_km BETWEEN 1000 AND 100000);
+ALTER TABLE planets DROP CONSTRAINT IF EXISTS planets_temperature_c_check;
+ALTER TABLE planets ADD CONSTRAINT planets_temperature_c_check CHECK (temperature_c BETWEEN -200 AND 400);
 
 -- OGame-compatible orbital positions 1..15; existing reservations remain valid.
 ALTER TABLE colony_missions DROP CONSTRAINT IF EXISTS colony_missions_planet_slot_check;
