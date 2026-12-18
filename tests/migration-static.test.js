@@ -76,3 +76,14 @@ test('fleet recall has a durable timestamp for Sensor Phalanx visibility filteri
   assert.match(fleetRecallMigration, /ADD COLUMN IF NOT EXISTS recalled_at TIMESTAMPTZ/);
   assert.match(fleetRecallMigration, /CREATE INDEX IF NOT EXISTS fleet_missions_recalled_idx/);
 });
+
+
+test('Sensor Phalanx target lookup enforces public galaxy visibility server-side', async () => {
+  const source = await readFile(new URL('../src/moon-game.js', import.meta.url), 'utf8');
+  const start = source.indexOf('export async function scanMoonPhalanx');
+  const end = source.indexOf('export async function transferShipsThroughJumpGate', start);
+  const scan = source.slice(start, end);
+  assert.match(scan, /FROM planets p JOIN empires e ON e\.id=p\.empire_id/);
+  assert.match(scan, /e\.public_visibility=TRUE/);
+  assert.match(scan, /e\.owner_type='npc' AND np\.enabled=TRUE AND np\.is_starter_npc=TRUE/);
+});

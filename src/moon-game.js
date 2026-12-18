@@ -338,7 +338,14 @@ export async function scanMoonPhalanx(userId, moonIdInput, targetPlanetIdInput) 
     const levels = await moonLevels(client, moonId);
     const level = Number(levels.sensor_phalanx || 0);
     if (level < 1) throw new HttpError(409, 'SENSOR_PHALANX_REQUIRED', 'Build a Sensor Phalanx on this moon first.');
-    const target = await client.query('SELECT id,name,system_x,system_y FROM planets WHERE id=$1', [targetPlanetId]);
+    const target = await client.query(
+      `SELECT p.id,p.name,p.system_x,p.system_y
+         FROM planets p JOIN empires e ON e.id=p.empire_id
+         LEFT JOIN npc_profiles np ON np.empire_id=e.id
+        WHERE p.id=$1 AND e.public_visibility=TRUE
+          AND (e.owner_type='player' OR (e.owner_type='npc' AND np.enabled=TRUE AND np.is_starter_npc=TRUE))`,
+      [targetPlanetId]
+    );
     if (!target.rowCount) throw new HttpError(404, 'PLANET_NOT_FOUND', 'The Sensor Phalanx can scan planets, not moons or debris fields.');
     const planet = target.rows[0];
     const distance = Math.abs(Number(planet.system_x) - Number(moon.system_x)) + Math.abs(Number(planet.system_y) - Number(moon.system_y));
