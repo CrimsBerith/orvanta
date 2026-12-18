@@ -114,7 +114,7 @@ async function doMoonShip(moonId){
   try{
     const shipKey=$('moonShipKey').value;
     const quantity=Number($('moonShipQuantity').value||1);
-    if(!Number.isInteger(quantity)||quantity<1||quantity>100)throw new Error(t('fleet.quantityRange','Choose between 1 and 100 ships.'));
+    if(!Number.isInteger(quantity)||quantity<1||quantity>100){throw new Error(t('fleet.quantityRange','Choose between 1 and 100 ships.'));}
     const result=await api(`/api/moons/${moonId}/ships`,{method:'POST',body:JSON.stringify({shipKey,quantity})});
     toast(t('moon.shipStarted','{count} {name} queued · {duration}',{count:fmt(quantity),name:shipInfo[shipKey]||shipKey,duration:fmtDuration(result.durationSeconds)}));
     await refresh();
@@ -124,7 +124,7 @@ async function doMoonDefense(moonId){
   try{
     const defenseKey=$('moonDefenseKey').value;
     const quantity=Number($('moonDefenseQuantity').value||1);
-    if(!Number.isInteger(quantity)||quantity<1||quantity>100)throw new Error(t('fleet.quantityRange','Choose between 1 and 100.'));
+    if(!Number.isInteger(quantity)||quantity<1||quantity>100){throw new Error(t('fleet.quantityRange','Choose between 1 and 100.'));}
     const result=await api(`/api/moons/${moonId}/defenses`,{method:'POST',body:JSON.stringify({defenseKey,quantity})});
     toast(t('moon.defenseStarted','{count} {name} defense queued · {duration}',{count:fmt(quantity),name:result.job?.defense_key||defenseKey,duration:fmtDuration(result.durationSeconds)}));
     await refresh();
@@ -136,7 +136,7 @@ async function doMoonJump(moonId){
     const shipKey=$('moonGateShip').value;
     const quantity=Number($('moonGateQuantity').value||1);
     if(!destinationMoonId){throw new Error(t('moon.noDestinations','No other owned moons are available.'));}
-    if(!Number.isInteger(quantity)||quantity<1||quantity>500)throw new Error(t('moon.gateQuantityRange','Choose between 1 and 500 ships.'));
+    if(!Number.isInteger(quantity)||quantity<1||quantity>500){throw new Error(t('moon.gateQuantityRange','Choose between 1 and 500 ships.'));}
     const result=await api(`/api/moons/${moonId}/jump-gate`,{method:'POST',body:JSON.stringify({destinationMoonId,ships:{[shipKey]:quantity}})});
     toast(t('moon.jumpComplete','{count} {name} transferred instantly · cooldown {duration}',{count:fmt(quantity),name:shipInfo[shipKey]||shipKey,duration:fmtDuration(result.cooldownSeconds?.origin||0)}));
     await refresh();
@@ -150,7 +150,7 @@ async function renderMoonPanel(planet){
   panel.style.display='';
   try{
     const [data,defenseCatalog]=await Promise.all([api(`/api/moons/${planet.moon.id}`),api('/api/defense/catalog')]);
-    if(currentPlanet()?.id!==planetId)return;
+    if(currentPlanet()?.id!==planetId){return;}
     const moon=data.moon||{};
     const levels=Object.fromEntries((data.buildings||[]).map(x=>[x.building_key,Number(x.level)]));
     const techs=data.technologies||{};
@@ -191,7 +191,7 @@ async function renderMoonPanel(planet){
     $('moonDefenseBtn').onclick=()=>doMoonDefense(moon.id);
     $('moonGateBtn').onclick=()=>doMoonJump(moon.id);
   }catch(e){
-    if(currentPlanet()?.id!==planetId)return;
+    if(currentPlanet()?.id!==planetId){return;}
     panel.innerHTML=`<div class="row"><h2>${esc(t('moon.title','Lunar outpost · {name}',{name:planet.moon.name}))}</h2><span class="tag">${esc(t('common.unavailable','Unavailable'))}</span></div><p class="small muted">${esc(e.message||t('moon.loadFailed','Moon data could not be loaded.'))}</p>`;
   }
 }

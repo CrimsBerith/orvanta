@@ -196,10 +196,10 @@ export function canStartBuilding(state, key) {
   return canBuildNext(state, key) && canAfford(state.planet, nextBuildingCost(state, key));
 }
 
-/** True when storage holds less than 16 hours of some resource's output, or a wanted level no longer fits. */
+/** Plan storage two hours ahead of the 16-hour target so day-end reserves never fall below 12 hours. */
 function needsStorage(state, wanted) {
   const hours = storageHours(state.planet, production(state).ratesPerHour);
-  if (Object.values(hours).some((value) => value < 14)) return true;
+  if (Object.values(hours).some((value) => value < STORAGE_TARGET_HOURS + 2)) return true;
   return wanted.some((key) => !missingRequirement(BUILDINGS[key].requirements, state.levels, state.techs) && !fitsStorage(state, nextBuildingCost(state, key)));
 }
 
