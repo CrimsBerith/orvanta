@@ -575,13 +575,14 @@ export async function claimMoonTransportOverflow(userId, claimIdInput, destinati
   const planetId = uuidField(destinationPlanetIdInput, 'planetId');
   return withTransaction(async (client) => {
     const planet = await ownedPlanet(client, userId, planetId);
+    const settled = await settlePlanetEconomy(client, planet);
     const claim = await client.query(
       'SELECT c.* FROM moon_transport_claims c JOIN empires e ON e.id=c.owner_empire_id WHERE c.id=$1 AND e.user_id=$2 AND c.claimed_at IS NULL FOR UPDATE',
       [claimId, userId]
     );
     if (!claim.rowCount) throw new HttpError(404, 'TRANSPORT_CLAIM_NOT_FOUND', 'No unclaimed moon-transport overflow was found.');
     const resources = safeJson(claim.rows[0].resources);
-    const applied = applyResourceGrant(planet, resources);
+    const applied = applyResourceGrant(settled.planet, resources);
     if (Object.values(applied.overflow).some((n) => n > 0)) {
       throw new HttpError(409, 'CLAIM_STORAGE_FULL', 'The destination planet does not have enough storage for the full claim.', { overflow: applied.overflow });
     }
