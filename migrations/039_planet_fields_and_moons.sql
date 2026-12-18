@@ -95,8 +95,8 @@ CREATE TABLE IF NOT EXISTS moon_transport_missions (
   arrives_at TIMESTAMPTZ NOT NULL,
   returns_at TIMESTAMPTZ,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-  CHECK ((origin_planet_id IS NOT NULL)::int + (origin_moon_id IS NOT NULL)::int = 1),
-  CHECK ((target_planet_id IS NOT NULL)::int + (target_moon_id IS NOT NULL)::int = 1),
+  CHECK ((origin_planet_id IS NOT NULL) <> (origin_moon_id IS NOT NULL)),
+  CHECK ((target_planet_id IS NOT NULL) <> (target_moon_id IS NOT NULL)),
   CHECK (origin_planet_id IS DISTINCT FROM target_planet_id OR origin_moon_id IS DISTINCT FROM target_moon_id)
 );
 CREATE INDEX IF NOT EXISTS moon_transport_due_idx ON moon_transport_missions(status,arrives_at) WHERE status IN ('outbound','returning');
