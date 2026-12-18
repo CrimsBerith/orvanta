@@ -1,6 +1,17 @@
+import { SHIPS } from './catalog.js';
 import {
   moonCreationChancePercent, moonDiameterFromDebris
 } from './planet-fields.js';
+
+/** Sum the cargo hold of a validated fleet manifest, in resource units. */
+export function calculateFleetCargoCapacity(manifest = {}) {
+  return Object.entries(manifest).reduce((total, [shipKey, rawQuantity]) => {
+    const quantity = Number(rawQuantity);
+    const perShip = Number(SHIPS[shipKey]?.cargo || 0);
+    if (!Number.isSafeInteger(quantity) || quantity < 0 || !perShip) return total;
+    return total + perShip * quantity;
+  }, 0);
+}
 
 /** Seed-derived moon formation: chance roll is 0–99 and diameter roll is 0–10. */
 export function resolveMoonCreation({ metalAndNaniteDebris, seed }) {
