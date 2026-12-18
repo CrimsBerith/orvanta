@@ -5,7 +5,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { STARTING_PLANET } from '../src/catalog.js';
 import { chooseWeightedOutcome, expeditionDuration, expeditionFuel, missingRequirement, researchDuration } from '../src/economy.js';
-import { PATH_BOTS, PROFILES, estimateWaitSeconds, formatSimulationReport, runEconomySimulation, simulateProfile } from '../src/economy-sim.js';
+import { PATH_BOTS, PROFILES, canStartBuilding, estimateWaitSeconds, formatSimulationReport, runEconomySimulation, simulateProfile } from '../src/economy-sim.js';
 
 test('a 14-day run covers every bot, keeps stock inside storage and prints the report', () => {
   const report = runEconomySimulation({ days: 14, seed: 1 });
@@ -55,6 +55,21 @@ test('the long-horizon CLI documents its diagnostic scope and rejects unapproved
   const invalid = spawnSync(process.execPath, ['scripts/long-horizon-sim.mjs', '--horizons', '30'], { encoding: 'utf8' });
   assert.notEqual(invalid.status, 0);
   assert.match(invalid.stderr, /supports only: 90, 180, 365, 800/);
+});
+
+test('a Storage Sphere priority is eligible only when its next level is affordable', () => {
+  const state = {
+    levels: {},
+    techs: {},
+    planet: {
+      metal: 0, nanite: 0, plasma: 0, data: 0,
+      metal_capacity: 10000, nanite_capacity: 8000, plasma_capacity: 6000, data_capacity: 5000
+    }
+  };
+  assert.equal(canStartBuilding(state, 'storage_sphere'), false);
+  state.planet.metal = 1000;
+  state.planet.nanite = 500;
+  assert.equal(canStartBuilding(state, 'storage_sphere'), true);
 });
 
 test('wait estimate uses the slowest missing resource and spots costs that can never be paid', () => {
