@@ -31,3 +31,34 @@ test('one deterministic seed gives repeatable moon chance and diameter', () => {
   const input = { metalAndNaniteDebris: 2_000_000, seed: '123456789' };
   assert.deepEqual(resolveMoonCreation(input), resolveMoonCreation(input));
 });
+
+
+test('Sensor Phalanx visibility respects deployment, return and moon endpoint rules', async () => {
+  const { isPhalanxMovementVisible } = await import('../src/moon-engine.js');
+  const origin = '00000000-0000-4000-8000-000000000001';
+  const target = '00000000-0000-4000-8000-000000000002';
+
+  const deployment = { mission_type: 'deployment', status: 'outbound', origin_planet_id: origin, target_planet_id: target };
+  assert.equal(isPhalanxMovementVisible(deployment, origin), false);
+  assert.equal(isPhalanxMovementVisible(deployment, target), true);
+
+  const returningDeployment = { ...deployment, status: 'returning' };
+  assert.equal(isPhalanxMovementVisible(returningDeployment, origin), true);
+  assert.equal(isPhalanxMovementVisible(returningDeployment, target), false);
+
+  const attack = { mission_type: 'attack', status: 'outbound', origin_planet_id: origin, target_planet_id: target };
+  assert.equal(isPhalanxMovementVisible(attack, origin), true);
+  assert.equal(isPhalanxMovementVisible(attack, target), true);
+  assert.equal(isPhalanxMovementVisible({ ...attack, status: 'returning' }, origin), true);
+  assert.equal(isPhalanxMovementVisible({ ...attack, status: 'returning' }, target), false);
+
+  const planetToMoon = { mission_type: 'moon_transport', status: 'outbound', origin_planet_id: origin, target_planet_id: null };
+  assert.equal(isPhalanxMovementVisible(planetToMoon, origin), true);
+  const moonToPlanet = { mission_type: 'moon_transport', status: 'outbound', origin_planet_id: null, target_planet_id: target };
+  assert.equal(isPhalanxMovementVisible(moonToPlanet, target), true);
+  assert.equal(isPhalanxMovementVisible({ ...moonToPlanet, status: 'returning' }, target), false);
+
+  const moonToMoon = { mission_type: 'moon_transport', status: 'outbound', origin_planet_id: null, target_planet_id: null };
+  assert.equal(isPhalanxMovementVisible(moonToMoon, origin), false);
+  assert.equal(isPhalanxMovementVisible({ ...attack, status: 'recalled' }, origin), false);
+});

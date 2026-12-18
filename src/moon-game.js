@@ -15,6 +15,7 @@ import {
   buildingFieldsUsed, moonDestructionChancePercent, moonFieldCapacity,
   deathStarLossChancePercent, sensorPhalanxRange, jumpGateCooldownSeconds
 } from './planet-fields.js';
+import { isPhalanxMovementVisible } from './moon-engine.js';
 import { uuidField } from './validation.js';
 
 const MOON_BUILD_RATE_KE_PER_HOUR = 2500;
@@ -337,12 +338,19 @@ export async function scanMoonPhalanx(userId, moonIdInput, targetPlanetIdInput) 
            ORDER BY arrives_at`, [targetPlanetId]
       )
     ]);
+    const visiblePlanetFlights = planetFlights.rows.filter((row) => isPhalanxMovementVisible(row, targetPlanetId));
+    const visibleMoonFlights = moonFlights.rows.filter((row) => isPhalanxMovementVisible({
+      mission_type: 'moon_transport',
+      status: row.status,
+      origin_planet_id: row.origin_planet_id,
+      target_planet_id: row.target_planet_id
+    }, targetPlanetId));
     const movements = [
-      ...planetFlights.rows.map((row) => ({
+      ...visiblePlanetFlights.map((row) => ({
         id: row.id, type: row.mission_type, status: row.status,
         ships: safeJson(row.ship_manifest), startedAt: row.created_at, nextEventAt: row.next_event_at
       })),
-      ...moonFlights.rows.map((row) => ({
+      ...visibleMoonFlights.map((row) => ({
         id: row.id, type: 'moon_transport', status: row.status,
         ships: safeJson(row.ship_manifest), startedAt: row.created_at,
         nextEventAt: row.status === 'returning' ? row.returns_at : row.arrives_at

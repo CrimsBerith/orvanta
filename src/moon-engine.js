@@ -41,3 +41,21 @@ export async function createMoonFromBattle(client, { planet, battleId, debris, s
   if (!inserted.rowCount) return { ...outcome, created: false, diameterKm: null, reason: 'MOON_ALREADY_EXISTS' };
   return { ...outcome, reason: 'FORMED', moon: inserted.rows[0] };
 }
+
+
+/**
+ * A Sensor Phalanx only reveals movements visible from the scanned planet.
+ * Deployments are destination-visible while outbound; all returning fleets
+ * are visible only at their original planet. Moon-to-moon traffic has no
+ * planet endpoint and is therefore never visible.
+ */
+export function isPhalanxMovementVisible(movement, scannedPlanetId) {
+  const origin = movement.originPlanetId ?? movement.origin_planet_id ?? null;
+  const target = movement.targetPlanetId ?? movement.target_planet_id ?? null;
+  const type = movement.missionType ?? movement.mission_type ?? '';
+  if (!scannedPlanetId) return false;
+  if (movement.status === 'returning') return Boolean(origin && origin === scannedPlanetId);
+  if (movement.status !== 'outbound') return false;
+  if (type === 'deployment') return Boolean(target && target === scannedPlanetId);
+  return Boolean((origin && origin === scannedPlanetId) || (target && target === scannedPlanetId));
+}
