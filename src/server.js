@@ -18,7 +18,7 @@ import { resolveClientIp } from './client-ip.js';
 import { launchColony, setColonyRole } from './colonies.js';
 import {
   getMoonSnapshot, startMoonBuilding, startMoonShipJob, startMoonDefenseJob, scanMoonPhalanx,
-  transferShipsThroughJumpGate, startMoonTransport, claimMoonTransportOverflow, listMoonDestructionTargets, launchMoonDestruction
+  transferShipsThroughJumpGate, startMoonTransport, claimMoonTransportOverflow, listMoonDestructionTargets, listMyMoonDestructionMissions, launchMoonDestruction
 } from './moon-game.js';
 import { claimTask, getTaskBoard } from './tasks.js';
 import { claimGuideStep, getGuide, skipGuide } from './guide-progress.js';
@@ -892,6 +892,11 @@ async function handleApi(req, res, url) {
     await rateLimit(req, 'moon-transport-claim', 20, 60_000);
     const body = await readJson(req);
     return sendJson(res, 200, await claimMoonTransportOverflow(user.id, moonClaimMatch[1], body.planetId));
+  }
+  if (method === 'GET' && path === '/api/moon-destruction/missions') {
+    await rateLimit(req, 'moon-destruction-missions', 30, 60_000);
+    const limit = url.searchParams.has('limit') ? integerField(Number(url.searchParams.get('limit')), 'limit', { min: 5, max: 30 }) : 10;
+    return sendJson(res, 200, await listMyMoonDestructionMissions(user.id, limit));
   }
   if (method === 'GET' && path === '/api/moon-destruction/targets') {
     await rateLimit(req, 'moon-destruction-targets', 15, 60_000);

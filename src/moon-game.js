@@ -655,6 +655,32 @@ export async function listMoonDestructionTargets(userId, originPlanetIdInput) {
     })) };
   });
 }
+export async function listMyMoonDestructionMissions(userId, limit = 10) {
+  const safeLimit = Math.max(5, Math.min(30, Number(limit) || 10));
+  const result = await pool.query(
+    `SELECT mdm.id,mdm.status,mdm.flight_seconds,mdm.fuel_cost,mdm.arrives_at,mdm.returns_at,mdm.created_at,mdm.resolved_at,mdm.outcome,
+            op.name AS origin_planet_name,tp.name AS target_planet_name,m.name AS target_moon_name
+       FROM moon_destruction_missions mdm
+       JOIN planets op ON op.id=mdm.origin_planet_id
+       LEFT JOIN planets tp ON tp.id=mdm.target_planet_id
+       LEFT JOIN moons m ON m.id=mdm.target_moon_id
+      WHERE mdm.owner_user_id=$1
+      ORDER BY mdm.created_at DESC LIMIT $2`,
+    [userId, safeLimit]
+  );
+  return { missions: result.rows.map((row) => {
+    const outcome = safeJson(row.outcome);
+    const returningShips = outcome.returningShips || {};
+    return {
+      id: row.id, status: row.status, originPlanetName: row.origin_planet_name,
+      targetPlanetName: row.target_planet_name, targetMoonName: row.target_moon_name,
+      targetMoonDestroyed: Boolean(outcome.moonDestroyed), battleOutcome: outcome.battleOutcome || null,
+      reason: outcome.reason || null, returningShipCount: Object.values(returningShips).reduce((sum, count) => sum + Number(count || 0), 0),
+      flightSeconds: Number(row.flight_seconds), fuelCost: Number(row.fuel_cost),
+      arrivesAt: row.arrives_at, returnsAt: row.returns_at, createdAt: row.created_at, resolvedAt: row.resolved_at
+    };
+  }) };
+}
 export async function launchMoonDestruction(userId, input = {}) {
   const originPlanetId = uuidField(input.originPlanetId, 'originPlanetId');
   const moonId = uuidField(input.moonId, 'moonId');
