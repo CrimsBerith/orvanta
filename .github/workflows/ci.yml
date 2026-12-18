@@ -59,8 +59,8 @@ jobs:
       - name: Balance gate (simulation targets, plan item F1)
         run: npm run sim:gate
 
-      - name: Long-horizon economy survival (90, 180, 365 and 800 days)
-        run: npm run sim:long -- --seeds 1
+      - name: Long-horizon economy survival (90, 180, 365 and 800-day checkpoints)
+        run: npm run sim:long -- --horizons 800 --seeds 1
 
       - name: Apply all PostgreSQL migrations
         run: npm run db:migrate
