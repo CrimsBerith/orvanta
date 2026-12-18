@@ -5,6 +5,7 @@ import { readFile } from 'node:fs/promises';
 
 const migration = await readFile(new URL('../migrations/010_sector_control_megastructures_seasons.sql', import.meta.url), 'utf8');
 const universeMigration = await readFile(new URL('../migrations/038_persistent_universe.sql', import.meta.url), 'utf8');
+const stagingSmoke = await readFile(new URL('../scripts/staging-smoke.mjs', import.meta.url), 'utf8');
 const server = await readFile(new URL('../src/server.js', import.meta.url), 'utf8');
 const worker = await readFile(new URL('../src/worker.js', import.meta.url), 'utf8');
 const frontend = await clientSource();
@@ -36,6 +37,11 @@ test('operation and contribution rows have idempotency protections', () => {
   assert.match(migration, /UNIQUE\(owner_user_id,idempotency_key\)/);
   assert.match(migration, /UNIQUE\(user_id,idempotency_key\)/);
   assert.match(migration, /request_hash CHAR\(64\)/);
+});
+
+test('staging smoke verifies the permanent universe route, not retired season endpoints', () => {
+  assert.match(stagingSmoke, /\/api\/universe\/current/);
+  assert.doesNotMatch(stagingSmoke, /\/api\/seasons\//);
 });
 
 test('server exposes permanent universe routes rather than seasonal endpoints', () => {
