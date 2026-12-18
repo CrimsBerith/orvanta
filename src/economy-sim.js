@@ -199,7 +199,7 @@ export function canStartBuilding(state, key) {
 /** True when storage holds less than 16 hours of some resource's output, or a wanted level no longer fits. */
 function needsStorage(state, wanted) {
   const hours = storageHours(state.planet, production(state).ratesPerHour);
-  if (Object.values(hours).some((value) => value < STORAGE_TARGET_HOURS)) return true;
+  if (Object.values(hours).some((value) => value < 14)) return true;
   return wanted.some((key) => !missingRequirement(BUILDINGS[key].requirements, state.levels, state.techs) && !fitsStorage(state, nextBuildingCost(state, key)));
 }
 
