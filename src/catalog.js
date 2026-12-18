@@ -18,7 +18,8 @@ export const BUILDINGS = Object.freeze({
   storage_sphere: { costGrowth: 1.6, name: 'Storage Sphere', base: { metal: 1000, nanite: 500, plasma: 0 }, baseSeconds: 120, requirements: {}, production: 'storage' },
   orbital_ring: { costGrowth: 2, name: 'Orbital Ring', base: { metal: 2400, nanite: 1400, plasma: 700 }, baseSeconds: 600, requirements: { slipway: 2 }, production: null },
   robotics_bay: { costGrowth: 2, name: 'Robotics Bay', base: { metal: 600, nanite: 300, plasma: 100 }, baseSeconds: 600, requirements: {}, production: null },
-  nanite_foundry: { costGrowth: 2, name: 'Nanite Foundry', base: { metal: 8000, nanite: 6000, plasma: 2500, data: 1000 }, baseSeconds: 3600, requirements: { robotics_bay: 5, codex: 4 }, production: null }
+  nanite_foundry: { costGrowth: 2, name: 'Nanite Foundry', base: { metal: 8000, nanite: 6000, plasma: 2500, data: 1000 }, baseSeconds: 3600, requirements: { robotics_bay: 5, codex: 4 }, production: null },
+  terraformer: { costGrowth: 2, name: 'Terraformer', base: { metal: 0, nanite: 40000, plasma: 20000, data: 0 }, baseSeconds: 1800, requirements: { nanite_foundry: 1, energy_technology: 12 }, production: 'terraformer' }
 });
 
 // Plan item B6: every technology sits in one of five branches (see research-tree.js for its effect).
@@ -29,7 +30,10 @@ export const TECHNOLOGIES = Object.freeze({
   drydock_doctrine: { name: 'Drydock Doctrine', costGrowth: 2.0, branch: 'military', base: { metal: 1400, nanite: 1000, plasma: 300, data: 120 }, baseSeconds: 540, requirements: { codex: 2, slipway: 1 } },
   star_atlas: { name: 'Star Atlas', costGrowth: 2.0, branch: 'exploration', base: { metal: 500, nanite: 700, plasma: 100, data: 80 }, baseSeconds: 300, requirements: { codex: 1 } },
   far_listening: { name: 'Far Listening', costGrowth: 2.0, branch: 'exploration', base: { metal: 900, nanite: 1100, plasma: 250, data: 120 }, baseSeconds: 420, requirements: { codex: 2, star_atlas: 1 } },
-  overseer_ai: { name: 'Overseer AI', costGrowth: 2.0, branch: 'ai', base: { metal: 2000, nanite: 2400, plasma: 800, data: 600 }, baseSeconds: 900, requirements: { codex: 4, quantum_mind: 2 } }
+  overseer_ai: { name: 'Overseer AI', costGrowth: 2.0, branch: 'ai', base: { metal: 2000, nanite: 2400, plasma: 800, data: 600 }, baseSeconds: 900, requirements: { codex: 4, quantum_mind: 2 } },
+  energy_technology: { name: 'Energy Technology', costGrowth: 2.0, branch: 'industry', base: { metal: 800, nanite: 1600, plasma: 800, data: 160 }, baseSeconds: 900, requirements: { codex: 3, alloy_science: 1 } },
+  astrophysics: { name: 'Astrophysics', costGrowth: 2.0, branch: 'exploration', base: { metal: 4000, nanite: 8000, plasma: 4000, data: 600 }, baseSeconds: 1800, requirements: { codex: 2 } },
+  hyperspace_technology: { name: 'Hyperspace Technology', costGrowth: 2.0, branch: 'military', base: { metal: 10000, nanite: 20000, plasma: 10000, data: 2000 }, baseSeconds: 3600, requirements: { codex: 4, alloy_science: 2 } }
 });
 
 // What a new empire starts with. Resources retain migration 001 defaults; capacities use migration 039.
@@ -49,7 +53,8 @@ export const SHIPS = Object.freeze({
   bastion: Object.freeze({ name: 'Bastion', costs: Object.freeze({ metal: 1200, nanite: 600, plasma: 250 }), buildSeconds: 180, speed: 90, cargo: 100, fuel: 9, hull: 590, shield: 190, attack: 123, role: 'line', counters: Object.freeze({ falcon: 1.5 }) }),
   wayfarer: Object.freeze({ name: 'Wayfarer', costs: Object.freeze({ metal: 900, nanite: 1000, plasma: 400 }), buildSeconds: 210, speed: 100, cargo: 200, fuel: 7, hull: 230, shield: 120, attack: 15 }),
   // Founds a colony and is used up when it lands (plan item B4).
-  seed_ark: Object.freeze({ name: 'Seed Ark', costs: Object.freeze({ metal: 8000, nanite: 6000, plasma: 2500 }), buildSeconds: 1500, speed: 80, cargo: 0, fuel: 20, hull: 400, shield: 100, attack: 0, civilian: true, requirements: Object.freeze({ slipway: 2 }) })
+  seed_ark: Object.freeze({ name: 'Seed Ark', costs: Object.freeze({ metal: 8000, nanite: 6000, plasma: 2500 }), buildSeconds: 1500, speed: 80, cargo: 0, fuel: 20, hull: 400, shield: 100, attack: 0, civilian: true, requirements: Object.freeze({ slipway: 2 }) }),
+  singularity_engine: Object.freeze({ name: 'Singularity Engine', costs: Object.freeze({ metal: 500000, nanite: 250000, plasma: 100000, data: 5000 }), buildSeconds: 86400, speed: 35, cargo: 0, fuel: 250, hull: 12000, shield: 3000, attack: 2400, role: 'siege', moonBreaker: true, requirements: Object.freeze({ slipway: 8, hyperspace_technology: 7 }) })
 });
 
 export const STORE_PRODUCTS = Object.freeze({
