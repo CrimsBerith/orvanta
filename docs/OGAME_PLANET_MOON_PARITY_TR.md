@@ -120,7 +120,7 @@ The UI must show field usage/capacity and mark structures as unavailable with th
 
 A moon is not a free extension of its parent planet's inventory. It has separate metal, Nanite, Plasma and Data stock, storage capacities, ship inventory, build queue and defence inventory.
 
-A real transport operation is required to move cargo and ships between a planet and its moon. Launch reserves cargo and ships. Arrival credits only what fits; overflow follows the same claimable-resource rules used elsewhere. Return travel restores surviving transport ships. Moon stock cannot be spent from the planet's balance, and planet stock cannot be spent directly on a moon build.
+A real transport operation is required to move cargo and ships between a planet and its moon. A mission may be ship-only with zero resource cargo; fuel is always charged separately. Launch reserves cargo and ships. Arrival credits only what fits; overflow follows the same claimable-resource rules used elsewhere. Return travel restores surviving transport ships. Moon stock cannot be spent from the planet's balance, and planet stock cannot be spent directly on a moon build.
 
 A moon can be selected as an origin or destination for supported fleet operations. The moon and its parent share coordinates but are distinct targets. Moon-target combat uses moon fleets/defences, not the parent's planet defence inventory.
 
