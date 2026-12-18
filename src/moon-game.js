@@ -124,6 +124,24 @@ export async function getMoonSnapshot(userId, moonIdInput) {
   const levels = safeBuildingRows(buildings.rows);
   const used = buildingFieldsUsed(levels);
   const capacity = moonFieldCapacity(Number(moon.diameter_km), levels.lunar_base || 0);
+  const phalanxRange = sensorPhalanxRange(levels.sensor_phalanx || 0);
+  const phalanxTargets = phalanxRange > 0 || Number(levels.sensor_phalanx || 0) > 0
+    ? (await pool.query(
+      `SELECT p.id,p.name,p.system_x,p.system_y,p.planet_slot,e.name AS empire_name
+         FROM planets p JOIN empires e ON e.id=p.empire_id
+         LEFT JOIN npc_profiles np ON np.empire_id=e.id
+        WHERE e.public_visibility=TRUE
+          AND (e.owner_type='player' OR (e.owner_type='npc' AND np.enabled=TRUE AND np.is_starter_npc=TRUE))
+          AND abs(p.system_x-$1)+abs(p.system_y-$2)<=$3
+        ORDER BY abs(p.system_x-$1)+abs(p.system_y-$2),p.system_x,p.system_y,p.planet_slot
+        LIMIT 2000`,
+      [Number(moon.system_x), Number(moon.system_y), phalanxRange]
+    )).rows.map((row) => ({
+      id: row.id, name: row.name, systemX: Number(row.system_x), systemY: Number(row.system_y),
+      slot: Number(row.planet_slot), empireName: row.empire_name,
+      distance: Math.abs(Number(row.system_x)-Number(moon.system_x))+Math.abs(Number(row.system_y)-Number(moon.system_y))
+    }))
+    : [];
   return {
     moon: {
       id: moon.id, planetId: moon.planet_id, name: moon.name, parentPlanetName: moon.parent_planet_name,
@@ -142,6 +160,8 @@ export async function getMoonSnapshot(userId, moonIdInput) {
     activeDefenseJob: defenseJobs.rows[0] || null,
     transportClaims: claims.rows,
     activeTransports: transportMissions.rows,
+    phalanxRange,
+    phalanxTargets,
     technologies: Object.fromEntries(technologyRows.rows.map((row) => [row.technology_key, Number(row.level)]))
   };
 }

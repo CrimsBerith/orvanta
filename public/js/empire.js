@@ -142,6 +142,20 @@ async function doMoonJump(moonId){
     await refresh();
   }catch(e){toast(e.message,true)}
 }
+async function doMoonPhalanx(moonId){
+  try{
+    const targetPlanetId=$('moonPhalanxTarget').value;
+    if(!targetPlanetId){throw new Error(t('moon.choosePhalanxTarget','Choose a planet to scan.'));}
+    const result=await api(`/api/moons/${moonId}/phalanx-scans`,{method:'POST',body:JSON.stringify({targetPlanetId})});
+    const rows=(result.movements||[]).map(m=>{
+      const ships=Object.entries(m.ships||{}).filter(([,count])=>Number(count)>0).map(([key,count])=>esc((shipInfo[key]||key)+' ×'+fmt(count))).join(' · ');
+      const type=String(m.type||'fleet').replaceAll('_',' ');
+      return '<div class="row small"><span>'+esc(type)+' · '+esc(m.status)+'</span><span>'+ships+'</span><span class="muted">'+whenHtml(m.nextEventAt)+'</span></div>';
+    }).join('');
+    $('moonPhalanxResult').innerHTML='<div class="small muted">'+esc(t('moon.scanComplete','Scanned {planet} at {coords} · range {distance}/{range} · cost {cost} Plasma',{planet:result.target.name,coords:result.target.systemX+':'+result.target.systemY,distance:result.distance,range:result.range,cost:fmt(result.scanCost)}))+'</div>'+(rows||'<div class="small muted">'+esc(t('moon.noMovements','No visible fleet movements.'))+'</div>');
+    toast(t('moon.scanDone','Sensor Phalanx scan complete.'));
+  }catch(e){toast(e.message,true)}
+}
 async function doMoonTransport(moonId){
   try{
     const destination=$('moonTransportDestination').value;
@@ -201,6 +215,7 @@ async function renderMoonPanel(planet){
     const gateWait=Math.max(0,gateReadyAt-Date.now());
     const gateStatus=Number(levels.jump_gate||0)<1?t('moon.notReady','Not built'):gateWait>0?t('moon.recharging','Ready in {duration}',{duration:fmtDuration(gateWait/1000)}):t('moon.ready','Ready');
     const gateEnabled=Number(levels.jump_gate||0)>0&&Number(techs.hyperspace_technology||0)>=7&&destinationMoons.length>0&&gateShips.length>0&&!gateWait;
+    const phalanxTargets=(data.phalanxTargets||[]).map(x=>({value:x.id,label:t('moon.phalanxTargetOption','{name} · {coords} · {empire}',{name:x.name,coords:x.systemX+':'+x.systemY+':'+x.slot,empire:x.empireName||''})}));
     const transportShips=(data.ships||[]).filter(x=>Number(x.quantity)>0);
     const transportDestinations=(state.empire?.planets||[]).flatMap(x=>[
       {value:'planet:'+x.id,label:t('moon.planetDestination','Planet · {name}',{name:x.name})},
@@ -230,6 +245,8 @@ async function renderMoonPanel(planet){
       <div class="grid2" style="margin-top:10px">
         <div class="card"><h3>${esc(t('moon.transport','Moon cargo transport'))}</h3><div class="small muted">${esc(t('moon.transportHint','Send stationed ships and cargo from this moon to one of your planets or moons. Plasma fuel is charged separately.'))}</div><label for="moonTransportDestination" class="small">${esc(t('moon.transportDestination','Destination'))}</label><select id="moonTransportDestination">${transportDestinations.map(x=>'<option value="'+esc(x.value)+'">'+esc(x.label)+'</option>').join('')}</select><label for="moonTransportShip" class="small">${esc(t('moon.transportShip','Transport ship'))}</label><select id="moonTransportShip">${transportShips.map(x=>'<option value="'+esc(x.ship_key)+'">'+esc(shipInfo[x.ship_key]||x.ship_key)+' · '+fmt(x.quantity)+' available</option>').join('')}</select><label for="moonTransportQuantity" class="small">${esc(t('moon.quantity','Quantity'))}</label><input id="moonTransportQuantity" type="number" min="1" max="500" value="1">${['metal','nanite','plasma','data'].map(k=>'<label for="moonCargo_'+k+'" class="small">'+esc(t('resource.label.'+k,k))+'</label><input id="moonCargo_'+k+'" type="number" min="0" step="1" value="0">').join('')}<button id="moonTransportBtn" ${transportShips.length&&transportDestinations.length?'':'disabled'}>${esc(t('moon.launchTransport','Launch transport'))}</button><div class="divider"></div><h3>${esc(t('moon.activeTransports','Active transports'))}</h3>${transportMissionRows}</div>
         <div class="card"><h3>${esc(t('moon.overflowClaims','Overflow cargo claims'))}</h3><div class="small muted">${esc(t('moon.overflowHint','Cargo that did not fit at arrival can be claimed to any of your planets.'))}</div>${claimRows}</div>
+      </div>
+      <div class="card" style="margin-top:10px"><h3>${esc(t('moon.phalanxTitle','Sensor Phalanx'))}</h3><div class="small muted">${esc(t('moon.phalanxHint','Scan visible fleet movements around this moon. The scan costs 5,000 Plasma and never reveals cargo.'))}</div><div class="small muted">${esc(t('moon.phalanxRange','Level {level} · range {range} systems',{level:levels.sensor_phalanx||0,range:fmt(data.phalanxRange||0)}))}</div><label for="moonPhalanxTarget" class="small">${esc(t('moon.phalanxTarget','Planet to scan'))}</label><select id="moonPhalanxTarget">${phalanxTargets.map(x=>'<option value="'+esc(x.value)+'">'+esc(x.label)+'</option>').join('')}</select><button id="moonPhalanxScanBtn" ${Number(levels.sensor_phalanx||0)>0&&phalanxTargets.length?'':'disabled'}>${esc(t('moon.scan','Scan planet'))}</button><div id="moonPhalanxResult" class="stack" style="margin-top:8px">${Number(levels.sensor_phalanx||0)<1?esc(t('moon.phalanxRequired','Build a Sensor Phalanx to scan planets.')):(!phalanxTargets.length?esc(t('moon.noPhalanxTargets','No public planets are in range.')):'')}</div></div>
       </div>`;
     
     $('moonBuildBtn').onclick=()=>doMoonBuild(moon.id);
@@ -237,6 +254,7 @@ async function renderMoonPanel(planet){
     $('moonDefenseBtn').onclick=()=>doMoonDefense(moon.id);
     $('moonGateBtn').onclick=()=>doMoonJump(moon.id);
     $('moonTransportBtn').onclick=()=>doMoonTransport(moon.id);
+    $('moonPhalanxScanBtn').onclick=()=>doMoonPhalanx(moon.id);
     document.querySelectorAll('[data-moon-claim]').forEach(btn=>{btn.onclick=()=>claimMoonOverflow(btn.dataset.moonClaim);});
   }catch(e){
     if(currentPlanet()?.id!==planetId){return;}
