@@ -17,7 +17,7 @@ import {
 import { resolveClientIp } from './client-ip.js';
 import { launchColony, setColonyRole } from './colonies.js';
 import {
-  getMoonSnapshot, startMoonBuilding, startMoonShipJob, scanMoonPhalanx,
+  getMoonSnapshot, startMoonBuilding, startMoonShipJob, startMoonDefenseJob, scanMoonPhalanx,
   transferShipsThroughJumpGate, startMoonTransport, claimMoonTransportOverflow, launchMoonDestruction
 } from './moon-game.js';
 import { claimTask, getTaskBoard } from './tasks.js';
@@ -853,25 +853,31 @@ async function handleApi(req, res, url) {
   if (method === 'GET' && moonMatch) {
     return sendJson(res, 200, await getMoonSnapshot(user.id, moonMatch[1]));
   }
-  const moonBuildingMatch = path.match(/^\/api\/moons\/([0-9a-f-]{36})\/buildings$/i);
+  const moonBuildingMatch = path.match(/^\/api\/moons\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/buildings$/i);
   if (method === 'POST' && moonBuildingMatch) {
     await rateLimit(req, 'moon-building', 20, 60_000);
     const body = await readJson(req);
     return sendJson(res, 201, await startMoonBuilding(user.id, moonBuildingMatch[1], body.buildingKey));
   }
-  const moonShipMatch = path.match(/^\/api\/moons\/([0-9a-f-]{36})\/ships$/i);
+  const moonShipMatch = path.match(/^\/api\/moons\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/ships$/i);
   if (method === 'POST' && moonShipMatch) {
     await rateLimit(req, 'moon-shipyard', 20, 60_000);
     const body = await readJson(req);
     return sendJson(res, 201, await startMoonShipJob(user.id, moonShipMatch[1], body.shipKey, body.quantity));
   }
-  const phalanxMatch = path.match(/^\/api\/moons\/([0-9a-f-]{36})\/phalanx-scans$/i);
+  const moonDefenseMatch = path.match(/^\/api\/moons\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/defenses$/i);
+  if (method === 'POST' && moonDefenseMatch) {
+    await rateLimit(req, 'moon-defense', 20, 60_000);
+    const body = await readJson(req);
+    return sendJson(res, 201, await startMoonDefenseJob(user.id, moonDefenseMatch[1], body.defenseKey, body.quantity));
+  }
+  const phalanxMatch = path.match(/^\/api\/moons\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/phalanx-scans$/i);
   if (method === 'POST' && phalanxMatch) {
     await rateLimit(req, 'moon-phalanx', 12, 60_000);
     const body = await readJson(req);
     return sendJson(res, 200, await scanMoonPhalanx(user.id, phalanxMatch[1], body.targetPlanetId));
   }
-  const jumpGateMatch = path.match(/^\/api\/moons\/([0-9a-f-]{36})\/jump-gate$/i);
+  const jumpGateMatch = path.match(/^\/api\/moons\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/jump-gate$/i);
   if (method === 'POST' && jumpGateMatch) {
     await rateLimit(req, 'moon-jump-gate', 12, 60_000);
     const body = await readJson(req);
@@ -881,7 +887,7 @@ async function handleApi(req, res, url) {
     await rateLimit(req, 'moon-transport', 15, 60_000);
     return sendJson(res, 201, await startMoonTransport(user.id, await readJson(req)));
   }
-  const moonClaimMatch = path.match(/^\/api\/moon-transport-claims\/([0-9a-f-]{36})\/claim$/i);
+  const moonClaimMatch = path.match(/^\/api\/moon-transport-claims\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/claim$/i);
   if (method === 'POST' && moonClaimMatch) {
     await rateLimit(req, 'moon-transport-claim', 20, 60_000);
     const body = await readJson(req);
