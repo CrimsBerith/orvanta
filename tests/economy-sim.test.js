@@ -93,10 +93,13 @@ test('shared rules keep the values the game used before they moved into economy.
 
 test('the simulator starts from the same stock and storage as a new planet row', () => {
   const sql = readFileSync(new URL('../migrations/001_init.sql', import.meta.url), 'utf8');
+  const capacitySql = readFileSync(new URL('../migrations/039_early_economy_capacity.sql', import.meta.url), 'utf8');
   const fallback = (column) => Number(sql.match(new RegExp(`\\b${column} BIGINT NOT NULL DEFAULT (\\d+)`))[1]);
-  // Migration 015 renamed crystal to nanite and isotope to plasma without changing the defaults.
+  const capacityDefault = (column) => Number(capacitySql.match(new RegExp(`ALTER COLUMN ${column} SET DEFAULT (\\d+)`))[1]);
+  // Migration 015 renamed crystal to nanite and isotope to plasma; migration 039 raises the final capacity defaults.
   assert.deepEqual(STARTING_PLANET.resources, { metal: fallback('metal'), nanite: fallback('crystal'), plasma: fallback('isotope'), data: fallback('data') });
   assert.deepEqual(STARTING_PLANET.capacity, {
-    metal: fallback('metal_capacity'), nanite: fallback('crystal_capacity'), plasma: fallback('isotope_capacity'), data: fallback('data_capacity')
+    metal: capacityDefault('metal_capacity'), nanite: capacityDefault('crystal_capacity'),
+    plasma: capacityDefault('isotope_capacity'), data: capacityDefault('data_capacity')
   });
 });
