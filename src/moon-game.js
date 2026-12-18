@@ -1,4 +1,5 @@
 import { pool, withTransaction } from './db.js';
+import { randomInt } from 'node:crypto';
 import { HttpError } from './errors.js';
 import { SHIPS } from './catalog.js';
 import { calculateFleetTravel, simulateBattle, validateFleetManifest } from './combat-engine.js';
@@ -187,7 +188,7 @@ export async function startMoonShipJob(userId, moonIdInput, shipKey, quantity) {
     if (shipyard < 1) throw new HttpError(409, 'MOON_SHIPYARD_REQUIRED', 'Build a Lunar Base and Shipyard on this moon first.');
     const missing = missingRequirement(definition.requirements || {}, levels, techs);
     if (missing) throw new HttpError(409, 'PREREQUISITE_MISSING', 'Ship requirements are not met.', missing);
-    const active = await client.query("SELECT count(*)::int AS count FROM moon_ship_jobs WHERE moon_id=$1 AND status='active' FOR UPDATE", [moonId]);
+    const active = await client.query("SELECT count(*)::int AS count FROM moon_ship_jobs WHERE moon_id=$1 AND status='active'", [moonId]);
     if (active.rows[0].count >= shipyard) throw new HttpError(409, 'MOON_SHIPYARD_BUSY', 'All moon shipyard lanes are occupied.', { lanes: shipyard });
     const costs = Object.fromEntries(RESOURCE_KEYS.map((key) => [key, Number(definition.costs[key] || 0) * quantity]));
     if (RESOURCE_KEYS.some((key) => Number(moon[key]) < costs[key])) throw new HttpError(409, 'INSUFFICIENT_RESOURCES', 'Not enough moon resources.', { costs });
@@ -297,8 +298,15 @@ export async function transferShipsThroughJumpGate(userId, originMoonIdInput, de
   if (originMoonId === destinationMoonId) throw new HttpError(400, 'SAME_MOON', 'Choose a different destination moon.');
   const ships = normalizeMoonManifest(shipInput, { allowCivilian: true });
   return withTransaction(async (client) => {
-    const origin = await ownedMoon(client, userId, originMoonId);
-    const destination = await ownedMoon(client, userId, destinationMoonId);
+    const pair = await client.query(
+      `SELECT m.* FROM moons m JOIN empires e ON e.id=m.empire_id
+        WHERE m.id=ANY($1::uuid[]) AND e.user_id=$2 ORDER BY m.id FOR UPDATE OF m`,
+      [[originMoonId, destinationMoonId], userId]
+    );
+    if (pair.rowCount !== 2) throw new HttpError(404, 'MOON_NOT_FOUND', 'One or both moons do not belong to this empire.');
+    const byId = new Map(pair.rows.map((row) => [row.id, row]));
+    const origin = byId.get(originMoonId);
+    const destination = byId.get(destinationMoonId);
     if (origin.empire_id !== destination.empire_id) throw new HttpError(403, 'MOON_OWNERSHIP_REQUIRED', 'Jump Gates only connect moons owned by the same empire.');
     const [originBuildings, destinationBuildings, techs] = await Promise.all([
       moonLevels(client, originMoonId), moonLevels(client, destinationMoonId), empireTechs(client, origin.empire_id)
@@ -535,7 +543,7 @@ export async function launchMoonDestruction(userId, input = {}) {
     if (Number(attacker.plasma) < travel.fuelCost) throw new HttpError(409, 'INSUFFICIENT_FUEL', 'Not enough Plasma for the Moon Destruction mission.', { required: travel.fuelCost });
     await updateInventory(client, { kind: 'planet', row: attacker }, ships, 'remove');
     await client.query('UPDATE planets SET plasma=plasma-$2 WHERE id=$1', [originPlanetId, travel.fuelCost]);
-    const seed = Math.floor(Math.random() * 2_000_000_000) + 1;
+    const seed = randomInt(1, 2_147_483_647);
     const mission = await client.query(
       `INSERT INTO moon_destruction_missions(owner_empire_id,owner_user_id,origin_planet_id,target_moon_id,ship_manifest,seed,flight_seconds,fuel_cost,arrives_at)
        VALUES($1,$2,$3,$4,$5::jsonb,$6,$7,$8,now()+($7 * interval '1 second')) RETURNING *`,
@@ -574,7 +582,7 @@ export async function processDueMoonDestruction(client, guard) {
   for (const mission of due.rows) {
     await guard.run(client, `moon_destruction ${mission.id}`, async () => {
       const moonResult = await client.query(
-        'SELECT m.*,p.planet_id FROM moons m JOIN planets p ON p.id=m.planet_id WHERE m.id=$1 FOR UPDATE OF m', [mission.target_moon_id]
+        'SELECT m.* FROM moons m WHERE m.id=$1 FOR UPDATE', [mission.target_moon_id]
       );
       if (!moonResult.rowCount) {
         await client.query("UPDATE moon_destruction_missions SET status='failed',outcome=$2::jsonb,resolved_at=now() WHERE id=$1", [mission.id, JSON.stringify({ reason: 'MOON_MISSING' })]);
@@ -585,7 +593,9 @@ export async function processDueMoonDestruction(client, guard) {
         client.query('SELECT ship_key,quantity FROM moon_ship_inventory WHERE moon_id=$1 AND quantity>0 FOR UPDATE', [moon.id]),
         client.query('SELECT defense_key,quantity FROM moon_defense_inventory WHERE moon_id=$1 AND quantity>0 FOR UPDATE', [moon.id])
       ]);
-      const defenderShipManifest = Object.fromEntries(defenderShips.rows.map((row) => [row.ship_key, Number(row.quantity)]));
+      const allDefenderShips = Object.fromEntries(defenderShips.rows.map((row) => [row.ship_key, Number(row.quantity)]));
+      const civilianDefenders = Object.fromEntries(Object.entries(allDefenderShips).filter(([key]) => SHIPS[key]?.civilian));
+      const defenderShipManifest = Object.fromEntries(Object.entries(allDefenderShips).filter(([key]) => !SHIPS[key]?.civilian));
       const defenderDefenseManifest = Object.fromEntries(defenderDefenses.rows.map((row) => [row.defense_key, Number(row.quantity)]));
       const attackerManifest = safeJson(mission.ship_manifest);
       const battle = simulateBattle({
@@ -595,7 +605,8 @@ export async function processDueMoonDestruction(client, guard) {
         seed: Number(mission.seed)
       });
       await client.query('UPDATE moon_ship_inventory SET quantity=0,updated_at=now() WHERE moon_id=$1', [moon.id]);
-      for (const [key, count] of Object.entries(battle.defenderSurvivors)) {
+      const defenderSurvivors = { ...battle.defenderSurvivors, ...civilianDefenders };
+      for (const [key, count] of Object.entries(defenderSurvivors)) {
         await client.query(
           'UPDATE moon_ship_inventory SET quantity=$3,updated_at=now() WHERE moon_id=$1 AND ship_key=$2',
           [moon.id, key, count]
@@ -617,7 +628,7 @@ export async function processDueMoonDestruction(client, guard) {
       const survivors = { ...battle.attackerSurvivors };
       if (battle.outcome === 'attacker_won') {
         const seed = BigInt(String(mission.seed));
-        destructionChance = moonDestructionChancePercent(Number(moon.diameter_km), Number(attackerManifest[MOON_BREAKER_KEY] || 0));
+        destructionChance = moonDestructionChancePercent(Number(moon.diameter_km), Number(battle.attackerSurvivors[MOON_BREAKER_KEY] || 0));
         destructionRoll = Number(seed % 100n);
         moonDestroyed = destructionRoll < destructionChance;
         engineLossChance = deathStarLossChancePercent(Number(moon.diameter_km));
