@@ -110,6 +110,14 @@ test('Moon Destruction UI lists only public enemy player moons and launches thro
 });
 
 
+test('ordinary PvP counts Moon Destruction missions toward the same active combat fleet slots', () => {
+  const start = combatSource.indexOf('export async function launchAttack');
+  const end = combatSource.indexOf('const inventoryRows', start);
+  const activeFleetLimit = combatSource.slice(start, end);
+  assert.match(activeFleetLimit, /FROM fleet_missions WHERE owner_user_id=\$1 AND status IN \('outbound','returning'\)/);
+  assert.match(activeFleetLimit, /FROM moon_destruction_missions WHERE owner_user_id=\$1 AND status IN \('outbound','returning'\)/);
+});
+
 test('ordinary PvP and Moon Destruction share defender serialization and attack limits', () => {
   const ordinary = combatSource.slice(combatSource.indexOf('export async function launchAttack'));
   const moonStart = moonGameSource.indexOf('export async function launchMoonDestruction');
