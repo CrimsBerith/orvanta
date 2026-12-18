@@ -196,7 +196,7 @@ export function deathStarLossChancePercent(diameterKm) {
 /** Level 1 can scan one adjacent system; later levels follow level² - 1. */
 export function sensorPhalanxRange(level) {
   const safeLevel = Math.max(0, Math.floor(Number(level) || 0));
-  return safeLevel < 1 ? 0 : Math.max(1, safeLevel * safeLevel - 1);
+  return safeLevel < 1 ? 0 : safeLevel * safeLevel - 1;
 }
 
 /** Both ends of a Jump Gate recharge; level 1 is 60 minutes, higher levels reduce it to 60/level minutes. */
