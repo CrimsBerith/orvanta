@@ -19,7 +19,8 @@ export async function getNearbyGalaxy(userId, radius = 12) {
   const center = home.rows[0];
   const result = await pool.query(
     `SELECT gs.system_x,gs.system_y,gs.name AS system_name,gs.sector_name,gs.star_class,gs.danger_level,
-            p.id AS planet_id,p.name AS planet_name,p.planet_type,p.planet_slot,
+            p.id AS planet_id,p.name AS planet_name,p.planet_type,p.planet_slot,p.diameter_km,p.temperature_c,
+            m.id AS moon_id,m.name AS moon_name,m.diameter_km AS moon_diameter_km,
             e.id AS empire_id,e.name AS empire_name,e.owner_type,
             np.handle AS npc_handle,np.archetype AS npc_archetype,np.tagline AS npc_tagline,
             COALESCE(er.relation_score,0) AS relation_score,COALESCE(er.relation_status,'unknown') AS relation_status
@@ -32,6 +33,7 @@ export async function getNearbyGalaxy(userId, radius = 12) {
              AND (visible_owner.owner_type='player'
                OR (visible_owner.owner_type='npc' AND visible_npc.enabled=TRUE AND visible_npc.is_starter_npc=TRUE))
          )
+       LEFT JOIN moons m ON m.planet_id=p.id
        LEFT JOIN empires e ON e.id=p.empire_id AND e.public_visibility=TRUE
        LEFT JOIN npc_profiles np ON np.empire_id=e.id AND e.owner_type='npc' AND np.enabled=TRUE AND np.is_starter_npc=TRUE
        LEFT JOIN empire_relations er ON er.source_empire_id=$1 AND er.target_empire_id=e.id
@@ -54,6 +56,8 @@ export async function getNearbyGalaxy(userId, radius = 12) {
     if (row.planet_id) {
       systems.get(key).planets.push({
         id: row.planet_id, name: row.planet_name, type: row.planet_type, slot: row.planet_slot,
+        diameterKm: Number(row.diameter_km), temperatureC: Number(row.temperature_c),
+        moon: row.moon_id ? { id: row.moon_id, name: row.moon_name, diameterKm: Number(row.moon_diameter_km) } : null,
         empire: row.empire_id ? {
           id: row.empire_id, name: row.empire_name, ownerType: row.owner_type,
           isNpc: row.owner_type === 'npc', npcHandle: row.npc_handle,

@@ -19,6 +19,7 @@ import { processDueDefenseJobs } from './defense.js';
 import { processDueSalvageMissions, expireWreckageFields } from './wreckage.js';
 import { processDueAllianceDefenseDeployments } from './alliance-defense.js';
 import { processDueColonyMissions, processDueRoleChanges } from './colonies.js';
+import { processDueMoonBuildingJobs, processDueMoonShipJobs, processDueMoonDefenseJobs, processDueMoonTransportMissions, processDueMoonDestruction } from './moon-game.js';
 import { processDueChainLegs } from './discovery-chains-db.js';
 import { equippedArtifactBonuses } from './artifacts-db.js';
 import { increaseByBonus } from './artifacts.js';
@@ -242,6 +243,9 @@ function workerStages(guard, logger) {
   const failedFleetMissions = [];
   return [
     { name: 'construction', run: (client) => processConstruction(client, guard) },
+    { name: 'moon_buildings', run: (client) => processDueMoonBuildingJobs(client, guard) },
+    { name: 'moon_shipyard', run: (client) => processDueMoonShipJobs(client, guard) },
+    { name: 'moon_defense', run: (client) => processDueMoonDefenseJobs(client, guard) },
     { name: 'research', run: (client) => processResearch(client, guard) },
     { name: 'ships', run: (client) => processShips(client, guard) },
     { name: 'defense_jobs', run: (client) => processDueDefenseJobs(client, 50, isolated) },
@@ -260,6 +264,8 @@ function workerStages(guard, logger) {
         return { more: due >= FLEET_MISSION_BATCH };
       }
     },
+    { name: 'moon_transports', run: (client) => processDueMoonTransportMissions(client, guard) },
+    { name: 'moon_destruction', run: (client) => processDueMoonDestruction(client, guard) },
     { name: 'npc_pve_missions', run: (client) => processDueNpcPveMissions(client, 25, isolated) },
     { name: 'pirate_raids', run: (client) => processDuePirateRaids(client, 25, isolated) },
     { name: 'trade_convoys', run: (client) => processDueTradeConvoys(client, 25, isolated) },

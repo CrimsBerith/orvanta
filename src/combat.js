@@ -9,6 +9,7 @@ import {
 } from './combat-engine.js';
 import { splitSurvivorsAcrossSources } from './wreckage-engine.js';
 import { calculateWreckageFromLosses } from './wreckage-engine.js';
+import { createMoonFromBattle } from './moon-engine.js';
 import { createWreckageField } from './wreckage.js';
 import { withoutSecretFields } from './public-rows.js';
 import { runIsolated } from './savepoint.js';
@@ -21,7 +22,7 @@ import { dailyIncomingLimit, hasOutgrownProtection, isProtected, plunderRate, pr
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const RESOURCE_KEYS = ['metal', 'nanite', 'plasma', 'data'];
-const ATTACK_PAIR_COOLDOWN_MINUTES = 30;
+export const ATTACK_PAIR_COOLDOWN_MINUTES = 30;
 
 function validateId(value, name) {
   if (typeof value !== 'string' || !UUID_RE.test(value)) throw new HttpError(400, 'INVALID_FIELD', `${name} is invalid.`);
@@ -53,7 +54,7 @@ export async function empirePowerScore(client, empireId) {
 
 // `joinedBy` counts only memberships that already existed at that moment. At arrival it is the launch time, so
 // joining the attacker's alliance while a fleet is under way cannot call the attack off (finding Y1).
-async function areAllied(client, empireA, empireB, { joinedBy = null } = {}) {
+export async function areAllied(client, empireA, empireB, { joinedBy = null } = {}) {
   const result = await client.query(
     `SELECT 1 FROM alliance_members a
        JOIN alliance_members b ON b.alliance_id=a.alliance_id
@@ -242,22 +243,33 @@ export async function launchAttack(userId, input, idempotencyHeader) {
     await client.query("SELECT pg_advisory_xact_lock(hashtextextended('pvp-target:' || $1::text, 0))", [target.target_empire_id]);
 
     const pairCooldown = await client.query(
-      `SELECT created_at FROM pvp_attack_history
-        WHERE attacker_empire_id=$1 AND defender_empire_id=$2
-          AND created_at>now()-($3 * interval '1 minute')
+      `SELECT created_at FROM (
+         SELECT created_at FROM pvp_attack_history WHERE attacker_empire_id=$1 AND defender_empire_id=$2
+         UNION ALL
+         SELECT created_at FROM moon_destruction_missions WHERE owner_empire_id=$1 AND defender_empire_id=$2
+       ) attacks
+        WHERE created_at>now()-($3 * interval '1 minute')
         ORDER BY created_at DESC LIMIT 1`, [attackerEmpire.id, target.target_empire_id, ATTACK_PAIR_COOLDOWN_MINUTES]
     );
     if (pairCooldown.rowCount) throw new HttpError(429, 'TARGET_COOLDOWN', 'You attacked this empire recently. Try again later.');
     const dailyIncoming = await client.query(
-      `SELECT count(*)::int AS count FROM pvp_attack_history
-        WHERE defender_empire_id=$1 AND created_at>now()-interval '24 hours'`, [target.target_empire_id]
+      `SELECT
+         (SELECT count(*)::int FROM pvp_attack_history WHERE defender_empire_id=$1 AND created_at>now()-interval '24 hours')
+         +
+         (SELECT count(*)::int FROM moon_destruction_missions WHERE defender_empire_id=$1 AND created_at>now()-interval '24 hours')
+         AS count`, [target.target_empire_id]
     );
     const targetPhase = protectionPhase({ protectionUntil: target.pvp_protection_until, powerScore: defenderScore });
     if (dailyIncoming.rows[0].count >= dailyIncomingLimit(targetPhase.phase)) {
       throw new HttpError(429, 'DEFENDER_DAILY_LIMIT', 'This player has reached the daily incoming attack launch limit.');
     }
     const activeFleets = await client.query(
-      "SELECT count(*)::int AS count FROM fleet_missions WHERE owner_user_id=$1 AND status IN ('outbound','returning')", [userId]
+      `SELECT
+         (SELECT count(*)::int FROM fleet_missions WHERE owner_user_id=$1 AND status IN ('outbound','returning'))
+         +
+         (SELECT count(*)::int FROM moon_destruction_missions WHERE owner_user_id=$1 AND status IN ('outbound','returning'))
+         AS count`,
+      [userId]
     );
     // Five fleets, one more from Empire Level 8 (plan item C1).
     const fleetSlots = attackFleetSlots(Number(attackerEmpire.empire_level || 1));
@@ -519,6 +531,8 @@ async function resolveOutboundMission(client, mission) {
     cargoResult.wreckage = calculateBattleCargo({ defenderResources: {}, attackerSurvivors: {}, attackerLosses: battle.attackerLosses, defenderLosses: battle.defenderLosses }).wreckage;
   }
 
+  // Moon formation uses only ship debris. Defence wreckage joins the salvage field but not the moon roll.
+  const moonEligibleDebris = Number(cargoResult.wreckage.metal || 0) + Number(cargoResult.wreckage.nanite || 0);
   const defenseWreckage = calculateWreckageFromLosses({ defenseLosses: battle.defenderStructureLosses });
   for (const resource of ['metal', 'nanite', 'plasma']) cargoResult.wreckage[resource] += defenseWreckage[resource];
 
@@ -553,6 +567,17 @@ async function resolveOutboundMission(client, mission) {
       JSON.stringify({ attackerStrengthRemaining: battle.attackerStrengthRemaining, defenderStrengthRemaining: battle.defenderStrengthRemaining, attackerBonus: battle.attackerBonus, defenderStructureLosses: battle.defenderStructureLosses, supportLosses, defenderShare: keptWreckage, defeat })]
   );
   const report = reportResult.rows[0];
+  const moonFormation = await createMoonFromBattle(client, {
+    planet: target,
+    battleId: report.id,
+    debris: moonEligibleDebris,
+    seed: mission.seed
+  });
+  await client.query(
+    'UPDATE battle_reports SET summary=summary || $2::jsonb WHERE id=$1',
+    [report.id, JSON.stringify({ moonFormation })]
+  );
+  report.summary = { ...(report.summary || {}), moonFormation };
   // Combat points: the attacker for a win; the defender for a win or for any attacking ship it destroyed.
   if (battle.outcome === 'attacker_won') await awardBattleXp(client, { empireId: mission.owner_empire_id, sourceId: report.id });
   const attackerShipsLost = Object.values(battle.attackerLosses).some((count) => Number(count) > 0);
@@ -676,7 +701,7 @@ export async function recallFleet(userId, missionId) {
     await refundCombatCharge(client, mission);
     const elapsed = Math.max(30, Math.min(Number(mission.flight_seconds), Math.ceil((Date.now() - new Date(mission.started_at).getTime()) / 1000)));
     const updated = await client.query(
-      `UPDATE fleet_missions SET status='returning',survivor_manifest=ship_manifest,cargo='{}'::jsonb,
+      `UPDATE fleet_missions SET status='returning',survivor_manifest=ship_manifest,cargo='{}'::jsonb,recalled_at=now(),
          next_event_at=now()+($2 * interval '1 second'),updated_at=now()
        WHERE id=$1 RETURNING *`, [missionId, elapsed]
     );

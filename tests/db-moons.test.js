@@ -1,0 +1,236 @@
+// PostgreSQL integration coverage for moons: transport, Phalanx visibility and Jump Gates.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createThrowawayDatabase } from './helpers/throwaway-db.js';
+import { createPlayer, setResources, setShips, planetRow } from './helpers/fixtures.js';
+
+const database = await createThrowawayDatabase('orvanta_moons');
+
+if (!database) {
+  test('PostgreSQL moon suite (set ORVANTA_TEST_DATABASE_URL to run)', { skip: true }, () => {});
+} else {
+  const { pool } = await import('../src/db.js');
+  const {
+    startMoonTransport,
+    processDueMoonTransportMissions,
+    scanMoonPhalanx,
+    transferShipsThroughJumpGate,
+    launchMoonDestruction
+  } = await import('../src/moon-game.js');
+
+  test.after(() => database.drop(pool));
+
+  const directGuard = { run: async (_client, _label, fn) => fn() };
+
+  async function withClientTransaction(fn) {
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      const result = await fn(client);
+      await client.query('COMMIT');
+      return result;
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+
+  async function runMoonTransportStage() {
+    return withClientTransaction((client) => processDueMoonTransportMissions(client, directGuard));
+  }
+
+  async function createMoon(player, planetId, name) {
+    const result = await pool.query(
+      'INSERT INTO moons(planet_id,empire_id,name,diameter_km,plasma) VALUES($1,$2,$3,4200,12000) RETURNING *',
+      [planetId, player.empireId, name]
+    );
+    return result.rows[0];
+  }
+
+  async function createSecondPlanet(player) {
+    const home = await planetRow(pool, player.planetId);
+    const free = await pool.query(
+      `SELECT s.slot FROM generate_series(1,15) AS s(slot)
+        WHERE NOT EXISTS (
+          SELECT 1 FROM planets p
+           WHERE p.system_x=$1 AND p.system_y=$2 AND p.planet_slot=s.slot
+        )
+        ORDER BY s.slot LIMIT 1`,
+      [home.system_x, home.system_y]
+    );
+    assert.ok(free.rowCount, 'the home system should have an unused orbital position');
+    const result = await pool.query(
+      `INSERT INTO planets(empire_id,name,planet_type,system_x,system_y,planet_slot)
+       VALUES($1,$2,'terran',$3,$4,$5) RETURNING id`,
+      [player.empireId, 'Moon Gate Colony', home.system_x, home.system_y, free.rows[0].slot]
+    );
+    return result.rows[0].id;
+  }
+
+  test('ship-only moon transport returns its carrier and Phalanx shows movements without cargo', async () => {
+    const player = await createPlayer(pool, { prefix: 'mt' });
+    const moon = await createMoon(player, player.planetId, 'Courier Moon');
+    await setResources(pool, player.planetId, { metal: 1000, nanite: 1000, plasma: 5000, data: 100 });
+    await setShips(pool, player, { spark: 1 });
+
+    await assert.rejects(
+      () => startMoonTransport(player.userId, {
+        originPlanetId: player.planetId,
+        targetMoonId: moon.id,
+        ships: { spark: 1 },
+        cargo: { metal: 51 }
+      }),
+      (error) => error.code === 'CARGO_CAPACITY_EXCEEDED'
+    );
+
+    const launched = await startMoonTransport(player.userId, {
+      originPlanetId: player.planetId,
+      targetMoonId: moon.id,
+      ships: { spark: 1 },
+      cargo: {}
+    });
+    assert.deepEqual(launched.mission.cargo, { metal: 0, nanite: 0, plasma: 0, data: 0 });
+    assert.equal(Number((await pool.query(
+      'SELECT quantity FROM ship_inventory WHERE empire_id=$1 AND planet_id=$2 AND ship_key=\'spark\'',
+      [player.empireId, player.planetId]
+    )).rows[0].quantity), 0, 'the carrier is reserved while in flight');
+
+    await pool.query("UPDATE moon_transport_missions SET arrives_at=now()-interval '1 second' WHERE id=$1", [launched.mission.id]);
+    await runMoonTransportStage();
+    let mission = (await pool.query('SELECT status FROM moon_transport_missions WHERE id=$1', [launched.mission.id])).rows[0];
+    assert.equal(mission.status, 'returning');
+    await pool.query("UPDATE moon_transport_missions SET returns_at=now()-interval '1 second' WHERE id=$1", [launched.mission.id]);
+    await runMoonTransportStage();
+    mission = (await pool.query('SELECT status FROM moon_transport_missions WHERE id=$1', [launched.mission.id])).rows[0];
+    assert.equal(mission.status, 'completed');
+    assert.equal(Number((await pool.query(
+      'SELECT quantity FROM ship_inventory WHERE empire_id=$1 AND planet_id=$2 AND ship_key=\'spark\'',
+      [player.empireId, player.planetId]
+    )).rows[0].quantity), 1, 'the carrier returns to its origin after unloading');
+
+    await pool.query(
+      "INSERT INTO moon_buildings(moon_id,building_key,level) VALUES($1,'sensor_phalanx',1)",
+      [moon.id]
+    );
+    await pool.query(
+      "INSERT INTO moon_ship_inventory(moon_id,ship_key,quantity) VALUES($1,'spark',1)",
+      [moon.id]
+    );
+    await pool.query('UPDATE moons SET plasma=12000 WHERE id=$1', [moon.id]);
+    const returnFlight = await startMoonTransport(player.userId, {
+      originMoonId: moon.id,
+      targetPlanetId: player.planetId,
+      ships: { spark: 1 },
+      cargo: {}
+    });
+    const plasmaBeforeScan = Number((await pool.query('SELECT plasma FROM moons WHERE id=$1', [moon.id])).rows[0].plasma);
+    const scan = await scanMoonPhalanx(player.userId, moon.id, player.planetId);
+    assert.equal(scan.scanCost, 5000);
+    assert.ok(scan.movements.some((movement) => movement.id === returnFlight.mission.id));
+    const visible = scan.movements.find((movement) => movement.id === returnFlight.mission.id);
+    assert.deepEqual(visible.ships, { spark: 1 });
+    assert.equal(Object.hasOwn(visible, 'cargo'), false, 'Phalanx never exposes cargo');
+    assert.equal(Number((await pool.query('SELECT plasma FROM moons WHERE id=$1', [moon.id])).rows[0].plasma), plasmaBeforeScan - 5000);
+  });
+
+  test('Moon Destruction launch hides its seed and shares PvP cooldowns', async () => {
+    const attacker = await createPlayer(pool, { prefix: 'ma' });
+    const defender = await createPlayer(pool, { prefix: 'md' });
+    const targetMoon = await createMoon(defender, defender.planetId, 'Defender Moon');
+    const attackerHome = await planetRow(pool, attacker.planetId);
+    const freeSlot = await pool.query(
+      `SELECT s.slot FROM generate_series(1,15) AS s(slot)
+        WHERE NOT EXISTS (
+          SELECT 1 FROM planets p
+           WHERE p.system_x=$1 AND p.system_y=$2 AND p.planet_slot=s.slot
+        )
+        ORDER BY s.slot LIMIT 1`,
+      [attackerHome.system_x, attackerHome.system_y]
+    );
+    assert.ok(freeSlot.rowCount);
+    await pool.query(
+      'UPDATE planets SET system_x=$2,system_y=$3,planet_slot=$4 WHERE id=$1',
+      [defender.planetId, attackerHome.system_x, attackerHome.system_y, freeSlot.rows[0].slot]
+    );
+    const planetIds = [attacker.planetId, defender.planetId];
+    await pool.query(
+      `UPDATE planets
+          SET metal=2000,nanite=2000,plasma=1000000,data=100,
+              metal_capacity=1000000,nanite_capacity=1000000,plasma_capacity=1000000,data_capacity=1000000,
+              last_economy_at=now()
+        WHERE id=ANY($1::uuid[])`,
+      [planetIds]
+    );
+    await pool.query(
+      "UPDATE empires SET pvp_protection_until=now()-interval '1 day',peace_since=NULL WHERE id=ANY($1::uuid[])",
+      [[attacker.empireId, defender.empireId]]
+    );
+    await setShips(pool, attacker, { singularity_engine: 1 });
+    await setShips(pool, defender, { singularity_engine: 1 });
+
+    const launched = await launchMoonDestruction(attacker.userId, {
+      originPlanetId: attacker.planetId,
+      moonId: targetMoon.id,
+      ships: { singularity_engine: 1 }
+    });
+    assert.ok(launched.mission.id);
+    assert.equal(Object.hasOwn(launched.mission, 'seed'), false, 'the deterministic combat seed stays server-side');
+    assert.equal(Object.hasOwn(launched.mission, 'request_hash'), false);
+    assert.equal(Number((await pool.query(
+      'SELECT count(*)::int AS count FROM moon_destruction_missions WHERE id=$1 AND seed IS NOT NULL',
+      [launched.mission.id]
+    )).rows[0].count), 1, 'the server still stores the seed for deterministic resolution');
+
+    await assert.rejects(
+      () => launchMoonDestruction(attacker.userId, {
+        originPlanetId: attacker.planetId,
+        moonId: targetMoon.id,
+        ships: { singularity_engine: 1 }
+      }),
+      (error) => error.code === 'TARGET_COOLDOWN'
+    );
+  });
+
+  test('Jump Gate transfers stationed ships instantly and puts both gates on cooldown', async () => {
+    const player = await createPlayer(pool, { prefix: 'jg' });
+    const secondPlanetId = await createSecondPlanet(player);
+    const origin = await createMoon(player, player.planetId, 'Origin Gate');
+    const destination = await createMoon(player, secondPlanetId, 'Destination Gate');
+
+    for (const moon of [origin, destination]) {
+      await pool.query(
+        `INSERT INTO moon_buildings(moon_id,building_key,level)
+         VALUES($1,'lunar_base',1),($1,'jump_gate',1)`,
+        [moon.id]
+      );
+      await pool.query("UPDATE moons SET jump_gate_ready_at=now()-interval '1 second' WHERE id=$1", [moon.id]);
+    }
+    await pool.query(
+      `INSERT INTO technologies(empire_id,technology_key,level)
+       VALUES($1,'hyperspace_technology',7)
+       ON CONFLICT(empire_id,technology_key) DO UPDATE SET level=EXCLUDED.level`,
+      [player.empireId]
+    );
+    await pool.query(
+      "INSERT INTO moon_ship_inventory(moon_id,ship_key,quantity) VALUES($1,'spark',3)",
+      [origin.id]
+    );
+
+    const jumped = await transferShipsThroughJumpGate(player.userId, origin.id, destination.id, { spark: 2 });
+    assert.equal(jumped.instantaneous, true);
+    assert.equal(jumped.fuelCost, 0);
+    assert.deepEqual(jumped.transferred, { spark: 2 });
+    assert.equal(Number((await pool.query(
+      "SELECT quantity FROM moon_ship_inventory WHERE moon_id=$1 AND ship_key='spark'", [origin.id]
+    )).rows[0].quantity), 1);
+    assert.equal(Number((await pool.query(
+      "SELECT quantity FROM moon_ship_inventory WHERE moon_id=$1 AND ship_key='spark'", [destination.id]
+    )).rows[0].quantity), 2);
+    await assert.rejects(
+      () => transferShipsThroughJumpGate(player.userId, origin.id, destination.id, { spark: 1 }),
+      (error) => error.code === 'JUMP_GATE_COOLDOWN'
+    );
+  });
+}

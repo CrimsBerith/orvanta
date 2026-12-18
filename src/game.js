@@ -4,6 +4,7 @@ import { randomInt } from 'node:crypto';
 import { config } from './config.js';
 import { withTransaction, pool } from './db.js';
 import { shipBuildTimeMultiplier } from './research-tree.js';
+import { buildingFieldsUsed, generatePlanetProfile, planetFieldCapacity, validatePlanetBuildFields } from './planet-fields.js';
 import { BUILDINGS, EXPEDITION_TYPES, PLANET_TYPES, SHIPS, STARTING_BUILDINGS, STARTING_SHIPS, TECHNOLOGIES } from './catalog.js';
 import {
   accrueResourcesWithBonusWindows, applyResourceGrant, buildingCost, buildingDurationFromCost, buildingTimeReduction, researchDurationFromCost, shipProductionDuration, calcProductionRates, canAfford,
@@ -28,7 +29,7 @@ import { empireSideTechFactors } from './science-effects.js';
 import { scaleCost } from './science-engine.js';
 import { reduceByBonus } from './artifacts.js';
 
-const MAX_PLANETS_PER_SYSTEM = 8;
+const MAX_PLANETS_PER_SYSTEM = 15;
 const FALLBACK_SPAWN_ATTEMPTS = 20;
 const STARTER_SPAWN_ATTEMPTS = 5;
 
@@ -141,7 +142,7 @@ function productionInputsFrom(planet, context) {
   return {
     buildings: context.buildingsByPlanet.get(planet.id) || [], planetType: planet.planet_type, techLevels: context.techLevels,
     planetSlot: planet.planet_slot, starClass: context.starClassOf(planet), energyPriority: planet.energy_priority,
-    colonyRole: planet.colony_role || null, population: Number(planet.population)
+    colonyRole: planet.colony_role || null, population: Number(planet.population), temperatureC: Number(planet.temperature_c ?? 30)
   };
 }
 
@@ -249,10 +250,11 @@ async function insertIntoLockedSystem(client, empireId, planetName, planetType, 
   );
   if (!free.rowCount) return null;
   const slot = free.rows[0].slot;
+  const profile = generatePlanetProfile(x, y, Number(slot));
   const result = await client.query(
-    `INSERT INTO planets(empire_id,name,planet_type,system_x,system_y,planet_slot)
-     VALUES($1,$2,$3,$4,$5,$6) RETURNING *`,
-    [empireId, planetName, planetType, x, y, Number(slot)]
+    `INSERT INTO planets(empire_id,name,planet_type,system_x,system_y,planet_slot,diameter_km,temperature_c)
+     VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING *`,
+    [empireId, planetName, planetType, x, y, Number(slot), profile.diameterKm, profile.temperature]
   );
   return result.rows[0];
 }
@@ -388,13 +390,29 @@ export async function getEmpireSnapshot(userId) {
       `SELECT planet_id,${QUEUE_JOB_COLUMNS} FROM building_jobs WHERE planet_id=ANY($1::uuid[]) AND status IN ('active','queued')
         ORDER BY planet_id, (status='active') DESC, queue_position NULLS FIRST, created_at`, [planetIds]
     )).rows);
+    const moons = rowsByPlanet(planetIds, (await client.query(
+      'SELECT id,planet_id,name,diameter_km,jump_gate_ready_at FROM moons WHERE planet_id=ANY($1::uuid[])', [planetIds]
+    )).rows);
     const planets = planetResult.rows.map((planet) => {
       const settled = computePlanetEconomy(planet, context);
       const buildQueue = queues.get(planet.id).map(({ costs, ...job }) => job);
+      const buildings = context.buildingsByPlanet.get(planet.id) || [];
+      const completedLevels = Object.fromEntries(buildings.map((building) => [building.building_key, Number(building.level)]));
+      const fieldsUsed = buildingFieldsUsed(completedLevels);
+      const fieldCapacity = planetFieldCapacity({ diameterKm: Number(planet.diameter_km), terraformerLevel: completedLevels.terraformer || 0 });
+      const pendingTerraformerLevels = buildQueue.filter((job) => job.building_key === 'terraformer')
+        .reduce((max, job) => Math.max(max, Number(job.target_level) || 0), completedLevels.terraformer || 0);
+      const moon = moons.get(planet.id)[0] || null;
       return {
         ...settled.planet,
         isHome: planet.id === empire.home_planet_id,
-        buildings: context.buildingsByPlanet.get(planet.id) || [],
+        buildings,
+        fields: {
+          used: fieldsUsed, queued: buildQueue.length, reserved: fieldsUsed + buildQueue.length,
+          capacity: fieldCapacity, available: Math.max(0, fieldCapacity - fieldsUsed - buildQueue.length),
+          afterTerraformer: planetFieldCapacity({ diameterKm: Number(planet.diameter_km), terraformerLevel: pendingTerraformerLevels })
+        },
+        moon: moon ? { id: moon.id, name: moon.name, diameterKm: Number(moon.diameter_km), jumpGateReadyAt: moon.jump_gate_ready_at } : null,
         activeBuildingJob: buildQueue.find((job) => job.status === 'active') || null,
         buildQueue,
         buildQueueSlots: unlocks.queueSlots,
@@ -500,11 +518,20 @@ export async function startBuilding(userId, planetIdInput, buildingKey) {
     }
     const buildingRows = await client.query('SELECT building_key,level FROM buildings WHERE planet_id=$1', [planetId]);
     const techRows = await client.query('SELECT technology_key,level FROM technologies WHERE empire_id=$1', [planet.empire_id]);
-    const levels = projectedLevels(Object.fromEntries(buildingRows.rows.map((r) => [r.building_key, Number(r.level)])), queue);
+    const completedLevels = Object.fromEntries(buildingRows.rows.map((r) => [r.building_key, Number(r.level)]));
+    const levels = projectedLevels(completedLevels, queue);
     const techs = Object.fromEntries(techRows.rows.map((r) => [r.technology_key, Number(r.level)]));
     assertRequirementLevels(definition.requirements, levels, techs);
     const currentLevel = levels[buildingKey] || 0;
     const targetLevel = currentLevel + 1;
+    const fieldCheck = validatePlanetBuildFields({
+      diameterKm: Number(planet.diameter_km), levels: completedLevels, queue, buildingKey, targetLevel
+    });
+    if (!fieldCheck.ok) {
+      throw new HttpError(409, 'PLANET_FIELDS_FULL', 'This planet has no free building fields for another level.', {
+        capacity: fieldCheck.capacity, used: fieldCheck.used, required: fieldCheck.required, reason: fieldCheck.reason
+      });
+    }
     // Plan item Y3: Patient Foundry, when switched on, trades a lower cost for a longer build.
     const sideTech = await empireSideTechFactors(client, planet.empire_id);
     const costs = scaleCost(buildingCost(definition.base, targetLevel, definition.costGrowth), sideTech.buildingCost);
@@ -529,7 +556,7 @@ export async function startBuilding(userId, planetIdInput, buildingKey) {
     // The scheduler decides when it starts: at once on a free build line, otherwise behind the jobs before it.
     await rescheduleConstructionQueue(client, planetId);
     const job = await client.query('SELECT * FROM building_jobs WHERE id=$1', [inserted.rows[0].id]);
-    return { job: job.rows[0], costs, durationSeconds: seconds, queueLength: queue.length + 1, slots };
+    return { job: job.rows[0], costs, durationSeconds: seconds, queueLength: queue.length + 1, slots, fields: { capacity: fieldCheck.capacity, used: fieldCheck.used + 1, queued: queue.length, available: Math.max(0, fieldCheck.capacity - fieldCheck.used - 1) } };
   });
 }
 
