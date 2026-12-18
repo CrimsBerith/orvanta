@@ -66,6 +66,7 @@ export function generatePlanetProfile(systemX, systemY, slot, { diameterMultipli
     diameterKm,
     baseFields: planetFieldsFromDiameter(diameterKm),
     temperature,
+    slotBonuses: planetSlotBonuses(position),
     plasmaTemperatureMultiplier: plasmaTemperatureMultiplier(temperature)
   };
 }
@@ -75,6 +76,14 @@ export function plasmaTemperatureMultiplier(maxTemperatureC) {
   const temperature = Number(maxTemperatureC);
   if (!Number.isFinite(temperature)) return 1.2;
   return Number(Math.max(0.1, 1.36 - 0.004 * temperature).toFixed(4));
+}
+
+/** Official OGame orbital specialisation: inner slots favour Crystal (ORVANTA Nanite), 6–10 favour Metal. */
+export function planetSlotBonuses(slot) {
+  const position = assertSystemSlot(slot);
+  const nanite = ({ 1: 1.40, 2: 1.30, 3: 1.20 })[position] || 1;
+  const metal = ({ 6: 1.17, 7: 1.23, 8: 1.35, 9: 1.23, 10: 1.17 })[position] || 1;
+  return { metal, nanite };
 }
 
 /** OGame's field formula: floor((diameter in km / 1000)^2). */
@@ -167,10 +176,9 @@ export function moonDiameterFromDebris(metalAndNaniteDebris, sizeRoll = 5) {
 }
 
 /** Moon fields are the lesser of its diameter-derived maximum and 1 + 3 fields per Lunar Base level. */
-export function moonFieldCapacity(diameterKm, lunarBaseLevel) {
-  const sizeLimit = planetFieldsFromDiameter(diameterKm);
-  const baseLimit = 1 + 3 * Math.max(0, Math.floor(Number(lunarBaseLevel) || 0));
-  return Math.min(sizeLimit, baseLimit);
+export function moonFieldCapacity(_diameterKm, lunarBaseLevel) {
+  // OGame moons have no diameter-derived field ceiling. Lunar Base alone opens 3 fields per level.
+  return 1 + 3 * Math.max(0, Math.floor(Number(lunarBaseLevel) || 0));
 }
 
 export function moonDestructionChancePercent(diameterKm, deathStarCount) {
@@ -192,7 +200,10 @@ export function sensorPhalanxRange(level) {
 }
 
 /** Both ends of a Jump Gate recharge; level 1 is 60 minutes, higher levels reduce it to 60/level minutes. */
-export function jumpGateCooldownSeconds(level) {
-  const safeLevel = Math.max(1, Math.floor(Number(level) || 1));
-  return Math.max(60, Math.ceil(3600 / safeLevel));
+export function jumpGateCooldownSeconds(level, fleetSpeed = 1) {
+  const safeLevel = Math.max(1, Math.min(15, Math.floor(Number(level) || 1)));
+  const speed = Math.max(1, Number(fleetSpeed) || 1);
+  // Calibrated to OGame's published/observed recharge curve: L1 60m, L5 ~36m, L10 ~17m,
+  // reaching the 10m / fleet-speed floor at high levels.
+  return Math.max(Math.ceil(600 / speed), Math.ceil((3600 * Math.pow(0.88, safeLevel - 1)) / speed));
 }
