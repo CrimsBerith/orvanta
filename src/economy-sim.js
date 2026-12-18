@@ -210,7 +210,11 @@ function growthBuilding(state, extra = []) {
     && canBuildNext(state, 'nanite_foundry') && canAfford(state.planet, nextBuildingCost(state, 'nanite_foundry'))) return 'nanite_foundry';
   const options = wanted.filter((key) => canBuildNext(state, key));
   if (!options.length) return null;
-  const cheapest = options.toSorted((a, b) => resourceValue(nextBuildingCost(state, a)) - resourceValue(nextBuildingCost(state, b)))[0];
+  // A strategy should never wait for an unaffordable utility building while a useful upgrade is already payable.
+  // Keep the cheapest future option only as the wait target when nothing at all can be afforded.
+  const affordableOptions = options.filter((key) => canAfford(state.planet, nextBuildingCost(state, key)));
+  const candidates = affordableOptions.length ? affordableOptions : options;
+  const cheapest = candidates.toSorted((a, b) => resourceValue(nextBuildingCost(state, a)) - resourceValue(nextBuildingCost(state, b)))[0];
   const now = production(state);
   const after = production(state, { ...state.levels, [cheapest]: (state.levels[cheapest] || 0) + 1 });
   if (after.energyDemand > now.energyProduction && canBuildNext(state, 'energy_core')) return 'energy_core';

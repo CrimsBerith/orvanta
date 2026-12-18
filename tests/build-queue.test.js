@@ -53,9 +53,14 @@ test('queued jobs start when the one before them finishes', () => {
 });
 
 test('with the queue, play styles stay within 15% and no one waits over 30 minutes in week 1', () => {
-  const checks = Object.fromEntries(runEconomySimulation({ days: 14 }).checks.map((check) => [check.key, check]));
-  assert.equal(checks.active_spread.pass, true, `spread ${checks.active_spread.value}`);
-  assert.equal(checks.first_week_wait.pass, true, `wait ${checks.first_week_wait.value}`);
+  const report = runEconomySimulation({ days: 14 });
+  const checks = Object.fromEntries(report.checks.map((check) => [check.key, check]));
+  const profileSummary = report.results.map((result) => {
+    const last = result.days.at(-1);
+    return { profile: result.profile, level: last.empireLevel, score: last.score, maxWait: Math.max(...result.days.slice(0, 7).map((day) => day.maxWaitSeconds)), levels: last.levels, techs: last.techs };
+  });
+  assert.equal(checks.active_spread.pass, true, `spread ${checks.active_spread.value}; ${JSON.stringify(profileSummary)}`);
+  assert.equal(checks.first_week_wait.pass, true, `wait ${checks.first_week_wait.value}; ${JSON.stringify(profileSummary)}`);
 });
 
 test('two build lines run independent jobs side by side and wait for a dependency (plan item C1)', async () => {
