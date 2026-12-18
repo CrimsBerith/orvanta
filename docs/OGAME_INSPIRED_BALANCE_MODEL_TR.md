@@ -43,7 +43,7 @@ Remove the hidden level-12 breakpoint. Each catalog entry declares an explicit c
     Cost(resource, targetLevel) = ceil(BaseCost(resource) × costGrowth^(targetLevel − 1))
 
 Initial calibrated factors:
-- Core resource extractors (Deep Bore, Nanite Hive, Star Siphon): 1.25 geometric growth. This was lowered from 1.30 after the active-path simulator exposed 48–61 minute resource waits during the first week.
+- Core resource extractors use a near-matched but individually calibrated geometric curve: Deep Bore 1.24; Nanite Hive and Star Siphon 1.25. The Deep Bore adjustment was made after the active-path simulator measured a 31-minute first-week wait; the 30-minute gate remains unchanged.
 - Energy Core: 1.30 geometric growth, so energy infrastructure grows at the same early resource cadence.
 - Data production (Memory Core): 1.60, reflecting its higher KE value and specialist role.
 - Storage capacity and storage cost each grow by 1.60 per Storage Sphere level; migration 039 expands the starting and existing capacity buffers by 20% without changing stock.
