@@ -124,6 +124,8 @@ A real transport operation is required to move cargo and ships between a planet 
 
 A moon can be selected as an origin or destination for supported fleet operations. The moon and its parent share coordinates but are distinct targets. Moon-target combat uses moon fleets/defences, not the parent's planet defence inventory.
 
+Transport capacity is the sum of the selected ships' catalog cargo holds. The combined Metal, Nanite, Plasma and Data cargo cannot exceed that capacity; launch fuel is charged separately and does not occupy the cargo hold. The server enforces this rule even when a request bypasses the UI.
+
 ## 7. Sensor Phalanx
 
 Baseline range:
@@ -174,6 +176,12 @@ OGame baseline probabilities, where `S` is moon diameter in km and `D` is the nu
 - Attacking moon-breaker fleet lost: `clamp(sqrt(S) / 2, 0, 100)%`.
 
 A destroyed moon and its buildings, stock, ship inventory and Gate are removed consistently. Fleets that were returning to the destroyed moon are redirected to the parent planet, and the return movement becomes visible to the applicable Phalanx. A failed destruction attempt leaves the moon intact. Both rolls and the battle seed are recorded in the report.
+
+ORVANTA launch and protection rules:
+- A Moon Destruction target must be within 40 Manhattan coordinate steps of the origin planet. Both target discovery and mission launch enforce the limit on the server.
+- Moon Destruction and ordinary PvP use the same per-attacker/defender 30-minute cooldown and the same combined 24-hour incoming-attack limit.
+- Both mission types consume the same active combat-fleet slots. A moon mission cannot be used to bypass the fleet-slot cap.
+- Attack launches against the same defender share one transactional PostgreSQL lock so concurrent requests cannot race the cooldown or daily limit.
 
 ## 10. Relocation and lifecycle integrity
 
