@@ -502,11 +502,27 @@ export async function startBuilding(userId, planetIdInput, buildingKey) {
     }
     const buildingRows = await client.query('SELECT building_key,level FROM buildings WHERE planet_id=$1', [planetId]);
     const techRows = await client.query('SELECT technology_key,level FROM technologies WHERE empire_id=$1', [planet.empire_id]);
-    const levels = projectedLevels(Object.fromEntries(buildingRows.rows.map((r) => [r.building_key, Number(r.level)])), queue);
+    const completedLevels = Object.fromEntries(buildingRows.rows.map((r) => [r.building_key, Number(r.level)]));
+    const levels = projectedLevels(completedLevels, queue);
     const techs = Object.fromEntries(techRows.rows.map((r) => [r.technology_key, Number(r.level)]));
     assertRequirementLevels(definition.requirements, levels, techs);
     const currentLevel = levels[buildingKey] || 0;
     const targetLevel = currentLevel + 1;
+    const fieldCheck = validatePlanetBuildFields({
+      diameterKm: Number(planet.diameter_km),
+      levels: completedLevels,
+      queue,
+      buildingKey,
+      targetLevel
+    });
+    if (!fieldCheck.ok) {
+      throw new HttpError(409, 'PLANET_FIELDS_FULL', 'This planet has no free building fields for another level.', {
+        capacity: fieldCheck.capacity,
+        used: fieldCheck.used,
+        required: fieldCheck.required,
+        reason: fieldCheck.reason
+      });
+    }
     // Plan item Y3: Patient Foundry, when switched on, trades a lower cost for a longer build.
     const sideTech = await empireSideTechFactors(client, planet.empire_id);
     const costs = scaleCost(buildingCost(definition.base, targetLevel), sideTech.buildingCost);
@@ -531,7 +547,13 @@ export async function startBuilding(userId, planetIdInput, buildingKey) {
     // The scheduler decides when it starts: at once on a free build line, otherwise behind the jobs before it.
     await rescheduleConstructionQueue(client, planetId);
     const job = await client.query('SELECT * FROM building_jobs WHERE id=$1', [inserted.rows[0].id]);
-    return { job: job.rows[0], costs, durationSeconds: seconds, queueLength: queue.length + 1, slots };
+    return {
+      job: job.rows[0], costs, durationSeconds: seconds, queueLength: queue.length + 1, slots,
+      fields: {
+        capacity: fieldCheck.capacity, used: fieldCheck.used + 1,
+        queued: queue.length, available: Math.max(0, fieldCheck.capacity - fieldCheck.used - 1)
+      }
+    };
   });
 }
 
