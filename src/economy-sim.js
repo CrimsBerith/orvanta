@@ -191,6 +191,11 @@ function canBuildNext(state, key) {
   return !missingRequirement(BUILDINGS[key].requirements, state.levels, state.techs) && fitsStorage(state, nextBuildingCost(state, key));
 }
 
+/** A path-specific priority should only take precedence when it can actually start now. */
+function canStartBuilding(state, key) {
+  return canBuildNext(state, key) && canAfford(state.planet, nextBuildingCost(state, key));
+}
+
 /** True when storage holds less than 16 hours of some resource's output, or a wanted level no longer fits. */
 function needsStorage(state, wanted) {
   const hours = storageHours(state.planet, production(state).ratesPerHour);
@@ -243,7 +248,7 @@ function lowestResearch(state, keys) {
 export const PROFILES = Object.freeze({
   warrior: Object.freeze({
     key: 'warrior', label: 'Warrior', schedule: 'active',
-    nextBuilding: (state) => ((state.levels.deep_bore || 0) >= 4 && (state.levels.slipway || 0) < 2 && canBuildNext(state, 'slipway') ? 'slipway' : growthBuilding(state)),
+    nextBuilding: (state) => ((state.levels.deep_bore || 0) >= 4 && (state.levels.slipway || 0) < 2 && canStartBuilding(state, 'slipway') ? 'slipway' : growthBuilding(state)),
     nextResearch: (state) => firstResearch(state, ['drydock_doctrine', 'alloy_science']),
     // Trains the three Lances that contracts need first; after that only with spare resources, while the build queue is full.
     nextShips: (state) => ((state.levels.slipway || 0) >= 1 && (ownedShips(state, 'lance') < 3 || state.buildQueue.length >= queueSlots(empireLevel(state))) ? { key: 'lance', quantity: 1 } : null),
@@ -260,7 +265,7 @@ export const PROFILES = Object.freeze({
   }),
   explorer: Object.freeze({
     key: 'explorer', label: 'Explorer', schedule: 'active',
-    nextBuilding: (state) => ((state.levels.slipway || 0) < 1 && canBuildNext(state, 'slipway') ? 'slipway' : growthBuilding(state)),
+    nextBuilding: (state) => ((state.levels.slipway || 0) < 1 && canStartBuilding(state, 'slipway') ? 'slipway' : growthBuilding(state)),
     nextResearch: (state) => firstResearch(state, ['star_atlas', 'far_listening', 'alloy_science']),
     nextShips: (state) => ((state.levels.slipway || 0) >= 1 && ownedShips(state, 'wayfarer') < 1 ? { key: 'wayfarer', quantity: 1 } : null),
     missions: (state) => [
@@ -271,7 +276,7 @@ export const PROFILES = Object.freeze({
   // Plan item Y1: buys cheap at one NPC market and sells dear at another, filling trade contracts when it can.
   trader: Object.freeze({
     key: 'trader', label: 'Trader', schedule: 'active',
-    nextBuilding: (state) => ((state.levels.slipway || 0) < 1 && canBuildNext(state, 'slipway') ? 'slipway' : growthBuilding(state)),
+    nextBuilding: (state) => ((state.levels.slipway || 0) < 1 && canStartBuilding(state, 'slipway') ? 'slipway' : growthBuilding(state)),
     nextResearch: (state) => firstResearch(state, ['alloy_science', 'star_atlas']),
     // The first Wayfarer at once; two more only with spare resources, while the build queue is full.
     nextShips: (state) => {
