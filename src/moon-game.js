@@ -517,8 +517,19 @@ export async function startMoonTransport(userId, input = {}) {
     });
   }
   return withTransaction(async (client) => {
-    const origin = await loadEndpoint(client, userId, input.originPlanetId || null, input.originMoonId || null);
-    const destination = await loadEndpoint(client, userId, input.targetPlanetId || null, input.targetMoonId || null);
+    // Lock both endpoints in a stable order so simultaneous A→B and B→A transports cannot deadlock.
+    const endpointRequests = [
+      { name: 'origin', planetId: input.originPlanetId || null, moonId: input.originMoonId || null },
+      { name: 'destination', planetId: input.targetPlanetId || null, moonId: input.targetMoonId || null }
+    ];
+    const lockKey = (endpoint) => `${endpoint.planetId ? 'planet' : 'moon'}:${endpoint.planetId || endpoint.moonId || ''}`;
+    endpointRequests.sort((a, b) => lockKey(a).localeCompare(lockKey(b)));
+    const loadedEndpoints = {};
+    for (const endpoint of endpointRequests) {
+      loadedEndpoints[endpoint.name] = await loadEndpoint(client, userId, endpoint.planetId, endpoint.moonId);
+    }
+    const origin = loadedEndpoints.origin;
+    const destination = loadedEndpoints.destination;
     if (origin.row.empire_id !== destination.row.empire_id && origin.row.owner_empire_id !== destination.row.owner_empire_id) {
       throw new HttpError(403, 'MOON_TRANSPORT_OWNERSHIP', 'Planet and moon transport endpoints must belong to the same empire.');
     }
@@ -697,10 +708,11 @@ export async function launchMoonDestruction(userId, input = {}) {
   const ships = normalizeMoonManifest(input.ships, { allowCivilian: false });
   if (!(Number(ships[MOON_BREAKER_KEY]) > 0)) throw new HttpError(400, 'MOON_BREAKER_REQUIRED', 'A Singularity Engine is required for a Moon Destruction mission.');
   return withTransaction(async (client) => {
-    const attackerPlanet = await ownedPlanet(client, userId, originPlanetId);
-    const attackerResult = await client.query("SELECT * FROM empires WHERE id=$1 AND owner_type='player' FOR NO KEY UPDATE", [attackerPlanet.owner_empire_id]);
+    // Match ordinary PvP lock order: empire first, then the origin planet.
+    const attackerResult = await client.query("SELECT * FROM empires WHERE user_id=$1 AND owner_type='player' FOR NO KEY UPDATE", [userId]);
     if (!attackerResult.rowCount) throw new HttpError(409, 'EMPIRE_REQUIRED', 'Create your empire before launching a Moon Destruction mission.');
     const attacker = attackerResult.rows[0];
+    const attackerPlanet = await ownedPlanet(client, userId, originPlanetId);
     const moon = await client.query(
       `SELECT m.*,p.id AS target_planet_id,p.system_x,p.system_y,p.name AS target_planet_name,
               e.id AS target_empire_id,e.user_id AS target_user_id,e.owner_type,
