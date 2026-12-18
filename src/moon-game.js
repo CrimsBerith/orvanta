@@ -21,6 +21,7 @@ import { uuidField } from './validation.js';
 const MOON_BUILD_RATE_KE_PER_HOUR = 2500;
 const UNIVERSE_SPEED = 10;
 const MOON_SCAN_COST = 5000;
+const MOON_DESTRUCTION_MAX_DISTANCE = 40;
 const MOON_BREAKER_KEY = 'singularity_engine';
 const MAX_MOON_SHIP_COUNT = 500;
 const MAX_MOON_FLEET = 1000;
@@ -639,9 +640,9 @@ export async function listMoonDestructionTargets(userId, originPlanetIdInput) {
          JOIN empires e ON e.id=m.empire_id
          JOIN users u ON u.id=e.user_id AND u.status='active'
         WHERE e.owner_type='player' AND e.public_visibility=TRUE AND e.user_id<>$1
-          AND p.system_x BETWEEN $2-40 AND $2+40
-          AND p.system_y BETWEEN $3-40 AND $3+40
-          AND abs(p.system_x-$2)+abs(p.system_y-$3)<=40
+          AND p.system_x BETWEEN $2-${MOON_DESTRUCTION_MAX_DISTANCE} AND $2+${MOON_DESTRUCTION_MAX_DISTANCE}
+          AND p.system_y BETWEEN $3-${MOON_DESTRUCTION_MAX_DISTANCE} AND $3+${MOON_DESTRUCTION_MAX_DISTANCE}
+          AND abs(p.system_x-$2)+abs(p.system_y-$3)<=${MOON_DESTRUCTION_MAX_DISTANCE}
         ORDER BY abs(p.system_x-$2)+abs(p.system_y-$3),p.system_x,p.system_y,p.planet_slot
         LIMIT 1000`,
       [userId, Number(origin.system_x), Number(origin.system_y)]
@@ -765,6 +766,12 @@ export async function launchMoonDestruction(userId, input = {}) {
     }
 
     const distance = Math.max(1, Math.abs(Number(attackerPlanet.system_x) - Number(target.system_x)) + Math.abs(Number(attackerPlanet.system_y) - Number(target.system_y)));
+    if (distance > MOON_DESTRUCTION_MAX_DISTANCE) {
+      throw new HttpError(409, 'MOON_DESTRUCTION_OUT_OF_RANGE', 'The target moon is outside the 40-step Moon Destruction range.', {
+        distance,
+        maxDistance: MOON_DESTRUCTION_MAX_DISTANCE
+      });
+    }
     const travel = calculateFleetTravel(distance, ships);
     const inventory = await readInventory(client, { kind: 'planet', row: attackerPlanet }, ships);
     for (const [key, quantity] of Object.entries(ships)) if ((inventory[key] || 0) < quantity) {
