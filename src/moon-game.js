@@ -2,7 +2,11 @@ import { pool, withTransaction } from './db.js';
 import { randomInt } from 'node:crypto';
 import { HttpError } from './errors.js';
 import { SHIPS } from './catalog.js';
-import { calculateFleetTravel, simulateBattle, validateFleetManifest } from './combat-engine.js';
+import { calculateFleetTravel, calculatePvpEligibility, simulateBattle } from './combat-engine.js';
+import { areAllied, empirePowerScore } from './combat.js';
+import { attackFleetSlots } from './empire-level.js';
+import { inPeace } from './peace-mode.js';
+import { dailyIncomingLimit, isProtected, protectionPhase } from './protection.js';
 import { DEFENSE_STRUCTURES } from './defense-catalog.js';
 import { applyResourceGrant, RESOURCE_KEYS } from './economy.js';
 import { missingRequirement } from './economy.js';
@@ -524,39 +528,109 @@ export async function launchMoonDestruction(userId, input = {}) {
   const ships = normalizeMoonManifest(input.ships, { allowCivilian: false });
   if (!(Number(ships[MOON_BREAKER_KEY]) > 0)) throw new HttpError(400, 'MOON_BREAKER_REQUIRED', 'A Singularity Engine is required for a Moon Destruction mission.');
   return withTransaction(async (client) => {
-    const attacker = await ownedPlanet(client, userId, originPlanetId);
+    const attackerPlanet = await ownedPlanet(client, userId, originPlanetId);
+    const attackerResult = await client.query("SELECT * FROM empires WHERE id=$1 AND owner_type='player' FOR NO KEY UPDATE", [attackerPlanet.owner_empire_id]);
+    if (!attackerResult.rowCount) throw new HttpError(409, 'EMPIRE_REQUIRED', 'Create your empire before launching a Moon Destruction mission.');
+    const attacker = attackerResult.rows[0];
     const moon = await client.query(
-      `SELECT m.*,p.system_x,p.system_y,p.empire_id AS target_empire_id,e.user_id AS target_user_id,e.peace_since
+      `SELECT m.*,p.id AS target_planet_id,p.system_x,p.system_y,p.name AS target_planet_name,
+              e.id AS target_empire_id,e.user_id AS target_user_id,e.owner_type,
+              e.public_visibility,e.pvp_protection_until,e.prestige_points,e.peace_since
          FROM moons m JOIN planets p ON p.id=m.planet_id JOIN empires e ON e.id=m.empire_id
-        WHERE m.id=$1 FOR UPDATE OF m`, [moonId]
+         JOIN users u ON u.id=e.user_id AND u.status='active'
+        WHERE m.id=$1 AND e.public_visibility=TRUE
+        FOR UPDATE OF m`, [moonId]
     );
-    if (!moon.rowCount) throw new HttpError(404, 'MOON_NOT_FOUND', 'Target moon not found.');
+    if (!moon.rowCount) throw new HttpError(404, 'MOON_NOT_FOUND', 'Visible player moon not found.');
     const target = moon.rows[0];
-    if (target.target_empire_id === attacker.empire_id) throw new HttpError(409, 'OWN_MOON', 'You cannot destroy your own moon.');
-    if (target.peace_since) throw new HttpError(409, 'TARGET_IN_PEACE', 'This empire is in peace mode.');
-    const distance = Math.max(1, Math.abs(Number(attacker.system_x) - Number(target.system_x)) + Math.abs(Number(attacker.system_y) - Number(target.system_y)));
-    const travel = calculateFleetTravel(distance, ships);
-    const inventory = await readInventory(client, { kind: 'planet', row: attacker }, ships);
-    for (const [key, quantity] of Object.entries(ships)) if ((inventory[key] || 0) < quantity) {
-      throw new HttpError(409, 'INSUFFICIENT_SHIPS', `Not enough ${key} at the origin planet.`);
+    if (target.owner_type !== 'player' || !target.target_user_id) throw new HttpError(409, 'PLAYER_TARGET_REQUIRED', 'Moon Destruction missions can only target player moons.');
+    if (target.target_empire_id === attacker.id) throw new HttpError(409, 'OWN_MOON', 'You cannot destroy your own moon.');
+
+    const [attackerScore, defenderScore, allied] = await Promise.all([
+      empirePowerScore(client, attacker.id),
+      empirePowerScore(client, target.target_empire_id),
+      areAllied(client, attacker.id, target.target_empire_id)
+    ]);
+    if (inPeace(attacker.peace_since)) throw new HttpError(409, 'ATTACKER_IN_PEACE', 'Your empire is in peace mode.');
+    if (isProtected({ protectionUntil: attacker.pvp_protection_until, powerScore: attackerScore })) {
+      throw new HttpError(409, 'ATTACKER_PROTECTED', 'Moon Destruction ends newcomer protection. Leave protection through a normal PvP action first.');
     }
-    if (Number(attacker.plasma) < travel.fuelCost) throw new HttpError(409, 'INSUFFICIENT_FUEL', 'Not enough Plasma for the Moon Destruction mission.', { required: travel.fuelCost });
-    await updateInventory(client, { kind: 'planet', row: attacker }, ships, 'remove');
+    const eligibility = calculatePvpEligibility({
+      attackerScore,
+      defenderScore,
+      defenderProtectionUntil: target.pvp_protection_until,
+      sameAlliance: allied,
+      attackerInPeace: inPeace(attacker.peace_since),
+      defenderInPeace: inPeace(target.peace_since)
+    });
+    if (!eligibility.allowed) {
+      throw new HttpError(409, eligibility.reason || 'TARGET_NOT_ELIGIBLE', 'This moon is protected by the normal PvP eligibility rules.', { reason: eligibility.reason });
+    }
+
+    const pairCooldown = await client.query(
+      `SELECT 1 FROM (
+         SELECT created_at FROM pvp_attack_history WHERE attacker_empire_id=$1 AND defender_empire_id=$2
+         UNION ALL
+         SELECT created_at FROM moon_destruction_missions WHERE owner_empire_id=$1 AND defender_empire_id=$2
+       ) attacks
+       WHERE created_at>now()-interval '30 minutes' LIMIT 1`,
+      [attacker.id, target.target_empire_id]
+    );
+    if (pairCooldown.rowCount) throw new HttpError(429, 'TARGET_COOLDOWN', 'You attacked this empire recently. Try again later.');
+
+    const incoming = await client.query(
+      `SELECT
+         (SELECT count(*)::int FROM pvp_attack_history WHERE defender_empire_id=$1 AND created_at>now()-interval '24 hours')
+         +
+         (SELECT count(*)::int FROM moon_destruction_missions WHERE defender_empire_id=$1 AND created_at>now()-interval '24 hours')
+         AS count`,
+      [target.target_empire_id]
+    );
+    const phase = protectionPhase({ protectionUntil: target.pvp_protection_until, powerScore: defenderScore });
+    const limit = dailyIncomingLimit(phase.phase);
+    if (Number(incoming.rows[0].count) >= limit) {
+      throw new HttpError(429, 'DEFENDER_DAILY_LIMIT', 'This player has reached the daily incoming attack launch limit.', { limit });
+    }
+
+    const active = await client.query(
+      `SELECT
+         (SELECT count(*)::int FROM fleet_missions WHERE owner_user_id=$1 AND status IN ('outbound','returning'))
+         +
+         (SELECT count(*)::int FROM moon_destruction_missions WHERE owner_user_id=$1 AND status IN ('outbound','returning'))
+         AS count`,
+      [userId]
+    );
+    const fleetSlots = attackFleetSlots(Number(attacker.empire_level || 1));
+    if (Number(active.rows[0].count) >= fleetSlots) {
+      throw new HttpError(409, 'ACTIVE_FLEET_LIMIT', `You can have at most ${fleetSlots} active combat fleets.`, { slots: fleetSlots });
+    }
+
+    const distance = Math.max(1, Math.abs(Number(attackerPlanet.system_x) - Number(target.system_x)) + Math.abs(Number(attackerPlanet.system_y) - Number(target.system_y)));
+    const travel = calculateFleetTravel(distance, ships);
+    const inventory = await readInventory(client, { kind: 'planet', row: attackerPlanet }, ships);
+    for (const [key, quantity] of Object.entries(ships)) if ((inventory[key] || 0) < quantity) {
+      throw new HttpError(409, 'INSUFFICIENT_SHIPS', `Not enough ${key} at the origin planet.`, { shipKey: key, requested: quantity, available: inventory[key] || 0 });
+    }
+    if (Number(attackerPlanet.plasma) < travel.fuelCost) throw new HttpError(409, 'INSUFFICIENT_FUEL', 'Not enough Plasma for the Moon Destruction mission.', { required: travel.fuelCost, available: Number(attackerPlanet.plasma) });
+    await updateInventory(client, { kind: 'planet', row: attackerPlanet }, ships, 'remove');
     await client.query('UPDATE planets SET plasma=plasma-$2 WHERE id=$1', [originPlanetId, travel.fuelCost]);
     const seed = randomInt(1, 2_147_483_647);
     const mission = await client.query(
-      `INSERT INTO moon_destruction_missions(owner_empire_id,owner_user_id,origin_planet_id,target_moon_id,ship_manifest,seed,flight_seconds,fuel_cost,arrives_at)
-       VALUES($1,$2,$3,$4,$5::jsonb,$6,$7,$8,now()+($7 * interval '1 second')) RETURNING *`,
-      [attacker.owner_empire_id, userId, originPlanetId, moonId, JSON.stringify(ships), seed, travel.flightSeconds, travel.fuelCost]
+      `INSERT INTO moon_destruction_missions(owner_empire_id,owner_user_id,defender_empire_id,target_planet_id,origin_planet_id,target_moon_id,ship_manifest,seed,flight_seconds,fuel_cost,arrives_at)
+       VALUES($1,$2,$3,$4,$5,$6,$7::jsonb,$8,$9,$10,now()+($9 * interval '1 second')) RETURNING *`,
+      [attacker.id, userId, target.target_empire_id, target.target_planet_id, originPlanetId, moonId, JSON.stringify(ships), seed, travel.flightSeconds, travel.fuelCost]
     );
-    if (target.target_user_id) {
-      await client.query(
-        `INSERT INTO player_notifications(user_id,notification_type,title,body,metadata)
-         VALUES($1,'moon_destruction_warning','Moon destruction fleet detected',$2,$3::jsonb)`,
-        [target.target_user_id, `A Singularity Engine fleet has been dispatched toward ${target.name}.`, JSON.stringify({ missionId: mission.rows[0].id, moonId, arrivalAt: mission.rows[0].arrives_at })]
-      );
-    }
-    return { mission: mission.rows[0], distance, flightSeconds: travel.flightSeconds, fuelCost: travel.fuelCost };
+    await client.query(
+      `INSERT INTO player_notifications(user_id,notification_type,title,body,metadata)
+       VALUES($1,'moon_destruction_warning','Moon destruction fleet detected',$2,$3::jsonb)`,
+      [target.target_user_id, `A Singularity Engine fleet has been dispatched toward your moon at ${target.target_planet_name}.`, JSON.stringify({ missionId: mission.rows[0].id, moonId, targetPlanetId: target.target_planet_id, arrivalAt: mission.rows[0].arrives_at })]
+    );
+    await client.query(
+      `INSERT INTO audit_events(user_id,event_type,entity_type,entity_id,metadata)
+       VALUES($1,'moon.destruction.launched','moon_destruction_mission',$2,$3::jsonb)`,
+      [userId, mission.rows[0].id, JSON.stringify({ targetEmpireId: target.target_empire_id, moonId, distance, ships, seed })]
+    );
+    return { mission: mission.rows[0], distance, flightSeconds: travel.flightSeconds, fuelCost: travel.fuelCost, dailyIncomingLimit: limit };
   });
 }
 
