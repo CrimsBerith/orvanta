@@ -230,11 +230,11 @@ export function calcProductionRates({ buildings, planetType, techLevels = {}, ac
   const curve = (base, level, multiplier = 1) => (level > 0 ? base * level * Math.pow(1.09, level - 1) * multiplier : 0);
   const plasmaMultiplier = plasmaLocationMultiplier(temperatureC, starClass);
   const slotBonuses = planetSlotBonuses(planetSlot);
-  const naniteBase = curve(PRODUCTION_BASE.nanite, naniteLevel, typeMultiplier('nanite'));
+  const naniteBase = curve(PRODUCTION_BASE.nanite, naniteLevel, typeMultiplier('nanite') * slotBonuses.nanite);
 
   const rates = {
     metal: curve(PRODUCTION_BASE.metal, metalLevel, typeMultiplier('metal') * slotBonuses.metal) * paidBonus,
-    nanite: naniteBase * slotBonuses.nanite * paidBonus,
+    nanite: naniteBase * paidBonus,
     plasma: curve(PRODUCTION_BASE.plasma, plasmaLevel, typeMultiplier('plasma') * plasmaMultiplier) * paidBonus,
     // The Memory Core gives only a small, linear base; battles, exploration and missions are the real data source.
     data: (2 * dataLevel * typeMultiplier('data') + (type.bonus === 'research' ? dataLevel * 0.3 : 0)) * paidBonus
