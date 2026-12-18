@@ -35,6 +35,13 @@ test('the combat gate passes today and names a broken counter or a dominant ship
   assert.deepEqual(combatGateFailures(broken), ['lance beats bastion in 41% of battles (target 60%)', 'dominant ship: lance']);
 });
 
+test('CI checks pull requests and main pushes without duplicating feature-branch pushes', () => {
+  const workflow = readFileSync('.github/workflows/ci.yml', 'utf8');
+  assert.match(workflow, /push:\n\s+branches:\n\s+- main/);
+  assert.match(workflow, /pull_request:/);
+  assert.match(workflow, /workflow_dispatch:/);
+});
+
 test('CI runs one 800-day simulation with all long-horizon checkpoints', () => {
   const workflow = readFileSync('.github/workflows/ci.yml', 'utf8');
   const longScript = readFileSync('scripts/long-horizon-sim.mjs', 'utf8');
