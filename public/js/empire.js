@@ -6,6 +6,8 @@ const researchInfo={alloy_science:'Alloy Science',plasma_containment:'Plasma Con
 const researchBranches=[['Industry','builders',{alloy_science:'+2% metal and 1% faster building per level',plasma_containment:'+2% plasma per level, 4% less expedition fuel',energy_technology:'Unlocks the Terraformer at level 12'}],['Quantum','researchers',{quantum_mind:'5% faster research and +2% data per level'}],['Military','raiders',{drydock_doctrine:'Ships build 3% faster per level',hyperspace_technology:'Unlocks the Jump Gate at level 7'}],['Exploration','explorers',{star_atlas:'Expeditions return 3% sooner per level',far_listening:'Expeditions bring back 4% more per level',astrophysics:'Unlocks colonies and progressively opens orbital positions'}],['Artificial Intelligence','idle players',{overseer_ai:'+1% to every resource per level'}]];
 const shipInfo={spark:'Spark',falcon:'Falcon',lance:'Lance',bastion:'Bastion',wayfarer:'Wayfarer',seed_ark:'Seed Ark',singularity_engine:'Singularity Engine'};
 const shipRoles={spark:'Scout · light and cheap',falcon:'Skirmisher · hits Lances 50% harder',lance:'Breaker · hits Bastions 50% harder',bastion:'Line ship · hits Falcons 50% harder',wayfarer:'Hauler · salvages wreckage',seed_ark:'Founds a colony',singularity_engine:'Moon breaker · starts Moon Destruction missions'};
+const moonBuildingInfo={lunar_base:'Lunar Base',robotics_factory:'Robotics Factory',slipway:'Shipyard',sensor_phalanx:'Sensor Phalanx',jump_gate:'Jump Gate'};
+const moonBuildingRequirements={lunar_base:{},robotics_factory:{lunar_base:1},slipway:{lunar_base:1},sensor_phalanx:{lunar_base:1,codex:3},jump_gate:{lunar_base:1,hyperspace_technology:7}};
 const colonyRoles={mining:'Mining · more metal and nanites',research:'Research · much more data',shipyard:'Shipyard · ships build 25% faster',trade:'Trade · a little more of everything'};
 // Building, ship and technology names are proper nouns and stay as they are; their descriptions are translated.
 function buildingName(key){return buildingInfo[key]?.[0]||String(key).replaceAll('_',' ')}
@@ -100,6 +102,58 @@ function upkeepText(u){
   return parts.length?` · ${t('upkeep.label','Upkeep: {parts}',{parts:parts.join(', ')})}`:'';
 }
 
+async function doMoonBuild(moonId){
+  try{
+    const buildingKey=$('moonBuildingKey').value;
+    const result=await api(`/api/moons/${moonId}/buildings`,{method:'POST',body:JSON.stringify({buildingKey})});
+    toast(t('moon.buildStarted','{name} construction started · {duration}',{name:moonBuildingInfo[buildingKey]||buildingKey,duration:fmtDuration(result.durationSeconds)}));
+    await refresh();
+  }catch(e){toast(e.message,true)}
+}
+async function doMoonShip(moonId){
+  try{
+    const shipKey=$('moonShipKey').value;
+    const quantity=Number($('moonShipQuantity').value||1);
+    if(!Number.isInteger(quantity)||quantity<1||quantity>100)throw new Error(t('fleet.quantityRange','Choose between 1 and 100 ships.'));
+    const result=await api(`/api/moons/${moonId}/ships`,{method:'POST',body:JSON.stringify({shipKey,quantity})});
+    toast(t('moon.shipStarted','{count} {name} queued · {duration}',{count:fmt(quantity),name:shipInfo[shipKey]||shipKey,duration:fmtDuration(result.durationSeconds)}));
+    await refresh();
+  }catch(e){toast(e.message,true)}
+}
+async function renderMoonPanel(planet){
+  const panel=$('moonPanel');
+  if(!panel)return;
+  if(!planet?.moon){panel.style.display='none';panel.innerHTML='';return;}
+  const planetId=planet.id;
+  panel.style.display='';
+  try{
+    const data=await api(`/api/moons/${planet.moon.id}`);
+    if(currentPlanet()?.id!==planetId)return;
+    const moon=data.moon||{};
+    const levels=Object.fromEntries((data.buildings||[]).map(x=>[x.building_key,Number(x.level)]));
+    const techs=data.technologies||{};
+    const buildingOptions=Object.entries(moonBuildingInfo).map(([key,name])=>{
+      const missing=Object.entries(moonBuildingRequirements[key]||{}).find(([required,level])=>Number(levels[required]??techs[required]??0)<level);
+      const reason=missing?t('moon.requires','Requires {name} level {level}',{name:moonBuildingInfo[missing[0]]||missing[0].replaceAll('_',' '),level:missing[1]}):'';
+      const disabled=Boolean(data.activeBuildingJob)||Number(data.fields?.available||0)<1||Boolean(missing);
+      return `<option value="${key}" ${disabled?'disabled':''}>${esc(name)} · L${levels[key]||0}${reason?' · '+esc(reason):''}</option>`;
+    }).join('');
+    const resources=['metal','nanite','plasma','data'].map(key=>`<div class="resource"><span>${esc(t('resource.label.'+key,key))}</span><b>${fmt(moon.resources?.[key]||0)}</b><div class="muted small">${esc(t('moon.capacity','Capacity {amount}',{amount:fmt(moon.capacities?.[key]||0)}))}</div></div>`).join('');
+    const facilities=Object.entries(moonBuildingInfo).map(([key,name])=>`<div class="row"><span>${esc(name)}</span><b>${esc(t('common.levelTag','LV {level}',{level:levels[key]||0}))}</b></div>`).join('');
+    const ships=(data.ships||[]).map(x=>`<div class="row"><span>${esc(shipInfo[x.ship_key]||x.ship_key)}</span><b>${fmt(x.quantity)}</b></div>`).join('')||`<div class="small muted">${esc(t('moon.noShips','No ships stationed on this moon yet.'))}</div>`;
+    const defenses=(data.defenses||[]).map(x=>`<div class="row"><span>${esc(x.defense_key.replaceAll('_',' '))}</span><b>${fmt(x.quantity)}</b></div>`).join('')||`<div class="small muted">${esc(t('moon.noDefenses','No defences stationed on this moon yet.'))}</div>`;
+    const activeJobs=(data.activeShipJobs||[]).map(x=>`<div class="row small"><span>${esc(shipInfo[x.ship_key]||x.ship_key)} ×${fmt(x.quantity)}</span><span class="muted">${whenHtml(x.completes_at)}</span></div>`).join('');
+    const busy=Boolean(data.activeBuildingJob);
+    const shipyard=Number(levels.slipway||0);
+    const shipOptions=Object.entries(shipInfo).map(([key,name])=>`<option value="${key}">${esc(name)}</option>`).join('');
+    panel.innerHTML=`<div class="row"><div><h2>${esc(t('moon.title','Lunar outpost · {name}',{name:moon.name||planet.moon.name}))}</h2><div class="muted small">${esc(t('moon.coordinates','Parent {planet} · {coords}',{planet:moon.parentPlanetName||planet.name,coords:`${moon.systemX}:${moon.systemY}:${moon.slot}`}))} · ${esc(t('moon.diameter','{km} km diameter',{km:fmt(moon.diameterKm)}))}</div></div><span class="tag">${esc(t('moon.fields','Fields {used}/{capacity} · {available} free',{used:fmt(data.fields?.used||0),capacity:fmt(data.fields?.capacity||0),available:fmt(data.fields?.available||0)}))}</span></div><div class="resources" style="margin-top:10px">${resources}</div><div class="grid2" style="margin-top:12px"><div class="card"><h3>${esc(t('moon.facilities','Moon facilities'))}</h3>${facilities}<div class="small muted">${busy?esc(t('moon.constructionBusy','Construction in progress')):esc(t('moon.constructionReady','Construction queue available'))}</div><label for="moonBuildingKey" class="small">${esc(t('moon.buildStructure','Build structure'))}</label><select id="moonBuildingKey">${buildingOptions}</select><button id="moonBuildBtn" ${busy||Number(data.fields?.available||0)<1?'disabled':''}>${esc(t('moon.startConstruction','Start construction'))}</button></div><div class="card"><h3>${esc(t('moon.shipyard','Moon shipyard'))}</h3>${ships}${activeJobs}<div class="small muted">${esc(t('moon.shipyardLanes','{lanes} shipyard lane(s)',{lanes:fmt(shipyard)}))}</div><label for="moonShipKey" class="small">${esc(t('moon.shipType','Ship type'))}</label><select id="moonShipKey">${shipOptions}</select><label for="moonShipQuantity" class="small">${esc(t('moon.quantity','Quantity'))}</label><input id="moonShipQuantity" type="number" min="1" max="100" value="1"><button id="moonShipBtn" ${shipyard<1?'disabled':''}>${esc(t('moon.buildShips','Queue ships'))}</button></div></div><div class="card" style="margin-top:10px"><h3>${esc(t('moon.defenses','Moon defenses'))}</h3>${defenses}${data.activeDefenseJob?`<div class="small muted">${esc(t('moon.defenseInProgress','Defense construction is in progress'))}</div>`:''}</div><div class="small muted" style="margin-top:8px">${esc(t('moon.jumpGateStatus','Jump Gate recharge: {status}',{status:moon.jumpGateReadyAt?whenHtml(moon.jumpGateReadyAt):t('moon.notReady','Not built')}))}</div>`;
+    $('moonBuildBtn').onclick=()=>doMoonBuild(moon.id);
+    $('moonShipBtn').onclick=()=>doMoonShip(moon.id);
+  }catch(e){
+    if(currentPlanet()?.id!==planetId)return;
+    panel.innerHTML=`<div class="row"><h2>${esc(t('moon.title','Lunar outpost · {name}',{name:planet.moon.name}))}</h2><span class="tag">${esc(t('common.unavailable','Unavailable'))}</span></div><p class="small muted">${esc(e.message||t('moon.loadFailed','Moon data could not be loaded.'))}</p>`;
+  }
+}
 function renderEmpire(){
   const e=state.empire,p=currentPlanet();
   if(!e||!p){return;}
@@ -123,7 +177,7 @@ function renderEmpire(){
   $('researchStatus').innerHTML=rj?`${esc(researchInfo[rj.technology_key]||rj.technology_key)} → ${esc(t('common.levelShort','L{level}',{level:rj.target_level}))}<div class="small muted">${esc(t('common.completes','Completes'))} ${whenHtml(rj.completes_at)}</div>`:esc(t('research.none','No active research.'));
   const ex=e.expeditions||[];
   $('expeditionList').innerHTML=ex.slice(0,4).map(x=>`<div class="row" data-expedition-type="${esc(x.mission_type)}"><span>${esc(t('srv.expedition.'+x.mission_type,x.mission_type.replaceAll('_',' ')))} · ${esc(x.destination_code)}${x.status==='active'&&x.completes_at?` <span class="small muted">· ${esc(t('expedition.returns','returns'))} ${whenHtml(x.completes_at)}</span>`:''}</span><span class="tag">${esc(statusText(x.status))}</span></div>${x.outcome?`<div class="muted small">${esc(srv(null,x.outcome.narrative||''))}</div>`:''}`).join('')||esc(t('expedition.none','No expeditions yet.'));
-  renderStorageHint();renderEnergyGrid();renderBuildingCards();renderResearchCards();renderFleet();renderColonies();renderPlanetNames();
+  renderStorageHint();renderEnergyGrid();renderBuildingCards();renderResearchCards();renderFleet();renderColonies();renderPlanetNames();void renderMoonPanel(p);
   void renderNpcInbox();
 }
 // Static labels that name the planet actions are sent from.

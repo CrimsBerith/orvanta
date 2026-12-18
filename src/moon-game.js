@@ -109,14 +109,15 @@ export async function getMoonSnapshot(userId, moonIdInput) {
   );
   if (!moonResult.rowCount) throw new HttpError(404, 'MOON_NOT_FOUND', 'Moon not found.');
   const moon = moonResult.rows[0];
-  const [buildings, buildingJobs, ships, defenses, defenseJobs, shipJobs, claims] = await Promise.all([
+  const [buildings, buildingJobs, ships, defenses, defenseJobs, shipJobs, claims, technologyRows] = await Promise.all([
     pool.query('SELECT building_key,level FROM moon_buildings WHERE moon_id=$1 ORDER BY building_key', [moonId]),
     pool.query("SELECT id,building_key,target_level,duration_seconds,completes_at,status FROM moon_building_jobs WHERE moon_id=$1 AND status='active' ORDER BY created_at", [moonId]),
     pool.query('SELECT ship_key,quantity FROM moon_ship_inventory WHERE moon_id=$1 AND quantity>0 ORDER BY ship_key', [moonId]),
     pool.query('SELECT defense_key,quantity FROM moon_defense_inventory WHERE moon_id=$1 AND quantity>0 ORDER BY defense_key', [moonId]),
     pool.query("SELECT id,defense_key,quantity,costs,completes_at,status FROM moon_defense_jobs WHERE moon_id=$1 AND status='active' ORDER BY created_at", [moonId]),
     pool.query("SELECT id,ship_key,quantity,completes_at,status FROM moon_ship_jobs WHERE moon_id=$1 AND status='active' ORDER BY created_at", [moonId]),
-    pool.query("SELECT id,mission_id,resources,created_at FROM moon_transport_claims WHERE owner_empire_id=$1 AND claimed_at IS NULL ORDER BY created_at DESC LIMIT 20", [moon.empire_id])
+    pool.query("SELECT id,mission_id,resources,created_at FROM moon_transport_claims WHERE owner_empire_id=$1 AND claimed_at IS NULL ORDER BY created_at DESC LIMIT 20", [moon.empire_id]),
+    pool.query('SELECT technology_key,level FROM technologies WHERE empire_id=$1', [moon.empire_id])
   ]);
   const levels = safeBuildingRows(buildings.rows);
   const used = buildingFieldsUsed(levels);
@@ -137,7 +138,8 @@ export async function getMoonSnapshot(userId, moonIdInput) {
     ships: ships.rows,
     defenses: defenses.rows,
     activeDefenseJob: defenseJobs.rows[0] || null,
-    transportClaims: claims.rows
+    transportClaims: claims.rows,
+    technologies: Object.fromEntries(technologyRows.rows.map((row) => [row.technology_key, Number(row.level)]))
   };
 }
 
