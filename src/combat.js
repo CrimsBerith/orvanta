@@ -54,7 +54,7 @@ export async function empirePowerScore(client, empireId) {
 
 // `joinedBy` counts only memberships that already existed at that moment. At arrival it is the launch time, so
 // joining the attacker's alliance while a fleet is under way cannot call the attack off (finding Y1).
-async function areAllied(client, empireA, empireB, { joinedBy = null } = {}) {
+export async function areAllied(client, empireA, empireB, { joinedBy = null } = {}) {
   const result = await client.query(
     `SELECT 1 FROM alliance_members a
        JOIN alliance_members b ON b.alliance_id=a.alliance_id
