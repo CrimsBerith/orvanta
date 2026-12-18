@@ -96,6 +96,22 @@ CREATE TABLE IF NOT EXISTS moon_defense_inventory (
   PRIMARY KEY(moon_id,defense_key)
 );
 
+CREATE TABLE IF NOT EXISTS moon_defense_jobs (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  moon_id UUID NOT NULL REFERENCES moons(id) ON DELETE CASCADE,
+  defense_key TEXT NOT NULL CHECK (defense_key IN ('thorn_battery','sentinel','aegis_dome','swarm_drones')),
+  quantity INTEGER NOT NULL CHECK (quantity BETWEEN 1 AND 100),
+  costs JSONB NOT NULL CHECK (jsonb_typeof(costs)='object'),
+  duration_seconds INTEGER NOT NULL CHECK (duration_seconds > 0),
+  status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active','completed','cancelled')),
+  completes_at TIMESTAMPTZ NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE UNIQUE INDEX IF NOT EXISTS moon_defense_jobs_one_active_idx
+  ON moon_defense_jobs(moon_id) WHERE status='active';
+CREATE INDEX IF NOT EXISTS moon_defense_jobs_due_idx
+  ON moon_defense_jobs(completes_at) WHERE status='active';
+
 -- Real transport is required for resources and ships to reach or leave a moon. The same mission
 -- representation supports planet<->moon and moon<->planet journeys without teleporting resources.
 CREATE TABLE IF NOT EXISTS moon_transport_missions (
