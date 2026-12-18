@@ -11,16 +11,16 @@
 
 export const SYSTEM_SLOTS = 15;
 export const PLANET_SIZE_RANGES = Object.freeze({
-  1: Object.freeze({ fieldsMin: 96, fieldsMax: 172, tempMin: 220, tempMax: 260, naniteBonus: 1.40 }),
-  2: Object.freeze({ fieldsMin: 104, fieldsMax: 176, tempMin: 170, tempMax: 210, naniteBonus: 1.30 }),
-  3: Object.freeze({ fieldsMin: 112, fieldsMax: 182, tempMin: 120, tempMax: 160, naniteBonus: 1.20 }),
+  1: Object.freeze({ fieldsMin: 96, fieldsMax: 172, tempMin: 220, tempMax: 260 }),
+  2: Object.freeze({ fieldsMin: 104, fieldsMax: 176, tempMin: 170, tempMax: 210 }),
+  3: Object.freeze({ fieldsMin: 112, fieldsMax: 182, tempMin: 120, tempMax: 160 }),
   4: Object.freeze({ fieldsMin: 118, fieldsMax: 208, tempMin: 70, tempMax: 110 }),
   5: Object.freeze({ fieldsMin: 133, fieldsMax: 232, tempMin: 60, tempMax: 100 }),
-  6: Object.freeze({ fieldsMin: 146, fieldsMax: 242, tempMin: 50, tempMax: 90, metalBonus: 1.17 }),
-  7: Object.freeze({ fieldsMin: 152, fieldsMax: 248, tempMin: 40, tempMax: 80, metalBonus: 1.23 }),
-  8: Object.freeze({ fieldsMin: 156, fieldsMax: 252, tempMin: 30, tempMax: 70, metalBonus: 1.35 }),
-  9: Object.freeze({ fieldsMin: 150, fieldsMax: 246, tempMin: 20, tempMax: 60, metalBonus: 1.23 }),
-  10: Object.freeze({ fieldsMin: 142, fieldsMax: 232, tempMin: 10, tempMax: 50, metalBonus: 1.17 }),
+  6: Object.freeze({ fieldsMin: 146, fieldsMax: 242, tempMin: 50, tempMax: 90 }),
+  7: Object.freeze({ fieldsMin: 152, fieldsMax: 248, tempMin: 40, tempMax: 80 }),
+  8: Object.freeze({ fieldsMin: 156, fieldsMax: 252, tempMin: 30, tempMax: 70 }),
+  9: Object.freeze({ fieldsMin: 150, fieldsMax: 246, tempMin: 20, tempMax: 60 }),
+  10: Object.freeze({ fieldsMin: 142, fieldsMax: 232, tempMin: 10, tempMax: 50 }),
   11: Object.freeze({ fieldsMin: 136, fieldsMax: 210, tempMin: 0, tempMax: 40 }),
   12: Object.freeze({ fieldsMin: 125, fieldsMax: 186, tempMin: -10, tempMax: 30 }),
   13: Object.freeze({ fieldsMin: 114, fieldsMax: 172, tempMin: -50, tempMax: -10 }),
@@ -65,11 +65,15 @@ export function generatePlanetProfile(systemX, systemY, slot, { diameterMultipli
     diameterKm,
     baseFields: planetFieldsFromDiameter(diameterKm),
     temperature,
-    slotBonuses: {
-      nanite: range.naniteBonus || 1,
-      metal: range.metalBonus || 1
-    }
+    plasmaTemperatureMultiplier: plasmaTemperatureMultiplier(temperature)
   };
+}
+
+/** OGame Deuterium-synthesizer analogue: cold planets have higher Plasma output. */
+export function plasmaTemperatureMultiplier(maxTemperatureC) {
+  const temperature = Number(maxTemperatureC);
+  if (!Number.isFinite(temperature)) return 1.2;
+  return Number(Math.max(0.1, 1.36 - 0.004 * temperature).toFixed(4));
 }
 
 /** OGame's field formula: floor((diameter in km / 1000)^2). */
