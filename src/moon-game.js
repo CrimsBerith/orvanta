@@ -3,7 +3,7 @@ import { randomInt } from 'node:crypto';
 import { HttpError } from './errors.js';
 import { SHIPS } from './catalog.js';
 import { calculateFleetTravel, calculatePvpEligibility, simulateBattle } from './combat-engine.js';
-import { areAllied, empirePowerScore } from './combat.js';
+import { areAllied, empirePowerScore, ATTACK_PAIR_COOLDOWN_MINUTES } from './combat.js';
 import { attackFleetSlots } from './empire-level.js';
 import { inPeace } from './peace-mode.js';
 import { dailyIncomingLimit, isProtected, protectionPhase } from './protection.js';
@@ -735,14 +735,17 @@ export async function launchMoonDestruction(userId, input = {}) {
       throw new HttpError(409, eligibility.reason || 'TARGET_NOT_ELIGIBLE', 'This moon is protected by the normal PvP eligibility rules.', { reason: eligibility.reason });
     }
 
+    // Share the same defender lock with ordinary PvP launches so both attack types obey one combined limit.
+    await client.query("SELECT pg_advisory_xact_lock(hashtextextended('pvp-target:' || $1::text, 0))", [target.target_empire_id]);
+
     const pairCooldown = await client.query(
       `SELECT 1 FROM (
          SELECT created_at FROM pvp_attack_history WHERE attacker_empire_id=$1 AND defender_empire_id=$2
          UNION ALL
          SELECT created_at FROM moon_destruction_missions WHERE owner_empire_id=$1 AND defender_empire_id=$2
        ) attacks
-       WHERE created_at>now()-interval '30 minutes' LIMIT 1`,
-      [attacker.id, target.target_empire_id]
+       WHERE created_at>now()-($3 * interval '1 minute') LIMIT 1`,
+      [attacker.id, target.target_empire_id, ATTACK_PAIR_COOLDOWN_MINUTES]
     );
     if (pairCooldown.rowCount) throw new HttpError(429, 'TARGET_COOLDOWN', 'You attacked this empire recently. Try again later.');
 
