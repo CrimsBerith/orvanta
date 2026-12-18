@@ -283,7 +283,7 @@ function renderEmpire(){
   $('researchStatus').innerHTML=rj?`${esc(researchInfo[rj.technology_key]||rj.technology_key)} → ${esc(t('common.levelShort','L{level}',{level:rj.target_level}))}<div class="small muted">${esc(t('common.completes','Completes'))} ${whenHtml(rj.completes_at)}</div>`:esc(t('research.none','No active research.'));
   const ex=e.expeditions||[];
   $('expeditionList').innerHTML=ex.slice(0,4).map(x=>`<div class="row" data-expedition-type="${esc(x.mission_type)}"><span>${esc(t('srv.expedition.'+x.mission_type,x.mission_type.replaceAll('_',' ')))} · ${esc(x.destination_code)}${x.status==='active'&&x.completes_at?` <span class="small muted">· ${esc(t('expedition.returns','returns'))} ${whenHtml(x.completes_at)}</span>`:''}</span><span class="tag">${esc(statusText(x.status))}</span></div>${x.outcome?`<div class="muted small">${esc(srv(null,x.outcome.narrative||''))}</div>`:''}`).join('')||esc(t('expedition.none','No expeditions yet.'));
-  renderStorageHint();renderEnergyGrid();renderBuildingCards();renderResearchCards();renderFleet();renderColonies();renderPlanetNames();void renderMoonPanel(p);
+  renderStorageHint();renderEnergyGrid();renderBuildingCards();renderResearchCards();renderFleet();renderColonies();renderPlanetNames();void renderMoonPanel(p);void renderMoonDestructionPanel(p);
   void renderNpcInbox();
 }
 // Static labels that name the planet actions are sent from.
@@ -330,6 +330,37 @@ function renderResearchCards(){
   const levels=Object.fromEntries(e.technologies.map(x=>[x.technology_key,Number(x.level)]));
   $('researchCards').innerHTML=researchBranches.map(([branch,path,techs])=>Object.entries(techs).map(([key,effect])=>{const level=levels[key]||0;return `<article class="card"><div class="row"><h3>${esc(researchInfo[key])}</h3><span class="tag">${esc(t('common.levelTag','LV {level}',{level}))}</span></div><p class="small"><b>${esc(branchName(branch))}</b> · ${esc(t('research.helps','helps {path}',{path:branchPath(path)}))}</p><p class="muted small">${esc(techEffectText(key,effect))}</p><button data-research="${key}" aria-label="${esc(t('research.startNamed','Research {name} level {level}',{name:researchInfo[key],level:level+1}))}" ${e.activeResearchJob?'disabled':''}>${esc(t('research.level','Research level {level}',{level:level+1}))}</button></article>`}).join('')).join('');
   document.querySelectorAll('[data-research]').forEach(b=>{b.onclick=()=>doResearch(b.dataset.research);});
+}
+async function doMoonDestruction(originPlanetId){
+  try{
+    const moonId=$('moonDestructionTarget').value;
+    const quantity=Number($('moonDestructionQuantity').value||1);
+    const max=Number($('moonDestructionQuantity').max||0);
+    if(!moonId){throw new Error(t('moon.destructionChooseTarget','Choose a public player moon to target.'));}
+    if(!Number.isInteger(quantity)||quantity<1||quantity>500||quantity>max){throw new Error(t('moon.destructionQuantityRange','Choose a whole number up to your available Singularity Engines (maximum 500).'));}
+    const result=await api('/api/moon-destruction',{method:'POST',body:JSON.stringify({originPlanetId,moonId,ships:{singularity_engine:quantity}})});
+    toast(t('moon.destructionStarted','Moon Destruction fleet launched · {distance} steps · arrives in {duration} · fuel {fuel}',{distance:result.distance,duration:fmtDuration(result.flightSeconds),fuel:fmt(result.fuelCost)}));
+    await refresh();
+  }catch(e){toast(e.message,true)}
+}
+async function renderMoonDestructionPanel(planet){
+  const panel=$('moonDestructionPanel');
+  if(!panel){return;}
+  const available=Number((planet?.ships||[]).find(x=>x.ship_key==='singularity_engine')?.quantity||0);
+  if(!planet||available<1){panel.style.display='none';panel.innerHTML='';return;}
+  panel.style.display='';
+  const planetId=planet.id;
+  try{
+    const result=await api('/api/moon-destruction/targets?originPlanetId='+encodeURIComponent(planetId));
+    if(currentPlanet()?.id!==planetId){return;}
+    const targets=result.targets||[];
+    const options=targets.map(x=>'<option value="'+esc(x.moonId)+'">'+esc(x.moonName)+' · '+esc(x.planetName)+' · '+esc(x.systemX+':'+x.systemY+':'+x.slot)+' · '+esc(x.empireName)+' · '+fmt(x.diameterKm)+' km · '+fmt(x.distance)+' '+esc(t('moon.destructionSteps','steps'))+'</option>').join('');
+    panel.innerHTML='<div class="row"><h3>'+esc(t('moon.destructionTitle','Moon Destruction mission'))+'</h3><span class="tag">'+esc(t('moon.destructionAvailable','{count} Singularity Engines available',{count:fmt(available)}))+'</span></div><p class="muted small">'+esc(t('moon.destructionHint','Send Singularity Engines from this planet to attempt to destroy a visible enemy player moon. Normal PvP eligibility, peace, protection, alliance, fleet-slot and daily incoming limits apply. Ships and Plasma fuel are reserved at launch.'))+'</p><label for="moonDestructionTarget" class="small">'+esc(t('moon.destructionTarget','Enemy moon'))+'</label><select id="moonDestructionTarget">'+options+'</select><label for="moonDestructionQuantity" class="small">'+esc(t('moon.destructionQuantity','Singularity Engines'))+'</label><input id="moonDestructionQuantity" type="number" min="1" max="'+Math.min(500,available)+'" value="1"><div class="small muted">'+esc(t('moon.destructionRisk','The defender receives an incoming-mission warning. Moon survival and attacker ship loss are resolved by the server on arrival.'))+'</div><button id="moonDestructionLaunchBtn" style="margin-top:10px" '+(targets.length?'':'disabled')+'>'+esc(t('moon.launchDestruction','Launch Moon Destruction'))+'</button>'+(targets.length?'':'<p class="small muted">'+esc(t('moon.noDestructionTargets','No public player moons are within 40 coordinate steps of this planet.'))+'</p>');
+    $('moonDestructionLaunchBtn').onclick=()=>doMoonDestruction(planet.id);
+  }catch(e){
+    if(currentPlanet()?.id!==planetId){return;}
+    panel.innerHTML='<div class="row"><h3>'+esc(t('moon.destructionTitle','Moon Destruction mission'))+'</h3><span class="tag">'+esc(t('common.unavailable','Unavailable'))+'</span></div><p class="small muted">'+esc(e.message||t('moon.destructionLoadFailed','Moon targets could not be loaded.'))+'</p>';
+  }
 }
 function renderFleet(){
   const p=currentPlanet();
