@@ -1,0 +1,669 @@
+import { pool, withTransaction } from './db.js';
+import { HttpError } from './errors.js';
+import { SHIPS } from './catalog.js';
+import { calculateFleetTravel, simulateBattle, validateFleetManifest } from './combat-engine.js';
+import { DEFENSE_STRUCTURES } from './defense-catalog.js';
+import { applyResourceGrant, RESOURCE_KEYS } from './economy.js';
+import { missingRequirement } from './economy.js';
+import { settlePlanetEconomy } from './game.js';
+import {
+  buildingFieldsUsed, moonDestructionChancePercent, moonFieldCapacity,
+  deathStarLossChancePercent, sensorPhalanxRange, jumpGateCooldownSeconds
+} from './planet-fields.js';
+import { uuidField } from './validation.js';
+
+const MOON_BUILD_RATE_KE_PER_HOUR = 2500;
+const UNIVERSE_SPEED = 10;
+const MOON_SCAN_COST = 5000;
+const MOON_BREAKER_KEY = 'singularity_engine';
+const MAX_MOON_SHIP_COUNT = 500;
+const MAX_MOON_FLEET = 1000;
+
+export const MOON_BUILDINGS = Object.freeze({
+  lunar_base: Object.freeze({ label: 'Lunar Base', base: { metal: 20000, nanite: 40000, plasma: 20000, data: 0 }, requirements: {} }),
+  robotics_factory: Object.freeze({ label: 'Robotics Factory', base: { metal: 400, nanite: 120, plasma: 200, data: 0 }, requirements: { lunar_base: 1 } }),
+  slipway: Object.freeze({ label: 'Shipyard', base: { metal: 1000, nanite: 500, plasma: 300, data: 0 }, requirements: { lunar_base: 1 } }),
+  sensor_phalanx: Object.freeze({ label: 'Sensor Phalanx', base: { metal: 20000, nanite: 40000, plasma: 20000, data: 0 }, requirements: { lunar_base: 1 } }),
+  jump_gate: Object.freeze({ label: 'Jump Gate', base: { metal: 20000, nanite: 40000, plasma: 20000, data: 0 }, requirements: { lunar_base: 1, hyperspace_technology: 7 } })
+});
+
+function normalizeMoonManifest(input, { allowCivilian = true } = {}) {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) throw new HttpError(400, 'INVALID_FLEET', 'Ships must be an object keyed by ship type.');
+  const manifest = {};
+  let total = 0;
+  for (const [key, raw] of Object.entries(input)) {
+    if (!Object.hasOwn(SHIPS, key)) throw new HttpError(400, 'UNKNOWN_SHIP', `Unknown ship type: ${key}.`);
+    if (!allowCivilian && SHIPS[key].civilian) throw new HttpError(400, 'CIVILIAN_SHIP', `${SHIPS[key].name} cannot join this mission.`);
+    if (!Number.isSafeInteger(raw) || raw < 0 || raw > MAX_MOON_SHIP_COUNT) {
+      throw new HttpError(400, 'INVALID_SHIP_COUNT', `Ship count for ${key} must be an integer between 0 and ${MAX_MOON_SHIP_COUNT}.`);
+    }
+    if (raw > 0) { manifest[key] = raw; total += raw; }
+  }
+  if (total < 1 || total > MAX_MOON_FLEET) throw new HttpError(400, 'INVALID_FLEET_SIZE', `Fleet must contain 1–${MAX_MOON_FLEET} ships.`);
+  return manifest;
+}
+
+function normalizeMoonCargo(input = {}) {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) throw new HttpError(400, 'INVALID_CARGO', 'Cargo must be a resource object.');
+  const cargo = Object.fromEntries(RESOURCE_KEYS.map((key) => {
+    const value = input[key] ?? 0;
+    if (!Number.isSafeInteger(value) || value < 0) throw new HttpError(400, 'INVALID_CARGO', `${key} cargo must be a non-negative integer.`);
+    return [key, value];
+  }));
+  return cargo;
+}
+
+function safeBuildingRows(rows) {
+  return Object.fromEntries(rows.map((row) => [row.building_key, Number(row.level)]));
+}
+
+function safeJson(value) {
+  return typeof value === 'string' ? JSON.parse(value) : (value || {});
+}
+
+async function ownedMoon(client, userId, moonId, lock = true) {
+  const result = await client.query(
+    `SELECT m.*,p.name AS parent_planet_name,p.system_x,p.system_y,p.planet_slot,
+            e.user_id,e.name AS empire_name
+       FROM moons m JOIN planets p ON p.id=m.planet_id JOIN empires e ON e.id=m.empire_id
+      WHERE m.id=$1 AND e.user_id=$2 ${lock ? 'FOR UPDATE OF m' : ''}`,
+    [moonId, userId]
+  );
+  if (!result.rowCount) throw new HttpError(404, 'MOON_NOT_FOUND', 'Moon not found.');
+  return result.rows[0];
+}
+
+async function ownedPlanet(client, userId, planetId, lock = true) {
+  const result = await client.query(
+    `SELECT p.*,e.id AS owner_empire_id,e.user_id FROM planets p JOIN empires e ON e.id=p.empire_id
+      WHERE p.id=$1 AND e.user_id=$2 ${lock ? 'FOR UPDATE OF p' : ''}`,
+    [planetId, userId]
+  );
+  if (!result.rowCount) throw new HttpError(404, 'PLANET_NOT_FOUND', 'Planet not found.');
+  return result.rows[0];
+}
+
+async function moonLevels(client, moonId) {
+  const result = await client.query('SELECT building_key,level FROM moon_buildings WHERE moon_id=$1', [moonId]);
+  return safeBuildingRows(result.rows);
+}
+
+async function empireTechs(client, empireId) {
+  const result = await client.query('SELECT technology_key,level FROM technologies WHERE empire_id=$1', [empireId]);
+  return Object.fromEntries(result.rows.map((row) => [row.technology_key, Number(row.level)]));
+}
+
+export async function getMoonSnapshot(userId, moonIdInput) {
+  const moonId = uuidField(moonIdInput, 'moonId');
+  const moonResult = await pool.query(
+    `SELECT m.*,p.name AS parent_planet_name,p.system_x,p.system_y,p.planet_slot,
+            e.name AS empire_name
+       FROM moons m JOIN planets p ON p.id=m.planet_id JOIN empires e ON e.id=m.empire_id
+      WHERE m.id=$1 AND e.user_id=$2`,
+    [moonId, userId]
+  );
+  if (!moonResult.rowCount) throw new HttpError(404, 'MOON_NOT_FOUND', 'Moon not found.');
+  const moon = moonResult.rows[0];
+  const [buildings, buildingJobs, ships, defenses, shipJobs, claims] = await Promise.all([
+    pool.query('SELECT building_key,level FROM moon_buildings WHERE moon_id=$1 ORDER BY building_key', [moonId]),
+    pool.query("SELECT id,building_key,target_level,duration_seconds,completes_at,status FROM moon_building_jobs WHERE moon_id=$1 AND status='active' ORDER BY created_at", [moonId]),
+    pool.query('SELECT ship_key,quantity FROM moon_ship_inventory WHERE moon_id=$1 AND quantity>0 ORDER BY ship_key', [moonId]),
+    pool.query('SELECT defense_key,quantity FROM moon_defense_inventory WHERE moon_id=$1 AND quantity>0 ORDER BY defense_key', [moonId]),
+    pool.query("SELECT id,ship_key,quantity,completes_at,status FROM moon_ship_jobs WHERE moon_id=$1 AND status='active' ORDER BY created_at", [moonId]),
+    pool.query("SELECT id,mission_id,resources,created_at FROM moon_transport_claims WHERE owner_empire_id=$1 AND claimed_at IS NULL ORDER BY created_at DESC LIMIT 20", [moon.empire_id])
+  ]);
+  const levels = safeBuildingRows(buildings.rows);
+  const used = buildingFieldsUsed(levels);
+  const capacity = moonFieldCapacity(Number(moon.diameter_km), levels.lunar_base || 0);
+  return {
+    moon: {
+      id: moon.id, planetId: moon.planet_id, name: moon.name, parentPlanetName: moon.parent_planet_name,
+      systemX: Number(moon.system_x), systemY: Number(moon.system_y), slot: Number(moon.planet_slot),
+      diameterKm: Number(moon.diameter_km), empireName: moon.empire_name,
+      resources: Object.fromEntries(RESOURCE_KEYS.map((key) => [key, Number(moon[key])])),
+      capacities: Object.fromEntries(RESOURCE_KEYS.map((key) => [key, Number(moon[`${key}_capacity`])])),
+      jumpGateReadyAt: moon.jump_gate_ready_at
+    },
+    buildings: buildings.rows,
+    fields: { used, capacity, available: Math.max(0, capacity - used) },
+    activeBuildingJob: buildingJobs.rows[0] || null,
+    activeShipJobs: shipJobs.rows,
+    ships: ships.rows,
+    defenses: defenses.rows,
+    transportClaims: claims.rows
+  };
+}
+
+export async function startMoonBuilding(userId, moonIdInput, buildingKey) {
+  const moonId = uuidField(moonIdInput, 'moonId');
+  const definition = MOON_BUILDINGS[String(buildingKey)];
+  if (!definition) throw new HttpError(400, 'MOON_BUILDING_FORBIDDEN', 'This structure cannot be built on a moon.');
+  return withTransaction(async (client) => {
+    const moon = await ownedMoon(client, userId, moonId);
+    const levels = await moonLevels(client, moonId);
+    const techs = await empireTechs(client, moon.empire_id);
+    const active = await client.query("SELECT id FROM moon_building_jobs WHERE moon_id=$1 AND status='active' FOR UPDATE", [moonId]);
+    if (active.rowCount) throw new HttpError(409, 'MOON_CONSTRUCTION_BUSY', 'The moon construction queue is busy.');
+    const targetLevel = (levels[buildingKey] || 0) + 1;
+    if (targetLevel > 100) throw new HttpError(409, 'MAX_LEVEL', 'This moon building is already at level 100.', { maxLevel: 100 });
+    const missing = missingRequirement(definition.requirements, levels, techs);
+    if (missing) throw new HttpError(409, 'PREREQUISITE_MISSING', 'Moon building requirements are not met.', missing);
+    const used = buildingFieldsUsed(levels);
+    const capacity = moonFieldCapacity(Number(moon.diameter_km), levels.lunar_base || 0);
+    if (used + 1 > capacity) {
+      throw new HttpError(409, 'MOON_FIELDS_FULL', 'This moon has no free building fields.', { capacity, used, required: used + 1 });
+    }
+    const scale = Math.pow(2, targetLevel - 1);
+    const costs = Object.fromEntries(RESOURCE_KEYS.map((key) => [key, Math.ceil(Number(definition.base[key] || 0) * scale)]));
+    if (RESOURCE_KEYS.some((key) => Number(moon[key]) < costs[key])) {
+      throw new HttpError(409, 'INSUFFICIENT_RESOURCES', 'Not enough moon resources.', { costs });
+    }
+    const ke = costs.metal + costs.nanite * 1.5 + costs.plasma * 2 + costs.data * 3;
+    const robotics = Math.max(0, levels.robotics_factory || 0);
+    const durationSeconds = Math.max(15, Math.ceil(ke / (MOON_BUILD_RATE_KE_PER_HOUR * UNIVERSE_SPEED * (1 + robotics)) * 3600));
+    await client.query(
+      'UPDATE moons SET metal=metal-$2,nanite=nanite-$3,plasma=plasma-$4,data=data-$5,updated_at=now() WHERE id=$1',
+      [moonId, costs.metal, costs.nanite, costs.plasma, costs.data]
+    );
+    const job = await client.query(
+      `INSERT INTO moon_building_jobs(moon_id,building_key,target_level,costs,duration_seconds,completes_at)
+       VALUES($1,$2,$3,$4::jsonb,$5,now()+($5 * interval '1 second')) RETURNING *`,
+      [moonId, buildingKey, targetLevel, JSON.stringify(costs), durationSeconds]
+    );
+    return { job: job.rows[0], costs, durationSeconds, fields: { used: used + 1, capacity, available: Math.max(0, capacity - used - 1) } };
+  });
+}
+
+export async function startMoonShipJob(userId, moonIdInput, shipKey, quantity) {
+  const moonId = uuidField(moonIdInput, 'moonId');
+  const definition = SHIPS[String(shipKey)];
+  if (!definition) throw new HttpError(404, 'SHIP_NOT_FOUND', 'Unknown ship type.');
+  if (!Number.isInteger(quantity) || quantity < 1 || quantity > 100) throw new HttpError(400, 'INVALID_QUANTITY', 'Quantity must be 1–100.');
+  return withTransaction(async (client) => {
+    const moon = await ownedMoon(client, userId, moonId);
+    const levels = await moonLevels(client, moonId);
+    const techs = await empireTechs(client, moon.empire_id);
+    const shipyard = Number(levels.slipway || 0);
+    if (shipyard < 1) throw new HttpError(409, 'MOON_SHIPYARD_REQUIRED', 'Build a Lunar Base and Shipyard on this moon first.');
+    const missing = missingRequirement(definition.requirements || {}, levels, techs);
+    if (missing) throw new HttpError(409, 'PREREQUISITE_MISSING', 'Ship requirements are not met.', missing);
+    const active = await client.query("SELECT count(*)::int AS count FROM moon_ship_jobs WHERE moon_id=$1 AND status='active' FOR UPDATE", [moonId]);
+    if (active.rows[0].count >= shipyard) throw new HttpError(409, 'MOON_SHIPYARD_BUSY', 'All moon shipyard lanes are occupied.', { lanes: shipyard });
+    const costs = Object.fromEntries(RESOURCE_KEYS.map((key) => [key, Number(definition.costs[key] || 0) * quantity]));
+    if (RESOURCE_KEYS.some((key) => Number(moon[key]) < costs[key])) throw new HttpError(409, 'INSUFFICIENT_RESOURCES', 'Not enough moon resources.', { costs });
+    const robotics = Math.max(0, levels.robotics_factory || 0);
+    const durationSeconds = Math.max(15, Math.ceil(Number(definition.buildSeconds) * quantity / (1 + robotics)));
+    await client.query(
+      'UPDATE moons SET metal=metal-$2,nanite=nanite-$3,plasma=plasma-$4,data=data-$5,updated_at=now() WHERE id=$1',
+      [moonId, costs.metal, costs.nanite, costs.plasma, costs.data]
+    );
+    const job = await client.query(
+      `INSERT INTO moon_ship_jobs(moon_id,ship_key,quantity,costs,duration_seconds,completes_at)
+       VALUES($1,$2,$3,$4::jsonb,$5,now()+($5 * interval '1 second')) RETURNING *`,
+      [moonId, shipKey, quantity, JSON.stringify(costs), durationSeconds]
+    );
+    return { job: job.rows[0], costs, durationSeconds, lanes: shipyard };
+  });
+}
+
+export async function processDueMoonBuildingJobs(client, guard) {
+  const due = await client.query(
+    "SELECT * FROM moon_building_jobs WHERE status='active' AND completes_at<=now() ORDER BY completes_at LIMIT 50 FOR UPDATE SKIP LOCKED"
+  );
+  for (const job of due.rows) {
+    await guard.run(client, `moon_building_job ${job.id}`, async () => {
+      await client.query(
+        `INSERT INTO moon_buildings(moon_id,building_key,level) VALUES($1,$2,$3)
+         ON CONFLICT(moon_id,building_key) DO UPDATE SET level=GREATEST(moon_buildings.level,EXCLUDED.level),updated_at=now()`,
+        [job.moon_id, job.building_key, job.target_level]
+      );
+      await client.query("UPDATE moon_building_jobs SET status='completed' WHERE id=$1", [job.id]);
+    });
+  }
+}
+
+export async function processDueMoonShipJobs(client, guard) {
+  const due = await client.query(
+    "SELECT * FROM moon_ship_jobs WHERE status='active' AND completes_at<=now() ORDER BY completes_at LIMIT 100 FOR UPDATE SKIP LOCKED"
+  );
+  for (const job of due.rows) {
+    await guard.run(client, `moon_ship_job ${job.id}`, async () => {
+      await client.query(
+        `INSERT INTO moon_ship_inventory(moon_id,ship_key,quantity) VALUES($1,$2,$3)
+         ON CONFLICT(moon_id,ship_key) DO UPDATE SET quantity=moon_ship_inventory.quantity+EXCLUDED.quantity,updated_at=now()`,
+        [job.moon_id, job.ship_key, job.quantity]
+      );
+      await client.query("UPDATE moon_ship_jobs SET status='completed' WHERE id=$1", [job.id]);
+    });
+  }
+}
+
+export async function scanMoonPhalanx(userId, moonIdInput, targetPlanetIdInput) {
+  const moonId = uuidField(moonIdInput, 'moonId');
+  const targetPlanetId = uuidField(targetPlanetIdInput, 'targetPlanetId');
+  return withTransaction(async (client) => {
+    const moon = await ownedMoon(client, userId, moonId);
+    const levels = await moonLevels(client, moonId);
+    const level = Number(levels.sensor_phalanx || 0);
+    if (level < 1) throw new HttpError(409, 'SENSOR_PHALANX_REQUIRED', 'Build a Sensor Phalanx on this moon first.');
+    const target = await client.query('SELECT id,name,system_x,system_y FROM planets WHERE id=$1', [targetPlanetId]);
+    if (!target.rowCount) throw new HttpError(404, 'PLANET_NOT_FOUND', 'The Sensor Phalanx can scan planets, not moons or debris fields.');
+    const planet = target.rows[0];
+    const distance = Math.abs(Number(planet.system_x) - Number(moon.system_x)) + Math.abs(Number(planet.system_y) - Number(moon.system_y));
+    const range = sensorPhalanxRange(level);
+    if (distance < 1 || distance > range) {
+      throw new HttpError(409, 'PHALANX_OUT_OF_RANGE', 'The target planet is outside this Sensor Phalanx range.', { distance, range });
+    }
+    if (Number(moon.plasma) < MOON_SCAN_COST) throw new HttpError(409, 'INSUFFICIENT_RESOURCES', 'A Sensor Phalanx scan costs 5,000 Plasma.', { required: MOON_SCAN_COST, available: Number(moon.plasma) });
+
+    const [planetFlights, moonFlights] = await Promise.all([
+      client.query(
+        `SELECT id,mission_type,status,ship_manifest,created_at,next_event_at
+           FROM fleet_missions WHERE status IN ('outbound','returning')
+             AND (origin_planet_id=$1 OR target_planet_id=$1)
+           ORDER BY next_event_at`, [targetPlanetId]
+      ),
+      client.query(
+        `SELECT id,status,ship_manifest,created_at,arrives_at,returns_at
+           FROM moon_transport_missions WHERE status IN ('outbound','returning')
+             AND (origin_planet_id=$1 OR target_planet_id=$1)
+           ORDER BY arrives_at`, [targetPlanetId]
+      )
+    ]);
+    const movements = [
+      ...planetFlights.rows.map((row) => ({
+        id: row.id, type: row.mission_type, status: row.status,
+        ships: safeJson(row.ship_manifest), startedAt: row.created_at, nextEventAt: row.next_event_at
+      })),
+      ...moonFlights.rows.map((row) => ({
+        id: row.id, type: 'moon_transport', status: row.status,
+        ships: safeJson(row.ship_manifest), startedAt: row.created_at,
+        nextEventAt: row.status === 'returning' ? row.returns_at : row.arrives_at
+      }))
+    ];
+    await client.query('UPDATE moons SET plasma=plasma-$2,updated_at=now() WHERE id=$1', [moonId, MOON_SCAN_COST]);
+    const result = { target: { id: planet.id, name: planet.name, systemX: Number(planet.system_x), systemY: Number(planet.system_y) }, distance, range, scanCost: MOON_SCAN_COST, movements };
+    await client.query(
+      'INSERT INTO moon_phalanx_scans(moon_id,scanned_planet_id,scan_cost,result) VALUES($1,$2,$3,$4::jsonb)',
+      [moonId, targetPlanetId, MOON_SCAN_COST, JSON.stringify(result)]
+    );
+    return result;
+  });
+}
+
+export async function transferShipsThroughJumpGate(userId, originMoonIdInput, destinationMoonIdInput, shipInput) {
+  const originMoonId = uuidField(originMoonIdInput, 'originMoonId');
+  const destinationMoonId = uuidField(destinationMoonIdInput, 'destinationMoonId');
+  if (originMoonId === destinationMoonId) throw new HttpError(400, 'SAME_MOON', 'Choose a different destination moon.');
+  const ships = normalizeMoonManifest(shipInput, { allowCivilian: true });
+  return withTransaction(async (client) => {
+    const origin = await ownedMoon(client, userId, originMoonId);
+    const destination = await ownedMoon(client, userId, destinationMoonId);
+    if (origin.empire_id !== destination.empire_id) throw new HttpError(403, 'MOON_OWNERSHIP_REQUIRED', 'Jump Gates only connect moons owned by the same empire.');
+    const [originBuildings, destinationBuildings, techs] = await Promise.all([
+      moonLevels(client, originMoonId), moonLevels(client, destinationMoonId), empireTechs(client, origin.empire_id)
+    ]);
+    for (const [moon, buildings] of [[origin, originBuildings], [destination, destinationBuildings]]) {
+      if (Number(buildings.lunar_base || 0) < 1 || Number(buildings.jump_gate || 0) < 1) {
+        throw new HttpError(409, 'JUMP_GATE_REQUIREMENTS', 'Both moons need Lunar Base level 1 and a completed Jump Gate.');
+      }
+      if (new Date(moon.jump_gate_ready_at).getTime() > Date.now()) {
+        throw new HttpError(409, 'JUMP_GATE_COOLDOWN', 'One of the Jump Gates is still recharging.', { readyAt: moon.jump_gate_ready_at });
+      }
+    }
+    if (Number(techs.hyperspace_technology || 0) < 7) throw new HttpError(409, 'HYPERSPACE_TECHNOLOGY_REQUIRED', 'Jump Gates require Hyperspace Technology level 7.');
+    const inventory = await client.query('SELECT ship_key,quantity FROM moon_ship_inventory WHERE moon_id=$1 AND ship_key=ANY($2::text[]) FOR UPDATE', [originMoonId, Object.keys(ships)]);
+    const available = Object.fromEntries(inventory.rows.map((row) => [row.ship_key, Number(row.quantity)]));
+    for (const [key, quantity] of Object.entries(ships)) {
+      if ((available[key] || 0) < quantity) throw new HttpError(409, 'INSUFFICIENT_SHIPS', `Not enough ${key} on the origin moon.`, { shipKey: key, requested: quantity, available: available[key] || 0 });
+    }
+    for (const [key, quantity] of Object.entries(ships)) {
+      await client.query('UPDATE moon_ship_inventory SET quantity=quantity-$3,updated_at=now() WHERE moon_id=$1 AND ship_key=$2', [originMoonId, key, quantity]);
+      await client.query(
+        `INSERT INTO moon_ship_inventory(moon_id,ship_key,quantity) VALUES($1,$2,$3)
+         ON CONFLICT(moon_id,ship_key) DO UPDATE SET quantity=moon_ship_inventory.quantity+EXCLUDED.quantity,updated_at=now()`,
+        [destinationMoonId, key, quantity]
+      );
+    }
+    const originCooldown = jumpGateCooldownSeconds(Number(originBuildings.jump_gate));
+    const destinationCooldown = jumpGateCooldownSeconds(Number(destinationBuildings.jump_gate));
+    await client.query('UPDATE moons SET jump_gate_ready_at=now()+($2 * interval \'1 second\'),updated_at=now() WHERE id=$1', [originMoonId, originCooldown]);
+    await client.query('UPDATE moons SET jump_gate_ready_at=now()+($2 * interval \'1 second\'),updated_at=now() WHERE id=$1', [destinationMoonId, destinationCooldown]);
+    return { transferred: ships, instantaneous: true, fuelCost: 0, resourceCargo: false, cooldownSeconds: { origin: originCooldown, destination: destinationCooldown } };
+  });
+}
+
+async function loadEndpoint(client, userId, planetId, moonId, lock = true) {
+  if (Boolean(planetId) === Boolean(moonId)) throw new HttpError(400, 'INVALID_ENDPOINT', 'Supply exactly one planet or moon id for each endpoint.');
+  return planetId ? { kind: 'planet', row: await ownedPlanet(client, userId, planetId, lock) } : { kind: 'moon', row: await ownedMoon(client, userId, moonId, lock) };
+}
+
+async function readInventory(client, endpoint, ships) {
+  const id = endpoint.row.id;
+  const table = endpoint.kind === 'planet' ? 'ship_inventory' : 'moon_ship_inventory';
+  const where = endpoint.kind === 'planet' ? 'planet_id=$1' : 'moon_id=$1';
+  const rows = await client.query(`SELECT ship_key,quantity FROM ${table} WHERE ${where} AND ship_key=ANY($2::text[]) FOR UPDATE`, [id, Object.keys(ships)]);
+  return Object.fromEntries(rows.rows.map((row) => [row.ship_key, Number(row.quantity)]));
+}
+
+async function updateInventory(client, endpoint, ships, mode) {
+  const id = endpoint.row.id;
+  for (const [key, quantity] of Object.entries(ships)) {
+    if (mode === 'remove') {
+      const table = endpoint.kind === 'planet' ? 'ship_inventory' : 'moon_ship_inventory';
+      const keyColumn = endpoint.kind === 'planet' ? 'planet_id' : 'moon_id';
+      const removed = await client.query(`UPDATE ${table} SET quantity=quantity-$3,updated_at=now() WHERE ${keyColumn}=$1 AND ship_key=$2 AND quantity >= $3 RETURNING quantity`, [id, key, quantity]);
+      if (!removed.rowCount) throw new HttpError(409, 'INSUFFICIENT_SHIPS', `Not enough ${key} at the origin endpoint.`);
+    } else {
+      const table = endpoint.kind === 'planet' ? 'ship_inventory' : 'moon_ship_inventory';
+      const keyColumn = endpoint.kind === 'planet' ? 'planet_id' : 'moon_id';
+      const extra = endpoint.kind === 'planet' ? 'empire_id' : null;
+      if (extra) {
+        await client.query(
+          `INSERT INTO ship_inventory(empire_id,planet_id,ship_key,quantity) VALUES($1,$2,$3,$4)
+           ON CONFLICT(empire_id,planet_id,ship_key) DO UPDATE SET quantity=ship_inventory.quantity+EXCLUDED.quantity,updated_at=now()`,
+          [endpoint.row.owner_empire_id, id, key, quantity]
+        );
+      } else {
+        await client.query(
+          `INSERT INTO moon_ship_inventory(moon_id,ship_key,quantity) VALUES($1,$2,$3)
+           ON CONFLICT(moon_id,ship_key) DO UPDATE SET quantity=moon_ship_inventory.quantity+EXCLUDED.quantity,updated_at=now()`,
+          [id, key, quantity]
+        );
+      }
+    }
+  }
+}
+
+async function updateEndpointResources(client, endpoint, values) {
+  const id = endpoint.row.id;
+  const columns = endpoint.kind === 'planet'
+    ? { metal: 'metal', nanite: 'nanite', plasma: 'plasma', data: 'data' }
+    : { metal: 'metal', nanite: 'nanite', plasma: 'plasma', data: 'data' };
+  const table = endpoint.kind === 'planet' ? 'planets' : 'moons';
+  await client.query(
+    `UPDATE ${table} SET metal=metal+$2,nanite=nanite+$3,plasma=plasma+$4,data=data+$5,updated_at=now() WHERE id=$1`,
+    [id, values.metal, values.nanite, values.plasma, values.data]
+  );
+}
+
+export async function startMoonTransport(userId, input = {}) {
+  const ships = normalizeMoonManifest(input.ships, { allowCivilian: true });
+  const cargo = normalizeMoonCargo(input.cargo);
+  if (Object.values(cargo).every((n) => n === 0)) throw new HttpError(400, 'EMPTY_CARGO', 'Include at least one resource in the transport.');
+  return withTransaction(async (client) => {
+    const origin = await loadEndpoint(client, userId, input.originPlanetId || null, input.originMoonId || null);
+    const destination = await loadEndpoint(client, userId, input.targetPlanetId || null, input.targetMoonId || null);
+    if (origin.row.empire_id !== destination.row.empire_id && origin.row.owner_empire_id !== destination.row.owner_empire_id) {
+      throw new HttpError(403, 'MOON_TRANSPORT_OWNERSHIP', 'Planet and moon transport endpoints must belong to the same empire.');
+    }
+    if (origin.kind === destination.kind && origin.row.id === destination.row.id) throw new HttpError(400, 'SAME_ENDPOINT', 'Origin and destination must be different.');
+    if (origin.kind === 'planet') origin.row = (await settlePlanetEconomy(client, origin.row)).planet;
+    if (destination.kind === 'planet') destination.row = (await settlePlanetEconomy(client, destination.row)).planet;
+    const distance = Math.max(1, Math.abs(Number(origin.row.system_x) - Number(destination.row.system_x)) + Math.abs(Number(origin.row.system_y) - Number(destination.row.system_y)));
+    const travel = calculateFleetTravel(distance, ships);
+    const available = await readInventory(client, origin, ships);
+    for (const [key, quantity] of Object.entries(ships)) {
+      if ((available[key] || 0) < quantity) throw new HttpError(409, 'INSUFFICIENT_SHIPS', `Not enough ${key} at the origin endpoint.`);
+    }
+    const required = { ...cargo, plasma: cargo.plasma + travel.fuelCost };
+    for (const key of RESOURCE_KEYS) {
+      if (Number(origin.row[key]) < required[key]) throw new HttpError(409, 'INSUFFICIENT_RESOURCES', `Not enough ${key} at the origin endpoint.`, { resource: key, required: required[key], available: Number(origin.row[key]) });
+    }
+    await updateInventory(client, origin, ships, 'remove');
+    const stockTable = origin.kind === 'planet' ? 'planets' : 'moons';
+    await client.query(
+      `UPDATE ${stockTable} SET metal=metal-$2,nanite=nanite-$3,plasma=plasma-$4,data=data-$5,updated_at=now() WHERE id=$1`,
+      [origin.row.id, cargo.metal, cargo.nanite, required.plasma, cargo.data]
+    );
+    const mission = await client.query(
+      `INSERT INTO moon_transport_missions(owner_empire_id,origin_planet_id,origin_moon_id,target_planet_id,target_moon_id,
+        ship_manifest,cargo,distance,flight_seconds,arrives_at)
+       VALUES($1,$2,$3,$4,$5,$6::jsonb,$7::jsonb,$8,$9,now()+($9 * interval '1 second')) RETURNING *`,
+      [origin.row.empire_id || origin.row.owner_empire_id,
+        origin.kind === 'planet' ? origin.row.id : null, origin.kind === 'moon' ? origin.row.id : null,
+        destination.kind === 'planet' ? destination.row.id : null, destination.kind === 'moon' ? destination.row.id : null,
+        JSON.stringify(ships), JSON.stringify(cargo), distance, travel.flightSeconds]
+    );
+    return { mission: mission.rows[0], distance, flightSeconds: travel.flightSeconds, fuelCost: travel.fuelCost };
+  });
+}
+
+async function endpointByMission(client, planetId, moonId) {
+  if (planetId) {
+    const r = await client.query('SELECT * FROM planets WHERE id=$1 FOR UPDATE', [planetId]);
+    return r.rowCount ? { kind: 'planet', row: r.rows[0] } : null;
+  }
+  if (moonId) {
+    const r = await client.query('SELECT * FROM moons WHERE id=$1 FOR UPDATE', [moonId]);
+    return r.rowCount ? { kind: 'moon', row: r.rows[0] } : null;
+  }
+  return null;
+}
+
+export async function processDueMoonTransportMissions(client, guard) {
+  const outbound = await client.query(
+    "SELECT * FROM moon_transport_missions WHERE status='outbound' AND arrives_at<=now() ORDER BY arrives_at LIMIT 50 FOR UPDATE SKIP LOCKED"
+  );
+  for (const mission of outbound.rows) {
+    await guard.run(client, `moon_transport_arrival ${mission.id}`, async () => {
+      const destination = await endpointByMission(client, mission.target_planet_id, mission.target_moon_id);
+      if (!destination) {
+        await client.query("UPDATE moon_transport_missions SET status='returning',returns_at=now()+(flight_seconds * interval '1 second'),outcome=$2::jsonb WHERE id=$1", [mission.id, JSON.stringify({ reason: 'TARGET_MISSING', delivered: { metal: 0, nanite: 0, plasma: 0, data: 0 } })]);
+        return;
+      }
+      const cargo = safeJson(mission.cargo);
+      const delivered = {};
+      const overflow = {};
+      for (const key of RESOURCE_KEYS) {
+        const room = Math.max(0, Number(destination.row[`${key}_capacity`]) - Number(destination.row[key]));
+        delivered[key] = Math.min(Number(cargo[key] || 0), room);
+        overflow[key] = Math.max(0, Number(cargo[key] || 0) - delivered[key]);
+      }
+      await updateEndpointResources(client, destination, delivered);
+      if (Object.values(overflow).some((n) => n > 0)) {
+        await client.query(
+          'INSERT INTO moon_transport_claims(mission_id,owner_empire_id,resources) VALUES($1,$2,$3::jsonb) ON CONFLICT(mission_id) DO NOTHING',
+          [mission.id, mission.owner_empire_id, JSON.stringify(overflow)]
+        );
+      }
+      await client.query(
+        "UPDATE moon_transport_missions SET status='returning',returns_at=now()+(flight_seconds * interval '1 second'),outcome=$2::jsonb WHERE id=$1",
+        [mission.id, JSON.stringify({ reason: 'DELIVERED', delivered, overflowClaimCreated: Object.values(overflow).some((n) => n > 0) })]
+      );
+    });
+  }
+
+  const returning = await client.query(
+    "SELECT * FROM moon_transport_missions WHERE status='returning' AND returns_at<=now() ORDER BY returns_at LIMIT 50 FOR UPDATE SKIP LOCKED"
+  );
+  for (const mission of returning.rows) {
+    await guard.run(client, `moon_transport_return ${mission.id}`, async () => {
+      const origin = await endpointByMission(client, mission.origin_planet_id, mission.origin_moon_id);
+      if (origin) await updateInventory(client, origin, safeJson(mission.ship_manifest), 'add');
+      await client.query("UPDATE moon_transport_missions SET status='completed' WHERE id=$1", [mission.id]);
+    });
+  }
+}
+
+export async function claimMoonTransportOverflow(userId, claimIdInput, destinationPlanetIdInput) {
+  const claimId = uuidField(claimIdInput, 'claimId');
+  const planetId = uuidField(destinationPlanetIdInput, 'planetId');
+  return withTransaction(async (client) => {
+    const planet = await ownedPlanet(client, userId, planetId);
+    const claim = await client.query(
+      'SELECT c.* FROM moon_transport_claims c JOIN empires e ON e.id=c.owner_empire_id WHERE c.id=$1 AND e.user_id=$2 AND c.claimed_at IS NULL FOR UPDATE',
+      [claimId, userId]
+    );
+    if (!claim.rowCount) throw new HttpError(404, 'TRANSPORT_CLAIM_NOT_FOUND', 'No unclaimed moon-transport overflow was found.');
+    const resources = safeJson(claim.rows[0].resources);
+    const applied = applyResourceGrant(planet, resources);
+    if (Object.values(applied.overflow).some((n) => n > 0)) {
+      throw new HttpError(409, 'CLAIM_STORAGE_FULL', 'The destination planet does not have enough storage for the full claim.', { overflow: applied.overflow });
+    }
+    await client.query(
+      'UPDATE planets SET metal=$2,nanite=$3,plasma=$4,data=$5 WHERE id=$1',
+      [planetId, applied.resources.metal, applied.resources.nanite, applied.resources.plasma, applied.resources.data]
+    );
+    await client.query('UPDATE moon_transport_claims SET claimed_at=now() WHERE id=$1', [claimId]);
+    return { claimed: resources, planetId };
+  });
+}
+
+export async function launchMoonDestruction(userId, input = {}) {
+  const originPlanetId = uuidField(input.originPlanetId, 'originPlanetId');
+  const moonId = uuidField(input.moonId, 'moonId');
+  const ships = normalizeMoonManifest(input.ships, { allowCivilian: false });
+  if (!(Number(ships[MOON_BREAKER_KEY]) > 0)) throw new HttpError(400, 'MOON_BREAKER_REQUIRED', 'A Singularity Engine is required for a Moon Destruction mission.');
+  return withTransaction(async (client) => {
+    const attacker = await ownedPlanet(client, userId, originPlanetId);
+    const moon = await client.query(
+      `SELECT m.*,p.system_x,p.system_y,p.empire_id AS target_empire_id,e.user_id AS target_user_id,e.peace_since
+         FROM moons m JOIN planets p ON p.id=m.planet_id JOIN empires e ON e.id=m.empire_id
+        WHERE m.id=$1 FOR UPDATE OF m`, [moonId]
+    );
+    if (!moon.rowCount) throw new HttpError(404, 'MOON_NOT_FOUND', 'Target moon not found.');
+    const target = moon.rows[0];
+    if (target.target_empire_id === attacker.empire_id) throw new HttpError(409, 'OWN_MOON', 'You cannot destroy your own moon.');
+    if (target.peace_since) throw new HttpError(409, 'TARGET_IN_PEACE', 'This empire is in peace mode.');
+    const distance = Math.max(1, Math.abs(Number(attacker.system_x) - Number(target.system_x)) + Math.abs(Number(attacker.system_y) - Number(target.system_y)));
+    const travel = calculateFleetTravel(distance, ships);
+    const inventory = await readInventory(client, { kind: 'planet', row: attacker }, ships);
+    for (const [key, quantity] of Object.entries(ships)) if ((inventory[key] || 0) < quantity) {
+      throw new HttpError(409, 'INSUFFICIENT_SHIPS', `Not enough ${key} at the origin planet.`);
+    }
+    if (Number(attacker.plasma) < travel.fuelCost) throw new HttpError(409, 'INSUFFICIENT_FUEL', 'Not enough Plasma for the Moon Destruction mission.', { required: travel.fuelCost });
+    await updateInventory(client, { kind: 'planet', row: attacker }, ships, 'remove');
+    await client.query('UPDATE planets SET plasma=plasma-$2 WHERE id=$1', [originPlanetId, travel.fuelCost]);
+    const seed = Math.floor(Math.random() * 2_000_000_000) + 1;
+    const mission = await client.query(
+      `INSERT INTO moon_destruction_missions(owner_empire_id,owner_user_id,origin_planet_id,target_moon_id,ship_manifest,seed,flight_seconds,fuel_cost,arrives_at)
+       VALUES($1,$2,$3,$4,$5::jsonb,$6,$7,$8,now()+($7 * interval '1 second')) RETURNING *`,
+      [attacker.owner_empire_id, userId, originPlanetId, moonId, JSON.stringify(ships), seed, travel.flightSeconds, travel.fuelCost]
+    );
+    if (target.target_user_id) {
+      await client.query(
+        `INSERT INTO player_notifications(user_id,notification_type,title,body,metadata)
+         VALUES($1,'moon_destruction_warning','Moon destruction fleet detected',$2,$3::jsonb)`,
+        [target.target_user_id, `A Singularity Engine fleet has been dispatched toward ${target.name}.`, JSON.stringify({ missionId: mission.rows[0].id, moonId, arrivalAt: mission.rows[0].arrives_at })]
+      );
+    }
+    return { mission: mission.rows[0], distance, flightSeconds: travel.flightSeconds, fuelCost: travel.fuelCost };
+  });
+}
+
+async function redirectMoonTraffic(client, moon) {
+  await client.query(
+    `UPDATE moon_transport_missions
+        SET origin_planet_id=$2,origin_moon_id=NULL
+      WHERE origin_moon_id=$1 AND status IN ('outbound','returning')`,
+    [moon.id, moon.planet_id]
+  );
+  await client.query(
+    `UPDATE moon_transport_missions
+        SET target_planet_id=$2,target_moon_id=NULL
+      WHERE target_moon_id=$1 AND status IN ('outbound','returning')`,
+    [moon.id, moon.planet_id]
+  );
+}
+
+export async function processDueMoonDestruction(client, guard) {
+  const due = await client.query(
+    "SELECT * FROM moon_destruction_missions WHERE status='outbound' AND arrives_at<=now() ORDER BY arrives_at LIMIT 20 FOR UPDATE SKIP LOCKED"
+  );
+  for (const mission of due.rows) {
+    await guard.run(client, `moon_destruction ${mission.id}`, async () => {
+      const moonResult = await client.query(
+        'SELECT m.*,p.planet_id FROM moons m JOIN planets p ON p.id=m.planet_id WHERE m.id=$1 FOR UPDATE OF m', [mission.target_moon_id]
+      );
+      if (!moonResult.rowCount) {
+        await client.query("UPDATE moon_destruction_missions SET status='failed',outcome=$2::jsonb,resolved_at=now() WHERE id=$1", [mission.id, JSON.stringify({ reason: 'MOON_MISSING' })]);
+        return;
+      }
+      const moon = moonResult.rows[0];
+      const [defenderShips, defenderDefenses] = await Promise.all([
+        client.query('SELECT ship_key,quantity FROM moon_ship_inventory WHERE moon_id=$1 AND quantity>0 FOR UPDATE', [moon.id]),
+        client.query('SELECT defense_key,quantity FROM moon_defense_inventory WHERE moon_id=$1 AND quantity>0 FOR UPDATE', [moon.id])
+      ]);
+      const defenderShipManifest = Object.fromEntries(defenderShips.rows.map((row) => [row.ship_key, Number(row.quantity)]));
+      const defenderDefenseManifest = Object.fromEntries(defenderDefenses.rows.map((row) => [row.defense_key, Number(row.quantity)]));
+      const attackerManifest = safeJson(mission.ship_manifest);
+      const battle = simulateBattle({
+        attackerShips: attackerManifest,
+        defenderShips: defenderShipManifest,
+        defenderStructures: defenderDefenseManifest,
+        seed: Number(mission.seed)
+      });
+      await client.query('UPDATE moon_ship_inventory SET quantity=0,updated_at=now() WHERE moon_id=$1', [moon.id]);
+      for (const [key, count] of Object.entries(battle.defenderSurvivors)) {
+        await client.query(
+          'UPDATE moon_ship_inventory SET quantity=$3,updated_at=now() WHERE moon_id=$1 AND ship_key=$2',
+          [moon.id, key, count]
+        );
+      }
+      await client.query('UPDATE moon_defense_inventory SET quantity=0,updated_at=now() WHERE moon_id=$1', [moon.id]);
+      for (const [key, count] of Object.entries(battle.defenderStructuresSurvivors)) {
+        await client.query(
+          'UPDATE moon_defense_inventory SET quantity=$3,updated_at=now() WHERE moon_id=$1 AND defense_key=$2',
+          [moon.id, key, count]
+        );
+      }
+
+      let moonDestroyed = false;
+      let destructionChance = 0;
+      let destructionRoll = null;
+      let engineLossChance = 0;
+      let engineLossRoll = null;
+      const survivors = { ...battle.attackerSurvivors };
+      if (battle.outcome === 'attacker_won') {
+        const seed = BigInt(String(mission.seed));
+        destructionChance = moonDestructionChancePercent(Number(moon.diameter_km), Number(attackerManifest[MOON_BREAKER_KEY] || 0));
+        destructionRoll = Number(seed % 100n);
+        moonDestroyed = destructionRoll < destructionChance;
+        engineLossChance = deathStarLossChancePercent(Number(moon.diameter_km));
+        engineLossRoll = Number((seed / 100n) % 100n);
+        if (engineLossRoll < engineLossChance) survivors[MOON_BREAKER_KEY] = 0;
+      }
+      if (moonDestroyed) {
+        await redirectMoonTraffic(client, moon);
+        await client.query('DELETE FROM moons WHERE id=$1', [moon.id]);
+      }
+      const returningShips = Object.fromEntries(Object.entries(survivors).filter(([, count]) => Number(count) > 0));
+      const outcome = {
+        battleOutcome: battle.outcome, battle,
+        moonDestroyed, destructionChance, destructionRoll,
+        engineLossChance, engineLossRoll,
+        returningShips
+      };
+      if (Object.keys(returningShips).length) {
+        await client.query(
+          "UPDATE moon_destruction_missions SET status='returning',returns_at=now()+(flight_seconds * interval '1 second'),outcome=$2::jsonb WHERE id=$1",
+          [mission.id, JSON.stringify(outcome)]
+        );
+      } else {
+        await client.query(
+          "UPDATE moon_destruction_missions SET status='completed',outcome=$2::jsonb,resolved_at=now() WHERE id=$1",
+          [mission.id, JSON.stringify(outcome)]
+        );
+      }
+    });
+  }
+
+  const returning = await client.query(
+    "SELECT * FROM moon_destruction_missions WHERE status='returning' AND returns_at<=now() ORDER BY returns_at LIMIT 20 FOR UPDATE SKIP LOCKED"
+  );
+  for (const mission of returning.rows) {
+    await guard.run(client, `moon_destruction_return ${mission.id}`, async () => {
+      const outcome = safeJson(mission.outcome);
+      const survivors = outcome.returningShips || {};
+      for (const [key, quantity] of Object.entries(survivors)) {
+        await client.query(
+          `INSERT INTO ship_inventory(empire_id,planet_id,ship_key,quantity) VALUES($1,$2,$3,$4)
+           ON CONFLICT(empire_id,planet_id,ship_key) DO UPDATE SET quantity=ship_inventory.quantity+EXCLUDED.quantity,updated_at=now()`,
+          [mission.owner_empire_id, mission.origin_planet_id, key, quantity]
+        );
+      }
+      await client.query("UPDATE moon_destruction_missions SET status='completed',resolved_at=now() WHERE id=$1", [mission.id]);
+    });
+  }
+}
