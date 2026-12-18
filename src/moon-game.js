@@ -15,7 +15,7 @@ import {
   buildingFieldsUsed, moonDestructionChancePercent, moonFieldCapacity,
   deathStarLossChancePercent, sensorPhalanxRange, jumpGateCooldownSeconds
 } from './planet-fields.js';
-import { isPhalanxMovementVisible } from './moon-engine.js';
+import { calculateFleetCargoCapacity, isPhalanxMovementVisible } from './moon-engine.js';
 import { uuidField } from './validation.js';
 
 const MOON_BUILD_RATE_KE_PER_HOUR = 2500;
@@ -507,6 +507,14 @@ export async function startMoonTransport(userId, input = {}) {
   const ships = normalizeMoonManifest(input.ships, { allowCivilian: true });
   const cargo = normalizeMoonCargo(input.cargo);
   if (Object.values(cargo).every((n) => n === 0)) throw new HttpError(400, 'EMPTY_CARGO', 'Include at least one resource in the transport.');
+  const requestedCargo = RESOURCE_KEYS.reduce((sum, key) => sum + cargo[key], 0);
+  const cargoCapacity = calculateFleetCargoCapacity(ships);
+  if (requestedCargo > cargoCapacity) {
+    throw new HttpError(409, 'CARGO_CAPACITY_EXCEEDED', 'The selected fleet cannot carry this much cargo.', {
+      requestedCargo,
+      cargoCapacity
+    });
+  }
   return withTransaction(async (client) => {
     const origin = await loadEndpoint(client, userId, input.originPlanetId || null, input.originMoonId || null);
     const destination = await loadEndpoint(client, userId, input.targetPlanetId || null, input.targetMoonId || null);
