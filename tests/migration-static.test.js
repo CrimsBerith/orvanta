@@ -101,7 +101,8 @@ test('Moon Destruction UI lists only public enemy player moons and launches thro
   assert.match(targetList, /e\.owner_type='player'/);
   assert.match(targetList, /e\.public_visibility=TRUE/);
   assert.match(targetList, /e\.user_id<>\$1/);
-  assert.match(targetList, /abs\(p\.system_x-\$2\)\+abs\(p\.system_y-\$3\)<=40/);
+  assert.match(moonGameSource, /const MOON_DESTRUCTION_MAX_DISTANCE = 40/);
+  assert.ok(targetList.includes('${MOON_DESTRUCTION_MAX_DISTANCE}'));
   assert.match(moonServerSource, /GET' && path === '\/api\/moon-destruction\/targets'/);
   assert.match(moonServerSource, /launchMoonDestruction\(user\.id, await readJson\(req\)\)/);
   assert.match(empireUiSource, /api\('\/api\/moon-destruction\/targets\?originPlanetId='/);
