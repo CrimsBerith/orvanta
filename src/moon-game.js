@@ -28,8 +28,8 @@ export const MOON_BUILDINGS = Object.freeze({
   lunar_base: Object.freeze({ label: 'Lunar Base', base: { metal: 20000, nanite: 40000, plasma: 20000, data: 0 }, requirements: {} }),
   robotics_factory: Object.freeze({ label: 'Robotics Factory', base: { metal: 400, nanite: 120, plasma: 200, data: 0 }, requirements: { lunar_base: 1 } }),
   slipway: Object.freeze({ label: 'Shipyard', base: { metal: 1000, nanite: 500, plasma: 300, data: 0 }, requirements: { lunar_base: 1 } }),
-  sensor_phalanx: Object.freeze({ label: 'Sensor Phalanx', base: { metal: 20000, nanite: 40000, plasma: 20000, data: 0 }, requirements: { lunar_base: 1 } }),
-  jump_gate: Object.freeze({ label: 'Jump Gate', base: { metal: 20000, nanite: 40000, plasma: 20000, data: 0 }, requirements: { lunar_base: 1, hyperspace_technology: 7 } })
+  sensor_phalanx: Object.freeze({ label: 'Sensor Phalanx', base: { metal: 20000, nanite: 40000, plasma: 20000, data: 0 }, requirements: { lunar_base: 1, codex: 3 } }),
+  jump_gate: Object.freeze({ label: 'Jump Gate', base: { metal: 2000000, nanite: 4000000, plasma: 2000000, data: 0 }, requirements: { lunar_base: 1, hyperspace_technology: 7 } })
 });
 
 function normalizeMoonManifest(input, { allowCivilian = true } = {}) {
