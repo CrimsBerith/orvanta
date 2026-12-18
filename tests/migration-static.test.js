@@ -6,6 +6,7 @@ const migrationUrl = new URL('../migrations/002_galaxy_npc_multiplayer.sql', imp
 const migration = await readFile(migrationUrl, 'utf8');
 const onboardingMigration = await readFile(new URL('../migrations/003_npc_onboarding_inbox.sql', import.meta.url), 'utf8');
 const storageMigration = await readFile(new URL('../migrations/039_early_economy_capacity.sql', import.meta.url), 'utf8');
+const planetMoonMigration = await readFile(new URL('../migrations/040_planet_fields_and_moons.sql', import.meta.url), 'utf8');
 
 test('starter sector seeds the intended 27 by 27 system grid', () => {
   assert.match(migration, /generate_series\(-13,13\) AS x_grid\(gx\)/);
@@ -51,4 +52,19 @@ test('early economy capacity migration raises storage defaults and existing buff
   assert.match(storageMigration, /plasma_capacity = CEIL\(plasma_capacity::numeric \* 1\.20\)::bigint/);
   assert.match(storageMigration, /data_capacity = CEIL\(data_capacity::numeric \* 1\.20\)::bigint/);
   assert.doesNotMatch(storageMigration, /SET\s+(?:metal|nanite|plasma|data)\s*=/);
+});
+
+
+test('planet geometry and moon persistence follow the capacity migration', () => {
+  assert.match(planetMoonMigration, /ADD COLUMN IF NOT EXISTS diameter_km INTEGER NOT NULL DEFAULT 15000/);
+  assert.match(planetMoonMigration, /ADD COLUMN IF NOT EXISTS temperature_c SMALLINT NOT NULL DEFAULT 30/);
+  assert.match(planetMoonMigration, /CHECK \(planet_slot BETWEEN 1 AND 15\)/);
+  assert.match(planetMoonMigration, /UPDATE planets p[\s\S]*WHERE field_usage\.id=p\.id/);
+  assert.match(planetMoonMigration, /CREATE TABLE IF NOT EXISTS moons/);
+  assert.match(planetMoonMigration, /planet_id UUID NOT NULL UNIQUE REFERENCES planets/);
+  assert.match(planetMoonMigration, /CREATE TABLE IF NOT EXISTS moon_buildings/);
+  assert.match(planetMoonMigration, /CREATE TABLE IF NOT EXISTS moon_ship_inventory/);
+  assert.match(planetMoonMigration, /CREATE TABLE IF NOT EXISTS moon_transport_missions/);
+  assert.match(planetMoonMigration, /CREATE TABLE IF NOT EXISTS moon_phalanx_scans/);
+  assert.match(planetMoonMigration, /CREATE TABLE IF NOT EXISTS moon_destruction_missions/);
 });
