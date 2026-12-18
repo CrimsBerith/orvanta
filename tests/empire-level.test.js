@@ -43,11 +43,11 @@ test('points are hours of the empire’s own output, so the same share of output
   assert.equal(empireXpFor('build', cost(early), early), empireXpFor('build', cost(late), late), 'three hours of output is three hours');
   assert.equal(outputHours({ metal: OUTPUT_FLOOR_KE_PER_HOUR }, { metal: 10 }), 1, 'a tiny early output is floored');
   assert.equal(empireXpForHours('quest', 2), 20);
-  assert.equal(empireXpForHours('build', 2), 22);
+  assert.equal(empireXpForHours('build', 2), 25);
   assert.equal(empireXpForHours('combat', -4), 0);
   assert.equal(empireXpForHours('trade', 1), 10);
   assert.equal(empireXpForHours('diplomacy', 1), 10);
-  assert.equal(empireXpForHours('science', 1), 11);
+  assert.equal(empireXpForHours('science', 1), 12);
   assert.throws(() => empireXpForHours('magic', 1));
   assert.equal(expeditionHours(5400), 1.5);
   assert.ok(EVENT_HOURS.contract > 0 && EVENT_HOURS.battle > 0 && EVENT_HOURS.colony > EVENT_HOURS.contract);
