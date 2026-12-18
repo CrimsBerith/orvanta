@@ -43,12 +43,12 @@ test('NPC starter building seeds deduplicate specialty keys before upsert', () =
 
 test('early economy capacity migration raises storage defaults and existing buffers without rewriting stock', () => {
   assert.match(storageMigration, /ALTER COLUMN metal_capacity SET DEFAULT 12000/);
-  assert.match(storageMigration, /ALTER COLUMN crystal_capacity SET DEFAULT 9600/);
-  assert.match(storageMigration, /ALTER COLUMN isotope_capacity SET DEFAULT 7200/);
+  assert.match(storageMigration, /ALTER COLUMN nanite_capacity SET DEFAULT 9600/);
+  assert.match(storageMigration, /ALTER COLUMN plasma_capacity SET DEFAULT 7200/);
   assert.match(storageMigration, /ALTER COLUMN data_capacity SET DEFAULT 6000/);
-  assert.match(storageMigration, /UPDATE planets\\s+SET metal_capacity = CEIL\\(metal_capacity::numeric \\* 1\\.20\\)::bigint/);
-  assert.match(storageMigration, /crystal_capacity = CEIL\\(crystal_capacity::numeric \\* 1\\.20\\)::bigint/);
-  assert.match(storageMigration, /isotope_capacity = CEIL\\(isotope_capacity::numeric \\* 1\\.20\\)::bigint/);
-  assert.match(storageMigration, /data_capacity = CEIL\\(data_capacity::numeric \\* 1\\.20\\)::bigint/);
-  assert.doesNotMatch(storageMigration, /SET\\s+(?:metal|crystal|isotope|data)\\s*=/);
+  assert.match(storageMigration, /UPDATE planets\s+SET metal_capacity = CEIL\(metal_capacity::numeric \* 1\.20\)::bigint/);
+  assert.match(storageMigration, /nanite_capacity = CEIL\(nanite_capacity::numeric \* 1\.20\)::bigint/);
+  assert.match(storageMigration, /plasma_capacity = CEIL\(plasma_capacity::numeric \* 1\.20\)::bigint/);
+  assert.match(storageMigration, /data_capacity = CEIL\(data_capacity::numeric \* 1\.20\)::bigint/);
+  assert.doesNotMatch(storageMigration, /SET\s+(?:metal|nanite|plasma|data)\s*=/);
 });
