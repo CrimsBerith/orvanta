@@ -132,6 +132,8 @@ export async function getMoonSnapshot(userId, moonIdInput) {
          LEFT JOIN npc_profiles np ON np.empire_id=e.id
         WHERE e.public_visibility=TRUE
           AND (e.owner_type='player' OR (e.owner_type='npc' AND np.enabled=TRUE AND np.is_starter_npc=TRUE))
+          AND p.system_x BETWEEN $1-$3 AND $1+$3
+          AND p.system_y BETWEEN $2-$3 AND $2+$3
           AND abs(p.system_x-$1)+abs(p.system_y-$2)<=$3
         ORDER BY abs(p.system_x-$1)+abs(p.system_y-$2),p.system_x,p.system_y,p.planet_slot
         LIMIT 2000`,
