@@ -186,10 +186,10 @@ try {
 
   const sectors = await request('/api/sectors', { user: userA });
   assert.ok((Array.isArray(sectors.payload) ? sectors.payload : sectors.payload.sectors)?.length >= 9);
-  await request('/api/seasons/current', { user: userA });
+  await request('/api/universe/current', { user: userA });
   await request('/api/rankings?category=empire&limit=10', { user: userA });
   await request('/api/combat/targets?limit=10', { user: userA });
-  record('Sectors, season, rankings and PvP target read paths');
+  record('Sectors, permanent universe, rankings and PvP target read paths');
 
   const report = {
     status: 'PASS',
