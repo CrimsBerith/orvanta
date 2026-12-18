@@ -192,7 +192,7 @@ function canBuildNext(state, key) {
 }
 
 /** A path-specific priority should only take precedence when it can actually start now. */
-function canStartBuilding(state, key) {
+export function canStartBuilding(state, key) {
   return canBuildNext(state, key) && canAfford(state.planet, nextBuildingCost(state, key));
 }
 
