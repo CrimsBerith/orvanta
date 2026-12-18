@@ -2,7 +2,7 @@ import test from 'node:test';
 import { clientSource } from './helpers/client-source.js';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { TECHNOLOGIES } from '../src/catalog.js';
+import { BUILDINGS as BUILDING_CATALOG, TECHNOLOGIES } from '../src/catalog.js';
 import { MOON_BUILDINGS } from '../src/moon-game.js';
 import { astrophysicsColonyRights, astrophysicsSlotRange } from '../src/planet-fields.js';
 import { calcProductionRates, expeditionDuration, expeditionFuel, researchDuration } from '../src/economy.js';
@@ -27,7 +27,7 @@ test('the tree has five branches and every branch holds at least one technology'
 
 test('unlock technologies gate their corresponding systems and structures', () => {
   assert.deepEqual(TECH_UNLOCKS.energy_technology, { kind: 'building', key: 'terraformer', level: 12 });
-  assert.equal(BUILDINGS.terraformer.requirements.energy_technology, 12);
+  assert.equal(BUILDING_CATALOG.terraformer.requirements.energy_technology, 12);
   assert.deepEqual(TECH_UNLOCKS.astrophysics, { kind: 'colonies', minimumLevel: 1 });
   assert.equal(astrophysicsColonyRights(1), 1);
   assert.deepEqual(astrophysicsSlotRange(1), { min: 4, max: 12 });
