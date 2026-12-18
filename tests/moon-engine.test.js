@@ -1,6 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { resolveMoonCreation } from '../src/moon-engine.js';
+import { calculateFleetCargoCapacity, resolveMoonCreation } from '../src/moon-engine.js';
+
+test('moon transport cargo capacity equals the selected fleet cargo holds', () => {
+  assert.equal(calculateFleetCargoCapacity({ spark: 2, wayfarer: 3 }), 700);
+  assert.equal(calculateFleetCargoCapacity({ singularity_engine: 1 }), 0);
+  assert.equal(calculateFleetCargoCapacity({ falcon: 4, bastion: 2 }), 280);
+});
 
 test('battle moon formation derives independent chance and size rolls from the battle seed', () => {
   const formed = resolveMoonCreation({ metalAndNaniteDebris: 100000, seed: '100' });
