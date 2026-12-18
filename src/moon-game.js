@@ -7,7 +7,7 @@ import { areAllied, empirePowerScore } from './combat.js';
 import { attackFleetSlots } from './empire-level.js';
 import { inPeace } from './peace-mode.js';
 import { dailyIncomingLimit, isProtected, protectionPhase } from './protection.js';
-import { DEFENSE_STRUCTURES } from './defense-catalog.js';
+import { DEFENSE_STRUCTURES, defenseBuildCost, defenseBuildDuration } from './defense-catalog.js';
 import { applyResourceGrant, RESOURCE_KEYS } from './economy.js';
 import { missingRequirement } from './economy.js';
 import { settlePlanetEconomy } from './game.js';
@@ -109,11 +109,12 @@ export async function getMoonSnapshot(userId, moonIdInput) {
   );
   if (!moonResult.rowCount) throw new HttpError(404, 'MOON_NOT_FOUND', 'Moon not found.');
   const moon = moonResult.rows[0];
-  const [buildings, buildingJobs, ships, defenses, shipJobs, claims] = await Promise.all([
+  const [buildings, buildingJobs, ships, defenses, defenseJobs, shipJobs, claims] = await Promise.all([
     pool.query('SELECT building_key,level FROM moon_buildings WHERE moon_id=$1 ORDER BY building_key', [moonId]),
     pool.query("SELECT id,building_key,target_level,duration_seconds,completes_at,status FROM moon_building_jobs WHERE moon_id=$1 AND status='active' ORDER BY created_at", [moonId]),
     pool.query('SELECT ship_key,quantity FROM moon_ship_inventory WHERE moon_id=$1 AND quantity>0 ORDER BY ship_key', [moonId]),
     pool.query('SELECT defense_key,quantity FROM moon_defense_inventory WHERE moon_id=$1 AND quantity>0 ORDER BY defense_key', [moonId]),
+    pool.query("SELECT id,defense_key,quantity,costs,completes_at,status FROM moon_defense_jobs WHERE moon_id=$1 AND status='active' ORDER BY created_at", [moonId]),
     pool.query("SELECT id,ship_key,quantity,completes_at,status FROM moon_ship_jobs WHERE moon_id=$1 AND status='active' ORDER BY created_at", [moonId]),
     pool.query("SELECT id,mission_id,resources,created_at FROM moon_transport_claims WHERE owner_empire_id=$1 AND claimed_at IS NULL ORDER BY created_at DESC LIMIT 20", [moon.empire_id])
   ]);
@@ -135,6 +136,7 @@ export async function getMoonSnapshot(userId, moonIdInput) {
     activeShipJobs: shipJobs.rows,
     ships: ships.rows,
     defenses: defenses.rows,
+    activeDefenseJob: defenseJobs.rows[0] || null,
     transportClaims: claims.rows
   };
 }
@@ -209,6 +211,64 @@ export async function startMoonShipJob(userId, moonIdInput, shipKey, quantity) {
     );
     return { job: job.rows[0], costs, durationSeconds, lanes: shipyard };
   });
+}
+
+export async function startMoonDefenseJob(userId, moonIdInput, defenseKey, quantity) {
+  const moonId = uuidField(moonIdInput, 'moonId');
+  const definition = DEFENSE_STRUCTURES[String(defenseKey)];
+  if (!definition) throw new HttpError(404, 'DEFENSE_NOT_FOUND', 'Unknown defense structure.');
+  if (!Number.isInteger(quantity) || quantity < 1 || quantity > Math.min(100, definition.maxPerPlanet)) {
+    throw new HttpError(400, 'INVALID_QUANTITY', `Quantity must be between 1 and ${Math.min(100, definition.maxPerPlanet)}.`);
+  }
+  return withTransaction(async (client) => {
+    const moon = await ownedMoon(client, userId, moonId);
+    const levels = await moonLevels(client, moonId);
+    if (Number(levels.lunar_base || 0) < 1 || Number(levels.slipway || 0) < 1) {
+      throw new HttpError(409, 'MOON_SHIPYARD_REQUIRED', 'Build a Lunar Base and Shipyard before constructing moon defenses.');
+    }
+    const active = await client.query("SELECT id FROM moon_defense_jobs WHERE moon_id=$1 AND status='active' FOR UPDATE", [moonId]);
+    if (active.rowCount) throw new HttpError(409, 'MOON_DEFENSE_QUEUE_BUSY', 'The moon already has an active defense construction job.');
+    const currentResult = await client.query(
+      'SELECT quantity FROM moon_defense_inventory WHERE moon_id=$1 AND defense_key=$2 FOR UPDATE',
+      [moonId, defenseKey]
+    );
+    const current = Number(currentResult.rows[0]?.quantity || 0);
+    if (current + quantity > definition.maxPerPlanet) {
+      throw new HttpError(409, 'DEFENSE_CAP_REACHED', `This moon can have at most ${definition.maxPerPlanet} ${definition.name} units.`);
+    }
+    const costs = defenseBuildCost(defenseKey, quantity);
+    if (RESOURCE_KEYS.some((key) => Number(moon[key]) < Number(costs[key] || 0))) {
+      throw new HttpError(409, 'INSUFFICIENT_RESOURCES', 'Not enough moon resources for this defense.', { costs });
+    }
+    const robotics = Number(levels.robotics_factory || 0);
+    const durationSeconds = Math.max(15, Math.ceil(defenseBuildDuration(defenseKey, quantity) / (1 + robotics)));
+    await client.query(
+      'UPDATE moons SET metal=metal-$2,nanite=nanite-$3,plasma=plasma-$4,data=data-$5,updated_at=now() WHERE id=$1',
+      [moonId, costs.metal || 0, costs.nanite || 0, costs.plasma || 0, costs.data || 0]
+    );
+    const job = await client.query(
+      `INSERT INTO moon_defense_jobs(moon_id,defense_key,quantity,costs,duration_seconds,completes_at)
+       VALUES($1,$2,$3,$4::jsonb,$5,now()+($5 * interval '1 second')) RETURNING *`,
+      [moonId, defenseKey, quantity, JSON.stringify(costs), durationSeconds]
+    );
+    return { job: job.rows[0], costs, durationSeconds };
+  });
+}
+
+export async function processDueMoonDefenseJobs(client, guard) {
+  const due = await client.query(
+    "SELECT * FROM moon_defense_jobs WHERE status='active' AND completes_at<=now() ORDER BY completes_at LIMIT 50 FOR UPDATE SKIP LOCKED"
+  );
+  for (const job of due.rows) {
+    await guard.run(client, `moon_defense_job ${job.id}`, async () => {
+      await client.query(
+        `INSERT INTO moon_defense_inventory(moon_id,defense_key,quantity) VALUES($1,$2,$3)
+         ON CONFLICT(moon_id,defense_key) DO UPDATE SET quantity=moon_defense_inventory.quantity+EXCLUDED.quantity,updated_at=now()`,
+        [job.moon_id, job.defense_key, job.quantity]
+      );
+      await client.query("UPDATE moon_defense_jobs SET status='completed' WHERE id=$1", [job.id]);
+    });
+  }
 }
 
 export async function processDueMoonBuildingJobs(client, guard) {
