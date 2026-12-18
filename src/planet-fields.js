@@ -57,7 +57,8 @@ export function generatePlanetProfile(systemX, systemY, slot, { diameterMultipli
   const position = assertSystemSlot(slot);
   const range = PLANET_SIZE_RANGES[position];
   const fields = rangeValue(coordinateHash(systemX, systemY, position, seed), range.fieldsMin, range.fieldsMax);
-  const baseDiameterKm = Math.ceil(Math.sqrt(fields) * 1000);
+  // Pick the largest whole-kilometre diameter whose derived field count is exactly the rolled field count.
+  const baseDiameterKm = Math.ceil(Math.sqrt(fields + 1) * 1000) - 1;
   const diameterKm = Math.max(1, Math.floor(baseDiameterKm * Number(diameterMultiplier || 1)));
   const temperature = rangeValue(coordinateHash(systemX, systemY, position, seed + 1), range.tempMin, range.tempMax);
   return {
