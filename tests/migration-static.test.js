@@ -9,6 +9,7 @@ const storageMigration = await readFile(new URL('../migrations/039_early_economy
 const planetMoonMigration = await readFile(new URL('../migrations/040_planet_fields_and_moons.sql', import.meta.url), 'utf8');
 const fleetRecallMigration = await readFile(new URL('../migrations/041_fleet_recall_audit.sql', import.meta.url), 'utf8');
 const moonGameSource = await readFile(new URL('../src/moon-game.js', import.meta.url), 'utf8');
+const combatSource = await readFile(new URL('../src/combat.js', import.meta.url), 'utf8');
 const moonServerSource = await readFile(new URL('../src/server.js', import.meta.url), 'utf8');
 const empireUiSource = await readFile(new URL('../public/js/empire.js', import.meta.url), 'utf8');
 
@@ -107,6 +108,20 @@ test('Moon Destruction UI lists only public enemy player moons and launches thro
   assert.match(empireUiSource, /ships:\{singularity_engine:quantity\}/);
 });
 
+
+test('ordinary PvP and Moon Destruction share defender serialization and attack limits', () => {
+  const ordinary = combatSource.slice(combatSource.indexOf('export async function launchAttack'));
+  const moonStart = moonGameSource.indexOf('export async function launchMoonDestruction');
+  const moonEnd = moonGameSource.indexOf('async function redirectMoonTraffic', moonStart);
+  const moonAttack = moonGameSource.slice(moonStart, moonEnd);
+  assert.match(combatSource, /export const ATTACK_PAIR_COOLDOWN_MINUTES = 30/);
+  for (const source of [ordinary, moonAttack]) {
+    assert.match(source, /pg_advisory_xact_lock\(hashtextextended\('pvp-target:'/);
+    assert.match(source, /moon_destruction_missions/);
+    assert.match(source, /pvp_attack_history/);
+  }
+  assert.match(moonGameSource, /ATTACK_PAIR_COOLDOWN_MINUTES/);
+});
 
 test('moon transport enforces the combined fleet cargo capacity on the server', () => {
   const start = moonGameSource.indexOf('export async function startMoonTransport');
