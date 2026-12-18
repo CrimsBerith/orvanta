@@ -35,6 +35,14 @@ test('the combat gate passes today and names a broken counter or a dominant ship
   assert.deepEqual(combatGateFailures(broken), ['lance beats bastion in 41% of battles (target 60%)', 'dominant ship: lance']);
 });
 
+test('CI runs one 800-day simulation with all long-horizon checkpoints', () => {
+  const workflow = readFileSync('.github/workflows/ci.yml', 'utf8');
+  const longScript = readFileSync('scripts/long-horizon-sim.mjs', 'utf8');
+  assert.match(workflow, /run: npm run sim:long -- --horizons 800 --seeds 1/);
+  assert.match(longScript, /CHECKPOINT_DAYS = Object\.freeze\(\[30, 60, 90, 180, 365, 800\]\)/);
+  assert.match(longScript, /checkpoints: Object\.fromEntries\(checkpoints\.map/);
+});
+
 test('the gate script passes on the current balance and CI runs it', () => {
   const out = execFileSync(process.execPath, ['scripts/sim-gate.mjs', '--seeds', '1'], { encoding: 'utf8' });
   assert.match(out, /Balance gate passed\./);
