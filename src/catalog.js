@@ -16,7 +16,10 @@ export const BUILDINGS = Object.freeze({
   slipway: { name: 'Slipway', base: { metal: 1500, nanite: 900, plasma: 300 }, baseSeconds: 360, requirements: { codex: 1 }, production: null },
   memory_core: { name: 'Memory Core', base: { metal: 700, nanite: 1000, plasma: 100 }, baseSeconds: 240, requirements: { codex: 1 }, production: 'data' },
   storage_sphere: { name: 'Storage Sphere', base: { metal: 1000, nanite: 500, plasma: 0 }, baseSeconds: 120, requirements: {}, production: 'storage' },
-  orbital_ring: { name: 'Orbital Ring', base: { metal: 2400, nanite: 1400, plasma: 700 }, baseSeconds: 600, requirements: { slipway: 2 }, production: null }
+  orbital_ring: { name: 'Orbital Ring', base: { metal: 2400, nanite: 1400, plasma: 700 }, baseSeconds: 600, requirements: { slipway: 2 }, production: null },
+  robotics_factory: { name: 'Robotics Factory', base: { metal: 400, nanite: 120, plasma: 200 }, baseSeconds: 180, requirements: {}, production: null },
+  nanite_factory: { name: 'Nanite Factory', base: { metal: 10000, nanite: 6000, plasma: 1000, data: 1000 }, baseSeconds: 1800, requirements: { robotics_factory: 10, codex: 10 }, production: null },
+  terraformer: { name: 'Terraformer', base: { metal: 0, nanite: 40000, plasma: 20000, data: 0 }, baseSeconds: 1800, requirements: { nanite_factory: 1, energy_core: 12 }, production: 'terraformer' }
 });
 
 // Plan item B6: every technology sits in one of five branches (see research-tree.js for its effect).
@@ -27,7 +30,9 @@ export const TECHNOLOGIES = Object.freeze({
   drydock_doctrine: { name: 'Drydock Doctrine', branch: 'military', base: { metal: 1400, nanite: 1000, plasma: 300, data: 120 }, baseSeconds: 540, requirements: { codex: 2, slipway: 1 } },
   star_atlas: { name: 'Star Atlas', branch: 'exploration', base: { metal: 500, nanite: 700, plasma: 100, data: 80 }, baseSeconds: 300, requirements: { codex: 1 } },
   far_listening: { name: 'Far Listening', branch: 'exploration', base: { metal: 900, nanite: 1100, plasma: 250, data: 120 }, baseSeconds: 420, requirements: { codex: 2, star_atlas: 1 } },
-  overseer_ai: { name: 'Overseer AI', branch: 'ai', base: { metal: 2000, nanite: 2400, plasma: 800, data: 600 }, baseSeconds: 900, requirements: { codex: 4, quantum_mind: 2 } }
+  overseer_ai: { name: 'Overseer AI', branch: 'ai', base: { metal: 2000, nanite: 2400, plasma: 800, data: 600 }, baseSeconds: 900, requirements: { codex: 4, quantum_mind: 2 } },
+  astrophysics: { name: 'Astrophysics', branch: 'exploration', base: { metal: 4000, nanite: 8000, plasma: 4000, data: 600 }, baseSeconds: 1800, requirements: { codex: 2 } },
+  hyperspace_technology: { name: 'Hyperspace Technology', branch: 'military', base: { metal: 10000, nanite: 20000, plasma: 10000, data: 2000 }, baseSeconds: 3600, requirements: { codex: 4, alloy_science: 2 } }
 });
 
 // What a new empire starts with. The resource numbers are the planets table defaults (migration 001).
