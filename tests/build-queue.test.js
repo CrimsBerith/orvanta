@@ -57,7 +57,13 @@ test('with the queue, play styles stay within 15% and no one waits over 30 minut
   const checks = Object.fromEntries(report.checks.map((check) => [check.key, check]));
   const profileSummary = report.results.map((result) => {
     const last = result.days.at(-1);
-    return { profile: result.profile, level: last.empireLevel, score: last.score, maxWait: Math.max(...result.days.slice(0, 7).map((day) => day.maxWaitSeconds)), levels: last.levels, techs: last.techs };
+    const week = result.days.slice(0, 7);
+    const longestWait = week.reduce((best, day) => day.maxWaitSeconds > best.maxWaitSeconds ? day : best, week[0]);
+    return {
+      profile: result.profile, level: last.empireLevel, score: last.score,
+      maxWait: longestWait.maxWaitSeconds, maxWaitKey: longestWait.maxWaitKey,
+      waitDay: longestWait.day, levels: last.levels, techs: last.techs
+    };
   });
   assert.equal(checks.active_spread.pass, true, `spread ${checks.active_spread.value}; ${JSON.stringify(profileSummary)}`);
   assert.equal(checks.first_week_wait.pass, true, `wait ${checks.first_week_wait.value}; ${JSON.stringify(profileSummary)}`);
