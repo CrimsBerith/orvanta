@@ -52,7 +52,8 @@ export const SHIPS = Object.freeze({
   bastion: Object.freeze({ name: 'Bastion', costs: Object.freeze({ metal: 1200, nanite: 600, plasma: 250 }), buildSeconds: 180, speed: 90, cargo: 100, fuel: 9, hull: 590, shield: 190, attack: 123, role: 'line', counters: Object.freeze({ falcon: 1.5 }) }),
   wayfarer: Object.freeze({ name: 'Wayfarer', costs: Object.freeze({ metal: 900, nanite: 1000, plasma: 400 }), buildSeconds: 210, speed: 100, cargo: 200, fuel: 7, hull: 230, shield: 120, attack: 15 }),
   // Founds a colony and is used up when it lands (plan item B4).
-  seed_ark: Object.freeze({ name: 'Seed Ark', costs: Object.freeze({ metal: 8000, nanite: 6000, plasma: 2500 }), buildSeconds: 1500, speed: 80, cargo: 0, fuel: 20, hull: 400, shield: 100, attack: 0, civilian: true, requirements: Object.freeze({ slipway: 2 }) })
+  seed_ark: Object.freeze({ name: 'Seed Ark', costs: Object.freeze({ metal: 8000, nanite: 6000, plasma: 2500 }), buildSeconds: 1500, speed: 80, cargo: 0, fuel: 20, hull: 400, shield: 100, attack: 0, civilian: true, requirements: Object.freeze({ slipway: 2 }) }),
+  singularity_engine: Object.freeze({ name: 'Singularity Engine', costs: Object.freeze({ metal: 500000, nanite: 250000, plasma: 100000, data: 5000 }), buildSeconds: 86400, speed: 35, cargo: 0, fuel: 250, hull: 12000, shield: 3000, attack: 2400, role: 'siege', moonBreaker: true, requirements: Object.freeze({ slipway: 8, hyperspace_technology: 7 }) })
 });
 
 export const STORE_PRODUCTS = Object.freeze({
