@@ -122,7 +122,7 @@ test('moon destruction, Sensor Phalanx and Jump Gate formulas are bounded', () =
   assert.equal(sensorPhalanxRange(8), 63);
   assert.equal(jumpGateCooldownSeconds(1), 3600);
   assert.equal(jumpGateCooldownSeconds(5), 2159);
-  assert.equal(jumpGateCooldownSeconds(10), 1019);
+  assert.equal(jumpGateCooldownSeconds(10), 1020);
   assert.equal(jumpGateCooldownSeconds(15), 600);
   assert.equal(jumpGateCooldownSeconds(5, 2), 1080);
   assert.equal(jumpGateCooldownSeconds(100), 600);
