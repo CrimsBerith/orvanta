@@ -27,6 +27,7 @@ import { processDueSectorOperations, processDueMegaProjects, rotateSeasonsIfDue 
 import { createFailureCollector } from './savepoint.js';
 import { pruneExpiredData, retentionDue } from './retention.js';
 import { assertWorldInvariants, invariantChecksEnabled } from './invariants.js';
+import { processDueMoonBuildingJobs, processDueMoonShipJobs, processDueMoonTransportMissions, processDueMoonDestruction } from './moon-game.js';
 
 const WORKER_LOCK_NAMESPACE = 1329749590;
 const WORKER_LOCK_ID = 1;
@@ -242,6 +243,8 @@ function workerStages(guard, logger) {
   const failedFleetMissions = [];
   return [
     { name: 'construction', run: (client) => processConstruction(client, guard) },
+    { name: 'moon_buildings', run: (client) => processDueMoonBuildingJobs(client, guard) },
+    { name: 'moon_shipyard', run: (client) => processDueMoonShipJobs(client, guard) },
     { name: 'research', run: (client) => processResearch(client, guard) },
     { name: 'ships', run: (client) => processShips(client, guard) },
     { name: 'defense_jobs', run: (client) => processDueDefenseJobs(client, 50, isolated) },
@@ -260,6 +263,8 @@ function workerStages(guard, logger) {
         return { more: due >= FLEET_MISSION_BATCH };
       }
     },
+    { name: 'moon_transports', run: (client) => processDueMoonTransportMissions(client, guard) },
+    { name: 'moon_destruction', run: (client) => processDueMoonDestruction(client, guard) },
     { name: 'npc_pve_missions', run: (client) => processDueNpcPveMissions(client, 25, isolated) },
     { name: 'pirate_raids', run: (client) => processDuePirateRaids(client, 25, isolated) },
     { name: 'trade_convoys', run: (client) => processDueTradeConvoys(client, 25, isolated) },
