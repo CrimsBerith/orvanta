@@ -332,7 +332,7 @@ export async function scanMoonPhalanx(userId, moonIdInput, targetPlanetIdInput) 
            ORDER BY next_event_at`, [targetPlanetId]
       ),
       client.query(
-        `SELECT id,status,ship_manifest,created_at,arrives_at,returns_at
+        `SELECT id,origin_planet_id,target_planet_id,status,ship_manifest,created_at,arrives_at,returns_at
            FROM moon_transport_missions WHERE status IN ('outbound','returning')
              AND (origin_planet_id=$1 OR target_planet_id=$1)
            ORDER BY arrives_at`, [targetPlanetId]
