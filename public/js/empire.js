@@ -135,7 +135,7 @@ async function doMoonJump(moonId){
     const destinationMoonId=$('moonGateDestination').value;
     const shipKey=$('moonGateShip').value;
     const quantity=Number($('moonGateQuantity').value||1);
-    if(!destinationMoonId)throw new Error(t('moon.noDestinations','No other owned moons are available.'));
+    if(!destinationMoonId){throw new Error(t('moon.noDestinations','No other owned moons are available.'));}
     if(!Number.isInteger(quantity)||quantity<1||quantity>500)throw new Error(t('moon.gateQuantityRange','Choose between 1 and 500 ships.'));
     const result=await api(`/api/moons/${moonId}/jump-gate`,{method:'POST',body:JSON.stringify({destinationMoonId,ships:{[shipKey]:quantity}})});
     toast(t('moon.jumpComplete','{count} {name} transferred instantly · cooldown {duration}',{count:fmt(quantity),name:shipInfo[shipKey]||shipKey,duration:fmtDuration(result.cooldownSeconds?.origin||0)}));
