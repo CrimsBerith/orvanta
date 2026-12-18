@@ -45,7 +45,7 @@ test('a role change takes 30 minutes in the first week and 12 hours after', () =
 test('a coordinate always has the same planet type, and types vary across slots', () => {
   assert.equal(colonyPlanetType(10002, 9998, 3), colonyPlanetType(10002, 9998, 3));
   const seen = new Set();
-  for (let slot = 1; slot <= 8; slot += 1) for (let x = 9990; x < 10010; x += 1) seen.add(colonyPlanetType(x, 10000, slot));
+  for (let slot = 1; slot <= 15; slot += 1) for (let x = 9990; x < 10010; x += 1) seen.add(colonyPlanetType(x, 10000, slot));
   for (const type of seen) assert.ok(Object.hasOwn(PLANET_TYPES, type));
   assert.ok(seen.size >= 4, 'many types appear');
 });
