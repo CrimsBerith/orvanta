@@ -152,3 +152,28 @@ test('fractional production is carried across short worker ticks', () => {
   assert.equal(planet.metal, 50);
   assert.ok(planet.production_remainders.metal >= 0 && planet.production_remainders.metal < 1);
 });
+test('planet environment gently changes population conditions and resource specialization', () => {
+  const buildings = [
+    { building_key: 'deep_bore', level: 2 }, { building_key: 'nanite_hive', level: 2 },
+    { building_key: 'star_siphon', level: 2 }, { building_key: 'energy_core', level: 3 },
+    { building_key: 'memory_core', level: 2 }
+  ];
+  const richMetal = calcProductionRates({
+    buildings, planetType: 'terran', planetSlot: 4,
+    planetEnvironment: { gravityMilliG: 1000, atmosphereType: 'breathable', toxicityIndex: 0, usableAreaPercent: 90,
+      resourceAffinityBp: { metal: 10300, nanite: 10000, plasma: 10000, data: 10000 } }
+  });
+  const poorMetal = calcProductionRates({
+    buildings, planetType: 'terran', planetSlot: 4,
+    planetEnvironment: { gravityMilliG: 1000, atmosphereType: 'breathable', toxicityIndex: 0, usableAreaPercent: 90,
+      resourceAffinityBp: { metal: 9700, nanite: 10000, plasma: 10000, data: 10000 } }
+  });
+  assert.ok(richMetal.ratesPerHour.metal > poorMetal.ratesPerHour.metal);
+  assert.ok(Math.abs(richMetal.ratesPerHour.metal / poorMetal.ratesPerHour.metal - 1.03 / 0.97) < 0.0001);
+  const hospitable = calcProductionRates({ buildings, planetType: 'terran',
+    planetEnvironment: { gravityMilliG: 1000, atmosphereType: 'breathable', toxicityIndex: 0, usableAreaPercent: 90 } });
+  const hostile = calcProductionRates({ buildings, planetType: 'terran',
+    planetEnvironment: { gravityMilliG: 1300, atmosphereType: 'corrosive', toxicityIndex: 80, usableAreaPercent: 40 } });
+  assert.ok(hostile.population.cap < hospitable.population.cap);
+  assert.ok(hostile.population.growthPerHour < hospitable.population.growthPerHour);
+});

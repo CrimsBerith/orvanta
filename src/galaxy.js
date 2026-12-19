@@ -20,6 +20,8 @@ export async function getNearbyGalaxy(userId, radius = 12) {
   const result = await pool.query(
     `SELECT gs.system_x,gs.system_y,gs.name AS system_name,gs.sector_name,gs.star_class,gs.danger_level,
             p.id AS planet_id,p.name AS planet_name,p.planet_type,p.planet_slot,p.diameter_km,p.temperature_c,
+            p.gravity_milli_g,p.atmosphere_type,p.toxicity_index,p.usable_area_pct,
+            p.metal_affinity_bp,p.nanite_affinity_bp,p.plasma_affinity_bp,p.data_affinity_bp,
             m.id AS moon_id,m.name AS moon_name,m.diameter_km AS moon_diameter_km,
             e.id AS empire_id,e.name AS empire_name,e.owner_type,
             np.handle AS npc_handle,np.archetype AS npc_archetype,np.tagline AS npc_tagline,
@@ -57,6 +59,10 @@ export async function getNearbyGalaxy(userId, radius = 12) {
       systems.get(key).planets.push({
         id: row.planet_id, name: row.planet_name, type: row.planet_type, slot: row.planet_slot,
         diameterKm: Number(row.diameter_km), temperatureC: Number(row.temperature_c),
+        environment: { gravityMilliG: Number(row.gravity_milli_g), atmosphereType: row.atmosphere_type,
+          toxicityIndex: Number(row.toxicity_index), usableAreaPercent: Number(row.usable_area_pct),
+          resourceAffinityBp: { metal: Number(row.metal_affinity_bp), nanite: Number(row.nanite_affinity_bp),
+            plasma: Number(row.plasma_affinity_bp), data: Number(row.data_affinity_bp) } },
         moon: row.moon_id ? { id: row.moon_id, name: row.moon_name, diameterKm: Number(row.moon_diameter_km) } : null,
         empire: row.empire_id ? {
           id: row.empire_id, name: row.empire_name, ownerType: row.owner_type,

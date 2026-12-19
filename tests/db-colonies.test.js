@@ -76,12 +76,18 @@ if (!database) {
     assert.equal(colony.colony_role, 'research');
     assert.equal(colony.planet_type, colonyPlanetType(target.x, target.y, 4));
     assert.equal(Number(colony.planet_slot), 4);
+    assert.ok(Number(colony.gravity_milli_g) >= 700 && Number(colony.gravity_milli_g) <= 1300);
+    assert.ok(['breathable','thin','dense','corrosive','vacuum'].includes(colony.atmosphere_type));
+    assert.ok(Number(colony.toxicity_index) >= 0 && Number(colony.toxicity_index) <= 100);
+    assert.ok(Number(colony.usable_area_pct) >= 40 && Number(colony.usable_area_pct) <= 90);
+    for (const key of ['metal_affinity_bp','nanite_affinity_bp','plasma_affinity_bp','data_affinity_bp']) assert.ok(Number(colony[key]) >= 9700 && Number(colony[key]) <= 10300, String(key)+' within affinity band');
     const buildings = await pool.query('SELECT count(*)::int AS count FROM buildings WHERE planet_id=$1', [colony.id]);
     assert.ok(buildings.rows[0].count > 0, 'the colony starts with the starting buildings');
 
     const snapshot = await getEmpireSnapshot(player.userId);
     assert.equal(snapshot.planets.length, 2);
     assert.equal(snapshot.planets.find((p) => p.id === colony.id).isHome, false);
+    assert.equal(snapshot.planets.find((p) => p.id === colony.id).atmosphere_type, colony.atmosphere_type);
     assert.equal(snapshot.planets.find((p) => p.id === player.planetId).isHome, true);
     assert.deepEqual(snapshot.colonyRights, { used: 1, total: 1, astrophysicsLevel: 1, astrophysicsRights: 1, empireBonusRights: 0 });
     await assertWorldInvariants(pool);

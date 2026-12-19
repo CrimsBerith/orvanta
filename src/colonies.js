@@ -170,12 +170,16 @@ async function resolveColonyMission(client, mission) {
     return returnArk(client, mission, 'COLONY_LIMIT_OR_ASTROPHYSICS_CHANGED');
   }
 
-  const profile = generatePlanetProfile(mission.system_x, mission.system_y, mission.planet_slot);
+  const planetType = colonyPlanetType(mission.system_x, mission.system_y, mission.planet_slot);
+  const profile = generatePlanetProfile(mission.system_x, mission.system_y, mission.planet_slot, { planetType });
+  const env = profile.environment;
   const planet = await client.query(
-    `INSERT INTO planets(empire_id,name,planet_type,system_x,system_y,planet_slot,colony_role,diameter_km,temperature_c,last_economy_at)
-     VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id`,
-    [empire.id, mission.name, colonyPlanetType(mission.system_x, mission.system_y, mission.planet_slot),
-      mission.system_x, mission.system_y, mission.planet_slot, mission.role, profile.diameterKm, profile.temperature, mission.arrives_at]
+    `INSERT INTO planets(empire_id,name,planet_type,system_x,system_y,planet_slot,colony_role,diameter_km,temperature_c,
+       gravity_milli_g,atmosphere_type,toxicity_index,usable_area_pct,metal_affinity_bp,nanite_affinity_bp,plasma_affinity_bp,data_affinity_bp,last_economy_at)
+     VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18) RETURNING id`,
+    [empire.id, mission.name, planetType, mission.system_x, mission.system_y, mission.planet_slot, mission.role,
+      profile.diameterKm, profile.temperature, env.gravityMilliG, env.atmosphereType, env.toxicityIndex, env.usableAreaPercent,
+      env.resourceAffinityBp.metal, env.resourceAffinityBp.nanite, env.resourceAffinityBp.plasma, env.resourceAffinityBp.data, mission.arrives_at]
   );
   const planetId = planet.rows[0].id;
   for (const [key, level] of Object.entries(STARTING_BUILDINGS)) {

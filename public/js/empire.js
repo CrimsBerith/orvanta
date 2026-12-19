@@ -271,9 +271,16 @@ function renderEmpire(){
   const field=p.fields||null;
   const fieldPercent=field&&field.capacity>0?Math.max(0,Math.min(100,field.reserved/field.capacity*100)):0;
   const planetFacts=[p.diameter_km? t('planet.diameter','Diameter {km} km',{km:fmt(p.diameter_km)}):'',Number.isFinite(Number(p.temperature_c))?t('planet.temperature','Maximum temperature {c} °C',{c:fmt(p.temperature_c)}):''].filter(Boolean).join(' · ');
+  const environment=p.gravity_milli_g!=null?'<div class="small muted">'+esc([
+    t('planet.gravity','Gravity {g} g',{g:fmtDec(Number(p.gravity_milli_g)/1000,2)}),
+    t('planet.atmosphere','Atmosphere: {type}',{type:t('planet.atmosphere.'+p.atmosphere_type,p.atmosphere_type)}),
+    t('planet.toxicity','Toxicity {value}/100',{value:fmt(p.toxicity_index)}),
+    t('planet.usableArea','Usable area {value}%',{value:fmt(p.usable_area_pct)}),
+    t('planet.affinity','M {metal}% · N {nanite}% · P {plasma}% · D {data}%',{metal:fmtDec(Number(p.metal_affinity_bp||10000)/100,1),nanite:fmtDec(Number(p.nanite_affinity_bp||10000)/100,1),plasma:fmtDec(Number(p.plasma_affinity_bp||10000)/100,1),data:fmtDec(Number(p.data_affinity_bp||10000)/100,1)})
+  ].join(' · '))+'</div>':'';
   const fieldFacts=field?'<div class="small muted">'+esc(t('planet.fields','Building fields {reserved}/{capacity} · {available} available',{reserved:fmt(field.reserved),capacity:fmt(field.capacity),available:fmt(field.available)}))+'</div><div role="meter" aria-label="'+esc(t('planet.fields','Building fields {reserved}/{capacity} · {available} available',{reserved:fmt(field.reserved),capacity:fmt(field.capacity),available:fmt(field.available)}))+'" aria-valuemin="0" aria-valuemax="'+Number(field.capacity)+'" aria-valuenow="'+Number(field.reserved)+'" style="height:5px;background:var(--line);border-radius:8px;overflow:hidden;margin-top:4px"><span style="display:block;height:100%;width:'+fieldPercent+'%;background:var(--accent)"></span></div>':'';
   const moonFacts=p.moon?t('planet.moon','Moon: {name} · {km} km diameter',{name:p.moon.name,km:fmt(p.moon.diameterKm)}):t('planet.noMoon','No moon formed');
-  $('planetMeta').innerHTML='<div>'+esc(t('planet.coordinates','Coordinates')+' '+p.system_x+':'+p.system_y+':'+p.planet_slot+' · '+t('planet.population','Population')+' '+fmt(p.population)+workforce+upkeepText(p.production?.upkeep))+'</div>'+(planetFacts?'<div class="small muted">'+esc(planetFacts)+'</div>':'')+fieldFacts+'<div class="small muted">'+esc(moonFacts)+'</div>';
+  $('planetMeta').innerHTML='<div>'+esc(t('planet.coordinates','Coordinates')+' '+p.system_x+':'+p.system_y+':'+p.planet_slot+' · '+t('planet.population','Population')+' '+fmt(p.population)+workforce+upkeepText(p.production?.upkeep))+'</div>'+(planetFacts?'<div class="small muted">'+esc(planetFacts)+'</div>':'')+environment+fieldFacts+'<div class="small muted">'+esc(moonFacts)+'</div>';
   $('planetTypeBadge').textContent=planetTypeName(p.planet_type).toLocaleUpperCase(locale());
   $('orbits').textContent=fmt(e.wallet?.balance);
   const resources=[['metal','Metal'],['nanite','Nanites'],['plasma','Plasma'],['data','Data'],['energy_balance','Energy balance']];

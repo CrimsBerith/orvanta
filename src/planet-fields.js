@@ -44,6 +44,63 @@ function rangeValue(hash, min, max) {
   return min + (hash % (max - min + 1));
 }
 
+const ATMOSPHERE_OPTIONS = Object.freeze({
+  volcanic: Object.freeze(['corrosive', 'dense', 'thin']),
+  oceanic: Object.freeze(['breathable', 'dense', 'thin']),
+  glacial: Object.freeze(['thin', 'vacuum', 'breathable']),
+  arid: Object.freeze(['thin', 'breathable', 'dense']),
+  terran: Object.freeze(['breathable', 'thin', 'dense']),
+  exotic: Object.freeze(['corrosive', 'vacuum', 'dense'])
+});
+const ATMOSPHERE_TOXICITY_RANGES = Object.freeze({
+  breathable: Object.freeze([0, 15]), thin: Object.freeze([5, 35]),
+  dense: Object.freeze([10, 40]), corrosive: Object.freeze([45, 80]), vacuum: Object.freeze([0, 5])
+});
+function finiteOr(value, fallback) {
+  const number = Number(value);
+  return Number.isFinite(number) ? number : fallback;
+}
+
+/** Deterministic environmental profile; affinity uses basis points (10,000 = neutral). */
+export function generatePlanetEnvironment(systemX, systemY, slot, { seed = 0, planetType = 'terran' } = {}) {
+  const position = assertSystemSlot(slot);
+  const type = Object.hasOwn(ATMOSPHERE_OPTIONS, planetType) ? planetType : 'terran';
+  const atmospheres = ATMOSPHERE_OPTIONS[type];
+  const atmosphereType = atmospheres[coordinateHash(systemX, systemY, position, seed + 2) % atmospheres.length];
+  const toxicityRange = ATMOSPHERE_TOXICITY_RANGES[atmosphereType];
+  const affinity = (salt) => rangeValue(coordinateHash(systemX, systemY, position, seed + salt), 9700, 10300);
+  return {
+    gravityMilliG: rangeValue(coordinateHash(systemX, systemY, position, seed + 3), 700, 1300),
+    atmosphereType,
+    toxicityIndex: rangeValue(coordinateHash(systemX, systemY, position, seed + 4), toxicityRange[0], toxicityRange[1]),
+    usableAreaPercent: rangeValue(coordinateHash(systemX, systemY, position, seed + 5), 40, 90),
+    resourceAffinityBp: { metal: affinity(6), nanite: affinity(7), plasma: affinity(8), data: affinity(9) }
+  };
+}
+
+/** Environmental effects are intentionally bounded; missing/legacy data remains neutral. */
+export function planetEnvironmentFactors(environment) {
+  if (!environment || typeof environment !== 'object') return { habitabilityMultiplier: 1, populationGrowthMultiplier: 1 };
+  const gravity = Math.max(500, Math.min(2000, finiteOr(environment.gravityMilliG, 1000)));
+  const toxicity = Math.max(0, Math.min(100, finiteOr(environment.toxicityIndex, 0)));
+  const area = Math.max(20, Math.min(100, finiteOr(environment.usableAreaPercent, 70)));
+  const atmosphereFactors = { breathable: 1, thin: 0.99, dense: 0.985, corrosive: 0.95, vacuum: 0.95 };
+  const atmosphere = atmosphereFactors[environment.atmosphereType] ?? 1;
+  const gravityFactor = 1 - Math.min(500, Math.abs(gravity - 1000)) / 500 * 0.015;
+  const areaFactor = 0.985 + ((area - 20) / 80) * 0.015;
+  const toxicityFactor = 1 - toxicity * 0.0003;
+  const habitability = Math.max(0.85, Math.min(1, gravityFactor * areaFactor * atmosphere * toxicityFactor));
+  const value = Number(habitability.toFixed(4));
+  return { habitabilityMultiplier: value, populationGrowthMultiplier: value };
+}
+
+/** Bounded resource affinity in basis points; malformed profiles remain neutral. */
+export function resourceAffinityMultiplier(environment, resource) {
+  if (!environment || typeof environment !== 'object') return 1;
+  const value = finiteOr(environment.resourceAffinityBp?.[resource], 10000);
+  return Math.max(0.95, Math.min(1.05, value / 10000));
+}
+
 export function assertSystemSlot(slot) {
   const value = Number(slot);
   if (!Number.isInteger(value) || value < 1 || value > SYSTEM_SLOTS) {
@@ -53,7 +110,7 @@ export function assertSystemSlot(slot) {
 }
 
 /** Generates a stable planet profile from coordinates, so previews and server creation agree. */
-export function generatePlanetProfile(systemX, systemY, slot, { diameterMultiplier = 1, seed = 0 } = {}) {
+export function generatePlanetProfile(systemX, systemY, slot, { diameterMultiplier = 1, seed = 0, planetType = 'terran' } = {}) {
   const position = assertSystemSlot(slot);
   const range = PLANET_SIZE_RANGES[position];
   const fields = rangeValue(coordinateHash(systemX, systemY, position, seed), range.fieldsMin, range.fieldsMax);
@@ -61,13 +118,15 @@ export function generatePlanetProfile(systemX, systemY, slot, { diameterMultipli
   const baseDiameterKm = Math.ceil(Math.sqrt(fields + 1) * 1000) - 1;
   const diameterKm = Math.max(1, Math.floor(baseDiameterKm * Number(diameterMultiplier || 1)));
   const temperature = rangeValue(coordinateHash(systemX, systemY, position, seed + 1), range.tempMin, range.tempMax);
+  const environment = generatePlanetEnvironment(systemX, systemY, position, { seed, planetType });
   return {
     slot: position,
     diameterKm,
     baseFields: planetFieldsFromDiameter(diameterKm),
     temperature,
     slotBonuses: planetSlotBonuses(position),
-    plasmaTemperatureMultiplier: plasmaTemperatureMultiplier(temperature)
+    plasmaTemperatureMultiplier: plasmaTemperatureMultiplier(temperature),
+    environment
   };
 }
 

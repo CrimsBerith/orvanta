@@ -128,3 +128,22 @@ test('moon destruction, Sensor Phalanx and Jump Gate formulas are bounded', () =
   assert.equal(jumpGateCooldownSeconds(5, 2), 1080);
   assert.equal(jumpGateCooldownSeconds(100), 600);
 });
+test('planet environments are deterministic, type-aware and bounded', async () => {
+  const { generatePlanetEnvironment, planetEnvironmentFactors, resourceAffinityMultiplier } = await import('../src/planet-fields.js');
+  const first = generatePlanetEnvironment(10001, 10002, 8, { planetType: 'terran' });
+  const repeated = generatePlanetEnvironment(10001, 10002, 8, { planetType: 'terran' });
+  const otherType = generatePlanetEnvironment(10001, 10002, 8, { planetType: 'volcanic' });
+  assert.deepEqual(first, repeated);
+  assert.notDeepEqual(first, otherType);
+  assert.ok(first.gravityMilliG >= 700 && first.gravityMilliG <= 1300);
+  assert.ok(first.toxicityIndex >= 0 && first.toxicityIndex <= 100);
+  assert.ok(first.usableAreaPercent >= 40 && first.usableAreaPercent <= 90);
+  assert.ok(['breathable', 'thin', 'dense'].includes(first.atmosphereType));
+  for (const value of Object.values(first.resourceAffinityBp)) assert.ok(value >= 9700 && value <= 10300);
+  assert.ok(['corrosive', 'dense', 'thin'].includes(otherType.atmosphereType));
+  assert.deepEqual(planetEnvironmentFactors(null), { habitabilityMultiplier: 1, populationGrowthMultiplier: 1 });
+  assert.ok(planetEnvironmentFactors({ gravityMilliG: 1300, atmosphereType: 'corrosive', toxicityIndex: 80, usableAreaPercent: 40 }).habitabilityMultiplier < 1);
+  assert.equal(resourceAffinityMultiplier(null, 'metal'), 1);
+  assert.equal(resourceAffinityMultiplier({ resourceAffinityBp: { metal: 10300 } }, 'metal'), 1.03);
+  assert.equal(resourceAffinityMultiplier({ resourceAffinityBp: { metal: 9700 } }, 'metal'), 0.97);
+});
