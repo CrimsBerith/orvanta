@@ -76,7 +76,12 @@ if (!database) {
     const rivalUser=await createUser();
     const rival=await createEmpire(rivalUser.userId,{name:`Hidden${rivalUser.tag}`,planetType:'terran'});
     const home=(await pool.query('SELECT system_x,system_y,planet_slot FROM planets WHERE id=$1',[planet.id])).rows[0];
-    const occupied=new Set([Number(home.planet_slot)]);
+    const alreadyTaken=await pool.query(
+      `SELECT planet_slot FROM planets WHERE system_x=$1 AND system_y=$2
+       UNION SELECT planet_slot FROM colony_missions WHERE system_x=$1 AND system_y=$2 AND status='outbound'`,
+      [home.system_x,home.system_y]
+    );
+    const occupied=new Set(alreadyTaken.rows.map(row=>Number(row.planet_slot)));
     const eligible=Array.from({length:11},(_,i)=>i+3);
     const hiddenSlot=eligible.find(slot=>!occupied.has(slot));
     occupied.add(hiddenSlot);
