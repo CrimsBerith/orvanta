@@ -61,9 +61,6 @@ jobs:
       - name: Balance gate (simulation targets, plan item F1)
         run: npm run sim:gate
 
-      - name: Long-horizon economy survival (90, 180, 365 and 800-day checkpoints)
-        run: npm run sim:long -- --horizons 800 --seeds 1
-
       - name: Apply all PostgreSQL migrations
         run: npm run db:migrate
 
@@ -274,3 +271,24 @@ jobs:
             artifacts/
           if-no-files-found: warn
           retention-days: 14
+
+  long-horizon-economy:
+    name: Long-horizon economy survival
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+
+      - name: Install locked dependencies
+        run: npm ci --ignore-scripts --no-audit --no-fund
+
+      - name: Run 800-day survival simulation with 30/60/90/180/365/800-day checkpoints
+        run: npm run sim:long -- --horizons 800 --seeds 1
