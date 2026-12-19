@@ -10,7 +10,7 @@ function usage() {
   return [
     'ORVANTA long-horizon economy diagnostics',
     '',
-    'Usage: npm run sim:long -- [--horizons 90,180,365] [--seeds 1,2,3] [--json]',
+    'Usage: npm run sim:long -- [--horizons 90,180,365,800] [--seeds 1,2,3] [--json]',
     '',
     'The simulator uses the current authoritative economy, expedition, contract and combat formulas.',
     'It reports existing-game economy survival only; it does not yet simulate the planned Frontier v2 content.',
@@ -30,7 +30,7 @@ function listOption(name, fallback, allowed, { min = 1, max = 20 } = {}) {
   if (allowed && values.some((value) => !allowed.includes(value))) {
     throw new Error(`--${name} supports only: ${allowed.join(', ')}.`);
   }
-  if (values.some((value) => value < min || value > max)) {
+  if (!allowed && values.some((value) => value < min || value > max)) {
     throw new Error(`--${name} values must be from ${min} to ${max}.`);
   }
   if (new Set(values).size !== values.length) throw new Error(`--${name} cannot contain duplicates.`);
