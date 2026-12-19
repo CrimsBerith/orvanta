@@ -34,7 +34,7 @@ if (!database) {
     assert.deepEqual(planet.production.partialBuildings, ['nanite_hive']);
     assert.ok(planet.production.ratesPerHour.nanite > 0);
     assert.ok(planet.production.ratesPerHour.metal > 0);
-    assert.equal(Number(planet.energy_balance), -21.8845);
+    assert.ok(Math.abs(Number(planet.energy_balance) - (-21.8845)) < 1e-9);
 
     const result = await setEnergyPriority(player.userId, player.planetId, ['nanite_hive']);
     assert.deepEqual(result.production.energyPriority, ['nanite_hive', 'deep_bore', 'star_siphon', 'memory_core']);

@@ -479,7 +479,7 @@ async function updateInventory(client, endpoint, ships, mode) {
         await client.query(
           `INSERT INTO ship_inventory(empire_id,planet_id,ship_key,quantity) VALUES($1,$2,$3,$4)
            ON CONFLICT(empire_id,planet_id,ship_key) DO UPDATE SET quantity=ship_inventory.quantity+EXCLUDED.quantity,updated_at=now()`,
-          [endpoint.row.owner_empire_id, id, key, quantity]
+          [endpoint.row.owner_empire_id || endpoint.row.empire_id, id, key, quantity]
         );
       } else {
         await client.query(
