@@ -494,12 +494,10 @@ async function updateInventory(client, endpoint, ships, mode) {
 
 async function updateEndpointResources(client, endpoint, values) {
   const id = endpoint.row.id;
-  const columns = endpoint.kind === 'planet'
-    ? { metal: 'metal', nanite: 'nanite', plasma: 'plasma', data: 'data' }
-    : { metal: 'metal', nanite: 'nanite', plasma: 'plasma', data: 'data' };
   const table = endpoint.kind === 'planet' ? 'planets' : 'moons';
+  const updatedAt = endpoint.kind === 'moon' ? ',updated_at=now()' : '';
   await client.query(
-    `UPDATE ${table} SET metal=metal+$2,nanite=nanite+$3,plasma=plasma+$4,data=data+$5,updated_at=now() WHERE id=$1`,
+    `UPDATE ${table} SET metal=metal+$2,nanite=nanite+$3,plasma=plasma+$4,data=data+$5${updatedAt} WHERE id=$1`,
     [id, values.metal, values.nanite, values.plasma, values.data]
   );
 }
@@ -548,14 +546,15 @@ export async function startMoonTransport(userId, input = {}) {
     }
     await updateInventory(client, origin, ships, 'remove');
     const stockTable = origin.kind === 'planet' ? 'planets' : 'moons';
+    const updatedAt = origin.kind === 'moon' ? ',updated_at=now()' : '';
     await client.query(
-      `UPDATE ${stockTable} SET metal=metal-$2,nanite=nanite-$3,plasma=plasma-$4,data=data-$5,updated_at=now() WHERE id=$1`,
+      `UPDATE ${stockTable} SET metal=metal-$2,nanite=nanite-$3,plasma=plasma-$4,data=data-$5${updatedAt} WHERE id=$1`,
       [origin.row.id, cargo.metal, cargo.nanite, required.plasma, cargo.data]
     );
     const mission = await client.query(
       `INSERT INTO moon_transport_missions(owner_empire_id,origin_planet_id,origin_moon_id,target_planet_id,target_moon_id,
         ship_manifest,cargo,distance,flight_seconds,arrives_at)
-       VALUES($1,$2,$3,$4,$5,$6::jsonb,$7::jsonb,$8,$9,now()+($9 * interval '1 second')) RETURNING *`,
+       VALUES($1,$2,$3,$4,$5,$6::jsonb,$7::jsonb,$8,$9,now()+($9::integer * interval '1 second')) RETURNING *`,
       [origin.row.empire_id || origin.row.owner_empire_id,
         origin.kind === 'planet' ? origin.row.id : null, origin.kind === 'moon' ? origin.row.id : null,
         destination.kind === 'planet' ? destination.row.id : null, destination.kind === 'moon' ? destination.row.id : null,
@@ -807,7 +806,7 @@ export async function launchMoonDestruction(userId, input = {}) {
     const seed = randomInt(1, 2_147_483_647);
     const mission = await client.query(
       `INSERT INTO moon_destruction_missions(owner_empire_id,owner_user_id,defender_empire_id,target_planet_id,origin_planet_id,target_moon_id,ship_manifest,seed,flight_seconds,fuel_cost,arrives_at)
-       VALUES($1,$2,$3,$4,$5,$6,$7::jsonb,$8,$9,$10,now()+($9 * interval '1 second')) RETURNING *`,
+       VALUES($1,$2,$3,$4,$5,$6,$7::jsonb,$8,$9,$10,now()+($9::integer * interval '1 second')) RETURNING *`,
       [attacker.id, userId, target.target_empire_id, target.target_planet_id, originPlanetId, moonId, JSON.stringify(ships), seed, travel.flightSeconds, travel.fuelCost]
     );
     await client.query(
