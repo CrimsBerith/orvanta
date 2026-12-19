@@ -75,19 +75,20 @@ if (!database) {
     );
     const rivalUser=await createUser();
     const rival=await createEmpire(rivalUser.userId,{name:`Hidden${rivalUser.tag}`,planetType:'terran'});
-    const home=(await pool.query('SELECT system_x,system_y,planet_slot FROM planets WHERE id=$1',[planet.id])).rows[0];
-    const alreadyTaken=await pool.query(
-      `SELECT planet_slot FROM planets WHERE system_x=$1 AND system_y=$2
-       UNION SELECT planet_slot FROM colony_missions WHERE system_x=$1 AND system_y=$2 AND status='outbound'`,
-      [home.system_x,home.system_y]
-    );
-    const occupied=new Set(alreadyTaken.rows.map(row=>Number(row.planet_slot)));
-    const eligible=Array.from({length:11},(_,i)=>i+3);
-    const hiddenSlot=eligible.find(slot=>!occupied.has(slot));
-    occupied.add(hiddenSlot);
-    const outboundSlot=eligible.find(slot=>!occupied.has(slot));
-    await pool.query('UPDATE planets SET system_x=$2,system_y=$3,planet_slot=$4 WHERE id=$1',
-      [rival.planet.id,home.system_x,home.system_y,hiddenSlot]);
+
+    let target=null;
+    for(let offset=0;offset<100&&!target;offset+=1){
+      const x=700000+offset,y=700000+offset;
+      const inserted=await pool.query(
+        `INSERT INTO galaxy_systems(system_x,system_y,name,region) VALUES($1,$2,$3,'frontier')
+         ON CONFLICT(system_x,system_y) DO NOTHING RETURNING system_x,system_y`,
+        [x,y,`Preview-${tag}-${offset}`]
+      );
+      if(inserted.rowCount)target=inserted.rows[0];
+    }
+    assert.ok(target,'test creates an isolated star system');
+    await pool.query('UPDATE planets SET system_x=$2,system_y=$3,planet_slot=8 WHERE id=$1',[planet.id,target.system_x,target.system_y]);
+    await pool.query('UPDATE planets SET system_x=$2,system_y=$3,planet_slot=4 WHERE id=$1',[rival.planet.id,target.system_x,target.system_y]);
     await pool.query('UPDATE empires SET public_visibility=FALSE WHERE id=$1',[rival.empire.id]);
     await pool.query('UPDATE planets SET plasma=10000 WHERE id=$1',[planet.id]);
     await pool.query(
@@ -96,22 +97,22 @@ if (!database) {
       [empire.id,planet.id]
     );
     const mission=await launchColony(userId,{
-      originPlanetId:planet.id,systemX:Number(home.system_x),systemY:Number(home.system_y),
-      slot:outboundSlot,name:'Preview Outbound',role:'mining'
+      originPlanetId:planet.id,systemX:Number(target.system_x),systemY:Number(target.system_y),
+      slot:5,name:'Preview Outbound',role:'mining'
     });
     assert.ok(mission.mission.id);
 
     const galaxy=await getNearbyGalaxy(userId,2);
     assert.deepEqual(galaxy.colonyAccess,{astrophysicsLevel:4,minSlot:3,maxSlot:13});
-    const homeSystem=galaxy.systems.find(system=>system.x===Number(home.system_x)&&system.y===Number(home.system_y));
+    const homeSystem=galaxy.systems.find(system=>system.x===Number(target.system_x)&&system.y===Number(target.system_y));
     assert.ok(homeSystem);
     assert.ok(!homeSystem.planets.some(item=>item.id===rival.planet.id),'private planet details stay hidden');
-    const homeCandidates=galaxy.colonyCandidates.filter(candidate=>candidate.systemX===Number(home.system_x)&&candidate.systemY===Number(home.system_y));
-    assert.ok(homeCandidates.length>0,'free local orbital positions are previewed');
-    assert.ok(!galaxy.colonyCandidates.some(candidate=>candidate.systemX===Number(home.system_x)&&candidate.systemY===Number(home.system_y)&&candidate.slot===hiddenSlot),
+    assert.ok(!galaxy.colonyCandidates.some(candidate=>candidate.systemX===Number(target.system_x)&&candidate.systemY===Number(target.system_y)&&candidate.slot===4),
       'a private occupied slot is not misreported as free');
-    assert.ok(!galaxy.colonyCandidates.some(candidate=>candidate.systemX===Number(home.system_x)&&candidate.systemY===Number(home.system_y)&&candidate.slot===outboundSlot),
+    assert.ok(!galaxy.colonyCandidates.some(candidate=>candidate.systemX===Number(target.system_x)&&candidate.systemY===Number(target.system_y)&&candidate.slot===5),
       'an inbound Seed Ark reserves its slot');
+    const homeCandidates=galaxy.colonyCandidates.filter(candidate=>candidate.systemX===Number(target.system_x)&&candidate.systemY===Number(target.system_y));
+    assert.equal(homeCandidates.length,8,'the eight genuinely empty eligible slots are shown');
     const preview=homeCandidates[0];
     const type=colonyPlanetType(preview.systemX,preview.systemY,preview.slot);
     const profile=generatePlanetProfile(preview.systemX,preview.systemY,preview.slot,{planetType:type});
