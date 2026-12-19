@@ -163,6 +163,21 @@ Depoda main için aktif ruleset adı main-pr-and-ci olarak doğrulandı. Yalnız
 
 Depo connector'ından branch ruleset doğrulanmıştır; hesap/organizasyon seviyesindeki Actions dakika bütçesi veya kalan kullanım kotası bu repo verisinden okunamaz. Bu belgede GitHub Actions dakika kotası uydurulmamıştır.
 
+### Bilinen baseline CI hatası — Gemini'nin ilk somut görevi
+
+PR #73 başlangıç SHA'sı f792889 üzerinde CI #698 (run 50515272666) incelendi. Sonuç:
+- Static + unit: 411 passed, 40 skipped, 0 failed.
+- Balance gate: success.
+- PostgreSQL migrations: success.
+- PostgreSQL regression: 160 passed, 0 skipped, 0 failed.
+- API/worker readiness ve two-account staging smoke: success.
+- Short read-load baseline: **failed**. Hata oranı 0.0801 (%8.01), CI sınırı %2. Failures listesinde GET /api/seasons/current çağrıları 404 dönüyor.
+- Server route inventory içinde geçerli endpoint GET /api/universe/current. Staging smoke da bu endpoint'i kullanıyor. Bu nedenle mevcut bulgu oyun endpoint'inin eksikliğinden çok scripts/staging-load.mjs içindeki eski read-route tanımına işaret ediyor.
+- Read-load adımından sonraki mixed load, browser, 200-player, backup/restore ve Docker adımları fail-fast nedeniyle skipped kaldı.
+- Long-horizon economy job son kontrolde hâlâ in_progress idi; tamamlandı sayılmamalı.
+
+Gemini bu baseline failure'ını kendi yaptığı regression gibi raporlamamalı. İlk gerçek kod düzeltme görevi scripts/staging-load.mjs içindeki eski route'u doğrulayıp doğru endpoint'le değiştirmek ve yeni bir test dosyasıyla load-harness route listesinin server route'larıyla tutarlı olduğunu güvenceye almaktır. CI eşiklerini veya testleri değiştirmek yasaktır. Bu dosya PR #73 ve açık PR #58, #61–#72 changed-file listelerinde yer almıyor; yine de geliştirme sırasında taban dalı güncellenirse tekrar kontrol edilmelidir.
+
 ---
 
 ## 3. Dosya sahipliği: Gemini'nin düzenleyebileceği alanlar
@@ -177,6 +192,8 @@ Depo connector'ından branch ruleset doğrulanmıştır; hesap/organizasyon sevi
 - src/metrics-core.js
 - src/metrics.js
 - scripts/metrics-report.mjs
+- scripts/staging-load.mjs
+- scripts/staging-load.mjs (CI load-test harness; its path inventory is not in PR #73 or the currently open dependency PRs #58, #61–#72)
 
 Yeni dokümantasyon yalnızca docs/gemini/ altında oluşturulmalıdır.
 
@@ -425,6 +442,8 @@ Bu iş 2000 anlamsız mikro-faza bölünmeyecektir. 25 kontrol fazı ve her faz 
 **Çıkış:** izole staging/restore raporu ve veri güvenliği kanıtı.
 
 ### Faz 22 — Load ve 800 günlük simülasyon
+- İlk olarak CI #698 baseline hatasını ele al: scripts/staging-load.mjs içindeki /api/seasons/current route'unun 404 verdiğini doğrula; server.js içindeki geçerli /api/universe/current endpoint'iyle eşleştir.
+- Yeni tests/gemini-load-route-consistency.test.js dosyasıyla load read-route listesinin server route inventory ile tutarlı olduğunu regression olarak güvenceye al. Mevcut test dosyalarını değiştirme.
 - CI'daki 200-user/60-second testini 60-minute Beta veya 6-hour Soak ile karıştırma.
 - 200-user script yalnızca localhost/127.0.0.1 hedefinde çalıştır.
 - LOAD_SPREAD_CLIENT_IPS yalnızca local API testinde; staging/public host üzerinde yasak.
