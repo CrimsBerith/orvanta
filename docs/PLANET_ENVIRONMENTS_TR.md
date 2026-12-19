@@ -17,7 +17,7 @@ Gezegenin arketipi, yörünge konumu, çapı ve sıcaklığına ek olarak bağı
 - Çevre verisi bulunmayan eski/simülasyon çağrıları nötr kabul edilir.
 
 ## Kalıcılık
-generatePlanetEnvironment koordinat, slot, seed ve gezegen türü üzerinden deterministik profil döndürür. Ev gezegeni ve Seed Ark ile kurulan koloni aynı sunucu kuralını kullanır. Migration 044_planet_environments.sql, mevcut dünyalara kaynak stoklarını veya bina seviyelerini değiştirmeden deterministik çevre değerleri atar. GET /api/empire ve yakın galaksi görünümü çevre profilini gösterir (yakın galakside yalnızca kamuya açık gezegenler).
+generatePlanetEnvironment koordinat, slot, seed ve gezegen türü üzerinden deterministik profil döndürür. Ev gezegeni ve Seed Ark ile kurulan koloni aynı sunucu kuralını kullanır. Migration 044_planet_environments.sql, mevcut dünyalara kaynak stoklarını veya bina seviyelerini değiştirmeden deterministik çevre değerleri atar. İmparatorluk paneli gezegenin kayıtlı çevre değerlerini gösterir. Yakın galaksi API'si yalnızca kamuya açık gezegenlerin çevre profilini yanıt nesnesine ekler.
 
 ## Kapsam dışı
 Bu dilim tek başına 14 gezegen arketipi, yaşam formları, atmosfer temizleme binaları, terraforming veya bina alanı artırımı eklemez. Bunlar ayrı ve tam dikey geliştirmeler olmalıdır.

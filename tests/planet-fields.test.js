@@ -146,4 +146,6 @@ test('planet environments are deterministic, type-aware and bounded', async () =
   assert.equal(resourceAffinityMultiplier(null, 'metal'), 1);
   assert.equal(resourceAffinityMultiplier({ resourceAffinityBp: { metal: 10300 } }, 'metal'), 1.03);
   assert.equal(resourceAffinityMultiplier({ resourceAffinityBp: { metal: 9700 } }, 'metal'), 0.97);
+  const ocean = generatePlanetProfile(10001, 10002, 8, { planetType: 'oceanic' });
+  assert.ok(['breathable', 'dense', 'thin'].includes(ocean.environment.atmosphereType));
 });

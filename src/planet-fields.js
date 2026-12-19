@@ -83,7 +83,7 @@ export function planetEnvironmentFactors(environment) {
   if (!environment || typeof environment !== 'object') return { habitabilityMultiplier: 1, populationGrowthMultiplier: 1 };
   const gravity = Math.max(500, Math.min(2000, finiteOr(environment.gravityMilliG, 1000)));
   const toxicity = Math.max(0, Math.min(100, finiteOr(environment.toxicityIndex, 0)));
-  const area = Math.max(20, Math.min(100, finiteOr(environment.usableAreaPercent, 70)));
+  const area = Math.max(20, Math.min(100, finiteOr(environment.usableAreaPercent, 100)));
   const atmosphereFactors = { breathable: 1, thin: 0.99, dense: 0.985, corrosive: 0.95, vacuum: 0.95 };
   const atmosphere = atmosphereFactors[environment.atmosphereType] ?? 1;
   const gravityFactor = 1 - Math.min(500, Math.abs(gravity - 1000)) / 500 * 0.015;

@@ -73,6 +73,10 @@ if (!database) {
     const mission = (await pool.query('SELECT * FROM colony_missions WHERE id=$1', [launched.mission.id])).rows[0];
     assert.equal(mission.status, 'founded');
     const colony = await planetRow(pool, mission.planet_id);
+    const home = await planetRow(pool, player.planetId);
+    assert.ok(Number(home.gravity_milli_g) >= 700 && Number(home.gravity_milli_g) <= 1300);
+    assert.ok(['breathable','thin','dense','corrosive','vacuum'].includes(home.atmosphere_type));
+    assert.ok(Number(home.usable_area_pct) >= 40 && Number(home.usable_area_pct) <= 90);
     assert.equal(colony.colony_role, 'research');
     assert.equal(colony.planet_type, colonyPlanetType(target.x, target.y, 4));
     assert.equal(Number(colony.planet_slot), 4);
