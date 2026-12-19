@@ -75,7 +75,7 @@ if (!database) {
     const colony = await planetRow(pool, mission.planet_id);
     assert.equal(colony.colony_role, 'research');
     assert.equal(colony.planet_type, colonyPlanetType(target.x, target.y, 4));
-    assert.equal(Number(colony.planet_slot), 3);
+    assert.equal(Number(colony.planet_slot), 4);
     const buildings = await pool.query('SELECT count(*)::int AS count FROM buildings WHERE planet_id=$1', [colony.id]);
     assert.ok(buildings.rows[0].count > 0, 'the colony starts with the starting buildings');
 
