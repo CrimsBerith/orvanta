@@ -6,7 +6,7 @@
 |---|---|
 | Depo | CrimsBerith/orvanta |
 | Gemini dalı | gemini/orvanta-parallel-workstream |
-| Başlangıç commit'i | f7928899cd8d409ee9d24537b928c54751ed9e65 |
+| Sabit başlangıç snapshot'ı | f7928899cd8d409ee9d24537b928c54751ed9e65 |
 | Başlangıç kısa SHA | f792889 |
 | Entegrasyon hedefi | feature/ogame-planets-moons-balanced |
 | İlgili ChatGPT PR | https://github.com/CrimsBerith/orvanta/pull/73 |
@@ -31,13 +31,17 @@ git rev-parse HEAD
 git remote -v
 ~~~
 
-4. HEAD değerinin aşağıdaki SHA ile aynı olduğunu doğrula:
+4. Clone sonrasında branch HEAD'inin sabit başlangıç snapshot'ını içerdiğini doğrula. İş emri dosyası ayrı bir commit olarak eklendiğinden HEAD'in başlangıç SHA'sına eşit olması beklenmez:
 
-~~~text
-f7928899cd8d409ee9d24537b928c54751ed9e65
+~~~bash
+git cat-file -e f7928899cd8d409ee9d24537b928c54751ed9e65^{commit}
+git merge-base --is-ancestor f7928899cd8d409ee9d24537b928c54751ed9e65 HEAD
+git log -1 --format='%H %s'
 ~~~
 
-5. SHA farklıysa dosya değiştirmeden dur ve branch/head bilgisini raporla. Yanlış tabandan geliştirme yapma.
+İlk iki komut hatasız tamamlanmalı; bu, başlangıç snapshot'ının mevcut Gemini dalının geçmişinde olduğunu kanıtlar. Son komut mevcut HEAD'i raporlar.
+
+5. Başlangıç snapshot'ı HEAD'in atası değilse dosya değiştirmeden dur ve branch/head bilgisini raporla. Yanlış tabandan geliştirme yapma.
 6. Yalnızca bu belgede Gemini'ye tahsis edilen dosyalarda kod yaz. Yasaklı dosyalar gerekiyorsa düzenleme; gerekçeli entegrasyon önerisi hazırla ve koordinatörden izin iste.
 7. Her iş birimi için test yaz, testleri gerçekten çalıştır ve komut/sonuç raporla. Çalıştırılmamış testi geçmiş gibi sunma.
 8. Testleri veya oyun denge hedeflerini geçmek için gevşetme, silme, skip etme, eşik yükseltme ya da sahte mock ekleme.
