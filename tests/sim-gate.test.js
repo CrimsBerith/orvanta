@@ -46,6 +46,7 @@ test('CI runs one 800-day simulation with all long-horizon checkpoints', () => {
   const workflow = readFileSync('.github/workflows/ci.yml', 'utf8');
   const longScript = readFileSync('scripts/long-horizon-sim.mjs', 'utf8');
   assert.match(workflow, /run: npm run sim:long -- --horizons 800 --seeds 1/);
+  assert.match(longScript, /if \(!allowed && values\.some/ , 'explicit allowed horizons must not be rejected by the generic 1–20 seed bounds');
   assert.match(longScript, /CHECKPOINT_DAYS = Object\.freeze\(\[30, 60, 90, 180, 365, 800\]\)/);
   assert.match(longScript, /checkpoints: Object\.fromEntries\(checkpoints\.map/);
 });
