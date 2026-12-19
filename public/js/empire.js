@@ -40,6 +40,13 @@ function renderColonies(){
   document.querySelectorAll('[data-role-set]').forEach(b=>{b.onclick=()=>changeRole(b.dataset.roleSet,document.querySelector(`[data-role-select="${CSS.escape(b.dataset.roleSet)}"]`).value);});
   document.querySelectorAll('#colonyPanel [data-select-planet]').forEach(b=>{b.onclick=()=>selectPlanet(b.dataset.selectPlanet);});
 }
+function selectColonyCandidate(systemX,systemY,slot){
+  const x=$('colonyX'),y=$('colonyY'),position=$('colonySlot');
+  if(!x||!y||!position){toast(t('colony.candidateUnavailable','Open Fleet & Colonies and try again.'),true);return;}
+  x.value=String(systemX);y.value=String(systemY);position.value=String(slot);
+  activateTab('fleet');
+  toast(t('colony.candidateSelected','Selected {x}:{y}:{slot}. Set the colony name and role, then launch your Seed Ark.',{x:systemX,y:systemY,slot}));
+}
 function romanColony(n){return ['I','II','III','IV','V','VI','VII','VIII','IX','X'][n-1]||String(n)}
 async function launchColony(){try{const p=currentPlanet();const r=await api('/api/colonies',{method:'POST',body:JSON.stringify({originPlanetId:p.id,systemX:Number($('colonyX').value),systemY:Number($('colonyY').value),slot:Number($('colonySlot').value),name:$('colonyName').value,role:$('colonyRole').value})});toast(t('colony.launched','Seed Ark launched · arrives in {duration}',{duration:fmtDuration(r.flightSeconds)}));clearTouched($('colonyPanel'));await refresh()}catch(e){toast(e.message,true)}}
 async function changeRole(planetId,role){try{const r=await api(`/api/planets/${planetId}/role`,{method:'POST',body:JSON.stringify({role})});toast(t('colony.roleChangesIn','Role changes in {duration}',{duration:fmtDuration(r.changeSeconds)}));await refresh()}catch(e){toast(e.message,true)}}

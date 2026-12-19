@@ -13,6 +13,9 @@ if (!database) {
   const { migrate } = database;
   const { pool } = await import('../src/db.js');
   const { createEmpire } = await import('../src/game.js');
+  const { launchColony } = await import('../src/colonies.js');
+  const { colonyPlanetType } = await import('../src/colony-rules.js');
+  const { generatePlanetProfile } = await import('../src/planet-fields.js');
   const { getNearbyGalaxy } = await import('../src/galaxy.js');
   const { startNpcContract, listNpcContractMissions, getNpcContractMission } = await import('../src/npc-contracts.js');
   const { listMigrationVersions } = await import('../src/migrations.js');
@@ -61,6 +64,58 @@ if (!database) {
   test('the galaxy view asks for an empire with a 409, not a 500', async () => {
     const { userId } = await createUser();
     await assert.rejects(getNearbyGalaxy(userId), (error) => error.status === 409 && error.code === 'EMPIRE_REQUIRED');
+  });
+
+  test('galaxy colony previews include only eligible, truly empty slots and match the colony generator', async () => {
+    const { userId, tag } = await createUser();
+    const { empire, planet } = await createEmpire(userId, { name: `Preview${tag}`, planetType: 'terran' });
+    await pool.query(
+      `INSERT INTO technologies(empire_id,technology_key,level) VALUES($1,'astrophysics',4)
+       ON CONFLICT(empire_id,technology_key) DO UPDATE SET level=EXCLUDED.level`, [empire.id]
+    );
+    const rivalUser=await createUser();
+    const rival=await createEmpire(rivalUser.userId,{name:`Hidden${rivalUser.tag}`,planetType:'terran'});
+    const home=(await pool.query('SELECT system_x,system_y,planet_slot FROM planets WHERE id=$1',[planet.id])).rows[0];
+    const occupied=new Set([Number(home.planet_slot)]);
+    const eligible=Array.from({length:11},(_,i)=>i+3);
+    const hiddenSlot=eligible.find(slot=>!occupied.has(slot));
+    occupied.add(hiddenSlot);
+    const outboundSlot=eligible.find(slot=>!occupied.has(slot));
+    await pool.query('UPDATE planets SET system_x=$2,system_y=$3,planet_slot=$4 WHERE id=$1',
+      [rival.planet.id,home.system_x,home.system_y,hiddenSlot]);
+    await pool.query('UPDATE empires SET public_visibility=FALSE WHERE id=$1',[rival.empire.id]);
+    await pool.query('UPDATE planets SET plasma=10000 WHERE id=$1',[planet.id]);
+    await pool.query(
+      `INSERT INTO ship_inventory(empire_id,planet_id,ship_key,quantity) VALUES($1,$2,'seed_ark',1)
+       ON CONFLICT(empire_id,planet_id,ship_key) DO UPDATE SET quantity=EXCLUDED.quantity`,
+      [empire.id,planet.id]
+    );
+    const mission=await launchColony(userId,{
+      originPlanetId:planet.id,systemX:Number(home.system_x),systemY:Number(home.system_y),
+      slot:outboundSlot,name:'Preview Outbound',role:'mining'
+    });
+    assert.ok(mission.mission.id);
+
+    const galaxy=await getNearbyGalaxy(userId,2);
+    assert.deepEqual(galaxy.colonyAccess,{astrophysicsLevel:4,minSlot:3,maxSlot:13});
+    const homeSystem=galaxy.systems.find(system=>system.x===Number(home.system_x)&&system.y===Number(home.system_y));
+    assert.ok(homeSystem);
+    assert.ok(!homeSystem.planets.some(item=>item.id===rival.planet.id),'private planet details stay hidden');
+    const homeCandidates=galaxy.colonyCandidates.filter(candidate=>candidate.systemX===Number(home.system_x)&&candidate.systemY===Number(home.system_y));
+    assert.ok(homeCandidates.length>0,'free local orbital positions are previewed');
+    assert.ok(!galaxy.colonyCandidates.some(candidate=>candidate.systemX===Number(home.system_x)&&candidate.systemY===Number(home.system_y)&&candidate.slot===hiddenSlot),
+      'a private occupied slot is not misreported as free');
+    assert.ok(!galaxy.colonyCandidates.some(candidate=>candidate.systemX===Number(home.system_x)&&candidate.systemY===Number(home.system_y)&&candidate.slot===outboundSlot),
+      'an inbound Seed Ark reserves its slot');
+    const preview=homeCandidates[0];
+    const type=colonyPlanetType(preview.systemX,preview.systemY,preview.slot);
+    const profile=generatePlanetProfile(preview.systemX,preview.systemY,preview.slot,{planetType:type});
+    assert.equal(preview.planetType,type);
+    assert.equal(preview.diameterKm,profile.diameterKm);
+    assert.equal(preview.fields,profile.baseFields);
+    assert.equal(preview.temperatureC,profile.temperature);
+    assert.deepEqual(preview.environment,profile.environment,'preview and colony founding use the same deterministic environment');
+    assert.ok(galaxy.colonyCandidates.every(candidate=>candidate.slot>=3&&candidate.slot<=13),'Astrophysics limits are applied');
   });
 
   test('NPC contract responses do not reveal the mission seed', async () => {

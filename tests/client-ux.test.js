@@ -131,4 +131,7 @@ test('page and styles: planet picker, live notices, accessible navigation and mo
 test('galaxy planet cards show planetary environment and resource specialisation', () => {
   assert.ok(galaxyStore.includes('galaxy.planetEnv'));
   assert.ok(galaxyStore.includes('planet.environment.resourceAffinityBp'));
+  assert.ok(galaxyStore.includes('galaxy.colonyCandidates'));
+  assert.ok(galaxyStore.includes('data-colony-candidate'));
+  assert.match(empire, /function selectColonyCandidate\(systemX,systemY,slot\)/);
 });
