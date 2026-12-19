@@ -9,6 +9,7 @@ const core = await readFile(new URL('../public/js/core.js', import.meta.url), 'u
 const html = await readFile(new URL('../public/index.html', import.meta.url), 'utf8');
 const css = await readFile(new URL('../public/css/app.css', import.meta.url), 'utf8');
 const empire = await readFile(new URL('../public/js/empire.js', import.meta.url), 'utf8');
+const galaxyStore = await readFile(new URL('../public/js/galaxy-store.js', import.meta.url), 'utf8');
 const combat = await readFile(new URL('../public/js/combat.js', import.meta.url), 'utf8');
 
 function element(id) {
@@ -127,3 +128,4 @@ test('page and styles: planet picker, live notices, accessible navigation and mo
   assert.doesNotMatch(empire, /planetId:\s*home\(\)/, 'empire actions use the selected planet');
   assert.match(empire, /id="ship-qty-\$\{key\}" type="number" min="1" max="100"/);
 });
+test('galaxy planet cards show planetary environment and resource specialisation', () => {\n  assert.match(galaxyStore, /galaxy\\.planetEnv/);\n  assert.match(galaxyStore, /planet\\.environment\\.resourceAffinityBp/);\n});\n
