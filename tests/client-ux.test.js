@@ -128,4 +128,7 @@ test('page and styles: planet picker, live notices, accessible navigation and mo
   assert.doesNotMatch(empire, /planetId:\s*home\(\)/, 'empire actions use the selected planet');
   assert.match(empire, /id="ship-qty-\$\{key\}" type="number" min="1" max="100"/);
 });
-test('galaxy planet cards show planetary environment and resource specialisation', () => {\n  assert.match(galaxyStore, /galaxy\\.planetEnv/);\n  assert.match(galaxyStore, /planet\\.environment\\.resourceAffinityBp/);\n});\n
+test('galaxy planet cards show planetary environment and resource specialisation', () => {
+  assert.ok(galaxyStore.includes('galaxy.planetEnv'));
+  assert.ok(galaxyStore.includes('planet.environment.resourceAffinityBp'));
+});
