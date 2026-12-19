@@ -145,7 +145,7 @@ function productionInputsFrom(planet, context) {
     colonyRole: planet.colony_role || null, population: Number(planet.population), temperatureC: Number(planet.temperature_c ?? 30),
     planetEnvironment: {
       gravityMilliG: Number(planet.gravity_milli_g ?? 1000), atmosphereType: planet.atmosphere_type ?? 'breathable',
-      toxicityIndex: Number(planet.toxicity_index ?? 0), usableAreaPercent: Number(planet.usable_area_pct ?? 70),
+      toxicityIndex: Number(planet.toxicity_index ?? 0), usableAreaPercent: Number(planet.usable_area_pct ?? 100),
       resourceAffinityBp: { metal: Number(planet.metal_affinity_bp ?? 10000), nanite: Number(planet.nanite_affinity_bp ?? 10000),
         plasma: Number(planet.plasma_affinity_bp ?? 10000), data: Number(planet.data_affinity_bp ?? 10000) }
     }
