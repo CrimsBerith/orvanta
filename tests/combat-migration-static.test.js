@@ -53,6 +53,7 @@ test('PvP has no paid attack entitlement and legacy charges are retired safely',
   assert.doesNotMatch(store, /combat_protocol_charge|combat_charge/);
   assert.doesNotMatch(combat, /consumeCombatCharge|refundCombatCharge|combat_protocol_charge/);
   assert.match(combat, /input\.useCombatBoost === true/);
+  assert.match(combat, /manifest, useCombatBoost: false/);
   assert.match(combat, /COMBAT_BONUS_RETIRED/);
   assert.match(combat, /attackerBonus: battle\.attackerBonus/);
   assert.match(retirementMigration, /UPDATE entitlements[\s\S]*SET quantity=0[\s\S]*entitlement_key='combat_protocol_charge'/);
