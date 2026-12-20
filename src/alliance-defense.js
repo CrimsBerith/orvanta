@@ -3,6 +3,7 @@ import { pool, withTransaction } from './db.js';
 import { HttpError } from './errors.js';
 import { COMBAT_SHIPS, calculateFleetTravel, validateFleetManifest } from './combat-engine.js';
 import { inPeace } from './peace-mode.js';
+import { settlePlanetEconomy } from './game.js';
 import { runIsolated } from './savepoint.js';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -60,10 +61,12 @@ export async function deployAllianceDefense(userId, input, idempotencyHeader) {
       `SELECT p.* FROM planets p WHERE p.id=ANY($1::uuid[]) ORDER BY p.id FOR UPDATE`, [[originPlanetId, hostPlanetId]]
     );
     const planetMap = new Map(originAndHost.rows.map((row) => [row.id, row]));
-    const origin = planetMap.get(originPlanetId);
     const target = planetMap.get(hostPlanetId);
-    if (!origin || origin.empire_id !== donor.id) throw new HttpError(404, 'ORIGIN_PLANET_NOT_FOUND', 'Origin planet is not yours.');
+    if (!planetMap.has(originPlanetId) || planetMap.get(originPlanetId).empire_id !== donor.id) throw new HttpError(404, 'ORIGIN_PLANET_NOT_FOUND', 'Origin planet is not yours.');
     if (!target || target.empire_id !== host.rows[0].empire_id) throw new HttpError(404, 'HOST_PLANET_NOT_FOUND', 'Ally planet is unavailable.');
+    // Settle the locked origin before the fuel check and before ships leave: the plasma check then sees what the planet
+    // holds now, and production and upkeep up to now are earned with the ships still docked (settlePlanetEconomy).
+    const origin = (await settlePlanetEconomy(client, planetMap.get(originPlanetId))).planet;
     const active = await client.query(
       `SELECT count(*)::int AS count FROM alliance_defense_deployments WHERE donor_user_id=$1 AND status IN ('outbound','active','returning')`, [userId]
     );
@@ -212,6 +215,12 @@ export async function processDueAllianceDefenseDeployments(client, batchSize = 3
         await client.query(
           `UPDATE alliance_defense_deployments SET status='returning',return_at=now()+(return_seconds * interval '1 second'),updated_at=now() WHERE id=$1`,
           [deployment.id]
+        );
+        // The donor learns why the fleet turned back, as it does when a stationed fleet is recalled above.
+        await client.query(
+          `INSERT INTO player_notifications(user_id,notification_type,title,body,metadata)
+           VALUES($1,'alliance_support_recalled','Alliance support is returning','The alliance relationship changed before arrival, so your fleet is returning home.',$2::jsonb)`,
+          [deployment.donor_user_id, JSON.stringify({ deploymentId: deployment.id, hostUserId: deployment.host_user_id })]
         );
         return;
       }
