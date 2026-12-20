@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Bastion heavy spacecraft">
+<title>Bastion heavy spacecraft</title>
+<defs>
+  <radialGradient id="aura"><stop offset="0" stop-color="#e9c58f" stop-opacity=".26"/><stop offset=".62" stop-color="#e9c58f" stop-opacity=".08"/><stop offset="1" stop-color="#e9c58f" stop-opacity="0"/></radialGradient>
+  <linearGradient id="hull" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f5fbff"/><stop offset=".22" stop-color="#ffebc9"/><stop offset=".58" stop-color="#6f849b"/><stop offset="1" stop-color="#17283a"/></linearGradient>
+  <linearGradient id="facet" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffebc9" stop-opacity=".8"/><stop offset=".55" stop-color="#e9c58f" stop-opacity=".28"/><stop offset="1" stop-color="#071321" stop-opacity=".8"/></linearGradient>
+  <linearGradient id="glass" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f5ffff"/><stop offset=".28" stop-color="#ffebc9"/><stop offset=".7" stop-color="#e9c58f" stop-opacity=".86"/><stop offset="1" stop-color="#102238"/></linearGradient>
+  <filter id="softGlow" x="-100%" y="-100%" width="300%" height="300%"><feGaussianBlur stdDeviation="8"/></filter>
+  <filter id="shadow" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="10"/></filter>
+</defs>
+<circle cx="256" cy="256" r="207" fill="url(#aura)"/>
+<circle cx="256" cy="256" r="190" fill="none" stroke="#e9c58f" stroke-opacity=".18" stroke-width="1.5" stroke-dasharray="2 12"/>
+<ellipse cx="256" cy="256" rx="168" ry="62" transform="rotate(-24 256 256)" fill="none" stroke="#e9c58f" stroke-opacity=".14" stroke-width="2"/>
+<g fill="#ffebc9" opacity=".72">
+  <circle cx="106" cy="138" r="2.5"/><circle cx="388" cy="116" r="2"/><circle cx="408" cy="350" r="2.5"/>
+  <circle cx="118" cy="366" r="1.8"/><circle cx="160" cy="82" r="1.5"/><circle cx="352" cy="420" r="1.7"/>
+</g>
+<path d="M256 45v34M256 433v34M45 256h34M433 256h34" stroke="#e9c58f" stroke-opacity=".18" stroke-width="2" stroke-linecap="round"/>
+<g transform="translate(0 0)">
+  <path d="M256 86 304 153 340 232 420 266 397 340 316 328 292 391 256 434 220 391 196 328 115 340 92 266 172 232 208 153Z" transform="translate(0 12)" fill="#020812" opacity=".65" filter="url(#shadow)"/>
+  <path d="M256 86 304 153 340 232 420 266 397 340 316 328 292 391 256 434 220 391 196 328 115 340 92 266 172 232 208 153Z" fill="url(#hull)" stroke="#ffebc9" stroke-opacity=".72" stroke-width="4" stroke-linejoin="round"/>
+  <path d="M256 86 304 153 340 232 420 266 397 340 316 328 292 391 256 434 220 391 196 328 115 340 92 266 172 232 208 153Z" fill="#e9c58f" opacity=".08"/>
+  <path d="m256 105 30 69 18 110-48 43-48-43 18-110Z" fill="url(#facet)"/>
+      <path d="m173 240-54 28 23 52 66-10 48-43M339 240l54 28-23 52-66-10-48-43" fill="#241f1c" stroke="#f5d6a4" stroke-opacity=".62" stroke-width="4"/>
+      <path d="M145 272v-52h-20v71M367 272v-52h20v71" fill="#7f633d" stroke="#ffdfad" stroke-width="4" stroke-linejoin="round"/>
+      <path d="m256 185 26 38-26 47-26-47Z" fill="url(#glass)" stroke="#fff0d9" stroke-opacity=".8" stroke-width="4"/>
+      <path d="M256 107v265M224 167h64M211 269h90" stroke="#fff1db" stroke-opacity=".52" stroke-width="5" stroke-linecap="round"/>
+      <path d="M227 345h58M236 371h40" stroke="#e9c58f" stroke-width="8" stroke-linecap="round"/>
+  <path d="M242 414h28l-7 28h-14Z" fill="#e9c58f" opacity=".9"/><path d="M248 437h16l-8 35Z" fill="#ffebc9" opacity=".8" filter="url(#softGlow)"/>
+  <path d="M256 63v-18M256 449v18" stroke="#ffebc9" stroke-opacity=".62" stroke-width="2" stroke-linecap="round"/>
+</g>
+</svg>

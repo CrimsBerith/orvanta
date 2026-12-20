@@ -9,6 +9,7 @@ const sprite=read('public/icons/orvanta-sprite.svg');
 const html=read('public/index.html');
 const empire=read('public/js/empire.js');
 const app=read('public/js/app.js');
+const css=read('public/css/app.css');
 const assetManifest=JSON.parse(read('public/icons/asset-manifest.json'));
 
 const requiredIcons=[
@@ -21,6 +22,7 @@ const requiredIcons=[
   'building-orbital_ring','ship-spark','ship-falcon','ship-lance','ship-bastion','ship-wayfarer','ship-seed_ark'
 ];
 const planetTypes=['terran','volcanic','oceanic','glacial','arid','exotic'];
+const shipTypes=['spark','falcon','lance','bastion','wayfarer','seed_ark'];
 
 test('all navigation, resource, building and ship symbols exist in the shared SVG sprite',()=>{
   for(const name of requiredIcons){
@@ -41,6 +43,22 @@ test('all six original planet illustrations exist as scalable, clipped SVGs',()=
   }
 });
 
+test('six original spacecraft illustrations are scalable, unique and separately stored',()=>{
+  const labels=new Set();
+  for(const type of shipTypes){
+    const path='public/icons/ships/ship-'+type+'.svg';
+    assert.ok(existsSync(resolve(root,path)),'missing spacecraft artwork: '+path);
+    const svg=read(path);
+    assert.ok(svg.includes('viewBox="0 0 512 512"'),'spacecraft artwork must use a 512-unit viewBox: '+type);
+    assert.ok(svg.includes('aria-label='),'spacecraft artwork must identify its illustration: '+type);
+    assert.ok(svg.includes('<title>'),'spacecraft artwork must include a title: '+type);
+    assert.ok(Buffer.byteLength(svg,'utf8')<=8192,'spacecraft artwork exceeds the 8 KiB budget: '+type);
+    const label=svg.match(/aria-label="([^"]+)"/)?.[1];
+    assert.ok(label&&!labels.has(label),'spacecraft labels must be present and unique: '+type);
+    labels.add(label);
+  }
+});
+
 test('planet creation preview and active planet art are wired to supported planet types',()=>{
   assert.ok(html.includes('id="planetPreviewImage"'));
   assert.ok(html.includes('id="planetArtwork"'));
@@ -57,7 +75,7 @@ test('planet creation preview and active planet art are wired to supported plane
 test('asset manifest covers every local SVG symbol and planet illustration within its byte budget',()=>{
   assert.equal(assetManifest.manifestVersion,1);
   assert.equal(assetManifest.designSystem,'Obsidian Aurora');
-  assert.equal(assetManifest.assets.length,43,'manifest should cover 37 interface symbols and six planet illustrations');
+  assert.equal(assetManifest.assets.length,49,'manifest should cover 37 interface symbols, six planet illustrations and six ship illustrations');
   const ids=assetManifest.assets.map(asset=>asset.id);
   assert.equal(new Set(ids).size,ids.length,'asset IDs must be unique');
   const byId=new Map(assetManifest.assets.map(asset=>[asset.id,asset]));
@@ -72,6 +90,8 @@ test('asset manifest covers every local SVG symbol and planet illustration withi
   assert.equal(assetManifest.assets.filter(asset=>asset.category==='building').length,9);
   assert.equal(assetManifest.assets.filter(asset=>asset.category==='ship').length,6);
   assert.equal(assetManifest.assets.filter(asset=>asset.category==='planet-illustration').length,6);
+  assert.equal(assetManifest.assets.filter(asset=>asset.category==='ship-illustration').length,6);
+  for(const type of shipTypes) assert.ok(byId.has('ship-art-'+type),'asset manifest missing spacecraft illustration: '+type);
   const spriteBytes=Buffer.byteLength(sprite,'utf8');
   assert.ok(spriteBytes<=assetManifest.sprite.maxBytes,'shared SVG sprite exceeds its declared byte budget');
   for(const asset of assetManifest.assets){
@@ -87,14 +107,36 @@ test('asset manifest covers every local SVG symbol and planet illustration withi
       assert.ok(spriteBytes<=asset.maxBytes,'sprite symbol budget exceeded: '+asset.id);
     }else{
       const svg=read(localPath);
-      assert.ok(svg.includes('viewBox="0 0 512 512"'),'planet art must use a 512-unit viewBox: '+asset.id);
-      assert.ok(Buffer.byteLength(svg,'utf8')<=asset.maxBytes,'planet illustration exceeds its declared byte budget: '+asset.id);
+      assert.ok(svg.includes('viewBox="0 0 512 512"'),'illustrations must use a 512-unit viewBox: '+asset.id);
+      assert.ok(Buffer.byteLength(svg,'utf8')<=asset.maxBytes,'illustration exceeds its declared byte budget: '+asset.id);
+      if(asset.category==='planet-illustration'){
+        assert.ok(svg.includes('<clipPath'),'planet surface must be clipped to its sphere: '+asset.id);
+      }else if(asset.category==='ship-illustration'){
+        assert.ok(svg.includes('aria-label='),'spacecraft illustration must be named: '+asset.id);
+        assert.ok(svg.includes('<title>'),'spacecraft illustration must include a title: '+asset.id);
+      }else{
+        assert.fail('unrecognized non-symbol asset category: '+asset.category);
+      }
     }
   }
 });
 
+test('ship inventory and production cards use original ship art with sprite fallback and reduced-motion styling',()=>{
+  assert.ok(empire.includes('const SHIP_ART_TYPES=new Set(Object.keys(shipInfo))'));
+  assert.ok(empire.includes('function shipArtUrl(key)'));
+  assert.ok(empire.includes('function shipArtMarkup('));
+  assert.ok(empire.includes("shipArtMarkup(s.ship_key,'inventory')"));
+  assert.ok(empire.includes("shipArtMarkup(key,'card')"));
+  assert.ok(empire.includes("classList.add('is-fallback')"));
+  const shipInfoSource=empire.split('const shipInfo=')[1]?.split(';')[0]||'';
+  for(const type of shipTypes) assert.ok(shipInfoSource.includes(type+':'),'ship type missing from renderer: '+type);
+  for(const selector of ['.ship-art-frame','.ship-art-frame--card','.ship-art-frame--inventory','.ship-card:hover .ship-art-image','prefers-reduced-motion:reduce']){
+    assert.ok(css.includes(selector),'missing ship art interaction style: '+selector);
+  }
+});
+
 test('resource, building and ship cards render their contextual artwork',()=>{
-  for(const marker of ['resource-heading','resourceIcons[key]','building-'+"'"+'+key','ship-'+"'"+'+key','colony-planet-art']){
+  for(const marker of ['resource-heading','resourceIcons[key]',"building-'+key","shipArtMarkup(key,'card')",'colony-planet-art']){
     assert.ok(empire.includes(marker),'missing contextual icon rendering: '+marker);
   }
 });

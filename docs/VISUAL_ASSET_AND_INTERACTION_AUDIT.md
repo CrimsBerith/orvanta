@@ -41,6 +41,21 @@ The stacked follow-up branch `chatgpt/orvanta-pwa-visual-consistency` adds:
 
 The new checks are committed on the follow-up branch; they are **not yet claimed CI-passed**. Browser-rendered Lighthouse, all-screen manual review, real-device touch review, manual keyboard review, rendered contrast review, and final human sign-off remain open.
 
+## VO-013 — Fleet spacecraft illustrations
+
+The stacked branch `chatgpt/orvanta-fleet-illustration-pass` adds six original, separately stored 512×512 SVG spacecraft illustrations:
+
+- Spark — compact scout craft.
+- Falcon — wide-wing interceptor.
+- Lance — long-range strike craft.
+- Bastion — armored heavy ship.
+- Wayfarer — twin-pod cargo hauler.
+- Seed Ark — ring-framed colony vessel.
+
+The Fleet inventory and ship-production cards now use their matching illustrations. The shared sprite symbol remains as a local fallback if an artwork file fails to load. Responsive art frames use the Obsidian Aurora palette, restrained hover elevation and reduced-motion handling. Each illustration is registered with an 8 KiB file budget, decorative semantics and a fallback reference.
+
+This work changes presentation and asset loading only. Ship statistics, prices, production times, combat behavior, API payloads and server-side calculations are unchanged. Full CI and browser visual review for this follow-up are pending.
+
 ## Release decision
 
 VO-009 is implemented on the existing draft PR branch. It is not release-approved. Do not merge or deploy until the latest CI is green and the manual QA, Sonar triage and review gates are closed.

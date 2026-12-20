@@ -1,6 +1,6 @@
 # ORVANTA Visual Overhaul — Master Plan
 
-> Status: VO-001—VO-011 visual foundation plus VO-012 PWA shell alignment and a validated 43-entry local SVG asset manifest are implemented across draft PR #54 and the stacked ChatGPT follow-up branch; manual QA and release gates remain open.  
+> Status: VO-001—VO-011 visual foundation, VO-012 PWA shell alignment and VO-013 fleet artwork are implemented across stacked draft PRs #54, #76 and #77; the local SVG registry now covers 49 assets. Manual QA and release gates remain open.  
 > Target release: v1.0.0-rc.5 visual polish track  
 > Base: `main` at `6c897d43110f4911dc6f2e2260abc20402baee3a`  
 > Working branch: `visual-overhaul/phase-1-design-system`  
@@ -209,6 +209,15 @@ Exit criteria:
 - No horizontal overflow at the target viewports.
 - Existing verification and browser smoke tests pass.
 - Before/after screenshots attached to the PR.
+
+### VO-013 — Fleet ship illustration pass
+
+- [x] Add six separate original 512×512 spacecraft SVG illustrations for Spark, Falcon, Lance, Bastion, Wayfarer and Seed Ark.
+- [x] Replace the generic ship glyph in inventory and production cards with the matching local illustration.
+- [x] Preserve a local SVG-sprite fallback when an illustration fails to load.
+- [x] Add responsive art-frame treatments, restrained hover feedback and reduced-motion behavior.
+- [x] Register all six assets with 8 KiB budgets and add automated integrity/rendering tests.
+- [ ] Verify visual rendering in desktop/mobile browser screenshots and rerun full CI.
 
 ### VO-012 — PWA shell and asset registry
 
