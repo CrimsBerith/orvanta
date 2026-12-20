@@ -26,4 +26,19 @@ ALTER TABLE moon_transport_missions
     OR origin_moon_id IS DISTINCT FROM target_moon_id
   );
 
+-- Sensor Phalanx filters active planet-linked transports and Moon Destruction missions
+-- by either endpoint. Partial endpoint indexes avoid scanning the full mission history.
+CREATE INDEX IF NOT EXISTS moon_transport_phalanx_origin_idx
+  ON moon_transport_missions(origin_planet_id,arrives_at)
+  WHERE status IN ('outbound','returning') AND origin_planet_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS moon_transport_phalanx_target_idx
+  ON moon_transport_missions(target_planet_id,arrives_at)
+  WHERE status IN ('outbound','returning') AND target_planet_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS moon_destruction_phalanx_origin_idx
+  ON moon_destruction_missions(origin_planet_id,status,arrives_at)
+  WHERE status IN ('outbound','returning');
+CREATE INDEX IF NOT EXISTS moon_destruction_phalanx_target_idx
+  ON moon_destruction_missions(target_planet_id,status,arrives_at)
+  WHERE status IN ('outbound','returning');
+
 COMMIT;
