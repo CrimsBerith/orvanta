@@ -29,7 +29,7 @@ test('persistent universe migration records world age and preserves old ranking 
   assert.match(universeMigration, /SELECT user_id,SUM\(score\)::bigint[\s\S]*FROM season_player_scores/);
   assert.match(universeMigration, /SELECT alliance_id,SUM\(score\)::bigint[\s\S]*FROM season_alliance_scores/);
   assert.match(universeMigration, /UPDATE game_seasons SET status='completed'/);
-  assert.match(universeMigration, /FROM mega_project_contributions[\\s\\S]*GROUP BY user_id/);
+  assert.match(universeMigration, /FROM mega_project_contributions[\s\S]*GROUP BY user_id/);
 });
 
 test('operation and contribution rows have idempotency protections', () => {
@@ -76,7 +76,8 @@ test('project contributions use an atomic cached lifetime total rather than scan
   assert.match(sectors, /request_hash/);
   assert.match(sectors, /universe_player_contribution_totals/);
   assert.match(sectors, /total_value=universe_player_contribution_totals\.total_value\+EXCLUDED\.total_value/);
-  assert.doesNotMatch(sectors, /FROM mega_project_contributions WHERE user_id=/);
+  assert.match(sectors, /SELECT \* FROM mega_project_contributions WHERE user_id=\$1 AND idempotency_key=\$2/);
+  assert.doesNotMatch(sectors, /SELECT\s+SUM\s*\([\s\S]*?FROM mega_project_contributions[\s\S]*?WHERE user_id=/);
   assert.match(sectors, /universe_player_scores/);
   assert.match(sectors, /universe_alliance_scores/);
   assert.match(sectors, /pg_advisory_xact_lock/);
