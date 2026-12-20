@@ -70,7 +70,7 @@ test('the full interface uses the shared palette for controls, cards, navigation
 
 test('browser chrome and installed PWA use the Obsidian Aurora base surface',()=>{
   const base=token('surface-base').toLowerCase();
-  const themeColor=html.match(/<meta\\s+name="theme-color"\\s+content="(#[0-9a-fA-F]{6})"/i);
+  const themeColor=html.match(/<meta\s+name="theme-color"\s+content="(#[0-9a-fA-F]{6})"/i);
   assert.ok(themeColor,'index.html must define a six-digit theme-color');
   assert.equal(themeColor[1].toLowerCase(),base,'browser tab/status-bar color must match --surface-base');
   assert.equal(String(pwaManifest.theme_color).toLowerCase(),base,'PWA theme_color must match --surface-base');
