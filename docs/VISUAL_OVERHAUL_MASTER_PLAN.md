@@ -1,6 +1,6 @@
 # ORVANTA Visual Overhaul — Master Plan
 
-> Status: VO-001—VO-008 CSS pass plus VO-009 original SVG art, icon-led cards and interaction feedback implemented on draft PR #54; manual QA and release gates remain open.  
+> Status: VO-001—VO-011 visual foundation plus VO-012 PWA shell alignment and a validated 43-entry local SVG asset manifest are implemented across draft PR #54 and the stacked ChatGPT follow-up branch; manual QA and release gates remain open.  
 > Target release: v1.0.0-rc.5 visual polish track  
 > Base: `main` at `6c897d43110f4911dc6f2e2260abc20402baee3a`  
 > Working branch: `visual-overhaul/phase-1-design-system`  
@@ -210,6 +210,14 @@ Exit criteria:
 - Existing verification and browser smoke tests pass.
 - Before/after screenshots attached to the PR.
 
+### VO-012 — PWA shell and asset registry
+
+- [x] Align browser theme-color, PWA theme_color and launch background_color with the effective `--surface-base` token.
+- [x] Register all 37 shared SVG symbols and six planet illustrations in `public/icons/asset-manifest.json`.
+- [x] Define local-only paths, decorative accessibility behavior, fallbacks, provenance and per-file byte budgets.
+- [x] Add automated checks for registry completeness, unique IDs, local paths, SVG symbol references and size budgets.
+- [ ] Confirm the follow-up branch through the complete GitHub Actions suite before integration.
+
 ### VO-009 — Original art and interaction feedback
 
 - [x] Six original scalable planet illustrations: Terran, Volcanic, Oceanic, Glacial, Arid and Exotic.
@@ -229,5 +237,6 @@ Exit criteria:
 - [ ] Triage the three SonarQube Cloud new issues.
 - [ ] Complete full manual all-screen screenshot review, rendered contrast, keyboard/touch and Lighthouse checks.
 - [x] Produce six original planet illustrations and one reusable SVG icon sprite; add automated asset-integrity tests.
+- [x] Publish a versioned asset manifest covering all registered SVG artwork and align the installed PWA/browser shell with the Obsidian Aurora base surface.
 - [ ] Verify browser rendering and network loading at desktop/mobile sizes; capture before/after screenshots and complete manual keyboard/touch/contrast review.
 - [ ] Final review and merge; production deployment remains a separate decision.
