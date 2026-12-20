@@ -38,6 +38,41 @@ test('one deterministic seed gives repeatable moon chance and diameter', () => {
   assert.deepEqual(resolveMoonCreation(input), resolveMoonCreation(input));
 });
 
+test('moon destruction loss roll removes the entire surviving attacker fleet', async () => {
+  const { resolveMoonDestructionAttempt } = await import('../src/moon-engine.js');
+  const survivors = { singularity_engine: 2, lance: 8, spark: 3 };
+
+  const lost = resolveMoonDestructionAttempt({
+    moonDiameterKm: 8000,
+    survivingDeathStars: 2,
+    seed: '0',
+    survivorManifest: survivors
+  });
+  assert.equal(lost.attempted, true);
+  assert.equal(lost.attackerFleetDestroyed, true);
+  assert.deepEqual(lost.returningShips, {});
+
+  const escaped = resolveMoonDestructionAttempt({
+    moonDiameterKm: 8000,
+    survivingDeathStars: 2,
+    seed: '9900',
+    survivorManifest: survivors
+  });
+  assert.equal(escaped.attempted, true);
+  assert.equal(escaped.attackerFleetDestroyed, false);
+  assert.deepEqual(escaped.returningShips, survivors);
+
+  const noDeathStars = resolveMoonDestructionAttempt({
+    moonDiameterKm: 8000,
+    survivingDeathStars: 0,
+    seed: '0',
+    survivorManifest: { lance: 8, spark: 3 }
+  });
+  assert.equal(noDeathStars.attempted, false);
+  assert.equal(noDeathStars.attackerFleetDestroyed, false);
+  assert.deepEqual(noDeathStars.returningShips, { lance: 8, spark: 3 });
+});
+
 
 test('Sensor Phalanx visibility respects deployment, return and moon endpoint rules', async () => {
   const { isPhalanxMovementVisible } = await import('../src/moon-engine.js');
