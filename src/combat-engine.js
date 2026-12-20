@@ -135,7 +135,7 @@ export function counterMultiplier(shooterKey, targetKey) {
   return Number(COMBAT_SHIPS[shooterKey]?.counters?.[targetKey]) || 1;
 }
 
-function assignRoundDamage(shooters, startOfRoundTargets, rng, attackBonus) {
+function assignRoundDamage(shooters, startOfRoundTargets, rng) {
   const damageByTarget = new Map();
   if (!startOfRoundTargets.length) return damageByTarget;
   for (const shooter of shooters) {
@@ -146,7 +146,7 @@ function assignRoundDamage(shooters, startOfRoundTargets, rng, attackBonus) {
     const base = Number(shooterStats?.attack || 0);
     if (base <= 0) continue;
     const variance = 0.90 + rng() * 0.20;
-    const damage = Math.max(1, Math.round(base * counterMultiplier(shooter.shipKey, target.shipKey) * (1 + attackBonus) * variance));
+    const damage = Math.max(1, Math.round(base * counterMultiplier(shooter.shipKey, target.shipKey) * variance));
     damageByTarget.set(target, (damageByTarget.get(target) || 0) + damage);
   }
   return damageByTarget;
@@ -159,7 +159,7 @@ function applyRoundDamage(targets, damageByTarget) {
   }
 }
 
-export function simulateBattle({ attackerShips, defenderShips, defenderStructures = {}, seed, attackerBonus = 0 }) {
+export function simulateBattle({ attackerShips, defenderShips, defenderStructures = {}, seed }) {
   const attackerManifest = validateFleetManifest(attackerShips).manifest;
   const defenderManifest = defenderShips && Object.keys(defenderShips).length
     ? validateFleetManifest(defenderShips).manifest
@@ -167,7 +167,6 @@ export function simulateBattle({ attackerShips, defenderShips, defenderStructure
   let structureManifest;
   try { structureManifest = validateDefenseManifest(defenderStructures, { maxTotal: 2000 }); }
   catch (error) { throw new HttpError(400, 'INVALID_DEFENSE_MANIFEST', error.message); }
-  const bonus = Math.max(0, Math.min(0.05, Number(attackerBonus) || 0));
   const attacker = createUnits(attackerManifest);
   const defender = [...createUnits(defenderManifest), ...createUnits(structureManifest, DEFENSE_STRUCTURES)];
   const rng = createRandom(seed);
@@ -178,8 +177,8 @@ export function simulateBattle({ attackerShips, defenderShips, defenderStructure
     const attackerSnapshot = attacker.filter((u) => u.hp > 0);
     const defenderSnapshot = defender.filter((u) => u.hp > 0);
     // Both sides fire from one round-start snapshot; volleys are applied simultaneously.
-    const attackerDamage = assignRoundDamage(attackerSnapshot, defenderSnapshot, rng, bonus);
-    const defenderDamage = assignRoundDamage(defenderSnapshot, attackerSnapshot, rng, 0);
+    const attackerDamage = assignRoundDamage(attackerSnapshot, defenderSnapshot, rng);
+    const defenderDamage = assignRoundDamage(defenderSnapshot, attackerSnapshot, rng);
     applyRoundDamage(defenderSnapshot, attackerDamage);
     applyRoundDamage(attackerSnapshot, defenderDamage);
     for (const unit of attacker) if (unit.hp > 0) { const maxShield = COMBAT_SHIPS[unit.shipKey].shield; unit.shield = Math.min(maxShield, unit.shield + Math.floor(maxShield * 0.05)); }
@@ -222,7 +221,7 @@ export function simulateBattle({ attackerShips, defenderShips, defenderStructure
     defenderSurvivorCount: defenderSurvivors.length,
     attackerStrengthRemaining: totalStrength(attackerSurvivors),
     defenderStrengthRemaining: totalStrength(defenderSurvivors),
-    attackerBonus: bonus
+    attackerBonus: 0
   };
 }
 
