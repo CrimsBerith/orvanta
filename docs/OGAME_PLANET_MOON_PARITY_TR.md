@@ -173,9 +173,9 @@ Only ORVANTA's dedicated moon-breaker ship may initiate a Moon Destruction missi
 
 OGame baseline probabilities, where `S` is moon diameter in km and `D` is the number of moon-breaker ships:
 - Moon destroyed: `clamp((100 - sqrt(S)) * sqrt(D), 0, 100)%`.
-- Attacking moon-breaker fleet lost: `clamp(sqrt(S) / 2, 0, 100)%`.
+- Attacking fleet lost (the surviving moon-breakers and all accompanying ships): `clamp(sqrt(S) / 2, 0, 100)%`.
 
-A destroyed moon and its buildings, stock, ship inventory and Gate are removed consistently. Fleets that were returning to the destroyed moon are redirected to the parent planet, and the return movement becomes visible to the applicable Phalanx. A failed destruction attempt leaves the moon intact. Both rolls and the battle seed are recorded in the report.
+A destroyed moon and its buildings, stock, ship inventory and Gate are removed consistently. Fleets that were returning to the destroyed moon are redirected to the parent planet, and the return movement becomes visible to the applicable Phalanx. A failed destruction attempt leaves the moon intact. The destruction and fleet-loss rolls are independent, so all four outcomes are possible: moon+fleet survive, moon destroyed+fleet survives, moon survives+fleet lost, or both are lost. If the fleet-loss roll triggers, every surviving ship in the attacking fleet is lost (including escorts), not only the moon-breaker. Both rolls and the battle seed are recorded in the report.
 
 ORVANTA launch and protection rules:
 - A Moon Destruction target must be within 40 Manhattan coordinate steps of the origin planet. Both target discovery and mission launch enforce the limit on the server.
