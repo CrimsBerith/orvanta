@@ -4,6 +4,8 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 const css=readFileSync(resolve(process.cwd(),'public/css/app.css'),'utf8');
+const html=readFileSync(resolve(process.cwd(),'public/index.html'),'utf8');
+const pwaManifest=JSON.parse(readFileSync(resolve(process.cwd(),'public/manifest.webmanifest'),'utf8'));
 function token(name){
   // CSS cascades in source order, so the final declaration is the effective design token.
   const matches=[...css.matchAll(new RegExp('--'+name+':\\s*(#[0-9a-fA-F]{6})','g'))];
@@ -63,6 +65,16 @@ test('the full interface uses the shared palette for controls, cards, navigation
     '.tag,.npc-badge','.toast.error,.load-error','.planet-hero','#resourceCards .resource'
   ]) assert.ok(css.includes(selector),'missing theme integration selector: '+selector);
   assert.match(css,/prefers-reduced-motion:reduce/);
+});
+
+
+test('browser chrome and installed PWA use the Obsidian Aurora base surface',()=>{
+  const base=token('surface-base').toLowerCase();
+  const themeColor=html.match(/<meta\s+name="theme-color"\s+content="(#[0-9a-fA-F]{6})"/i);
+  assert.ok(themeColor,'index.html must define a six-digit theme-color');
+  assert.equal(themeColor[1].toLowerCase(),base,'browser tab/status-bar color must match --surface-base');
+  assert.equal(String(pwaManifest.theme_color).toLowerCase(),base,'PWA theme_color must match --surface-base');
+  assert.equal(String(pwaManifest.background_color).toLowerCase(),base,'PWA launch background must match --surface-base');
 });
 
 test('disabled action buttons stay readable and coarse-pointer controls meet 44px sizing',()=>{

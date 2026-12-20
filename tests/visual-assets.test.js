@@ -9,6 +9,7 @@ const sprite=read('public/icons/orvanta-sprite.svg');
 const html=read('public/index.html');
 const empire=read('public/js/empire.js');
 const app=read('public/js/app.js');
+const assetManifest=JSON.parse(read('public/icons/asset-manifest.json'));
 
 const requiredIcons=[
   'nav-overview','nav-buildings','nav-research','nav-fleet','nav-combat','nav-explore',
@@ -49,6 +50,46 @@ test('planet creation preview and active planet art are wired to supported plane
   assert.ok(empire.includes('planetImage.src=planetArtUrl(planetVisual)'));
   for(const type of planetTypes){
     assert.ok(empire.includes("'"+type+"'"),'planet type missing from renderer: '+type);
+  }
+});
+
+
+test('asset manifest covers every local SVG symbol and planet illustration within its byte budget',()=>{
+  assert.equal(assetManifest.manifestVersion,1);
+  assert.equal(assetManifest.designSystem,'Obsidian Aurora');
+  assert.equal(assetManifest.assets.length,43,'manifest should cover 37 interface symbols and six planet illustrations');
+  const ids=assetManifest.assets.map(asset=>asset.id);
+  assert.equal(new Set(ids).size,ids.length,'asset IDs must be unique');
+  const byId=new Map(assetManifest.assets.map(asset=>[asset.id,asset]));
+  for(const name of requiredIcons){
+    assert.ok(byId.has(name),'asset manifest missing symbol: '+name);
+  }
+  for(const type of planetTypes){
+    assert.ok(byId.has('planet-'+type),'asset manifest missing planet: '+type);
+  }
+  assert.equal(assetManifest.assets.filter(asset=>asset.category==='navigation').length,17);
+  assert.equal(assetManifest.assets.filter(asset=>asset.category==='resource').length,5);
+  assert.equal(assetManifest.assets.filter(asset=>asset.category==='building').length,9);
+  assert.equal(assetManifest.assets.filter(asset=>asset.category==='ship').length,6);
+  assert.equal(assetManifest.assets.filter(asset=>asset.category==='planet-illustration').length,6);
+  const spriteBytes=Buffer.byteLength(sprite,'utf8');
+  assert.ok(spriteBytes<=assetManifest.sprite.maxBytes,'shared SVG sprite exceeds its declared byte budget');
+  for(const asset of assetManifest.assets){
+    assert.ok(asset.path.startsWith('/icons/'),'asset paths must be local: '+asset.id);
+    assert.ok(!asset.path.includes('..'),'asset paths must not traverse directories: '+asset.id);
+    assert.equal(asset.decorative,true,'these icons/artworks must remain decorative: '+asset.id);
+    assert.equal(asset.altText,'','adjacent labels provide the accessible name: '+asset.id);
+    const localPath='public/'+asset.path.slice(1).split('#')[0];
+    assert.ok(existsSync(resolve(root,localPath)),'asset file is missing: '+localPath);
+    if(asset.symbolId){
+      assert.ok(sprite.includes('<symbol id="'+asset.symbolId+'"'),'sprite symbol is missing: '+asset.id);
+      assert.ok(asset.path.endsWith('#'+asset.symbolId),'symbol reference must resolve to its declared ID: '+asset.id);
+      assert.ok(spriteBytes<=asset.maxBytes,'sprite symbol budget exceeded: '+asset.id);
+    }else{
+      const svg=read(localPath);
+      assert.ok(svg.includes('viewBox="0 0 512 512"'),'planet art must use a 512-unit viewBox: '+asset.id);
+      assert.ok(Buffer.byteLength(svg,'utf8')<=asset.maxBytes,'planet illustration exceeds its declared byte budget: '+asset.id);
+    }
   }
 });
 

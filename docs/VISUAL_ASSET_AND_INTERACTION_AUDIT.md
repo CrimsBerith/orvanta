@@ -28,6 +28,19 @@
 - Browser-rendered screenshot review, image network-load checks, all-screen desktop/mobile visual review, keyboard-only testing, real-device touch checks, rendered WCAG contrast checks and Lighthouse remain open.
 - The three new SonarQube Cloud findings documented in the PR #54 audit still require exact issue triage.
 
+
+## VO-012 — PWA shell and asset registry follow-up
+
+The stacked follow-up branch `chatgpt/orvanta-pwa-visual-consistency` adds:
+
+- A versioned local asset registry at `public/icons/asset-manifest.json` for 37 shared SVG symbols and six planet illustrations.
+- Stable IDs, category, local path, dimensions, decorative accessibility semantics, fallback guidance and provenance for each entry.
+- A 12 KiB budget for the shared symbol sprite and an 8 KiB budget for each 512×512 planet illustration.
+- Automated checks for complete symbol/planet coverage, unique IDs, local-only asset paths, referenced SVG symbols and byte budgets.
+- Browser `theme-color`, PWA `theme_color` and `background_color` aligned with the effective Obsidian Aurora `--surface-base` value (`#070b12`).
+
+The new checks are committed on the follow-up branch; they are **not yet claimed CI-passed**. Browser-rendered Lighthouse, all-screen manual review, real-device touch review, manual keyboard review, rendered contrast review, and final human sign-off remain open.
+
 ## Release decision
 
 VO-009 is implemented on the existing draft PR branch. It is not release-approved. Do not merge or deploy until the latest CI is green and the manual QA, Sonar triage and review gates are closed.
