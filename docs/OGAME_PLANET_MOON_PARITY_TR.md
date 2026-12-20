@@ -163,7 +163,7 @@ Baseline behaviour:
 - No Plasma/fuel cost.
 - No resource transfer.
 - Both gates enter cooldown after a successful jump.
-- Level 1 cooldown: 60 minutes. The published/observed standard-speed schedule is 60, 53, 47, 41, 36, 31, 27, 23, 19, 17, 14, 13, 12, 11 and 10 minutes for Levels 1–15. Universe fleet speed divides the cooldown.
+- Level 1 cooldown: 60 minutes. The published/observed 1× fleet-speed schedule is 60, 53, 47, 41, 36, 31, 27, 23, 19, 17, 14, 13, 12, 11 and 10 minutes for Levels 1–15. ORVANTA currently keeps fleet travel and Jump Gate cooldowns at 1×; its separate Universe Speed 10 factor accelerates construction, research and ship production only.
 - A failed or invalid jump does not consume cooldown.
 - The operation is atomic: ships must be removed from the origin and credited to the destination exactly once.
 - Gate cooldown is stored on each moon and survives worker restarts.
