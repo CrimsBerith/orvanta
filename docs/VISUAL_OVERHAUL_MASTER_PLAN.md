@@ -1,6 +1,6 @@
 # ORVANTA Visual Overhaul — Master Plan
 
-> Status: VO-001—VO-011 visual foundation, VO-012 PWA shell alignment and VO-013 fleet artwork are implemented across stacked draft PRs #54, #76 and #77; the local SVG registry now covers 58 assets, including nine original building illustrations. Manual QA and release gates remain open.  
+> Status: VO-001—VO-011 visual foundation, VO-012 PWA shell alignment, VO-013 fleet artwork and VO-014 building artwork are implemented across stacked draft PRs #54, #76, #77 and #78; the local SVG registry covers 58 assets. PR #77 full CI and Fleet screenshots are verified; PR #78 CI and Building screenshots are pending. Manual QA and release gates remain open.  
 > Target release: v1.0.0-rc.5 visual polish track  
 > Base: `main` at `6c897d43110f4911dc6f2e2260abc20402baee3a`  
 > Working branch: `visual-overhaul/phase-1-design-system`  
