@@ -876,7 +876,10 @@ async function redirectMoonTraffic(client, moon) {
       if (mission.status === 'outbound') {
         returnedCargo = safeJson(mission.cargo);
         const applied = applyResourceGrant(parent.row, returnedCargo);
-        await updateEndpointResources(client, parent, applied.resources);
+        const accepted = Object.fromEntries(RESOURCE_KEYS.map((key) => [
+          key, Number(applied.resources[key]) - Number(parent.row[key] || 0)
+        ]));
+        await updateEndpointResources(client, parent, accepted);
         parent.row = { ...parent.row, ...applied.resources };
         overflow = applied.overflow;
         if (Object.values(overflow).some((amount) => amount > 0)) {
