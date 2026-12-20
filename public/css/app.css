@@ -2487,3 +2487,29 @@ select option{background:#0e1622;color:var(--text-primary)}
   --color-warning:var(--state-warning);
   --focus-ring:0 0 0 3px #70e7d455;
 }
+
+/* VO-011: keep disabled actions legible and enforce true touch-sized controls. */
+button:disabled,
+button:disabled:hover,
+button:disabled:active{
+  opacity:1!important;
+  filter:none!important;
+  cursor:not-allowed;
+  border-color:var(--border-strong);
+  background:var(--surface-floating);
+  color:var(--text-disabled);
+  box-shadow:none;
+  transform:none;
+}
+@media(pointer:coarse){
+  button,input,select,textarea{
+    min-height:44px!important;
+  }
+  button{
+    min-width:44px!important;
+  }
+  input[type="checkbox"],input[type="radio"]{
+    min-width:24px!important;
+    min-height:24px!important;
+  }
+}

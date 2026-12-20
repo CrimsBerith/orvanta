@@ -24,7 +24,7 @@ test('Obsidian Aurora defines the complete semantic palette and surface scale',(
     'border-subtle','border-default','border-strong',
     'text-primary','text-secondary','text-muted','text-disabled',
     'accent-primary','accent-primary-strong','accent-secondary','accent-violet','accent-economy',
-    'state-success','state-warning','state-danger','state-info',
+    'state-success','state-warning','state-danger','state-info','text-disabled',
     'resource-metal','resource-nanite','resource-plasma','resource-data','resource-energy'
   ]) token(name);
   assert.match(css,/OBSIDIAn AURORA|OBSIDIAN AURORA/);
@@ -62,4 +62,17 @@ test('the full interface uses the shared palette for controls, cards, navigation
     '.tag,.npc-badge','.toast.error,.load-error','.planet-hero','#resourceCards .resource'
   ]) assert.ok(css.includes(selector),'missing theme integration selector: '+selector);
   assert.match(css,/prefers-reduced-motion:reduce/);
+});
+
+test('disabled action buttons stay readable and coarse-pointer controls meet 44px sizing',()=>{
+  const rules=css.slice(css.lastIndexOf('/* VO-011'));
+  assert.match(rules,/button:disabled,\s*button:disabled:hover,\s*button:disabled:active\{/);
+  assert.match(rules,/opacity:1!important/);
+  assert.match(rules,/filter:none!important/);
+  assert.match(rules,/background:var\(--surface-floating\)/);
+  assert.match(rules,/color:var\(--text-disabled\)/);
+  assert.match(rules,/@media\(pointer:coarse\)/);
+  assert.match(rules,/button,input,select,textarea\{\s*min-height:44px!important/);
+  assert.match(rules,/button\{\s*min-width:44px!important/);
+  assert.ok(contrast(token('text-disabled'),token('surface-floating'))>=4.5,'disabled text must meet WCAG AA on the disabled surface');
 });
