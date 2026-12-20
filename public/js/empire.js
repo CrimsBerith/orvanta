@@ -24,6 +24,13 @@ function gameIcon(name,extraClass='game-icon'){
   return `<svg class="${extraClass}" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="/icons/orvanta-sprite.svg#${safeName}"></use></svg>`;
 }
 function planetArtUrl(key){const safeKey=PLANET_ART_TYPES.has(key)?key:'terran';return `/icons/planet-${safeKey}.svg`;}
+const SHIP_ART_TYPES=new Set(Object.keys(shipInfo));
+function shipArtUrl(key){const safeKey=SHIP_ART_TYPES.has(key)?key:'spark';return `/icons/ships/ship-${safeKey}.svg`;}
+function shipArtMarkup(key,variant='card'){
+  const safeKey=SHIP_ART_TYPES.has(key)?key:'spark';
+  const size=variant==='inventory'?64:84;
+  return `<span class="ship-art-frame ship-art-frame--${variant} ship-art-${safeKey}" aria-hidden="true">${gameIcon('ship-'+safeKey,'ship-art-fallback')}<img class="ship-art-image" src="${shipArtUrl(safeKey)}" alt="" aria-hidden="true" loading="lazy" decoding="async" width="${size}" height="${size}" draggable="false"></span>`;
+}
 
 function renderColonies(){
   const e=state.empire,p=currentPlanet();
@@ -182,9 +189,12 @@ function renderResearchCards(){
 function renderFleet(){
   const p=currentPlanet();
   if(!p){return;}
-  $('shipInventory').innerHTML=(p.ships||[]).map(s=>`<div class="card ship-inventory-card"><div class="game-card-heading"><span class="game-icon-tile">${gameIcon('ship-'+s.ship_key)}</span><div class="game-card-heading-copy"><div class="row"><h3>${esc(shipInfo[s.ship_key]||s.ship_key)}</h3><b class="ship-count">${fmt(s.quantity)}</b></div><div class="muted small">${esc(t('fleet.availableAt','Available at {planet}',{planet:p.name}))}</div></div></div></div>`).join('')||`<div class="muted">${esc(t('fleet.noShipsAt','No ships at {planet}.',{planet:p.name}))}</div>`;
-  setHtmlKeepingInputs($('shipCards'),Object.entries(shipInfo).map(([key,name])=>`<article class="card ship-card"><div class="game-card-heading"><span class="game-icon-tile">${gameIcon('ship-'+key)}</span><div class="game-card-heading-copy"><h3>${esc(name)}</h3><p class="small" data-ship-role="${key}">${esc(shipRole(key))}</p></div></div><p class="muted small">${esc(t('fleet.buildHint','Build 1–100 ships at once. A Slipway is required.'))}</p><div class="row"><label for="ship-qty-${key}" class="small">${esc(t('fleet.quantity','Quantity'))}</label><input id="ship-qty-${key}" type="number" min="1" max="100" value="1" style="max-width:90px"><button data-ship="${key}" aria-label="${esc(t('fleet.buildNamed','Build {name}',{name}))}">${esc(t('fleet.build','Build'))}</button></div></article>`).join(''));
+  $('shipInventory').innerHTML=(p.ships||[]).map(s=>`<div class="card ship-inventory-card"><div class="game-card-heading">${shipArtMarkup(s.ship_key,'inventory')}<div class="game-card-heading-copy"><div class="row"><h3>${esc(shipInfo[s.ship_key]||s.ship_key)}</h3><b class="ship-count">${fmt(s.quantity)}</b></div><div class="muted small">${esc(t('fleet.availableAt','Available at {planet}',{planet:p.name}))}</div></div></div></div>`).join('')||`<div class="muted">${esc(t('fleet.noShipsAt','No ships at {planet}.',{planet:p.name}))}</div>`;
+  setHtmlKeepingInputs($('shipCards'),Object.entries(shipInfo).map(([key,name])=>`<article class="card ship-card"><div class="game-card-heading">${shipArtMarkup(key,'card')}<div class="game-card-heading-copy"><h3>${esc(name)}</h3><p class="small" data-ship-role="${key}">${esc(shipRole(key))}</p></div></div><p class="muted small">${esc(t('fleet.buildHint','Build 1–100 ships at once. A Slipway is required.'))}</p><div class="row"><label for="ship-qty-${key}" class="small">${esc(t('fleet.quantity','Quantity'))}</label><input id="ship-qty-${key}" type="number" min="1" max="100" value="1" style="max-width:90px"><button data-ship="${key}" aria-label="${esc(t('fleet.buildNamed','Build {name}',{name}))}">${esc(t('fleet.build','Build'))}</button></div></article>`).join(''));
   document.querySelectorAll('[data-ship]').forEach(b=>{b.onclick=()=>doShip(b.dataset.ship);});
+  document.querySelectorAll('#shipInventory .ship-art-image,#shipCards .ship-art-image').forEach(img=>{
+    img.addEventListener('error',()=>img.closest('.ship-art-frame')?.classList.add('is-fallback'),{once:true});
+  });
 }
 
 let refreshInFlight=null;
