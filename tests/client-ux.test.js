@@ -116,7 +116,7 @@ test('the selected planet drives actions and claim labels; it falls back to the 
 test('page and styles: planet picker, live notices, accessible navigation and mobile layout', () => {
   assert.match(html, /<select id="planetSelect">/);
   assert.match(html, /<div id="toast" class="toast hidden" role="status" aria-live="polite">/);
-  assert.match(html, /data-tab="overview" aria-current="page"><span aria-hidden="true">/);
+  assert.match(html, /data-tab="overview" aria-current="page"><svg class="nav-icon"[^>]*><use href="\/icons\/orvanta-sprite\.svg#nav-overview"><\/use><\/svg>/);
   assert.match(html, /<select id="shipCount">(?:<option>\d<\/option>){5}<\/select>/);
   assert.match(html, /id="tradeExpiresHours" type="number" min="1" max="72"/);
   assert.match(css, /\.resources\{display:grid;grid-template-columns:repeat\(auto-fit,minmax\(140px,1fr\)\)/);
