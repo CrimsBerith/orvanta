@@ -15,7 +15,8 @@ if (!database) {
     processDueMoonTransportMissions,
     scanMoonPhalanx,
     transferShipsThroughJumpGate,
-    launchMoonDestruction
+    launchMoonDestruction,
+    processDueMoonDestruction
   } = await import('../src/moon-game.js');
 
   test.after(() => database.drop(pool));
@@ -231,6 +232,99 @@ if (!database) {
       }),
       (error) => error.code === 'TARGET_COOLDOWN'
     );
+  });
+
+  test('destroying a moon safely completes transports between that moon and its parent planet', async () => {
+    const attacker = await createPlayer(pool, { prefix: 'mra' });
+    const defender = await createPlayer(pool, { prefix: 'mrd' });
+    const moon = await createMoon(defender, defender.planetId, 'Endpoint Moon');
+    const attackerHome = await planetRow(pool, attacker.planetId);
+    const freeSlot = await pool.query(
+      `SELECT s.slot FROM generate_series(1,15) AS s(slot)
+        WHERE NOT EXISTS (
+          SELECT 1 FROM planets p
+           WHERE p.system_x=$1 AND p.system_y=$2 AND p.planet_slot=s.slot
+        )
+        ORDER BY s.slot LIMIT 1`,
+      [attackerHome.system_x, attackerHome.system_y]
+    );
+    assert.ok(freeSlot.rowCount);
+    await pool.query(
+      'UPDATE planets SET system_x=$2,system_y=$3,planet_slot=$4 WHERE id=$1',
+      [defender.planetId, attackerHome.system_x, attackerHome.system_y, freeSlot.rows[0].slot]
+    );
+    const planetIds = [attacker.planetId, defender.planetId];
+    await pool.query(
+      `UPDATE planets
+          SET metal=2000,nanite=2000,plasma=1000000,data=100,
+              metal_capacity=1000000,nanite_capacity=1000000,plasma_capacity=1000000,data_capacity=1000000,
+              last_economy_at=now()
+        WHERE id=ANY($1::uuid[])`,
+      [planetIds]
+    );
+    await pool.query(
+      "UPDATE empires SET public_visibility=TRUE,pvp_protection_until=now()-interval '1 day',peace_since=NULL WHERE id=ANY($1::uuid[])",
+      [[attacker.empireId, defender.empireId]]
+    );
+    await setShips(pool, attacker, { singularity_engine: 1 });
+    await setShips(pool, defender, { singularity_engine: 1, spark: 1 });
+    await pool.query(
+      "UPDATE moons SET metal=1000,nanite=1000,plasma=12000 WHERE id=$1",
+      [moon.id]
+    );
+    await pool.query(
+      "INSERT INTO moon_ship_inventory(moon_id,ship_key,quantity) VALUES($1,'spark',1)",
+      [moon.id]
+    );
+
+    const parentToMoon = await startMoonTransport(defender.userId, {
+      originPlanetId: defender.planetId,
+      targetMoonId: moon.id,
+      ships: { spark: 1 },
+      cargo: { metal: 40 }
+    });
+    const moonToParent = await startMoonTransport(defender.userId, {
+      originMoonId: moon.id,
+      targetPlanetId: defender.planetId,
+      ships: { spark: 1 },
+      cargo: { nanite: 30 }
+    });
+    const stockAfterLaunch = (await pool.query(
+      'SELECT metal,nanite FROM planets WHERE id=$1', [defender.planetId]
+    )).rows[0];
+
+    const attack = await launchMoonDestruction(attacker.userId, {
+      originPlanetId: attacker.planetId,
+      moonId: moon.id,
+      ships: { singularity_engine: 1 }
+    });
+    await pool.query(
+      "UPDATE moon_destruction_missions SET seed=9920,arrives_at=now()-interval '1 second' WHERE id=$1",
+      [attack.mission.id]
+    );
+    await withClientTransaction((client) => processDueMoonDestruction(client, directGuard));
+
+    assert.equal((await pool.query('SELECT id FROM moons WHERE id=$1', [moon.id])).rowCount, 0, 'the moon is removed');
+    for (const missionId of [parentToMoon.mission.id, moonToParent.mission.id]) {
+      const mission = (await pool.query('SELECT * FROM moon_transport_missions WHERE id=$1', [missionId])).rows[0];
+      assert.ok(mission, 'the terminal transport record is retained');
+      assert.equal(mission.status, 'completed');
+      assert.equal(mission.origin_planet_id, defender.planetId);
+      assert.equal(mission.target_planet_id, defender.planetId);
+      assert.equal(mission.origin_moon_id, null);
+      assert.equal(mission.target_moon_id, null);
+      assert.equal(mission.outcome.reason, 'MOON_DESTROYED_PARENT_ENDPOINT');
+      assert.equal(mission.outcome.carriersReturnedToParent, true);
+    }
+    const stockAfterDestruction = (await pool.query(
+      'SELECT metal,nanite FROM planets WHERE id=$1', [defender.planetId]
+    )).rows[0];
+    assert.equal(Number(stockAfterDestruction.metal), Number(stockAfterLaunch.metal) + 40, 'outbound parent-to-moon cargo returns to the parent');
+    assert.equal(Number(stockAfterDestruction.nanite), Number(stockAfterLaunch.nanite) + 30, 'outbound moon-to-parent cargo is delivered to the parent');
+    assert.equal(Number((await pool.query(
+      "SELECT quantity FROM ship_inventory WHERE empire_id=$1 AND planet_id=$2 AND ship_key='spark'",
+      [defender.empireId, defender.planetId]
+    )).rows[0]?.quantity || 0), 2, 'both transport carriers return to the parent planet');
   });
 
   test('Jump Gate transfers stationed ships instantly and puts both gates on cooldown', async () => {
