@@ -38,8 +38,17 @@ $('toastClose').onclick=dismissToast;
 $('planetSelect').onchange=()=>selectPlanet($('planetSelect').value);
 $('nav').addEventListener('click',e=>{const b=e.target.closest('[data-tab]');if(b){activateTab(b.dataset.tab);}});
 const PLANET_TYPE_TEXT={terran:'Balanced development; houses 8% more people.',volcanic:'+10% metal; harsh to live on, houses 8% fewer people.',oceanic:'+10% data; 5% less metal.',glacial:'+10% plasma; costly to live on, houses 8% fewer people.',arid:'+10% nanites; population grows 5% slower.',exotic:'Research specialization; 5% less metal.'};
-function showPlanetTypeText(){const key=$('planetType').value;if(PLANET_TYPE_TEXT[key]){$('planetDescription').textContent=t('planetType.'+key+'.desc',PLANET_TYPE_TEXT[key]);}}
+function showPlanetTypeText(){
+  const key=$('planetType').value;
+  if(PLANET_TYPE_TEXT[key]){$('planetDescription').textContent=t('planetType.'+key+'.desc',PLANET_TYPE_TEXT[key]);}
+  const safeKey=Object.hasOwn(PLANET_TYPE_TEXT,key)?key:'terran';
+  const image=$('planetPreviewImage');
+  if(image){image.src='/icons/planet-'+safeKey+'.svg';image.dataset.planetType=safeKey;}
+  const title=$('planetPreviewName');
+  if(title){title.textContent=typeof planetTypeName==='function'?planetTypeName(safeKey):safeKey;}
+}
 $('planetType').onchange=showPlanetTypeText;
+showPlanetTypeText();
 // Called by i18n.js after a language change: numbers, dates and labels drawn by scripts follow the new language.
 function onLanguageChanged(){if(state.user&&state.empire){renderPlanetSelect();renderEmpire();void renderActiveTab();}else if(!state.user){showAuth();}else if($('planetDescription').dataset.tInitDone||$('planetType').dataset.touched){showPlanetTypeText();}}
 void (async()=>{try{await afterAuth()}catch{showAuth()}})();
