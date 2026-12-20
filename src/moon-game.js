@@ -849,18 +849,86 @@ export async function launchMoonDestruction(userId, input = {}) {
 }
 
 async function redirectMoonTraffic(client, moon) {
-  await client.query(
-    `UPDATE moon_transport_missions
-        SET origin_planet_id=$2,origin_moon_id=NULL
-      WHERE origin_moon_id=$1 AND status IN ('outbound','returning')`,
-    [moon.id, moon.planet_id]
+  const related = await client.query(
+    `SELECT * FROM moon_transport_missions
+      WHERE origin_moon_id=$1 OR target_moon_id=$1
+      ORDER BY created_at,id
+      FOR UPDATE`,
+    [moon.id]
   );
-  await client.query(
-    `UPDATE moon_transport_missions
-        SET target_planet_id=$2,target_moon_id=NULL
-      WHERE target_moon_id=$1 AND status IN ('outbound','returning')`,
-    [moon.id, moon.planet_id]
-  );
+  if (!related.rowCount) return;
+
+  const parent = await endpointByMission(client, moon.planet_id, null);
+  if (!parent) throw new HttpError(409, 'MOON_PARENT_MISSING', 'The parent planet no longer exists.');
+
+  for (const mission of related.rows) {
+    const originPlanetId = mission.origin_moon_id === moon.id ? moon.planet_id : mission.origin_planet_id;
+    const targetPlanetId = mission.target_moon_id === moon.id ? moon.planet_id : mission.target_planet_id;
+    const becomesLocal = originPlanetId && targetPlanetId && originPlanetId === targetPlanetId;
+
+    if (becomesLocal) {
+      let returnedCargo = {};
+      let overflow = {};
+      let overflowClaimCreated = false;
+
+      // Outbound cargo has not reached its destination. Return it to the shared parent
+      // planet; returning missions have already delivered their cargo and must not duplicate it.
+      if (mission.status === 'outbound') {
+        returnedCargo = safeJson(mission.cargo);
+        const applied = applyResourceGrant(parent.row, returnedCargo);
+        await updateEndpointResources(client, parent, applied.resources);
+        parent.row = { ...parent.row, ...applied.resources };
+        overflow = applied.overflow;
+        if (Object.values(overflow).some((amount) => amount > 0)) {
+          await client.query(
+            'INSERT INTO moon_transport_claims(mission_id,owner_empire_id,resources) VALUES($1,$2,$3::jsonb) ON CONFLICT(mission_id) DO NOTHING',
+            [mission.id, mission.owner_empire_id, JSON.stringify(overflow)]
+          );
+          overflowClaimCreated = true;
+        }
+      }
+
+      // Both endpoints now resolve to the same planet, so the transport finishes locally.
+      // Its carrier fleet is recovered there immediately and the terminal mission is retained
+      // for history and any overflow claim.
+      if (mission.status === 'outbound' || mission.status === 'returning') {
+        await updateInventory(client, parent, safeJson(mission.ship_manifest), 'add');
+      }
+      const previousOutcome = safeJson(mission.outcome);
+      const outcome = {
+        ...previousOutcome,
+        reason: 'MOON_DESTROYED_PARENT_ENDPOINT',
+        returnedCargo,
+        overflow,
+        overflowClaimCreated,
+        carriersReturnedToParent: mission.status === 'outbound' || mission.status === 'returning'
+      };
+      await client.query(
+        `UPDATE moon_transport_missions
+            SET origin_planet_id=$2,origin_moon_id=NULL,
+                target_planet_id=$2,target_moon_id=NULL,
+                status=CASE WHEN status IN ('outbound','returning') THEN 'completed' ELSE status END,
+                returns_at=CASE WHEN status IN ('outbound','returning') THEN now() ELSE returns_at END,
+                outcome=$3::jsonb
+          WHERE id=$1`,
+        [mission.id, moon.planet_id, JSON.stringify(outcome)]
+      );
+      continue;
+    }
+
+    if (mission.origin_moon_id === moon.id) {
+      await client.query(
+        'UPDATE moon_transport_missions SET origin_planet_id=$2,origin_moon_id=NULL WHERE id=$1',
+        [mission.id, moon.planet_id]
+      );
+    }
+    if (mission.target_moon_id === moon.id) {
+      await client.query(
+        'UPDATE moon_transport_missions SET target_planet_id=$2,target_moon_id=NULL WHERE id=$1',
+        [mission.id, moon.planet_id]
+      );
+    }
+  }
 }
 
 export async function processDueMoonDestruction(client, guard) {
