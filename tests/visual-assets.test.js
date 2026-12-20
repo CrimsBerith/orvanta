@@ -23,6 +23,7 @@ const requiredIcons=[
 ];
 const planetTypes=['terran','volcanic','oceanic','glacial','arid','exotic'];
 const shipTypes=['spark','falcon','lance','bastion','wayfarer','seed_ark'];
+const buildingTypes=['deep_bore','nanite_hive','star_siphon','energy_core','codex','slipway','memory_core','storage_sphere','orbital_ring'];
 
 test('all navigation, resource, building and ship symbols exist in the shared SVG sprite',()=>{
   for(const name of requiredIcons){
@@ -59,6 +60,25 @@ test('six original spacecraft illustrations are scalable, unique and separately 
   }
 });
 
+test('nine original building illustrations are scalable, distinct and within budget',()=>{
+  const labels=new Set();
+  for(const type of buildingTypes){
+    const path='public/icons/buildings/building-'+type+'.svg';
+    assert.ok(existsSync(resolve(root,path)),'missing building art: '+path);
+    const svg=read(path);
+    assert.ok(svg.includes('viewBox="0 0 512 512"'),'building art must use a 512-unit viewBox: '+type);
+    assert.ok(svg.includes('<title>'),'building art must include a title: '+type);
+    assert.ok(svg.includes('aria-label='),'building art must expose an SVG label: '+type);
+    assert.ok(Buffer.byteLength(svg,'utf8')<=8192,'building art exceeds the 8 KiB budget: '+type);
+    const label=svg.match(/aria-label="([^"]+)"/)?.[1];
+    assert.ok(label&&!labels.has(label),'building labels must be present and unique: '+type);
+    labels.add(label);
+    const ids=[...svg.matchAll(/\\bid="([^"]+)"/g)].map(match=>match[1]);
+    assert.equal(new Set(ids).size,ids.length,'SVG IDs must be unique within: '+type);
+    for(const [,id] of svg.matchAll(/url\\(#([^)]*)\\)/g)) assert.ok(ids.includes(id),'missing SVG reference '+id+' in '+type);
+  }
+});
+
 test('planet creation preview and active planet art are wired to supported planet types',()=>{
   assert.ok(html.includes('id="planetPreviewImage"'));
   assert.ok(html.includes('id="planetArtwork"'));
@@ -75,7 +95,7 @@ test('planet creation preview and active planet art are wired to supported plane
 test('asset manifest covers every local SVG symbol and planet illustration within its byte budget',()=>{
   assert.equal(assetManifest.manifestVersion,1);
   assert.equal(assetManifest.designSystem,'Obsidian Aurora');
-  assert.equal(assetManifest.assets.length,49,'manifest should cover 37 interface symbols, six planet illustrations and six ship illustrations');
+  assert.equal(assetManifest.assets.length,58,'manifest should cover 37 interface symbols, six planet illustrations, six ship illustrations and nine building illustrations');
   const ids=assetManifest.assets.map(asset=>asset.id);
   assert.equal(new Set(ids).size,ids.length,'asset IDs must be unique');
   const byId=new Map(assetManifest.assets.map(asset=>[asset.id,asset]));
@@ -91,6 +111,8 @@ test('asset manifest covers every local SVG symbol and planet illustration withi
   assert.equal(assetManifest.assets.filter(asset=>asset.category==='ship').length,6);
   assert.equal(assetManifest.assets.filter(asset=>asset.category==='planet-illustration').length,6);
   assert.equal(assetManifest.assets.filter(asset=>asset.category==='ship-illustration').length,6);
+  assert.equal(assetManifest.assets.filter(asset=>asset.category==='building-illustration').length,9);
+  for(const type of buildingTypes) assert.ok(byId.has('building-art-'+type),'asset manifest missing building illustration: '+type);
   for(const type of shipTypes) assert.ok(byId.has('ship-art-'+type),'asset manifest missing spacecraft illustration: '+type);
   const spriteBytes=Buffer.byteLength(sprite,'utf8');
   assert.ok(spriteBytes<=assetManifest.sprite.maxBytes,'shared SVG sprite exceeds its declared byte budget');
@@ -111,9 +133,9 @@ test('asset manifest covers every local SVG symbol and planet illustration withi
       assert.ok(Buffer.byteLength(svg,'utf8')<=asset.maxBytes,'illustration exceeds its declared byte budget: '+asset.id);
       if(asset.category==='planet-illustration'){
         assert.ok(svg.includes('<clipPath'),'planet surface must be clipped to its sphere: '+asset.id);
-      }else if(asset.category==='ship-illustration'){
-        assert.ok(svg.includes('aria-label='),'spacecraft illustration must be named: '+asset.id);
-        assert.ok(svg.includes('<title>'),'spacecraft illustration must include a title: '+asset.id);
+      }else if(asset.category==='ship-illustration'||asset.category==='building-illustration'){
+        assert.ok(svg.includes('aria-label='),'illustration must be named: '+asset.id);
+        assert.ok(svg.includes('<title>'),'illustration must include a title: '+asset.id);
       }else{
         assert.fail('unrecognized non-symbol asset category: '+asset.category);
       }
@@ -135,8 +157,19 @@ test('ship inventory and production cards use original ship art with sprite fall
   }
 });
 
+test('building cards use original illustrations with sprite fallback and reduced-motion styling',()=>{
+  assert.ok(empire.includes('const BUILDING_ART_TYPES=new Set(Object.keys(buildingInfo))'));
+  assert.ok(empire.includes('function buildingArtUrl(key)'));
+  assert.ok(empire.includes('function buildingArtMarkup(key)'));
+  assert.ok(empire.includes('buildingArtMarkup(key)'));
+  assert.ok(empire.includes("classList.add('is-fallback')"));
+  const buildingInfoSource=empire.split('const buildingInfo=')[1]?.split(';')[0]||'';
+  for(const type of buildingTypes) assert.ok(buildingInfoSource.includes(type+':'),'building type missing from renderer: '+type);
+  for(const selector of ['.building-art-frame','.building-art-image','.building-card:hover .building-art-image','prefers-reduced-motion:reduce']) assert.ok(css.includes(selector),'missing building art interaction style: '+selector);
+});
+
 test('resource, building and ship cards render their contextual artwork',()=>{
-  for(const marker of ['resource-heading','resourceIcons[key]',"building-'+key","shipArtMarkup(key,'card')",'colony-planet-art']){
+  for(const marker of ['resource-heading','resourceIcons[key]','buildingArtMarkup(key)',"shipArtMarkup(key,'card')",'colony-planet-art']){
     assert.ok(empire.includes(marker),'missing contextual icon rendering: '+marker);
   }
 });
