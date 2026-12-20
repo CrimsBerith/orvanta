@@ -10,6 +10,7 @@ const html = await readFile(new URL('../public/index.html', import.meta.url), 'u
 const css = await readFile(new URL('../public/css/app.css', import.meta.url), 'utf8');
 const empire = await readFile(new URL('../public/js/empire.js', import.meta.url), 'utf8');
 const galaxyStore = await readFile(new URL('../public/js/galaxy-store.js', import.meta.url), 'utf8');
+const browserE2E = await readFile(new URL('../scripts/browser-e2e.mjs', import.meta.url), 'utf8');
 const combat = await readFile(new URL('../public/js/combat.js', import.meta.url), 'utf8');
 
 function element(id) {
@@ -138,4 +139,9 @@ test('galaxy planet cards show planetary environment and resource specialisation
   assert.ok(galaxyStore.includes('candidate.plasmaTemperatureMultiplier'));
   assert.ok(i18n.includes('galaxy.candidateSpecialization'));
   assert.match(empire, /function selectColonyCandidate\(systemX,systemY,slot\)/);
+});
+
+test('browser colony journey seeds Astrophysics and selects an allowed orbital slot', () => {
+  assert.match(browserE2E, /technology_key,level\) SELECT e\.id,'astrophysics',1/);
+  assert.match(browserE2E, /generate_series\(4,12\)/);
 });

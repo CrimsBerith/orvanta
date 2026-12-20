@@ -6,7 +6,7 @@ import { EMPIRE_UNLOCKS, EVENT_HOURS, buildLines, contractPath, empireLevelForXp
 import { BUILDINGS, EXPEDITION_TYPES, SHIPS, STARTING_BUILDINGS, STARTING_PLANET, STARTING_SHIPS, TECHNOLOGIES } from './catalog.js';
 import {
   RESOURCE_CAPACITY_KEYS, RESOURCE_KEYS, STARTING_POPULATION, accrueResources, applyResourceGrant, buildingCost, buildingDurationFromCost, buildingTimeReduction, researchDurationFromCost, shipProductionDuration,
-  calcProductionRates, canAfford, chooseWeightedOutcome, expeditionDuration, expeditionFuel, integrateNaniteStock, missingRequirement, researchCost,
+  calcProductionRates, canAfford, chooseWeightedOutcome, expeditionDuration, expeditionFuel, growPopulation, integrateNaniteStock, missingRequirement, researchCost,
   researchDuration, STORAGE_TARGET_HOURS, storageCapacity, storageHours
 } from './economy.js';
 import { MAX_PVE_FLEET, NPC_CONTRACTS, contractSeconds, evaluateNpcContract } from './npc-contract-catalog.js';
@@ -88,7 +88,7 @@ function createState(profile, seed) {
     last_economy_at: new Date(START_MS).toISOString()
   };
   return {
-    profile, planet, random: mulberry32(seed), t: 0,
+    profile, planet, random: mulberry32(seed), t: 0, productionCache: new Map(),
     levels: { ...STARTING_BUILDINGS }, techs: {}, ships: { ...STARTING_SHIPS },
     buildQueue: [], research: null, shipJobs: [], missions: [], contractStarts: {}, claims: [],
     waiting: null,
@@ -103,13 +103,48 @@ function createState(profile, seed) {
 export const SIM_LOCATION = Object.freeze({ planetSlot: 4, starClass: 'G', temperatureC: 30 });
 
 function production(state, levels = state.levels) {
+  // Population is rounded to an integer each simulation step. Many adjacent steps share the same
+  // population and build/research state, so reuse the exact authoritative production result.
+  const key = `${state.planet.population}|${Object.entries(levels).map(([name, level]) => `${name}:${level}`).join(',')}|${Object.entries(state.techs).map(([name, level]) => `${name}:${level}`).join(',')}`;
+  const cached = state.productionCache.get(key);
+  if (cached) {
+    state.productionCache.delete(key);
+    state.productionCache.set(key, cached);
+    return cached;
+  }
   const buildings = Object.entries(levels).map(([building_key, level]) => ({ building_key, level }));
-  return calcProductionRates({ buildings, planetType: state.planet.planet_type, techLevels: state.techs, population: state.planet.population, ...SIM_LOCATION });
+  const result = calcProductionRates({ buildings, planetType: state.planet.planet_type, techLevels: state.techs, population: state.planet.population, ...SIM_LOCATION });
+  state.productionCache.set(key, result);
+  if (state.productionCache.size > 4096) state.productionCache.delete(state.productionCache.keys().next().value);
+  return result;
 }
 
 /** Plan item F5: from day 8 the docked fleet costs plasma (a single planet pays no administration). */
 function upkeep(state, rates) {
   return planetUpkeep({ grossRatesPerHour: rates, ships: state.ships, planetCount: 1, empireCreatedAt: START_MS, now: START_MS + state.t * 1000 });
+}
+
+function accrueSimulationMinute(planet, output, upkeepPerHour) {
+  const remainders = planet.production_remainders || {};
+  for (const key of RESOURCE_KEYS) {
+    const capacity = Number(planet[RESOURCE_CAPACITY_KEYS[key]]);
+    const currentAmount = Number(planet[key]);
+    const previousRemainder = Math.max(0, Number(remainders[key] || 0));
+    const rate = (output.ratesPerHour[key] || 0) - (upkeepPerHour?.[key] || 0);
+    const start = currentAmount + previousRemainder;
+    const exactAmount = key === 'nanite' && output.naniteGrowth && start < capacity
+      ? integrateNaniteStock(start, rate, output.naniteGrowth, STEP_SECONDS / 3600)
+      : start + rate * STEP_SECONDS / 3600;
+    const wholeAmount = Math.max(0, Math.floor(exactAmount + 1e-9));
+    const nextAmount = Math.min(capacity, wholeAmount);
+    planet[key] = nextAmount;
+    remainders[key] = nextAmount >= capacity ? 0 : Math.max(0, exactAmount - wholeAmount);
+  }
+  planet.production_remainders = remainders;
+  if (output.population && planet.population !== undefined && planet.population !== null) {
+    planet.population = growPopulation(Number(planet.population), output.population.cap, output.population.growthPerHour, STEP_SECONDS / 3600);
+  }
+  planet.energy_balance = output.energyProduction - output.energyDemand;
 }
 
 function settle(state) {
@@ -119,7 +154,7 @@ function settle(state) {
     state.day.producedValue += resourceValue(output.ratesPerHour) * STEP_SECONDS / 3600;
     state.day.upkeepValue += resourceValue(sinks.perHour) * STEP_SECONDS / 3600;
   }
-  state.planet = accrueResources(state.planet, { ...output, upkeepPerHour: sinks.perHour }, new Date(START_MS + state.t * 1000));
+  accrueSimulationMinute(state.planet, output, sinks.perHour);
 }
 
 function spend(state, costs) {

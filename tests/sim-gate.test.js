@@ -45,6 +45,7 @@ test('CI checks pull requests and main pushes without duplicating feature-branch
 test('CI runs one 800-day simulation with all long-horizon checkpoints', () => {
   const workflow = readFileSync('.github/workflows/ci.yml', 'utf8');
   const longScript = readFileSync('scripts/long-horizon-sim.mjs', 'utf8');
+  const simulator = readFileSync('src/economy-sim.js', 'utf8');
   const longJobStart = workflow.indexOf('\n  long-horizon-economy:');
   assert.notEqual(longJobStart, -1, 'long-horizon simulation has its own CI job');
   const mainJob = workflow.slice(workflow.indexOf('  verify-postgres-staging:'), longJobStart);
@@ -54,6 +55,8 @@ test('CI runs one 800-day simulation with all long-horizon checkpoints', () => {
   assert.match(longScript, /node:worker_threads/, 'independent profiles run in worker threads');
   assert.match(longScript, /new Worker\(/, 'the long run uses actual worker threads');
   assert.match(longScript, /evaluateEconomySimulation/, 'parallel results pass through the canonical balance checks');
+  assert.match(simulator, /productionCache: new Map\(\)/, 'simulator caches repeated production states');
+  assert.match(simulator, /accrueSimulationMinute/, 'minute resolution uses the allocation-light simulation accrual');
   assert.match(longJob, /run: npm run sim:long -- --horizons 800 --seeds 1/);
   assert.match(longScript, /if \(!allowed && values\.some/ , 'explicit allowed horizons must not be rejected by the generic 1–20 seed bounds');
   assert.match(longScript, /CHECKPOINT_DAYS = Object\.freeze\(\[30, 60, 90, 180, 365, 800\]\)/);
