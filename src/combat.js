@@ -161,7 +161,8 @@ export async function launchAttack(userId, input, idempotencyHeader) {
   if (input.useCombatBoost === true) {
     throw new HttpError(410, 'COMBAT_BONUS_RETIRED', 'Paid combat bonuses have been retired. PvP uses the same server-defined ship stats for every player.');
   }
-  const requestHash = createHash('sha256').update(JSON.stringify({ originPlanetId, targetPlanetId, manifest })).digest('hex');
+  // Keep the historical false flag in the hash so retries from older clients still replay their existing missions.
+  const requestHash = createHash('sha256').update(JSON.stringify({ originPlanetId, targetPlanetId, manifest, useCombatBoost: false })).digest('hex');
   if (input.endProtection !== undefined && typeof input.endProtection !== 'boolean') {
     throw new HttpError(400, 'INVALID_FIELD', 'endProtection must be a boolean.');
   }
