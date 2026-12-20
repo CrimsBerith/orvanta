@@ -133,5 +133,9 @@ test('galaxy planet cards show planetary environment and resource specialisation
   assert.ok(galaxyStore.includes('planet.environment.resourceAffinityBp'));
   assert.ok(galaxyStore.includes('galaxy.colonyCandidates'));
   assert.ok(galaxyStore.includes('data-colony-candidate'));
+  assert.ok(galaxyStore.includes('galaxy.candidateSpecialization'));
+  assert.ok(galaxyStore.includes('candidate.slotBonuses'));
+  assert.ok(galaxyStore.includes('candidate.plasmaTemperatureMultiplier'));
+  assert.ok(i18n.includes('galaxy.candidateSpecialization'));
   assert.match(empire, /function selectColonyCandidate\(systemX,systemY,slot\)/);
 });

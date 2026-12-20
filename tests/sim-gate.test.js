@@ -51,6 +51,9 @@ test('CI runs one 800-day simulation with all long-horizon checkpoints', () => {
   const longJob = workflow.slice(longJobStart);
   assert.doesNotMatch(mainJob, /sim:long/, 'the 25-minute staging job is not blocked by the long simulation');
   assert.match(longJob, /timeout-minutes: 45/);
+  assert.match(longScript, /node:worker_threads/, 'independent profiles run in worker threads');
+  assert.match(longScript, /new Worker\(/, 'the long run uses actual worker threads');
+  assert.match(longScript, /evaluateEconomySimulation/, 'parallel results pass through the canonical balance checks');
   assert.match(longJob, /run: npm run sim:long -- --horizons 800 --seeds 1/);
   assert.match(longScript, /if \(!allowed && values\.some/ , 'explicit allowed horizons must not be rejected by the generic 1–20 seed bounds');
   assert.match(longScript, /CHECKPOINT_DAYS = Object\.freeze\(\[30, 60, 90, 180, 365, 800\]\)/);

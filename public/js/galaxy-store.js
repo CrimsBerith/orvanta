@@ -10,6 +10,11 @@ async function renderGalaxy(){
     const candidates=galaxy.colonyCandidates||[];
     $('galaxyCandidates').innerHTML=candidates.map(candidate=>{
       const env=candidate.environment||{},affinity=env.resourceAffinityBp||{};
+      const orbital=t('galaxy.candidateSpecialization','Orbital bonuses · Metal {metal}× / Nanite {nanite}× / Plasma {plasma}×',{
+        metal:fmtDec(Number(candidate.slotBonuses?.metal??1),2),
+        nanite:fmtDec(Number(candidate.slotBonuses?.nanite??1),2),
+        plasma:fmtDec(Number(candidate.plasmaTemperatureMultiplier??1),2)
+      });
       const line=t('galaxy.candidateEnv','{gravity} g · {atmosphere} · {area}% usable · M {metal}% / N {nanite}% / P {plasma}% / D {data}%',{
         gravity:fmtDec(Number(env.gravityMilliG||1000)/1000,2),
         atmosphere:t('planet.atmosphere.'+env.atmosphereType,env.atmosphereType||''),
@@ -19,7 +24,7 @@ async function renderGalaxy(){
         plasma:fmtDec(Number(affinity.plasma||10000)/100,1),
         data:fmtDec(Number(affinity.data||10000)/100,1)
       });
-      return `<article class="card"><div class="row"><h3>${esc(planetTypeName(candidate.planetType))}</h3><span class="tag">${candidate.systemX}:${candidate.systemY}:${candidate.slot}</span></div><div class="small muted">${esc(t('galaxy.candidateMeta','{fields} fields · {temperature}°C · {distance} steps',{fields:fmt(candidate.fields),temperature:fmt(candidate.temperatureC),distance:fmt(candidate.distance)}))}</div><div class="small muted" style="margin-top:6px">${esc(line)}</div><div class="actions" style="margin-top:8px"><button data-colony-candidate data-system-x="${candidate.systemX}" data-system-y="${candidate.systemY}" data-slot="${candidate.slot}">${esc(t('galaxy.selectCandidate','Select site'))}</button></div></article>`;
+      return `<article class="card"><div class="row"><h3>${esc(planetTypeName(candidate.planetType))}</h3><span class="tag">${candidate.systemX}:${candidate.systemY}:${candidate.slot}</span></div><div class="small muted">${esc(t('galaxy.candidateMeta','{fields} fields · {temperature}°C · {distance} steps',{fields:fmt(candidate.fields),temperature:fmt(candidate.temperatureC),distance:fmt(candidate.distance)}))}</div><div class="small muted" style="margin-top:6px">${esc(line)}</div><div class="small muted" style="margin-top:6px">${esc(orbital)}</div><div class="actions" style="margin-top:8px"><button data-colony-candidate data-system-x="${candidate.systemX}" data-system-y="${candidate.systemY}" data-slot="${candidate.slot}">${esc(t('galaxy.selectCandidate','Select site'))}</button></div></article>`;
     }).join('')||`<p class="muted small">${esc(t('galaxy.noCandidates','No eligible empty orbital slots nearby. Increase Astrophysics or scan a wider sector.'))}</p>`;
     document.querySelectorAll('[data-colony-candidate]').forEach(button=>{
       button.onclick=()=>selectColonyCandidate(Number(button.dataset.systemX),Number(button.dataset.systemY),Number(button.dataset.slot));

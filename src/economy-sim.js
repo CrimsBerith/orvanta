@@ -693,9 +693,11 @@ export function simulateProfile(profileKey, { days = 14, seed = 1 } = {}) {
 /** The six bots that each play one path; the passive player is measured on its own. */
 export const PATH_BOTS = Object.freeze(['warrior', 'architect', 'explorer', 'trader', 'diplomat', 'scientist']);
 
-/** Runs every profile and checks the plan's targets on the result. */
-export function runEconomySimulation({ days = 14, seed = 1 } = {}) {
-  const results = Object.keys(PROFILES).map((key, index) => simulateProfile(key, { days, seed: seed + index * 7919 }));
+/** Checks the plan's targets against the complete per-profile result set. */
+export function evaluateEconomySimulation({ days = 14, seed = 1, results = [] } = {}) {
+  const expectedProfiles = Object.keys(PROFILES);
+  const missingProfiles = expectedProfiles.filter((key) => !results.some((result) => result.profile === key));
+  if (missingProfiles.length) throw new Error(`Economy simulation is missing profiles: ${missingProfiles.join(', ')}.`);
   const finalScore = Object.fromEntries(results.map((result) => [result.profile, result.days.at(-1).score]));
   const active = ['warrior', 'architect', 'explorer'].map((key) => finalScore[key]);
   const activeSpread = (Math.max(...active) - Math.min(...active)) / Math.max(...active);
@@ -732,6 +734,12 @@ export function runEconomySimulation({ days = 14, seed = 1 } = {}) {
   });
   for (const check of checks) check.gate = !Object.hasOwn(TRACKED_ONLY, check.key);
   return { days, seed, results, checks };
+}
+
+/** Synchronous reference runner used by short tests and local balance checks. */
+export function runEconomySimulation({ days = 14, seed = 1 } = {}) {
+  const results = Object.keys(PROFILES).map((key, index) => simulateProfile(key, { days, seed: seed + index * 7919 }));
+  return evaluateEconomySimulation({ days, seed, results });
 }
 
 /**
