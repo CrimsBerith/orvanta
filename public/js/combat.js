@@ -56,7 +56,7 @@ async function deleteFleetTemplate(){
 const PEACE_BLOCKS={STILL_PROTECTED:'Peace mode opens once newcomer protection has ended.',PEACE_COOLDOWN:'You can enter peace mode again 24 hours after leaving it.'};
 // In peace mode the attack form is closed: the server refuses attacks, so the form says why instead of failing.
 function setAttackFormOpen(open){
-  for(const id of [...Object.values(ATTACK_SHIP_INPUTS),'combatTarget','useCombatBoost','fleetTemplateSelect']){$(id).disabled=!open;}
+  for(const id of [...Object.values(ATTACK_SHIP_INPUTS),'combatTarget','fleetTemplateSelect']){$(id).disabled=!open;}
   lockButton($('launchAttackBtn'),!open);
   $('combatPeaceNote').classList.toggle('hidden',open);
 }
@@ -84,11 +84,10 @@ async function launchPvpAttack(){
     const endsProtection=Boolean(state.combatTargets?.find(target=>target.planetId===targetPlanetId)?.endsYourProtection);
     if(endsProtection&&!confirm(t('combat.confirmEndProtection','This attack ends your newcomer protection. Other players can then attack you, at half the usual rate and plunder for 7 days. Attack anyway?'))){return;}
     if(!confirmLargeLaunch(ships,shipsAt(p))){return;}
-    const body={originPlanetId:p.id,targetPlanetId,ships,useCombatBoost:$('useCombatBoost').checked};if(endsProtection){body.endProtection=true;}
+    const body={originPlanetId:p.id,targetPlanetId,ships};if(endsProtection){body.endProtection=true;}
     const result=await api('/api/combat/attacks',{method:'POST',idempotent:true,body:JSON.stringify(body)});
     toast(t('combat.dispatched','Fleet dispatched · arrives in {duration} · fuel {fuel}',{duration:fmtDuration(result.flightSeconds),fuel:fmt(result.fuelCost)}));
     log(t('combat.log','PvP fleet dispatched from {planet}',{planet:p.name}));
-    $('useCombatBoost').checked=false;
     await refresh();if(state.tab!=='combat'){await renderCombat();}
   }catch(e){toast(e.message,true)}
 }
