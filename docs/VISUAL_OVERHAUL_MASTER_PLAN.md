@@ -1,6 +1,6 @@
 # ORVANTA Visual Overhaul — Master Plan
 
-> Status: VO-001 through VO-008 presentation-only CSS pass implemented on draft PR #54; release QA and asset work remain open.  
+> Status: VO-001—VO-008 CSS pass plus VO-009 original SVG art, icon-led cards and interaction feedback implemented on draft PR #54; manual QA and release gates remain open.  
 > Target release: v1.0.0-rc.5 visual polish track  
 > Base: `main` at `6c897d43110f4911dc6f2e2260abc20402baee3a`  
 > Working branch: `visual-overhaul/phase-1-design-system`  
@@ -210,6 +210,16 @@ Exit criteria:
 - Existing verification and browser smoke tests pass.
 - Before/after screenshots attached to the PR.
 
+### VO-009 — Original art and interaction feedback
+
+- [x] Six original scalable planet illustrations: Terran, Volcanic, Oceanic, Glacial, Arid and Exotic.
+- [x] Shared SVG symbol sprite: 17 primary navigation icons, five resource icons, nine building icons and six ship icons.
+- [x] Live planet-type artwork preview during empire creation; active planet artwork follows the selected planet.
+- [x] Contextual artwork integrated into resource, building, research, ship inventory, ship construction and colony cards.
+- [x] Existing `aria-busy` behavior now has consistent visual progress feedback; retry/error blocks receive matching styling.
+- [x] Automated Node tests guard sprite symbols, planet assets and rendering hooks.
+- [ ] Run the full CI suite against the updated head and verify rendered screenshots, keyboard navigation, touch behavior, contrast and Lighthouse.
+
 ## 13. Current release status
 
 - [x] VO-001—VO-008 presentation-only CSS implementation is committed to PR #54.
@@ -218,5 +228,6 @@ Exit criteria:
 - [x] Browser E2E and automated responsive matrix passed.
 - [ ] Triage the three SonarQube Cloud new issues.
 - [ ] Complete full manual all-screen screenshot review, rendered contrast, keyboard/touch and Lighthouse checks.
-- [ ] Complete/verify original visual asset production and asset manifest.
+- [x] Produce six original planet illustrations and one reusable SVG icon sprite; add automated asset-integrity tests.
+- [ ] Verify browser rendering and network loading at desktop/mobile sizes; capture before/after screenshots and complete manual keyboard/touch/contrast review.
 - [ ] Final review and merge; production deployment remains a separate decision.
