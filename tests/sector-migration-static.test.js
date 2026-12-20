@@ -76,11 +76,11 @@ test('project contributions use an atomic cached lifetime total rather than scan
   assert.match(sectors, /request_hash/);
   assert.match(sectors, /universe_player_contribution_totals/);
   assert.match(sectors, /total_value=universe_player_contribution_totals\.total_value\+EXCLUDED\.total_value/);
-  assert.match(sectors, /SELECT \\* FROM mega_project_contributions WHERE user_id=\\$1 AND idempotency_key=\\$2/);
-  assert.doesNotMatch(sectors, /SELECT\\s+SUM\\s*\\([\\s\\S]*?FROM mega_project_contributions[\\s\\S]*?WHERE user_id=/);
+  assert.match(sectors, /SELECT \* FROM mega_project_contributions WHERE user_id=\$1 AND idempotency_key=\$2/);
+  assert.doesNotMatch(sectors, /SELECT\s+SUM\s*\([\s\S]*?FROM mega_project_contributions[\s\S]*?WHERE user_id=/);
   assert.match(sectors, /universe_player_scores/);
   assert.match(sectors, /universe_alliance_scores/);
-  assert.match(sectors, /pg_advisory_xact_lock/);
+  assert.match(sectors, /SELECT id FROM users WHERE id=\$1 FOR UPDATE/);
 });
 
 test('sector-operation completion revalidates the original alliance membership before granting influence', async () => {
