@@ -75,7 +75,7 @@ test('nine original building illustrations are scalable, distinct and within bud
     labels.add(label);
     const ids=[...svg.matchAll(/\bid="([^"]+)"/g)].map(match=>match[1]);
     assert.equal(new Set(ids).size,ids.length,'SVG IDs must be unique within: '+type);
-    for(const [,id] of svg.matchAll(/url\(#([^)]*)\\)/g)) assert.ok(ids.includes(id),'missing SVG reference '+id+' in '+type);
+    for(const [,id] of svg.matchAll(/url\(#([^)]*)\)/g)) assert.ok(ids.includes(id),'missing SVG reference '+id+' in '+type);
   }
 });
 
