@@ -5,9 +5,10 @@ import { resolve } from 'node:path';
 
 const css=readFileSync(resolve(process.cwd(),'public/css/app.css'),'utf8');
 function token(name){
-  const match=css.match(new RegExp('--'+name+':\\s*(#[0-9a-fA-F]{6})'));
-  assert.ok(match,'missing six-digit theme token --'+name);
-  return match[1];
+  // CSS cascades in source order, so the final declaration is the effective design token.
+  const matches=[...css.matchAll(new RegExp('--'+name+':\\s*(#[0-9a-fA-F]{6})','g'))];
+  assert.ok(matches.length,'missing six-digit theme token --'+name);
+  return matches[matches.length-1][1];
 }
 function luminance(hex){
   const rgb=[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16)/255).map(v=>v<=0.04045?v/12.92:((v+0.055)/1.055)**2.4);
