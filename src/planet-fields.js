@@ -199,7 +199,7 @@ export function sensorPhalanxRange(level) {
   return safeLevel < 1 ? 0 : safeLevel * safeLevel - 1;
 }
 
-/** Both ends recharge according to the published level table; level 1 is 60 minutes and level 5 is 36 minutes. */
+/** Both ends recharge at the current universe's fixed 1× fleet speed; Universe Speed 10 applies to construction, research and ship production only. */
 export function jumpGateCooldownSeconds(level, fleetSpeed = 1) {
   const safeLevel = Math.max(1, Math.min(15, Math.floor(Number(level) || 1)));
   const speed = Math.max(1, Number(fleetSpeed) || 1);
