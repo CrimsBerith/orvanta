@@ -13,6 +13,18 @@
 
 Amaç: ChatGPT'nin mevcut OGame, ekonomi, gezegen, ay ve oyun döngüsü geliştirmelerini karıştırmadan Gemini'ye ayrı Git geçmişi, ayrı clone ve ayrı bir çalışma dalı vermek. Gemini'nin ana görevi bağımsız QA, security hardening, veri bütünlüğü, operasyonel güvenilirlik, observability ve release-readiness eksiklerini araştırmak ve yalnızca kendisine tahsis edilen alanlarda düzeltmektir.
 
+
+## Güncel koordinasyon kararı — 20 Aralık 2026
+**Bu bölüm aşağıdaki eski/çelişkili staging-load talimatlarından üstündür.**
+
+- Son doğrulanan Gemini branch head'i: `f5555a7027cfe5e406b358797df184540942a4c7`. Bu head'de uygulama kodu commit'i görünmüyor; üç Gemini branch commit'i iş emri/baseline dokümantasyonu niteliğinde. Unpushed yerel Gemini çalışması GitHub'dan görülemez.
+- Gemini branch'i hâlâ `f7928899cd8d409ee9d24537b928c54751ed9e65` snapshot'ına dayanır. Branch'i ChatGPT branch'leriyle otomatik eşitleme, rebase etme veya merge etme.
+- PR #74 açık, draft ve merge edilmemiştir. `scripts/staging-load.mjs` route değişikliği ile `tests/staging-harness.test.js` regresyon testi bu PR'da yer alır. `verify-postgres-staging` başarılıdır; 800 günlük job iptal edilmiştir.
+- `scripts/staging-load.mjs` ve `tests/staging-harness.test.js` Gemini sahipliğinin dışındadır. Bu iki dosyada değişiklik yapma; PR #74'teki patch'i kopyalama veya cherry-pick etme.
+- Gemini branch'inde eski endpoint nedeniyle staging read-load CI'si başarısız görünürse bunu bilinen taban/entegrasyon bağımlılığı olarak raporla. CI eşiklerini veya testleri gevşetme. PR #74'ün hedef dala entegrasyonu ya da ayrı bir senkronizasyon kararı yalnızca koordinatör tarafından verilir.
+- Yeni ilk teslimat: kod değişikliği değil; ayrı clone/head doğrulaması, mevcut baseline'ın doğru kaydı, mimari harita, tehdit modeli ve güvenlik risk matrisi. Ardından yalnızca Gemini'ye tahsis edilmiş `src/security.js`, `src/rate-limit.js`, `src/client-ip.js`, `src/validation.js`, `src/invariants.js`, `src/metrics-core.js`, `src/metrics.js` gibi izinli alanlarda, test kanıtıyla küçük ve izole düzeltmelere geç.
+- PR #74 veya başka bir ChatGPT dalındaki değişiklikleri Gemini dalına alma. PR hedefi ve sıralaması bu belgedeki branch kurallarıyla aynı kalır; draft PR açılmadan önce dosya çakışması ve base SHA tekrar kontrol edilmelidir.
+
 ---
 
 ## 0. Gemini için ilk talimat — önce bu bölümü uygula
@@ -163,20 +175,21 @@ Depoda main için aktif ruleset adı main-pr-and-ci olarak doğrulandı. Yalnız
 
 Depo connector'ından branch ruleset doğrulanmıştır; hesap/organizasyon seviyesindeki Actions dakika bütçesi veya kalan kullanım kotası bu repo verisinden okunamaz. Bu belgede GitHub Actions dakika kotası uydurulmamıştır.
 
-### Bilinen baseline CI hatası — Gemini'nin ilk somut görevi
+### Bilinen baseline CI hatası — geçmiş kayıt ve güncel çözüm durumu
 
-PR #73 başlangıç SHA'sı f792889 üzerinde CI #698 (run 50515272666) incelendi. Sonuç:
+PR #73 başlangıç SHA'sı f792889 üzerinde CI #698 (run 50515272666) incelendi. Bu tarihsel koşuda:
 - Static + unit: 411 passed, 40 skipped, 0 failed.
 - Balance gate: success.
 - PostgreSQL migrations: success.
 - PostgreSQL regression: 160 passed, 0 skipped, 0 failed.
 - API/worker readiness ve two-account staging smoke: success.
-- Short read-load baseline: **failed**. Hata oranı 0.0801 (%8.01), CI sınırı %2. Failures listesinde GET /api/seasons/current çağrıları 404 dönüyor.
-- Server route inventory içinde geçerli endpoint GET /api/universe/current. Staging smoke da bu endpoint'i kullanıyor. Bu nedenle mevcut bulgu oyun endpoint'inin eksikliğinden çok scripts/staging-load.mjs içindeki eski read-route tanımına işaret ediyor.
+- Short read-load baseline: **failed**. Hata oranı 0.0801 (%8.01), CI sınırı %2. Failures listesinde GET /api/seasons/current çağrıları 404 dönüyordu.
+- Server route inventory içindeki geçerli endpoint GET /api/universe/current idi.
 - Read-load adımından sonraki mixed load, browser, 200-player, backup/restore ve Docker adımları fail-fast nedeniyle skipped kaldı.
-- Long-horizon economy job son kontrolde hâlâ in_progress idi; tamamlandı sayılmamalı.
 
-Gemini bu baseline failure'ını kendi yaptığı regression gibi raporlamamalı. İlk gerçek kod düzeltme görevi scripts/staging-load.mjs içindeki eski route'u doğrulayıp doğru endpoint'le değiştirmek ve yeni bir test dosyasıyla load-harness route listesinin server route'larıyla tutarlı olduğunu güvenceye almaktır. CI eşiklerini veya testleri değiştirmek yasaktır. Bu dosya PR #73 ve açık PR #58, #61–#72 changed-file listelerinde yer almıyor; yine de geliştirme sırasında taban dalı güncellenirse tekrar kontrol edilmelidir.
+**Güncel çözüm:** ChatGPT'nin açık PR #74'ü (head: d928e8c1d365139ee07d502651d22ec4f23db7af; base: feature/ogame-planets-moons-balanced) scripts/staging-load.mjs içindeki eski çağrıyı /api/universe/current olarak değiştirdi ve tests/staging-harness.test.js içine eski endpoint'in bulunmadığını doğrulayan regresyon kontrolleri ekledi. PR #74 CI run 50636693176 içinde verify-postgres-staging işi başarıyla tamamlandı; 800 günlük Long-horizon economy survival işi **cancelled** durumunda kaldı. Dolayısıyla kısa staging/read-load doğrulaması başarılıdır; 800 günlük simülasyon başarılı sayılmaz.
+
+Bu değişiklik PR #74'te bulunur, henüz merge edilmemiştir ve Gemini'nin f792889 tabanlı dalına otomatik olarak dahil değildir. Bu bulgu Gemini'nin yaptığı bir regression değildir; Gemini'nin ilk kod düzeltme görevi de artık değildir. CI eşiklerini, mevcut testleri veya bu load harness dosyasını değiştirerek sonucu yapay biçimde yeşile çevirme.
 
 ---
 
@@ -192,8 +205,8 @@ Gemini bu baseline failure'ını kendi yaptığı regression gibi raporlamamalı
 - src/metrics-core.js
 - src/metrics.js
 - scripts/metrics-report.mjs
-- scripts/staging-load.mjs
-- scripts/staging-load.mjs (CI load-test harness; its path inventory is not in PR #73 or the currently open dependency PRs #58, #61–#72)
+
+**Açık kapsam dışı:** scripts/staging-load.mjs. Bu dosyanın route düzeltmesi PR #74 tarafından yapıldı; Gemini bu dosyayı değiştirmeyecek, aynı düzeltmeyi yeniden commit etmeyecek ve PR #74'ten otomatik cherry-pick/rebase yapmayacak.
 
 Yeni dokümantasyon yalnızca docs/gemini/ altında oluşturulmalıdır.
 
@@ -442,8 +455,8 @@ Bu iş 2000 anlamsız mikro-faza bölünmeyecektir. 25 kontrol fazı ve her faz 
 **Çıkış:** izole staging/restore raporu ve veri güvenliği kanıtı.
 
 ### Faz 22 — Load ve 800 günlük simülasyon
-- İlk olarak CI #698 baseline hatasını ele al: scripts/staging-load.mjs içindeki /api/seasons/current route'unun 404 verdiğini doğrula; server.js içindeki geçerli /api/universe/current endpoint'iyle eşleştir.
-- Yeni tests/gemini-load-route-consistency.test.js dosyasıyla load read-route listesinin server route inventory ile tutarlı olduğunu regression olarak güvenceye al. Mevcut test dosyalarını değiştirme.
+- scripts/staging-load.mjs veya tests/staging-harness.test.js dosyalarını değiştirme. Eski /api/seasons/current → /api/universe/current düzeltmesi PR #74'te ve regresyon testiyle doğrulanmıştır. Gemini tabanında bu PR henüz bulunmadığı için CI aynı tarihsel read-load hatasını gösterirse bunu bilinen taban sorunu olarak raporla; kendi değişikliğin gibi gösterme ve tekrar düzeltme/cherry-pick yapma.
+- Load ve 800 günlük simülasyon incelemesini yalnızca read-only analiz olarak sürdür; test kapsamı ve CI eşikleri değişmeden kalmalıdır.
 - CI'daki 200-user/60-second testini 60-minute Beta veya 6-hour Soak ile karıştırma.
 - 200-user script yalnızca localhost/127.0.0.1 hedefinde çalıştır.
 - LOAD_SPREAD_CLIENT_IPS yalnızca local API testinde; staging/public host üzerinde yasak.
