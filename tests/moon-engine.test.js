@@ -113,6 +113,12 @@ test('Sensor Phalanx visibility respects deployment, return and moon endpoint ru
   assert.equal(isPhalanxMovementVisible({ ...attack, status: 'returning' }, origin), true);
   assert.equal(isPhalanxMovementVisible({ ...attack, status: 'returning' }, target), false);
 
+  const moonDestruction = { mission_type: 'moon_destruction', status: 'outbound', origin_planet_id: origin, target_planet_id: target };
+  assert.equal(isPhalanxMovementVisible(moonDestruction, origin), true);
+  assert.equal(isPhalanxMovementVisible(moonDestruction, target), true);
+  assert.equal(isPhalanxMovementVisible({ ...moonDestruction, status: 'returning' }, origin), true);
+  assert.equal(isPhalanxMovementVisible({ ...moonDestruction, status: 'returning' }, target), false);
+
   const planetToMoon = { mission_type: 'moon_transport', status: 'outbound', origin_planet_id: origin, target_planet_id: null };
   assert.equal(isPhalanxMovementVisible(planetToMoon, origin), true);
   const moonToPlanet = { mission_type: 'moon_transport', status: 'outbound', origin_planet_id: null, target_planet_id: target };
