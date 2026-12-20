@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="exotic planet illustration">
+ <defs>
+  <radialGradient id="body" cx="31%" cy="25%" r="78%"><stop offset="0" stop-color="#c4a5ff"/><stop offset=".46" stop-color="#5b45a4"/><stop offset="1" stop-color="#121738"/></radialGradient>
+  <radialGradient id="atmo"><stop offset=".72" stop-color="#a184ff" stop-opacity="0"/><stop offset=".9" stop-color="#a184ff" stop-opacity=".28"/><stop offset="1" stop-color="#a184ff" stop-opacity="0"/></radialGradient>
+  <linearGradient id="shade" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffffff" stop-opacity=".34"/><stop offset=".42" stop-color="#ffffff" stop-opacity=".04"/><stop offset="1" stop-color="#020813" stop-opacity=".58"/></linearGradient>
+  <clipPath id="planet"><circle cx="256" cy="256" r="172"/></clipPath>
+  <filter id="blur"><feGaussianBlur stdDeviation="14"/></filter>
+ </defs>
+ <g fill="none" stroke="#dbc8ff" stroke-linecap="round"><path d="M66 100v13m-6.5-6.5h13M415 105v11m-5.5-5.5h11M108 382v9m-4.5-4.5h9" stroke-width="2" opacity=".7"/><circle cx="374" cy="365" r="2" fill="#dbc8ff" stroke="none"/><circle cx="144" cy="91" r="2" fill="#dbc8ff" stroke="none"/><circle cx="430" cy="251" r="1.5" fill="#dbc8ff" stroke="none"/></g>
+ <circle cx="256" cy="256" r="197" fill="url(#atmo)" filter="url(#blur)"/>
+ <g transform="rotate(-13 256 256)">
+  <circle cx="256" cy="256" r="185" fill="none" stroke="#a184ff" stroke-width="2" opacity=".36"/>
+  <ellipse cx="256" cy="256" rx="235" ry="62" fill="none" stroke="#a4a2ff" stroke-width="13" opacity=".46" transform="rotate(-18 256 256)"/><ellipse cx="256" cy="256" rx="235" ry="62" fill="none" stroke="#ffffff" stroke-width="2" opacity=".2" transform="rotate(-18 256 256)"/>
+  <circle cx="256" cy="256" r="172" fill="url(#body)"/>
+  <g clip-path="url(#planet)"><path d="M72 169 128 124l55 16 18 53-43 42-61-9ZM264 95l64 31 15 53-43 33-59-26-18-49ZM105 280l62-26 47 28-5 54-53 27-58-28ZM267 259l47-34 53 28 4 58-51 29-56-29Z" fill="#b59afa" opacity=".4"/><path d="M60 208c60-45 118-37 163 4s96 57 154 11c31-25 61-31 91-17" fill="none" stroke="#d6c9ff" stroke-width="8" opacity=".38"/><path d="M67 326c61-33 116-24 164 9s95 35 149 3c26-15 52-18 82-10" fill="none" stroke="#86f0ff" stroke-width="7" opacity=".4"/><path d="m180 155 22 42 48 11-44 24-8 50-24-43-48-12 44-22Z" fill="#fff" opacity=".15"/><circle cx="256" cy="256" r="172" fill="url(#shade)"/></g>
+  <circle cx="256" cy="256" r="172" fill="none" stroke="#a184ff" stroke-width="3" opacity=".82"/>
+  <path d="M130 141c38-45 95-70 151-62" stroke="#ffffff" stroke-width="5" opacity=".19" stroke-linecap="round"/>
+ </g>
+ </svg>
