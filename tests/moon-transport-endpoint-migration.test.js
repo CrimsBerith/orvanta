@@ -11,6 +11,14 @@ test('same-planet transport endpoints are permitted only after a mission is term
   assert.match(source, /MOON_DESTROYED_PARENT_ENDPOINT/);
   assert.match(source, /carriersReturnedToParent/);
   assert.match(source, /INSERT INTO moon_transport_claims/);
+  for (const index of [
+    'moon_transport_phalanx_origin_idx',
+    'moon_transport_phalanx_target_idx',
+    'moon_destruction_phalanx_origin_idx',
+    'moon_destruction_phalanx_target_idx'
+  ]) {
+    assert.ok(migration.includes(index), `missing Phalanx lookup index: ${index}`);
+  }
 });
 
 test('moon deletion redirects every retained transport before the foreign key cascade', () => {
