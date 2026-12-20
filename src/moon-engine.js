@@ -1,6 +1,7 @@
 import { SHIPS } from './catalog.js';
 import {
-  moonCreationChancePercent, moonDiameterFromDebris
+  moonCreationChancePercent, moonDiameterFromDebris,
+  moonDestructionChancePercent, deathStarLossChancePercent
 } from './planet-fields.js';
 
 /** Sum the cargo hold of a validated fleet manifest, in resource units. */
@@ -30,6 +31,35 @@ export function resolveMoonCreation({ metalAndNaniteDebris, seed }) {
     sizeRoll,
     created,
     diameterKm: created ? moonDiameterFromDebris(debris, sizeRoll) : null
+  };
+}
+
+/** Resolve the two independent seeded rolls after a Moon Destruction battle is won. */
+export function resolveMoonDestructionAttempt({ moonDiameterKm, survivingDeathStars, seed, survivorManifest = {} }) {
+  let value;
+  try { value = BigInt(String(seed ?? 0)); } catch { value = 0n; }
+  if (value < 0n) value = -value;
+
+  const deathStars = Math.max(0, Math.floor(Number(survivingDeathStars) || 0));
+  const attempted = deathStars > 0;
+  const destructionChance = attempted
+    ? moonDestructionChancePercent(moonDiameterKm, deathStars)
+    : 0;
+  const destructionRoll = attempted ? Number(value % 100n) : null;
+  const attackerFleetLossChance = attempted ? deathStarLossChancePercent(moonDiameterKm) : 0;
+  const attackerFleetLossRoll = attempted ? Number((value / 100n) % 100n) : null;
+  const moonDestroyed = attempted && destructionRoll < destructionChance;
+  const attackerFleetDestroyed = attempted && attackerFleetLossRoll < attackerFleetLossChance;
+
+  return {
+    attempted,
+    destructionChance,
+    destructionRoll,
+    moonDestroyed,
+    attackerFleetLossChance,
+    attackerFleetLossRoll,
+    attackerFleetDestroyed,
+    returningShips: attackerFleetDestroyed ? {} : { ...survivorManifest }
   };
 }
 
