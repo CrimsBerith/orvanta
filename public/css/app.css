@@ -2469,3 +2469,21 @@ select option{background:#0e1622;color:var(--text-primary)}
 ::-webkit-scrollbar-thumb{border:2px solid #0a131e;border-radius:99px;background:#33465a}
 ::-webkit-scrollbar-thumb:hover{background:#4d687d}
 @media(prefers-reduced-motion:reduce){button:not(:disabled),.card,.resource,.system-card{transition:none}}
+/* Legacy VO-001 aliases now resolve to the same VO-010 semantic tokens. */
+:root{
+  --text-disabled:#8da0b5;
+  --color-bg:var(--surface-base);
+  --color-surface:var(--surface-raised);
+  --color-surface-raised:var(--surface-elevated);
+  --color-border:var(--border-default);
+  --color-text-primary:var(--text-primary);
+  --color-text-secondary:var(--text-secondary);
+  --color-text-muted:var(--text-muted);
+  --color-accent:var(--accent-primary);
+  --color-accent-strong:var(--accent-secondary);
+  --color-economy:var(--accent-economy);
+  --color-success:var(--state-success);
+  --color-danger:var(--state-danger);
+  --color-warning:var(--state-warning);
+  --focus-ring:0 0 0 3px #70e7d455;
+}
