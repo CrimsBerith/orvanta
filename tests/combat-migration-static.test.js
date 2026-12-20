@@ -12,6 +12,8 @@ const catalog = await read('../src/catalog.js');
 const combat = await read('../src/combat.js');
 const powerScore = await read('../migrations/034_power_score.sql');
 const apiDocs = await read('../docs/API.md');
+const store = await read('../src/store.js');
+const retirementMigration = await read('../migrations/045_retire_combat_protocol_charge.sql');
 
 test('PvP migration defines protection, fleet missions, battle reports and anti-abuse history', () => {
   assert.match(migration, /created_at \+ interval '72 hours'/);
@@ -46,14 +48,20 @@ test('browser client provides combat navigation, attack controls, fleet recall a
   assert.match(html, /function recallCombatFleet\(/);
 });
 
-test('P2W Combat Protocol is catalogued and the service refunds unused charges before a battle', () => {
-  assert.match(catalog, /combat_protocol_charge/);
-  assert.match(combat, /async function refundCombatCharge/);
-  assert.match(combat, /refundCombatBoost: true/);
-  assert.match(combat, /attack_bonus/);
+test('PvP has no paid attack entitlement and legacy charges are retired safely', () => {
+  assert.doesNotMatch(catalog, /combat_protocol_charge|combat_charge/);
+  assert.doesNotMatch(store, /combat_protocol_charge|combat_charge/);
+  assert.doesNotMatch(combat, /consumeCombatCharge|refundCombatCharge|combat_protocol_charge/);
+  assert.match(combat, /input\.useCombatBoost === true/);
+  assert.match(combat, /manifest, useCombatBoost: false/);
+  assert.match(combat, /COMBAT_BONUS_RETIRED/);
+  assert.match(combat, /attackerBonus: battle\.attackerBonus/);
+  assert.match(retirementMigration, /UPDATE entitlements[\s\S]*SET quantity=0[\s\S]*entitlement_key='combat_protocol_charge'/);
+  assert.match(retirementMigration, /UPDATE fleet_missions[\s\S]*attack_bonus=0[\s\S]*status IN \('outbound','returning'\)/);
+  assert.match(combat, /ship_manifest,distance,flight_seconds,fuel_cost,attack_bonus,seed,combat_entitlement_id/);
   // Finding K1: a private profile hides the display name but never makes an empire immune to attack.
   assert.doesNotMatch(combat, /defender_profile_public/);
-  assert.doesNotMatch(combat, /AND COALESCE\(pp.is_public,TRUE\)=TRUE/);
+  assert.doesNotMatch(combat, /AND COALESCE\(pp\.is_public,TRUE\)=TRUE/);
   assert.match(combat, /TARGET_UNAVAILABLE/);
   assert.match(powerScore, /fm\.ship_manifest ELSE fm\.survivor_manifest[\s\S]*?fm\.status IN \('outbound','returning'\)/);
   assert.match(combat, /empire_power_score\(\$1\)/);
@@ -65,5 +73,5 @@ test('API documentation describes combat payload and protections', () => {
   assert.match(apiDocs, /originPlanetId/);
   assert.match(apiDocs, /Newcomer protection lasts 7 days/);
   assert.match(apiDocs, /endProtection/);
-  assert.match(apiDocs, /combat_protocol_charge/);
+  assert.match(apiDocs, /COMBAT_BONUS_RETIRED/);
 });

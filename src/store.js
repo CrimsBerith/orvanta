@@ -73,13 +73,6 @@ export async function purchaseStoreProduct(userId, input) {
         [job.rows[0].id, effect.seconds]
       );
       result = { ...result, jobId: job.rows[0].id, completesAt: updated.rows[0].completes_at };
-    } else if (effect.type === 'combat_charge') {
-      await client.query(
-        `INSERT INTO entitlements(user_id,entitlement_key,source_purchase_id,quantity,starts_at,expires_at,metadata)
-         VALUES($1,'combat_protocol_charge',$2,1,now(),now()+($3 * interval '1 second'),$4::jsonb)`,
-        [userId, purchase.id, effect.validitySeconds, JSON.stringify({ attackBonus: Math.min(0.05, effect.attackBonus), scope: 'one_battle', nonStacking: true })]
-      );
-      result = { ...result, entitlement: 'combat_protocol_charge', attackBonus: Math.min(0.05, effect.attackBonus), chargesGranted: 1, validitySeconds: effect.validitySeconds };
     } else if (effect.type === 'production_bonus' || effect.type === 'membership') {
       const key = effect.type === 'membership' ? 'frontier_membership' : 'industrial_overdrive';
       const active = await client.query(

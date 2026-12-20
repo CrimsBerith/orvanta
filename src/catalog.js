@@ -65,7 +65,6 @@ export const STORE_PRODUCTS = Object.freeze({
   quantum_research_burst: { name: 'Quantum Research Burst', category: 'boost', priceOrbits: 90, effect: { type: 'research_reduction', seconds: 900 } },
   industrial_overdrive: { name: 'Industrial Overdrive', category: 'boost', priceOrbits: 260, effect: { type: 'production_bonus', percent: 0.20, seconds: 86400 } },
   frontier_membership_7d: { name: 'Frontier Membership · 7 days', category: 'membership', priceOrbits: 550, effect: { type: 'membership', percent: 0.05, seconds: 604800 } },
-  combat_protocol_charge: { name: 'Combat Protocol · +5% attack (one battle)', category: 'combat', priceOrbits: 220, effect: { type: 'combat_charge', attackBonus: 0.05, validitySeconds: 2592000 } }
 });
 
 export const TOPUP_PACKAGES = Object.freeze({

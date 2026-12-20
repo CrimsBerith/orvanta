@@ -78,6 +78,9 @@ if (!database) {
     const { mission } = await launchAttack(attacker.userId, {
       originPlanetId: attacker.planetId, targetPlanetId: defender.planetId, ships: { lance: 8 }
     }, idemKey('attack'));
+    const launched = await pool.query('SELECT attack_bonus,combat_entitlement_id FROM fleet_missions WHERE id=$1', [mission.id]);
+    assert.equal(Number(launched.rows[0].attack_bonus), 0, 'new PvP missions use a neutral legacy attack bonus');
+    assert.equal(launched.rows[0].combat_entitlement_id, null, 'new PvP missions never reference paid entitlements');
     assert.equal((await shipInventory(pool, attacker)).lance, 4, 'the launched ships leave the planet');
 
     for (let step = 0; step < 4; step += 1) {

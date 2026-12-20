@@ -66,20 +66,6 @@ export async function areAllied(client, empireA, empireB, { joinedBy = null } = 
   return result.rowCount > 0;
 }
 
-async function consumeCombatCharge(client, userId, requested) {
-  if (!requested) return { bonus: 0, entitlementId: null };
-  const charge = await client.query(
-    `SELECT id,metadata FROM entitlements
-      WHERE user_id=$1 AND entitlement_key='combat_protocol_charge'
-        AND quantity>0 AND starts_at<=now() AND expires_at>now()
-      ORDER BY created_at ASC LIMIT 1 FOR UPDATE SKIP LOCKED`, [userId]
-  );
-  if (!charge.rowCount) throw new HttpError(409, 'COMBAT_CHARGE_REQUIRED', 'No active Combat Protocol charge is available.');
-  await client.query('UPDATE entitlements SET quantity=quantity-1 WHERE id=$1', [charge.rows[0].id]);
-  const bonus = Math.max(0, Math.min(0.05, Number(charge.rows[0].metadata?.attackBonus || 0.05)));
-  return { bonus, entitlementId: charge.rows[0].id };
-}
-
 /** Ends an empire's newcomer protection now; the soft period starts from this moment. */
 async function endProtection(client, empire, reason) {
   const ended = await client.query(
@@ -169,11 +155,14 @@ export async function launchAttack(userId, input, idempotencyHeader) {
   const validated = validateFleetManifest(input.ships);
   const manifest = Object.fromEntries(Object.entries(validated.manifest).sort(([a], [b]) => a.localeCompare(b)));
   const total = validated.total;
-  const useCombatBoost = input.useCombatBoost === true;
-  const requestHash = createHash('sha256').update(JSON.stringify({ originPlanetId, targetPlanetId, manifest, useCombatBoost })).digest('hex');
   if (input.useCombatBoost !== undefined && typeof input.useCombatBoost !== 'boolean') {
     throw new HttpError(400, 'INVALID_FIELD', 'useCombatBoost must be a boolean.');
   }
+  if (input.useCombatBoost === true) {
+    throw new HttpError(410, 'COMBAT_BONUS_RETIRED', 'Paid combat bonuses have been retired. PvP uses the same server-defined ship stats for every player.');
+  }
+  // Keep the historical false flag in the hash so retries from older clients still replay their existing missions.
+  const requestHash = createHash('sha256').update(JSON.stringify({ originPlanetId, targetPlanetId, manifest, useCombatBoost: false })).digest('hex');
   if (input.endProtection !== undefined && typeof input.endProtection !== 'boolean') {
     throw new HttpError(400, 'INVALID_FIELD', 'endProtection must be a boolean.');
   }
@@ -284,7 +273,6 @@ export async function launchAttack(userId, input, idempotencyHeader) {
     }
     if (Number(origin.plasma) < travel.fuelCost) throw new HttpError(409, 'INSUFFICIENT_FUEL', 'Not enough plasma to fuel this fleet.', { required: travel.fuelCost, available: Number(origin.plasma) });
 
-    const boost = await consumeCombatCharge(client, userId, useCombatBoost);
     for (const [shipKey, quantity] of Object.entries(manifest)) {
       await client.query(
         'UPDATE ship_inventory SET quantity=quantity-$4,updated_at=now() WHERE empire_id=$1 AND planet_id=$2 AND ship_key=$3',
@@ -296,10 +284,10 @@ export async function launchAttack(userId, input, idempotencyHeader) {
     const missionResult = await client.query(
       `INSERT INTO fleet_missions(owner_empire_id,owner_user_id,origin_planet_id,target_planet_id,mission_type,status,
           ship_manifest,distance,flight_seconds,fuel_cost,attack_bonus,seed,combat_entitlement_id,idempotency_key,request_hash,next_event_at)
-       VALUES($1,$2,$3,$4,'attack','outbound',$5::jsonb,$6,$7,$8,$9,$10,$11,$12,$13,now()+($7::integer * interval '1 second'))
+       VALUES($1,$2,$3,$4,'attack','outbound',$5::jsonb,$6,$7,$8,0,$9,NULL,$10,$11,now()+($7::integer * interval '1 second'))
        RETURNING *`,
       [attackerEmpire.id, userId, originPlanetId, targetPlanetId, JSON.stringify(manifest), distance, travel.flightSeconds,
-        travel.fuelCost, boost.bonus, seed, boost.entitlementId, idempotencyKey, requestHash]
+        travel.fuelCost, seed, idempotencyKey, requestHash]
     );
     const mission = missionResult.rows[0];
     await client.query(
@@ -314,9 +302,9 @@ export async function launchAttack(userId, input, idempotencyHeader) {
     await client.query(
       `INSERT INTO audit_events(user_id,event_type,entity_type,entity_id,metadata)
        VALUES($1,'pvp.attack.launched','fleet_mission',$2,$3::jsonb)`,
-      [userId, mission.id, JSON.stringify({ targetEmpireId: target.target_empire_id, targetPlanetId, distance, shipCount: total, attackBonus: boost.bonus })]
+      [userId, mission.id, JSON.stringify({ targetEmpireId: target.target_empire_id, targetPlanetId, distance, shipCount: total })]
     );
-    return { replayed: false, mission: withoutSecretFields(mission), distance, fuelCost: travel.fuelCost, flightSeconds: travel.flightSeconds, attackBonus: boost.bonus };
+    return { replayed: false, mission: withoutSecretFields(mission), distance, fuelCost: travel.fuelCost, flightSeconds: travel.flightSeconds };
   });
 }
 
@@ -349,20 +337,7 @@ async function addShipsToInventory(client, empireId, planetId, manifest) {
   }
 }
 
-async function refundCombatCharge(client, mission) {
-  if (!mission.combat_entitlement_id || mission.combat_charge_refunded_at) return false;
-  const restored = await client.query(
-    `UPDATE entitlements SET quantity=quantity+1
-      WHERE id=$1 AND user_id=$2 AND expires_at>now() RETURNING id`,
-    [mission.combat_entitlement_id, mission.owner_user_id]
-  );
-  if (!restored.rowCount) return false;
-  await client.query('UPDATE fleet_missions SET combat_charge_refunded_at=now() WHERE id=$1 AND combat_charge_refunded_at IS NULL', [mission.id]);
-  return true;
-}
-
-async function returnMission(client, mission, survivorManifest, cargo = {}, { refundCombatBoost = false } = {}) {
-  if (refundCombatBoost) await refundCombatCharge(client, mission);
+async function returnMission(client, mission, survivorManifest, cargo = {}) {
   const survivorCount = Object.values(survivorManifest || {}).reduce((sum, count) => sum + Number(count || 0), 0);
   if (survivorCount <= 0) {
     await client.query("UPDATE fleet_missions SET status='completed',survivor_manifest='{}'::jsonb,cargo='{}'::jsonb,resolved_at=now(),updated_at=now() WHERE id=$1", [mission.id]);
@@ -394,10 +369,10 @@ async function resolveOutboundMission(client, mission) {
   if (!targetResult.rowCount || targetResult.rows[0].owner_type !== 'player'
       || targetResult.rows[0].public_visibility !== true
       || targetResult.rows[0].defender_user_status !== 'active') {
-    await returnMission(client, mission, normalizeManifest(mission.ship_manifest), {}, { refundCombatBoost: true });
+    await returnMission(client, mission, normalizeManifest(mission.ship_manifest), {});
     await client.query(
       `INSERT INTO player_notifications(user_id,notification_type,title,body,metadata)
-       VALUES($1,'attack_aborted','Target unavailable','The target is no longer publicly available. Your fleet is returning; an unused Combat Protocol charge was refunded when still valid.',$2::jsonb)`,
+       VALUES($1,'attack_aborted','Target unavailable','The target is no longer publicly available. Your fleet is returning.',$2::jsonb)`,
       [mission.owner_user_id, JSON.stringify({ missionId: mission.id, reason: 'TARGET_UNAVAILABLE' })]
     );
     return;
@@ -421,7 +396,7 @@ async function resolveOutboundMission(client, mission) {
     await endProtection(client, { id: target.defender_empire_id, user_id: target.defender_user_id }, 'outgrown');
   }
   if (!protection.allowed) {
-    await returnMission(client, mission, normalizeManifest(mission.ship_manifest), {}, { refundCombatBoost: true });
+    await returnMission(client, mission, normalizeManifest(mission.ship_manifest), {});
     await client.query(
       `INSERT INTO player_notifications(user_id,notification_type,title,body,metadata)
        VALUES($1,'attack_aborted','Fleet recalled before combat','The target became protected, allied or peaceful before arrival. Your fleet is returning.',$2::jsonb)`,
@@ -463,7 +438,6 @@ async function resolveOutboundMission(client, mission) {
     defenderShips: defenderFleet.engaged,
     defenderStructures: defenseManifest,
     seed: Number(mission.seed),
-    attackerBonus: Number(mission.attack_bonus)
   });
 
   const survivorsBySource = splitSurvivorsAcrossSources({
@@ -698,7 +672,6 @@ export async function recallFleet(userId, missionId) {
     if (mission.status !== 'outbound' || new Date(mission.next_event_at).getTime() <= Date.now()) {
       throw new HttpError(409, 'FLEET_NOT_RECALLABLE', 'Only a fleet still travelling toward its target can be recalled.');
     }
-    await refundCombatCharge(client, mission);
     const elapsed = Math.max(30, Math.min(Number(mission.flight_seconds), Math.ceil((Date.now() - new Date(mission.started_at).getTime()) / 1000)));
     const updated = await client.query(
       `UPDATE fleet_missions SET status='returning',survivor_manifest=ship_manifest,cargo='{}'::jsonb,recalled_at=now(),

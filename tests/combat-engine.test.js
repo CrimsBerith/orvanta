@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { SHIPS } from '../src/catalog.js';
+import { launchAttack } from '../src/combat.js';
 import {
   COMBAT_SHIPS, calculateBattleCargo, calculateFleetTravel,
   calculatePvpEligibility, selectDefenderFleet, simulateBattle, validateFleetManifest
@@ -34,16 +35,26 @@ test('battle result is deterministic for the same fleet and seed', () => {
   const input = {
     attackerShips: { falcon: 4, lance: 3 },
     defenderShips: { lance: 4, bastion: 1 },
-    seed: 183721,
-    attackerBonus: 0.05
+    seed: 183721
   };
   assert.deepEqual(simulateBattle(input), simulateBattle(input));
 });
 
-test('combat bonus is capped at five percent', () => {
-  const result = simulateBattle({ attackerShips: { lance: 1 }, defenderShips: {}, seed: 11, attackerBonus: 0.50 });
-  assert.equal(result.attackerBonus, 0.05);
-  assert.equal(result.outcome, 'attacker_won');
+test('caller-supplied attack bonuses cannot change battle outcomes', () => {
+  const input = { attackerShips: { lance: 12 }, defenderShips: { lance: 8 }, seed: 11 };
+  const baseline = simulateBattle(input);
+  const forged = simulateBattle({ ...input, attackerBonus: 0.50 });
+  assert.deepEqual(forged, baseline);
+  assert.equal(baseline.attackerBonus, 0);
+});
+
+test('legacy paid-combat requests are rejected before database access', async () => {
+  await assert.rejects(launchAttack('legacy-user', {
+    originPlanetId: '00000000-0000-0000-0000-000000000001',
+    targetPlanetId: '00000000-0000-0000-0000-000000000002',
+    ships: { lance: 1 },
+    useCombatBoost: true
+  }, 'legacy-combat-boost-01'), { code: 'COMBAT_BONUS_RETIRED' });
 });
 
 test('empty defender fleet resolves without a combat round', () => {
@@ -100,7 +111,7 @@ test('defender deployment is capped per battle without deleting reserve ships', 
 
 test('maximum-size battle stays bounded and returns valid ship counts', () => {
   const manifest = { spark: 200, falcon: 200, lance: 200, bastion: 200, wayfarer: 200 };
-  const result = simulateBattle({ attackerShips: manifest, defenderShips: manifest, seed: 991827, attackerBonus: 0 });
+  const result = simulateBattle({ attackerShips: manifest, defenderShips: manifest, seed: 991827 });
   assert.ok(result.rounds >= 1 && result.rounds <= 6);
   assert.ok(Object.values(result.attackerSurvivors).reduce((sum, n) => sum + n, 0) <= 1000);
   assert.ok(Object.values(result.defenderSurvivors).reduce((sum, n) => sum + n, 0) <= 1000);

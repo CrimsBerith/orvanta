@@ -126,12 +126,11 @@ All combat state is server-authoritative. Ship counts, fuel, target eligibility,
 {
   "originPlanetId": "<owned-planet-uuid>",
   "targetPlanetId": "<public-player-planet-uuid>",
-  "ships": { "spark": 2, "falcon": 0, "lance": 3, "bastion": 0, "wayfarer": 0 },
-  "useCombatBoost": false
+  "ships": { "spark": 2, "falcon": 0, "lance": 3, "bastion": 0, "wayfarer": 0 }
 }
 ```
 
-  A valid `useCombatBoost: true` consumes one unexpired `combat_protocol_charge` and adds at most +5% attack for that one battle. If the fleet is recalled or the target becomes unavailable before battle because of protection, alliance, visibility or account-status changes, the charge is refunded while the entitlement remains valid. Reusing the same idempotency key with a different payload returns `409 IDEMPOTENCY_CONFLICT`.
+  PvP damage is calculated only from server-defined ship and defense statistics. Legacy clients that send `useCombatBoost: true` receive `410 COMBAT_BONUS_RETIRED`; no paid entitlement can change attack damage. Reusing the same idempotency key with a different supported payload returns `409 IDEMPOTENCY_CONFLICT`.
 - `GET /api/combat/peace` — peace mode status: `{ inPeace, peaceSince, canEnter, blockedReason, availableAt, reentryHours }`.
 - `POST /api/combat/peace/enter` — enters peace mode. Needs newcomer protection ended, no attack of yours in flight and none heading for you (`FLEETS_IN_FLIGHT`), no active sector operation, and 24 hours since you last left (`PEACE_COOLDOWN`). In peace mode attacks from you return `ATTACKER_IN_PEACE`, attacks on you return `TARGET_IN_PEACE`, sector operations return `PEACE_MODE`, and you earn no personal season points and leave the season player ranking.
 - `POST /api/combat/peace/leave` — leaves peace mode at once.
