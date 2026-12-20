@@ -20,7 +20,7 @@ if (!database) {
   const social = await import('../src/social.js');
   const { chooseChainStep, dispatchChainLeg, startChain } = await import('../src/discovery-chains-db.js');
   const { CHAIN_BY_KEY, stepMaxReward } = await import('../src/discovery-chains.js');
-  const { deployAllianceDefense } = await import('../src/alliance-defense.js');
+  const { deployAllianceDefense, processDueAllianceDefenseDeployments } = await import('../src/alliance-defense.js');
 
   test.after(() => database.drop(pool));
 
@@ -252,5 +252,43 @@ if (!database) {
     const donor = await createPlayer(pool, { prefix: 'd28' });
     await pool.query('UPDATE empires SET peace_since=now() WHERE id=$1', [donor.empireId]);
     await fails(deployAllianceDefense(donor.userId, { hostPlanetId: randomUUID(), originPlanetId: donor.planetId, ships: { lance: 1 } }, idemKey('support')), 'PEACE_MODE');
+  });
+
+  test('alliance defense support settles the origin planet before its fuel check', async () => {
+    const donor = await createPlayer(pool, { prefix: 'adf' });
+    const host = await createPlayer(pool, { prefix: 'adh' });
+    const allianceId = await newAlliance(host);
+    await social.joinPublicAlliance(donor.userId, allianceId);
+    await setShips(pool, donor, { lance: 1 });
+    // Stored plasma is empty, but the Star Siphon has run for ten unsettled hours.
+    await setResources(pool, donor.planetId, { plasma: 0 });
+    await pool.query("UPDATE planets SET last_economy_at=now()-interval '10 hours' WHERE id=$1", [donor.planetId]);
+    const result = await deployAllianceDefense(donor.userId,
+      { hostPlanetId: host.planetId, originPlanetId: donor.planetId, ships: { lance: 1 } }, idemKey('support'));
+    assert.equal(result.replayed, false);
+    const origin = await planetRow(pool, donor.planetId);
+    assert.ok(Date.now() - new Date(origin.last_economy_at).getTime() < 60_000, 'the origin was settled to now');
+    assert.ok(Number(origin.plasma) > 0, 'ten hours of plasma paid the fuel and some is left');
+  });
+
+  test('a support fleet that turns back on arrival tells its donor why', async () => {
+    const donor = await createPlayer(pool, { prefix: 'arf' });
+    const host = await createPlayer(pool, { prefix: 'arh' });
+    const allianceId = await newAlliance(host);
+    await social.joinPublicAlliance(donor.userId, allianceId);
+    await setShips(pool, donor, { lance: 1 });
+    await setResources(pool, donor.planetId, { plasma: 2000 });
+    const { deployment } = await deployAllianceDefense(donor.userId,
+      { hostPlanetId: host.planetId, originPlanetId: donor.planetId, ships: { lance: 1 } }, idemKey('support'));
+    await social.leaveAlliance(donor.userId);
+    await pool.query('UPDATE alliance_defense_deployments SET arrives_at=now() WHERE id=$1', [deployment.id]);
+    await withTransaction((client) => processDueAllianceDefenseDeployments(client, 30, { logger: quietLogger }));
+    const row = (await pool.query('SELECT status FROM alliance_defense_deployments WHERE id=$1', [deployment.id])).rows[0];
+    assert.equal(row.status, 'returning');
+    const notices = await pool.query(
+      `SELECT 1 FROM player_notifications WHERE user_id=$1 AND notification_type='alliance_support_recalled' AND metadata->>'deploymentId'=$2`,
+      [donor.userId, deployment.id]
+    );
+    assert.equal(notices.rowCount, 1);
   });
 }
