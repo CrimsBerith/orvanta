@@ -694,7 +694,11 @@ export async function listMyMoonDestructionMissions(userId, limit = 10) {
     return {
       id: row.id, status: row.status, originPlanetName: row.origin_planet_name,
       targetPlanetName: row.target_planet_name, targetMoonName: row.target_moon_name,
-      targetMoonDestroyed: Boolean(outcome.moonDestroyed), battleOutcome: outcome.battleOutcome || null,
+      targetMoonDestroyed: Boolean(outcome.moonDestroyed),
+      attackerFleetDestroyed: Boolean(outcome.attackerFleetDestroyed),
+      destructionChance: Number(outcome.destructionChance || 0),
+      attackerFleetLossChance: Number(outcome.attackerFleetLossChance || 0),
+      battleOutcome: outcome.battleOutcome || null,
       reason: outcome.reason || null, returningShipCount: Object.values(returningShips).reduce((sum, count) => sum + Number(count || 0), 0),
       flightSeconds: Number(row.flight_seconds), fuelCost: Number(row.fuel_cost),
       arrivesAt: row.arrives_at, returnsAt: row.returns_at, createdAt: row.created_at, resolvedAt: row.resolved_at
