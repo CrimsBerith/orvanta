@@ -288,6 +288,11 @@ try {
     }
     return dimensions;
   };
+  const assertTouchTargets = async (label) => {
+    const violations = await evaluate('(() => [...document.querySelectorAll(\'button,input:not([type="hidden"]):not([type="checkbox"]):not([type="radio"]),select,textarea,[role="button"]\')].filter((element) => { const style=getComputedStyle(element); const rect=element.getBoundingClientRect(); return style.display!=="none" && style.visibility!=="hidden" && rect.width>0 && rect.height>0 && (rect.width<44 || rect.height<44); }).map((element) => ({ tag:element.tagName, id:element.id, label:(element.innerText || element.getAttribute("aria-label") || element.getAttribute("name") || "").trim().slice(0,48), width:Math.round(element.getBoundingClientRect().width), height:Math.round(element.getBoundingClientRect().height) })) )()');
+    if (violations.length) throw new Error(label + ' has touch targets smaller than 44px: ' + JSON.stringify(violations.slice(0,12)));
+    return { undersizedTargets: 0 };
+  };
 
   await openTab('buildings');
   await waitFor(() => evaluate('Boolean(document.querySelector("[data-build=\\"deep_bore\\"]:not([disabled])"))'), 'metal extractor upgrade button');
@@ -519,7 +524,19 @@ try {
   await dismissToastNotice();
   await captureDesktopScreenshot?.();
 
+  await command('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 });
+  await command('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 });
+  const keyboardFocus = await evaluate('(() => { const element=document.activeElement; const style=getComputedStyle(element); return { tag:element?.tagName || "", id:element?.id || "", focusVisible:Boolean(element?.matches(":focus-visible")), outlineStyle:style.outlineStyle, outlineWidth:style.outlineWidth }; })()');
+  if (!keyboardFocus.focusVisible || Number.parseFloat(keyboardFocus.outlineWidth) < 2 || keyboardFocus.outlineStyle === 'none') {
+    throw new Error('Keyboard Tab did not reveal the visible focus ring: ' + JSON.stringify(keyboardFocus));
+  }
+  record('Accessibility: keyboard Tab reveals a visible focus ring', keyboardFocus);
+
   await command('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
+  await command('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 1 });
+  const touchMode = await evaluate('({ coarsePointer:matchMedia("(pointer: coarse)").matches, maxTouchPoints:navigator.maxTouchPoints })');
+  if (!touchMode.coarsePointer || touchMode.maxTouchPoints < 1) throw new Error('Mobile browser did not enter coarse-pointer touch mode: ' + JSON.stringify(touchMode));
+  record('Mobile: browser is running in coarse-pointer touch mode', touchMode);
   await click('[data-tab="overview"]');
   const mobile = await evaluate('({width:window.innerWidth,documentWidth:document.documentElement.scrollWidth})');
   if (mobile.width !== 390) throw new Error('Mobile viewport did not apply: ' + JSON.stringify(mobile));
@@ -530,11 +547,13 @@ try {
   for (const tab of auditTabs) {
     await openTab(tab);
     await noOverflow('Mobile ' + tab + ' panel', 390);
+    const touchTargets = await assertTouchTargets('Mobile ' + tab);
     await evaluate('window.scrollTo(0,0)');
     await sleep(100);
     await capturePanelScreenshot('mobile', tab);
   }
-  record('Mobile: all primary panels fit 390px and theme audit screenshots were captured', { count: panelScreenshots.length });
+  record('Mobile: all primary panels fit 390px and theme audit screenshots were captured', { count: panelScreenshots.length, touchTargets: 'all visible controls >=44px' });
+  await command('Emulation.setTouchEmulationEnabled', { enabled: false });
 
   // Responsive acceptance matrix: validate the overview at every planned viewport,
   // then exercise every primary panel at the narrowest supported mobile width.
