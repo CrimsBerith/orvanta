@@ -34,8 +34,8 @@ test('every key the page marks exists', () => {
   assert.ok(keys.length >= 40, 'the navigation, sign-in and panel headings are marked');
   for (const key of keys) assert.ok(key in I18N.en, `missing key ${key}`);
   for (const tab of [...html.matchAll(/data-tab="([^"]+)"/g)].map((match) => match[1])) {
-    // The glyph before the label is hidden from screen readers; the label itself is translatable.
-    assert.match(html, new RegExp(`data-tab="${tab}"[^>]*>(?:<span aria-hidden="true">[^<]*</span>)?[^<]*<span data-i18n="nav\\.`), `nav button ${tab} is translatable`);
+    // The SVG icon is decorative; the visible label remains a separate translatable element.
+    assert.match(html, new RegExp(`data-tab="${tab}"[^>]*>(?:<svg class="nav-icon"[^>]*><use href="[^"]+#nav-[^"]+"></use></svg>\\s*)?<span data-i18n="nav\\.`), `nav button ${tab} is translatable`);
   }
 });
 
