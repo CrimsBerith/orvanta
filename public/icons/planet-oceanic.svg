@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="oceanic planet illustration">
+ <defs>
+  <radialGradient id="body" cx="31%" cy="25%" r="78%"><stop offset="0" stop-color="#8deaff"/><stop offset=".46" stop-color="#167c9d"/><stop offset="1" stop-color="#062642"/></radialGradient>
+  <radialGradient id="atmo"><stop offset=".72" stop-color="#39c6e6" stop-opacity="0"/><stop offset=".9" stop-color="#39c6e6" stop-opacity=".28"/><stop offset="1" stop-color="#39c6e6" stop-opacity="0"/></radialGradient>
+  <linearGradient id="shade" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffffff" stop-opacity=".34"/><stop offset=".42" stop-color="#ffffff" stop-opacity=".04"/><stop offset="1" stop-color="#020813" stop-opacity=".58"/></linearGradient>
+  <clipPath id="planet"><circle cx="256" cy="256" r="172"/></clipPath>
+  <filter id="blur"><feGaussianBlur stdDeviation="14"/></filter>
+ </defs>
+ <g fill="none" stroke="#a8f1fb" stroke-linecap="round"><path d="M66 100v13m-6.5-6.5h13M415 105v11m-5.5-5.5h11M108 382v9m-4.5-4.5h9" stroke-width="2" opacity=".7"/><circle cx="374" cy="365" r="2" fill="#a8f1fb" stroke="none"/><circle cx="144" cy="91" r="2" fill="#a8f1fb" stroke="none"/><circle cx="430" cy="251" r="1.5" fill="#a8f1fb" stroke="none"/></g>
+ <circle cx="256" cy="256" r="197" fill="url(#atmo)" filter="url(#blur)"/>
+ <g transform="rotate(-13 256 256)">
+  <circle cx="256" cy="256" r="185" fill="none" stroke="#39c6e6" stroke-width="2" opacity=".36"/>
+  
+  <circle cx="256" cy="256" r="172" fill="url(#body)"/>
+  <g clip-path="url(#planet)"><path d="M76 177c38-18 64-18 90-4 29 17 56 14 78-1 27-17 55-22 93-9 28 10 48 7 80-8" fill="none" stroke="#a4f5ee" stroke-width="17" opacity=".28"/><path d="M62 224c47-20 82-11 119 7 30 15 55 16 88-1 37-19 67-21 104-5 22 9 40 9 69-1" fill="none" stroke="#b5f6ff" stroke-width="8" opacity=".48"/><path d="M62 295c42-17 80-17 114 2 32 18 58 20 93 0 35-20 73-23 112-6 23 10 42 11 67 3" fill="none" stroke="#9ff0ff" stroke-width="13" opacity=".32"/><path d="m127 129 29-13 28 17-14 32-33 5-17-17ZM295 303l35-11 28 24-20 31-41-5-15-21Z" fill="#50c4a5" opacity=".7"/><path d="M89 354c48-21 90-19 125 1 35 20 72 23 111 2 33-18 65-19 97-8" fill="none" stroke="#d7ffff" stroke-width="5" opacity=".28"/><circle cx="256" cy="256" r="172" fill="url(#shade)"/></g>
+  <circle cx="256" cy="256" r="172" fill="none" stroke="#39c6e6" stroke-width="3" opacity=".82"/>
+  <path d="M130 141c38-45 95-70 151-62" stroke="#ffffff" stroke-width="5" opacity=".19" stroke-linecap="round"/>
+ </g>
+ </svg>
