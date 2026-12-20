@@ -2220,3 +2220,57 @@
     gap:6px;
   }
 }
+
+
+/* VO-009: original vector art, context icons and consistent action feedback. */
+.nav button{display:flex;align-items:center;gap:10px;min-height:42px;padding:9px 11px;border-radius:9px;transition:background var(--motion-fast) ease,border-color var(--motion-fast) ease,color var(--motion-fast) ease}
+.nav .nav-icon{width:17px;height:17px;flex:none;color:#81a9c3;transition:color var(--motion-fast) ease,transform var(--motion-fast) ease}
+.nav button.active .nav-icon,.nav button:hover .nav-icon{color:var(--cyan)}
+.nav button.active .nav-icon{filter:drop-shadow(0 0 5px #43d4df44)}
+.nav button:hover .nav-icon{transform:translateY(-1px)}
+.planet-hero{min-height:164px;padding-right:210px;border-color:#2c5c76;background:radial-gradient(ellipse at 82% 50%,#1b718366 0,transparent 34%),radial-gradient(ellipse at 15% 0%,#173d5a 0,transparent 54%),linear-gradient(112deg,#10243a,#071321 76%)}
+.planet-hero .row{position:relative;z-index:1;max-width:100%}
+.planet-artwork{position:absolute;z-index:0;top:50%;right:13px;width:184px;height:184px;max-width:40%;object-fit:contain;transform:translateY(-50%);filter:drop-shadow(0 13px 24px #0007) drop-shadow(0 0 12px #43d4df22);pointer-events:none;user-select:none}
+.planet-hero[data-planet-type="volcanic"]{border-color:#74473b;background:radial-gradient(ellipse at 82% 50%,#793a2d55 0,transparent 35%),linear-gradient(112deg,#2b1b24,#091321 76%)}
+.planet-hero[data-planet-type="oceanic"]{border-color:#28677f;background:radial-gradient(ellipse at 82% 50%,#177c9c66 0,transparent 35%),linear-gradient(112deg,#0d2b43,#071321 76%)}
+.planet-hero[data-planet-type="glacial"]{border-color:#416b8e;background:radial-gradient(ellipse at 82% 50%,#78c9e555 0,transparent 35%),linear-gradient(112deg,#152d48,#071321 76%)}
+.planet-hero[data-planet-type="arid"]{border-color:#76583d;background:radial-gradient(ellipse at 82% 50%,#d49a5355 0,transparent 35%),linear-gradient(112deg,#2c2631,#091321 76%)}
+.planet-hero[data-planet-type="exotic"]{border-color:#5e4b91;background:radial-gradient(ellipse at 82% 50%,#8e70dd55 0,transparent 35%),linear-gradient(112deg,#24213f,#091321 76%)}
+.planet-preview{display:grid;grid-template-columns:112px minmax(0,1fr);align-items:center;gap:14px;margin:12px 0 4px;padding:12px 15px;overflow:hidden;border:1px solid #294d66;border-radius:13px;background:radial-gradient(ellipse at 12% 50%,#1b526044 0,transparent 45%),linear-gradient(135deg,#10263c,#091624 78%);box-shadow:inset 0 1px #ffffff0a}
+.planet-preview-art{display:block;width:112px;height:112px;object-fit:contain;filter:drop-shadow(0 8px 18px #0007)}
+.planet-preview-copy{min-width:0}
+.planet-preview-copy>.sub{font-size:10px;font-weight:800;letter-spacing:.16em;color:#8db7ce}
+.planet-preview-copy>strong{display:block;margin-top:3px;color:#e9f8ff;font-size:18px;letter-spacing:-.02em}
+#planetDescription{margin:4px 0 0;line-height:1.55}
+.resource-heading{display:flex;align-items:center;gap:9px;min-height:22px}
+.resource-heading .game-icon{width:19px;height:19px;flex:none;color:var(--cyan)}
+#resourceCards .resource:nth-child(2) .resource-heading .game-icon{color:#b99cff}
+#resourceCards .resource:nth-child(3) .resource-heading .game-icon{color:#ffc07b}
+#resourceCards .resource:nth-child(4) .resource-heading .game-icon{color:#8ecbff}
+#resourceCards .resource:nth-child(5) .resource-heading .game-icon{color:#f1d38c}
+.resource-heading span{color:#a9bfd4;font-size:10px;font-weight:800;letter-spacing:.12em;text-transform:uppercase}
+.game-card-heading{display:flex;align-items:center;gap:12px;min-width:0;margin-bottom:12px}
+.game-card-heading-copy{flex:1;min-width:0}
+.game-card-heading-copy>.row{gap:8px;align-items:center}
+.game-card-heading-copy h3{min-width:0}
+.game-card-heading-copy p{margin:5px 0 0;line-height:1.55}
+.game-icon-tile{display:grid;place-items:center;width:46px;height:46px;flex:none;border:1px solid #2b5b73;border-radius:12px;background:radial-gradient(circle at 50% 0,#1d5366 0,transparent 78%),linear-gradient(145deg,#102c40,#0a1a2a);box-shadow:inset 0 1px #ffffff12,0 7px 16px #0003}
+.game-icon-tile .game-icon{width:25px;height:25px;color:#88e3e7;filter:drop-shadow(0 0 5px #43d4df33)}
+.building-card,.research-card,.ship-card,.ship-inventory-card{position:relative;overflow:hidden}
+.building-card::after,.research-card::after,.ship-card::after{content:"";position:absolute;right:-35px;top:-45px;width:110px;height:110px;border:1px solid #6bcddb1b;border-radius:50%;box-shadow:0 0 0 13px #43d4df06,0 0 0 27px #43d4df04;pointer-events:none}
+.building-card>button,.research-card>button,.ship-card>button{position:relative;z-index:1;min-height:42px}
+.ship-count{color:#e7f7ff;font-size:18px;font-variant-numeric:tabular-nums}
+.colony-heading{display:flex;align-items:center;gap:11px;min-width:0;margin-bottom:10px}
+.colony-heading-copy{flex:1;min-width:0}
+.colony-planet-art{width:54px;height:54px;flex:none;object-fit:contain;filter:drop-shadow(0 5px 10px #0006)}
+.colony-actions{justify-content:flex-end}
+button[aria-busy="true"]{cursor:progress;opacity:.9}
+button[aria-busy="true"]::after{content:"";display:inline-block;width:12px;height:12px;margin-left:8px;vertical-align:-2px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:orvanta-spin .75s linear infinite}
+@keyframes orvanta-spin{to{transform:rotate(360deg)}}
+button:disabled{filter:saturate(.62);border-color:#263d52;color:#8da5bf}
+.load-error{align-items:center;gap:10px;padding:11px 12px;border:1px solid #8b4c55;border-radius:10px;background:linear-gradient(120deg,#351d2a,#1c1926)}
+.load-error .danger{color:#ff9ba1;line-height:1.5}
+.load-error [data-retry-load]{flex:none;min-height:36px;border-color:#96535e;background:#522936;color:#fff0f0}
+@media(max-width:820px){.planet-hero{min-height:145px;padding-right:170px}.planet-artwork{right:4px;width:160px;height:160px;max-width:43%}.nav button{flex:0 0 auto;gap:7px}}
+@media(max-width:560px){.planet-hero{min-height:124px;padding:14px 112px 14px 14px}.planet-artwork{right:-13px;width:132px;height:132px;max-width:42%;opacity:.95}.planet-hero::after{right:-36px;width:130px;height:130px}.planet-hero #planetName{font-size:19px!important}.planet-hero #planetMeta{max-width:100%;font-size:10px}.planet-preview{grid-template-columns:82px minmax(0,1fr);gap:10px;padding:10px}.planet-preview-art{width:82px;height:82px}.planet-preview-copy>strong{font-size:16px}.game-icon-tile{width:42px;height:42px;border-radius:10px}.game-icon-tile .game-icon{width:22px;height:22px}.colony-planet-art{width:46px;height:46px}}
+@media(prefers-reduced-motion:reduce){button[aria-busy="true"]::after{animation:none;border-right-color:currentColor;opacity:.7}}
