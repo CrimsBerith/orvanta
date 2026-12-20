@@ -127,7 +127,8 @@ test('ship inventory and production cards use original ship art with sprite fall
   assert.ok(empire.includes("shipArtMarkup(s.ship_key,'inventory')"));
   assert.ok(empire.includes("shipArtMarkup(key,'card')"));
   assert.ok(empire.includes("classList.add('is-fallback')"));
-  for(const type of shipTypes) assert.ok(empire.includes("'"+type+"'"),'ship type missing from renderer: '+type);
+  const shipInfoSource=empire.match(/const shipInfo=\\{([^}]+)\\}/)?.[1]||'';
+  for(const type of shipTypes) assert.match(shipInfoSource,new RegExp('(?:^|,)'+type+':'),'ship type missing from renderer: '+type);
   for(const selector of ['.ship-art-frame','.ship-art-frame--card','.ship-art-frame--inventory','.ship-card:hover .ship-art-image','prefers-reduced-motion:reduce']){
     assert.ok(css.includes(selector),'missing ship art interaction style: '+selector);
   }
