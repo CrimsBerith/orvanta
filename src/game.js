@@ -142,7 +142,13 @@ function productionInputsFrom(planet, context) {
   return {
     buildings: context.buildingsByPlanet.get(planet.id) || [], planetType: planet.planet_type, techLevels: context.techLevels,
     planetSlot: planet.planet_slot, starClass: context.starClassOf(planet), energyPriority: planet.energy_priority,
-    colonyRole: planet.colony_role || null, population: Number(planet.population), temperatureC: Number(planet.temperature_c ?? 30)
+    colonyRole: planet.colony_role || null, population: Number(planet.population), temperatureC: Number(planet.temperature_c ?? 30),
+    planetEnvironment: {
+      gravityMilliG: Number(planet.gravity_milli_g ?? 1000), atmosphereType: planet.atmosphere_type ?? 'breathable',
+      toxicityIndex: Number(planet.toxicity_index ?? 0), usableAreaPercent: Number(planet.usable_area_pct ?? 100),
+      resourceAffinityBp: { metal: Number(planet.metal_affinity_bp ?? 10000), nanite: Number(planet.nanite_affinity_bp ?? 10000),
+        plasma: Number(planet.plasma_affinity_bp ?? 10000), data: Number(planet.data_affinity_bp ?? 10000) }
+    }
   };
 }
 
@@ -250,11 +256,15 @@ async function insertIntoLockedSystem(client, empireId, planetName, planetType, 
   );
   if (!free.rowCount) return null;
   const slot = free.rows[0].slot;
-  const profile = generatePlanetProfile(x, y, Number(slot));
+  const profile = generatePlanetProfile(x, y, Number(slot), { planetType });
+  const env = profile.environment;
   const result = await client.query(
-    `INSERT INTO planets(empire_id,name,planet_type,system_x,system_y,planet_slot,diameter_km,temperature_c)
-     VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING *`,
-    [empireId, planetName, planetType, x, y, Number(slot), profile.diameterKm, profile.temperature]
+    `INSERT INTO planets(empire_id,name,planet_type,system_x,system_y,planet_slot,diameter_km,temperature_c,
+       gravity_milli_g,atmosphere_type,toxicity_index,usable_area_pct,metal_affinity_bp,nanite_affinity_bp,plasma_affinity_bp,data_affinity_bp)
+     VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16) RETURNING *`,
+    [empireId, planetName, planetType, x, y, Number(slot), profile.diameterKm, profile.temperature,
+      env.gravityMilliG, env.atmosphereType, env.toxicityIndex, env.usableAreaPercent,
+      env.resourceAffinityBp.metal, env.resourceAffinityBp.nanite, env.resourceAffinityBp.plasma, env.resourceAffinityBp.data]
   );
   return result.rows[0];
 }

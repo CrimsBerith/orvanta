@@ -2,7 +2,7 @@ import { PLANET_TYPES, STARTING_PLANET } from './catalog.js';
 import { resourceValue } from './empire-level.js';
 import { HttpError } from './errors.js';
 import { roleProductionMultiplier } from './colony-rules.js';
-import { plasmaTemperatureMultiplier as coldPlanetPlasmaMultiplier, planetSlotBonuses } from './planet-fields.js';
+import { plasmaTemperatureMultiplier as coldPlanetPlasmaMultiplier, planetEnvironmentFactors, planetSlotBonuses, resourceAffinityMultiplier } from './planet-fields.js';
 import { expeditionFuelMultiplier, expeditionTimeMultiplier, researchOutputMultipliers, researchTimeMultiplier, techEffect } from './research-tree.js';
 
 export const RESOURCE_KEYS = ['metal', 'nanite', 'plasma', 'data'];
@@ -229,18 +229,20 @@ export const POPULATION_GROWTH_PER_HOUR = 0.04;
 export const WORKFORCE_BONUS = 0.06;
 export const STARTING_POPULATION = 1000;
 
-export function populationCap(levels, planetType) {
+export function populationCap(levels, planetType, planetEnvironment = null) {
   const type = PLANET_TYPES[planetType] || {};
   const totalLevels = Object.values(levels).reduce((sum, level) => sum + Math.max(0, Number(level) || 0), 0);
   let multiplier = 1;
   if (type.bonus === 'population') multiplier *= type.multiplier;
   if (type.penalty === 'habitation_cost') multiplier *= 0.92;
+  multiplier *= planetEnvironmentFactors(planetEnvironment).habitabilityMultiplier;
   return Math.floor((POPULATION_BASE_CAP + POPULATION_PER_BUILDING_LEVEL * totalLevels) * multiplier);
 }
 
-export function populationGrowthPerHour(planetType) {
+export function populationGrowthPerHour(planetType, planetEnvironment = null) {
   const type = PLANET_TYPES[planetType] || {};
-  return POPULATION_GROWTH_PER_HOUR * (type.penalty === 'population_growth' ? type.penaltyMultiplier : 1);
+  return POPULATION_GROWTH_PER_HOUR * (type.penalty === 'population_growth' ? type.penaltyMultiplier : 1)
+    * planetEnvironmentFactors(planetEnvironment).populationGrowthMultiplier;
 }
 
 /** Population after `hours`: it closes a fixed share of the gap to the cap each hour, up or down. */
@@ -254,7 +256,7 @@ export function workforceMultiplier(population, cap) {
   return 1 + WORKFORCE_BONUS * Math.min(1, Math.max(0, Number(population)) / cap);
 }
 
-export function calcProductionRates({ buildings, planetType, techLevels = {}, activeBonuses = [], planetSlot = 4, starClass = 'G', temperatureC = 30, energyPriority = [], colonyRole = null, population = null }) {
+export function calcProductionRates({ buildings, planetType, techLevels = {}, activeBonuses = [], planetSlot = 4, starClass = 'G', temperatureC = 30, energyPriority = [], colonyRole = null, population = null, planetEnvironment = null }) {
   const type = PLANET_TYPES[planetType];
   if (!type) throw new Error('Unknown planet type');
   const levels = Object.fromEntries(buildings.map((b) => [b.building_key, Number(b.level)]));
@@ -272,12 +274,12 @@ export function calcProductionRates({ buildings, planetType, techLevels = {}, ac
   const bonusPercent = activeBonuses.reduce((sum, bonus) => sum + Number(bonus.percent || 0), 0);
   const paidBonus = 1 + Math.min(0.50, bonusPercent);
   // A colony's role (plan item B4) steers its output; the home planet has none.
-  const popCap = populationCap(levels, planetType);
+  const popCap = populationCap(levels, planetType, planetEnvironment);
   const workforce = population === null || population === undefined ? 1 : workforceMultiplier(population, popCap);
   // Plan item B5: oceanic and exotic planets give up 5% metal.
   const penalty = (resource) => (type.penalty === resource ? type.penaltyMultiplier : 1);
   const typeMultiplier = (resource) => (type.bonus === resource ? type.multiplier : 1) * penalty(resource)
-    * roleProductionMultiplier(colonyRole, resource) * workforce * research[resource];
+    * roleProductionMultiplier(colonyRole, resource) * workforce * research[resource] * resourceAffinityMultiplier(planetEnvironment, resource);
   const curve = (base, level, multiplier = 1) => (level > 0 ? base * level * Math.pow(1.10, level - 1) * multiplier : 0);
   const plasmaMultiplier = plasmaLocationMultiplier(temperatureC, starClass);
   const slotBonuses = planetSlotBonuses(planetSlot);
@@ -304,7 +306,7 @@ export function calcProductionRates({ buildings, planetType, techLevels = {}, ac
     partialBuildings: grid.partialBuildings,
     stoppedBuildings: grid.stoppedBuildings,
     plasmaMultiplier,
-    population: { cap: popCap, growthPerHour: populationGrowthPerHour(planetType), workforce: Number(workforce.toFixed(4)) }
+    population: { cap: popCap, growthPerHour: populationGrowthPerHour(planetType, planetEnvironment), workforce: Number(workforce.toFixed(4)) }
   };
 }
 

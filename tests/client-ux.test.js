@@ -9,6 +9,8 @@ const core = await readFile(new URL('../public/js/core.js', import.meta.url), 'u
 const html = await readFile(new URL('../public/index.html', import.meta.url), 'utf8');
 const css = await readFile(new URL('../public/css/app.css', import.meta.url), 'utf8');
 const empire = await readFile(new URL('../public/js/empire.js', import.meta.url), 'utf8');
+const galaxyStore = await readFile(new URL('../public/js/galaxy-store.js', import.meta.url), 'utf8');
+const browserE2E = await readFile(new URL('../scripts/browser-e2e.mjs', import.meta.url), 'utf8');
 const combat = await readFile(new URL('../public/js/combat.js', import.meta.url), 'utf8');
 
 function element(id) {
@@ -126,4 +128,20 @@ test('page and styles: planet picker, live notices, accessible navigation and mo
   assert.doesNotMatch(combat, /JSON\.stringify\(b\.(?:attacker|defender)_/, 'battle reports are formatted, not dumped as JSON');
   assert.doesNotMatch(empire, /planetId:\s*home\(\)/, 'empire actions use the selected planet');
   assert.match(empire, /id="ship-qty-\$\{key\}" type="number" min="1" max="100"/);
+});
+test('galaxy planet cards show planetary environment and resource specialisation', () => {
+  assert.ok(galaxyStore.includes('galaxy.planetEnv'));
+  assert.ok(galaxyStore.includes('planet.environment.resourceAffinityBp'));
+  assert.ok(galaxyStore.includes('galaxy.colonyCandidates'));
+  assert.ok(galaxyStore.includes('data-colony-candidate'));
+  assert.ok(galaxyStore.includes('galaxy.candidateSpecialization'));
+  assert.ok(galaxyStore.includes('candidate.slotBonuses'));
+  assert.ok(galaxyStore.includes('candidate.plasmaTemperatureMultiplier'));
+  assert.ok(i18n.includes('galaxy.candidateSpecialization'));
+  assert.match(empire, /function selectColonyCandidate\(systemX,systemY,slot\)/);
+});
+
+test('browser colony journey seeds Astrophysics and selects an allowed orbital slot', () => {
+  assert.match(browserE2E, /technology_key,level\) SELECT e\.id,'astrophysics',1/);
+  assert.match(browserE2E, /generate_series\(4,12\)/);
 });

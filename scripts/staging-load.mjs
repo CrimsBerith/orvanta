@@ -86,7 +86,7 @@ async function createAccount(index) {
 const readRoutes = [
   '/api/me', '/api/empire', '/api/social/me', '/api/galaxy/nearby?radius=12',
   '/api/galaxy/npcs', '/api/npc/contracts', '/api/sectors',
-  '/api/seasons/current', '/api/rankings?category=empire&limit=10'
+  '/api/universe/current', '/api/rankings?category=empire&limit=10'
 ];
 
 const writeActions = [

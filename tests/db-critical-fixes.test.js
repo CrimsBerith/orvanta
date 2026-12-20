@@ -107,7 +107,11 @@ if (!database) {
        VALUES($1,'deep_bore',5,'{}'::jsonb,now()-interval '30 minutes') RETURNING completes_at`, [player.planetId]
     );
     const before = await pool.query('SELECT building_key,level FROM buildings WHERE planet_id=$1', [player.planetId]);
-    const planetRow = await pool.query('SELECT planet_type,planet_slot,last_economy_at,population FROM planets WHERE id=$1', [player.planetId]);
+    const planetRow = await pool.query(
+      `SELECT planet_type,planet_slot,last_economy_at,population,gravity_milli_g,atmosphere_type,
+              toxicity_index,usable_area_pct,metal_affinity_bp,nanite_affinity_bp,plasma_affinity_bp,data_affinity_bp
+         FROM planets WHERE id=$1`, [player.planetId]
+    );
     const start = new Date(planetRow.rows[0].last_economy_at).getTime();
     await runWorkerCycle('regress-worker-economy', { logger: quiet });
     const after = await pool.query('SELECT building_key,level FROM buildings WHERE planet_id=$1', [player.planetId]);
@@ -115,12 +119,26 @@ if (!database) {
     const completes = new Date(job.rows[0].completes_at).getTime();
     const end = new Date(planet.last_economy_at).getTime();
     const location = { planetType: planetRow.rows[0].planet_type, planetSlot: planetRow.rows[0].planet_slot };
+    const environment = {
+      gravityMilliG: Number(planetRow.rows[0].gravity_milli_g ?? 1000),
+      atmosphereType: planetRow.rows[0].atmosphere_type ?? 'breathable',
+      toxicityIndex: Number(planetRow.rows[0].toxicity_index ?? 0),
+      usableAreaPercent: Number(planetRow.rows[0].usable_area_pct ?? 100),
+      resourceAffinityBp: {
+        metal: Number(planetRow.rows[0].metal_affinity_bp ?? 10000),
+        nanite: Number(planetRow.rows[0].nanite_affinity_bp ?? 10000),
+        plasma: Number(planetRow.rows[0].plasma_affinity_bp ?? 10000),
+        data: Number(planetRow.rows[0].data_affinity_bp ?? 10000)
+      }
+    };
+    // Use the persisted environment for both sides of the comparison, just like the live settlement path.
     // Production uses the population at the start of each settled stretch (plan item B5), so follow it the same way.
+    const productionContext = { ...location, planetEnvironment: environment };
     const startPopulation = Number(planetRow.rows[0].population);
-    const oldProduction = calcProductionRates({ buildings: before.rows, ...location, population: startPopulation });
+    const oldProduction = calcProductionRates({ buildings: before.rows, ...productionContext, population: startPopulation });
     const populationAtUpgrade = growPopulation(startPopulation, oldProduction.population.cap, oldProduction.population.growthPerHour, (completes - start) / 3_600_000);
     const oldRate = oldProduction.ratesPerHour.metal;
-    const newRate = calcProductionRates({ buildings: after.rows, ...location, population: populationAtUpgrade }).ratesPerHour.metal;
+    const newRate = calcProductionRates({ buildings: after.rows, ...productionContext, population: populationAtUpgrade }).ratesPerHour.metal;
     assert.ok(newRate > oldRate * 3, 'the upgrade materially raises production');
     const expected = oldRate * (completes - start) / 3_600_000 + newRate * (end - completes) / 3_600_000;
     const retroactive = newRate * (end - start) / 3_600_000;

@@ -4,11 +4,14 @@ import { equippedArtifactBonusesForUser } from './artifacts-db.js';
 import { activeTreaties, treatyMarketDiscount } from './treaties.js';
 import { NPC_PRESENTATION_LABEL } from './npc-roster.js';
 import { HttpError } from './errors.js';
+import { astrophysicsSlotRange, generatePlanetProfile } from './planet-fields.js';
+import { colonyPlanetType } from './colony-rules.js';
 
 export async function getNearbyGalaxy(userId, radius = 12) {
   const safeRadius = Math.max(2, Math.min(20, Number(radius) || 12));
   const home = await pool.query(
-    `SELECT e.id AS empire_id,e.name AS empire_name,p.id AS planet_id,p.system_x,p.system_y,p.planet_slot
+    `SELECT e.id AS empire_id,e.name AS empire_name,p.id AS planet_id,p.system_x,p.system_y,p.planet_slot,
+            COALESCE((SELECT level FROM technologies WHERE empire_id=e.id AND technology_key='astrophysics'),0) AS astrophysics_level
        FROM empires e JOIN planets p ON p.id=e.home_planet_id
       WHERE e.user_id=$1 AND e.owner_type='player'`,
     [userId]
@@ -20,6 +23,8 @@ export async function getNearbyGalaxy(userId, radius = 12) {
   const result = await pool.query(
     `SELECT gs.system_x,gs.system_y,gs.name AS system_name,gs.sector_name,gs.star_class,gs.danger_level,
             p.id AS planet_id,p.name AS planet_name,p.planet_type,p.planet_slot,p.diameter_km,p.temperature_c,
+            p.gravity_milli_g,p.atmosphere_type,p.toxicity_index,p.usable_area_pct,
+            p.metal_affinity_bp,p.nanite_affinity_bp,p.plasma_affinity_bp,p.data_affinity_bp,
             m.id AS moon_id,m.name AS moon_name,m.diameter_km AS moon_diameter_km,
             e.id AS empire_id,e.name AS empire_name,e.owner_type,
             np.handle AS npc_handle,np.archetype AS npc_archetype,np.tagline AS npc_tagline,
@@ -57,6 +62,10 @@ export async function getNearbyGalaxy(userId, radius = 12) {
       systems.get(key).planets.push({
         id: row.planet_id, name: row.planet_name, type: row.planet_type, slot: row.planet_slot,
         diameterKm: Number(row.diameter_km), temperatureC: Number(row.temperature_c),
+        environment: { gravityMilliG: Number(row.gravity_milli_g), atmosphereType: row.atmosphere_type,
+          toxicityIndex: Number(row.toxicity_index), usableAreaPercent: Number(row.usable_area_pct),
+          resourceAffinityBp: { metal: Number(row.metal_affinity_bp), nanite: Number(row.nanite_affinity_bp),
+            plasma: Number(row.plasma_affinity_bp), data: Number(row.data_affinity_bp) } },
         moon: row.moon_id ? { id: row.moon_id, name: row.moon_name, diameterKm: Number(row.moon_diameter_km) } : null,
         empire: row.empire_id ? {
           id: row.empire_id, name: row.empire_name, ownerType: row.owner_type,
@@ -67,10 +76,47 @@ export async function getNearbyGalaxy(userId, radius = 12) {
       });
     }
   }
+  // Do not expose private planets, but do not misreport their slots as free either.
+  const astrophysicsLevel = Number(center.astrophysics_level || 0);
+  const slotRange = astrophysicsSlotRange(astrophysicsLevel);
+  let colonyCandidates = [];
+  if (slotRange.min !== null) {
+    const available = await pool.query(
+      `SELECT gs.system_x,gs.system_y,gs.name AS system_name,gs.sector_name,gs.star_class,gs.danger_level,
+              slots.planet_slot,(abs(gs.system_x-$5)+abs(gs.system_y-$6))::int AS distance
+         FROM galaxy_systems gs
+         CROSS JOIN generate_series($7::int,$8::int) AS slots(planet_slot)
+        WHERE gs.system_x BETWEEN $1 AND $2 AND gs.system_y BETWEEN $3 AND $4
+          AND NOT EXISTS (SELECT 1 FROM planets p
+            WHERE p.system_x=gs.system_x AND p.system_y=gs.system_y AND p.planet_slot=slots.planet_slot)
+          AND NOT EXISTS (SELECT 1 FROM colony_missions cm
+            WHERE cm.system_x=gs.system_x AND cm.system_y=gs.system_y
+              AND cm.planet_slot=slots.planet_slot AND cm.status='outbound')
+        ORDER BY distance,gs.system_x,gs.system_y,slots.planet_slot
+        LIMIT 180`,
+      [Number(center.system_x)-safeRadius,Number(center.system_x)+safeRadius,
+       Number(center.system_y)-safeRadius,Number(center.system_y)+safeRadius,
+       center.system_x,center.system_y,slotRange.min,slotRange.max]
+    );
+    colonyCandidates = available.rows.map(row => {
+      const systemX=Number(row.system_x),systemY=Number(row.system_y),slot=Number(row.planet_slot);
+      const planetType=colonyPlanetType(systemX,systemY,slot);
+      const profile=generatePlanetProfile(systemX,systemY,slot,{planetType});
+      return {
+        systemX,systemY,systemName:row.system_name,sector:row.sector_name,starClass:row.star_class,
+        dangerLevel:Number(row.danger_level),slot,distance:Number(row.distance),planetType,
+        diameterKm:profile.diameterKm,fields:profile.baseFields,temperatureC:profile.temperature,
+        slotBonuses:profile.slotBonuses,plasmaTemperatureMultiplier:profile.plasmaTemperatureMultiplier,
+        environment:profile.environment
+      };
+    }).sort((a,b)=>a.distance-b.distance||b.fields-a.fields||a.systemX-b.systemX||a.systemY-b.systemY||a.slot-b.slot).slice(0,16);
+  }
   return {
     center: { x: Number(center.system_x), y: Number(center.system_y), empireName: center.empire_name },
     radius: safeRadius,
     systems: [...systems.values()],
+    colonyAccess: { astrophysicsLevel, minSlot: slotRange.min, maxSlot: slotRange.max },
+    colonyCandidates,
     counts: {
       systems: systems.size,
       occupiedPlanets: [...systems.values()].reduce((sum, system) => sum + system.planets.length, 0),

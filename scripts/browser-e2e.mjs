@@ -449,13 +449,15 @@ try {
     await waitFor(async () => (await fieldText('#tradeConvoys')).includes('ACTIVE'), 'convoy listed as under way');
     record('Desktop: a quoted trade convoy leaves between two markets and is listed');
 
-    // Colony (B4): a Seed Ark founds a colony on a free slot of the home system.
+    // Colony (B4): Astrophysics 1 grants the first colony right and opens orbital slots 4–12.
+    await sql(`INSERT INTO technologies(empire_id,technology_key,level) SELECT e.id,'astrophysics',1 ${OWN_EMPIRE}
+      ON CONFLICT(empire_id,technology_key) DO UPDATE SET level=GREATEST(technologies.level,1)`, [username]);
     await giveShips('seed_ark', 1);
     await evaluate('refresh().then(() => true)');
     await openTab('fleet');
     await waitFor(() => evaluate('Boolean(document.querySelector("#launchColonyBtn:not([disabled])"))'), 'Seed Ark launch button');
     const freeSlot = await sql(
-      `SELECT s.slot FROM generate_series(1,8) AS s(slot) CROSS JOIN empires e JOIN users u ON u.id=e.user_id JOIN planets home ON home.id=e.home_planet_id
+      `SELECT s.slot FROM generate_series(4,12) AS s(slot) CROSS JOIN empires e JOIN users u ON u.id=e.user_id JOIN planets home ON home.id=e.home_planet_id
         WHERE u.username=$1
         AND NOT EXISTS (SELECT 1 FROM planets p WHERE p.system_x=home.system_x AND p.system_y=home.system_y AND p.planet_slot=s.slot)
         AND NOT EXISTS (SELECT 1 FROM colony_missions m WHERE m.system_x=home.system_x AND m.system_y=home.system_y AND m.planet_slot=s.slot AND m.status='outbound')
