@@ -13,10 +13,10 @@ import { applyResourceGrant, RESOURCE_KEYS } from './economy.js';
 import { missingRequirement } from './economy.js';
 import { settlePlanetEconomy } from './game.js';
 import {
-  buildingFieldsUsed, moonDestructionChancePercent, moonFieldCapacity,
-  deathStarLossChancePercent, sensorPhalanxRange, jumpGateCooldownSeconds
+  buildingFieldsUsed, moonFieldCapacity,
+  sensorPhalanxRange, jumpGateCooldownSeconds
 } from './planet-fields.js';
-import { calculateFleetCargoCapacity, isPhalanxMovementVisible } from './moon-engine.js';
+import { calculateFleetCargoCapacity, isPhalanxMovementVisible, resolveMoonDestructionAttempt } from './moon-engine.js';
 import { uuidField } from './validation.js';
 
 const MOON_BUILD_RATE_KE_PER_HOUR = 2500;
@@ -900,17 +900,24 @@ export async function processDueMoonDestruction(client, guard) {
       let moonDestroyed = false;
       let destructionChance = 0;
       let destructionRoll = null;
-      let engineLossChance = 0;
-      let engineLossRoll = null;
-      const survivors = { ...battle.attackerSurvivors };
+      let attackerFleetLossChance = 0;
+      let attackerFleetLossRoll = null;
+      let attackerFleetDestroyed = false;
+      let survivors = { ...battle.attackerSurvivors };
       if (battle.outcome === 'attacker_won') {
-        const seed = BigInt(String(mission.seed));
-        destructionChance = moonDestructionChancePercent(Number(moon.diameter_km), Number(battle.attackerSurvivors[MOON_BREAKER_KEY] || 0));
-        destructionRoll = Number(seed % 100n);
-        moonDestroyed = destructionRoll < destructionChance;
-        engineLossChance = deathStarLossChancePercent(Number(moon.diameter_km));
-        engineLossRoll = Number((seed / 100n) % 100n);
-        if (engineLossRoll < engineLossChance) survivors[MOON_BREAKER_KEY] = 0;
+        const attempt = resolveMoonDestructionAttempt({
+          moonDiameterKm: Number(moon.diameter_km),
+          survivingDeathStars: Number(battle.attackerSurvivors[MOON_BREAKER_KEY] || 0),
+          seed: mission.seed,
+          survivorManifest: survivors
+        });
+        moonDestroyed = attempt.moonDestroyed;
+        destructionChance = attempt.destructionChance;
+        destructionRoll = attempt.destructionRoll;
+        attackerFleetLossChance = attempt.attackerFleetLossChance;
+        attackerFleetLossRoll = attempt.attackerFleetLossRoll;
+        attackerFleetDestroyed = attempt.attackerFleetDestroyed;
+        survivors = attempt.returningShips;
       }
       if (moonDestroyed) {
         await redirectMoonTraffic(client, moon);
@@ -920,7 +927,7 @@ export async function processDueMoonDestruction(client, guard) {
       const outcome = {
         battleOutcome: battle.outcome, battle,
         moonDestroyed, destructionChance, destructionRoll,
-        engineLossChance, engineLossRoll,
+        attackerFleetLossChance, attackerFleetLossRoll, attackerFleetDestroyed,
         returningShips
       };
       if (Object.keys(returningShips).length) {
