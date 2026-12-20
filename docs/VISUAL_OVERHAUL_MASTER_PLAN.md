@@ -1,0 +1,233 @@
+# ORVANTA Visual Overhaul — Master Plan
+
+> Status: VO-001—VO-008 CSS pass plus VO-009 original SVG art, icon-led cards and interaction feedback implemented on draft PR #54; manual QA and release gates remain open.  
+> Target release: v1.0.0-rc.5 visual polish track  
+> Base: `main` at `6c897d43110f4911dc6f2e2260abc20402baee3a`  
+> Working branch: `visual-overhaul/phase-1-design-system`  
+> Latest verified code/test HEAD: `5513c0e48ff0517ac39ba844208c9fc37645e536`
+
+> **Implementation note:** The existing-screen CSS styling pass VO-001—VO-008 is implemented. Browser E2E evidence now covers five overview viewport sizes, all 16 additional navigation panels at 360px, and separate desktop/mobile screenshots. This does **not** close the original asset-production scope, all-screen manual visual review, rendered accessibility checks, Lighthouse measurements, or release approval.
+
+## 1. Vision
+
+Evolve ORVANTA into a premium, readable, cinematic space-strategy experience without changing its game rules, server authority, economy, combat calculations, NPC behavior, API contracts, or persistence model.
+
+Visual identity:
+- Deep-space navy foundation.
+- Restrained cyan/turquoise energy accents.
+- Gold reserved for premium/economy emphasis.
+- Clear neutral text hierarchy and accessible contrast.
+- Precise, technical surfaces; avoid excessive glow, noisy gradients, and decorative clutter.
+- Original visual assets with a consistent art direction.
+
+The game remains a 2D-first browser/PWA strategy game. This initiative is not a native-app rewrite and does not introduce AI/LLM NPCs.
+
+## 2. Current implementation baseline
+
+The current client is served from:
+- `public/index.html`
+- `public/css/app.css`
+- Screen modules in `public/js/` (including empire, galaxy-store, explore, fleet/combat, science, diplomacy, sectors, trade, community and NPC contracts).
+- PWA icons and manifest in `public/icons/` and `public/manifest.webmanifest`.
+
+The existing CSS already defines a dark navy/cyan/gold palette, panel/card primitives, responsive navigation, and 44px coarse-pointer control sizing. The overhaul should consolidate and extend these foundations rather than replace the frontend architecture.
+
+## 3. Non-negotiable guardrails
+
+1. No gameplay logic changes in visual-only commits.
+2. No changes to server-authoritative calculations, API payloads, database schema, migrations, worker scheduling, or NPC decision logic.
+3. No external AI/LLM integration.
+4. Preserve English and Turkish localization; never hard-code user-facing copy into screen modules when translation keys are appropriate.
+5. Keep existing routes, element IDs, data attributes, and event hooks stable unless a reviewed compatibility change is necessary.
+6. Respect the current CSP; do not introduce inline scripts, `unsafe-eval`, or unreviewed third-party runtime dependencies.
+7. Every visual change must work at desktop, tablet, and narrow mobile widths.
+8. Use progressive enhancement and provide fallbacks for missing or slow-loading assets.
+
+## 4. Design system deliverables
+
+### 4.1 Tokens
+Create a documented token layer for:
+- Backgrounds: app, elevated surface, overlay, selected surface.
+- Text: primary, secondary, muted, inverse, disabled.
+- Semantic states: success, warning, danger, info.
+- Accent: cyan, blue, gold.
+- Borders, separators, focus rings, shadows, and restrained glow.
+- Spacing scale, typography scale, radii, control heights, and motion durations.
+
+All reusable components should consume tokens rather than introduce one-off hex values.
+
+### 4.2 Components
+Standardize:
+- Primary, secondary, quiet, danger, and icon buttons.
+- Inputs, selects, toggles, tabs, navigation items.
+- Panels, cards, resource tiles, status chips, tooltips.
+- Progress bars, timers, queue rows, empty states, loading states.
+- Toasts, notices, confirmation dialogs, and responsive overlays.
+
+Define default, hover, focus-visible, active, disabled, loading, success, and error states where relevant.
+
+### 4.3 Typography and readability
+- Use a compact, legible UI type scale with consistent weights and line heights.
+- Keep numeric resource values tabular and easy to scan.
+- Avoid tiny low-contrast metadata.
+- Check Turkish glyph coverage and line wrapping.
+- Do not communicate state by color alone; pair color with labels/icons.
+
+## 5. Screen-by-screen work packages
+
+### P0 — Core experience
+- [ ] Overview: planetary hero, empire progression, resource hierarchy, task board, active queues, return report, NPC inbox.
+- [ ] Global shell: header, account/language controls, navigation, responsive layout.
+- [ ] Galaxy: star/system visual language, selection, zoom/pan behavior, routes and fleet markers.
+- [ ] Sector control: ownership, influence, project progress, alliance overlays and legend.
+- [ ] Fleet and combat: ship identity, fleet composition, travel states, battle summaries and readable reports.
+
+### P1 — Progression and social systems
+- [ ] Buildings: consistent building art, level/progress/cost hierarchy, locked/available/upgrading states.
+- [ ] Research: technology tree visual hierarchy, prerequisites, active research and completion states.
+- [ ] Exploration and missions: mission cards, destination markers, rewards, timers and result states.
+- [ ] NPC and diplomacy: three distinct scripted NPC identities, faction colors/emblems, message and contract layouts.
+- [ ] Mega structures: dedicated visual treatments for Galactic Gate, Orbital Shipyard and Research Array.
+
+### P2 — Supporting screens
+- [ ] Trade routes and market.
+- [ ] Community, player profiles, alliance pages and rankings.
+- [ ] Defenses, pirate nests, wreckage and chronicle.
+- [ ] ORBIT Store and account/support states.
+- [ ] Authentication, registration, empire creation and first-session guidance.
+
+## 6. Asset production specification
+
+Create a central asset manifest before bulk production. Each asset entry must include a stable ID, path, dimensions, format, intended screen, alt text, fallback, and license/source note.
+
+Initial asset families:
+- Ships: one distinct silhouette per ship class; consistent camera, lighting and background treatment.
+- Planets: variants for each supported planet type; readable at small card sizes.
+- Buildings: a coherent building icon/illustration family.
+- NPC portraits: three original fictional portraits matching the existing scripted factions.
+- Mega structures: three signature illustrations.
+- Research and resource icons: one consistent icon grammar.
+- Galaxy map: stars, system markers, sector ownership, route lines and map legend.
+- UI icons: one coherent family; do not mix emoji, unrelated icon sets and bespoke glyphs.
+
+Technical rules:
+- Prefer SVG for simple interface icons; use WebP/AVIF for raster art where browser support and build tooling permit.
+- Supply appropriate responsive sizes; avoid shipping oversized source art to small cards.
+- Lazy-load below-the-fold artwork and reserve dimensions to prevent layout shift.
+- Strip unnecessary metadata from raster exports.
+- Add descriptive alt text for meaningful art; mark purely decorative art as decorative.
+- Provide CSS/vector fallbacks for critical UI states.
+
+## 7. Motion and interaction
+
+Motion should explain state, not decorate every surface:
+- Short, reduced-motion-aware transitions for navigation and panel changes.
+- Clear progress animation for construction, research and fleet travel.
+- Subtle selection feedback on map objects.
+- No perpetual high-intensity pulsing or flashing.
+- Respect `prefers-reduced-motion`.
+- Keep animations transform/opacity-based where possible and avoid expensive layout/repaint loops.
+
+## 8. Responsive and accessibility acceptance
+
+Test at minimum:
+- 1440×1000 desktop.
+- 1024×768 tablet landscape.
+- 768×1024 tablet portrait.
+- 390×844 mobile.
+- 360×800 narrow mobile.
+
+Acceptance:
+- No horizontal overflow.
+- No clipped primary actions or dialogs.
+- Touch targets at least 44×44 CSS px where practical.
+- Visible keyboard focus and logical tab order.
+- WCAG AA contrast for normal text and controls.
+- Text zoom/reflow remains usable.
+- Color is never the sole status indicator.
+- English and Turkish strings fit without overlap or truncation of essential information.
+
+**Automated evidence now available:** Latest PR CI reports browser E2E PASS (40/40 steps). Overview overflow is checked at all five viewport sizes; each of the 16 other navigation panels is checked at 360px. Desktop and mobile screenshots are retained as CI artifacts. These automated checks do not replace the manual acceptance items above.
+
+## 9. Performance budgets
+
+Proposed budgets to validate against the current baseline:
+- No new heavy frontend framework or runtime dependency.
+- Keep initial critical UI assets lean; defer nonessential artwork.
+- Avoid layout shift by setting image dimensions/aspect ratios.
+- Prefer optimized vector icons over multiple raster icon files.
+- No long-running animation loops when a screen is hidden.
+- Record before/after Lighthouse or equivalent browser measurements for performance, accessibility, best practices and SEO.
+- Do not trade interaction responsiveness for visual effects.
+
+**Latest staging/load evidence:** At 200 virtual users over 60 seconds, the latest verified CI report recorded 8,029 requests, zero reported errors, zero invariant failures, 22.6 ms p95, 398.6 ms p99, and 790.5 ms maximum latency. This is staging load evidence, not a Lighthouse measurement or production performance SLA.
+
+## 10. Execution sequence and review gates
+
+1. **Audit:** capture current screenshots and inventory every screen, component, icon and image.
+2. **Foundation:** implement tokens, typography, focus states, component variants and reduced-motion support.
+3. **Core shell:** polish header, navigation, overview and responsive layout.
+4. **Signature visuals:** galaxy/sector map, ships/fleet/combat, planets/buildings.
+5. **Progression/social:** research, NPC, diplomacy, trade and remaining screens.
+6. **Asset pass:** replace inconsistent placeholders and establish manifest/fallbacks.
+7. **QA:** screenshot comparison, keyboard/touch review, localization, accessibility and performance.
+8. **Release candidate:** run the full existing verification and browser E2E suite; inspect screenshots at all target viewports.
+
+Each work package should be a small PR with:
+- Before/after screenshots.
+- Explicit list of files changed.
+- Confirmation that no game rules/API/database behavior changed.
+- Desktop and mobile test evidence.
+- Existing test/CI results.
+
+## 11. Definition of done
+
+The visual overhaul is complete only when:
+- Every player-facing screen follows the same design system.
+- Core screens use original, coherent visual assets rather than mixed placeholder glyphs.
+- All interaction states are designed and implemented.
+- English and Turkish layouts are verified.
+- Desktop and mobile screenshots pass the acceptance matrix.
+- Accessibility and performance checks show no regressions.
+- Existing gameplay tests, simulations, API/worker checks and browser smoke tests remain green.
+- The final PR is reviewed and merged separately; deployment is a separate release decision.
+
+## 12. First implementation ticket
+
+**VO-001 — Visual audit and token foundation**
+
+Scope:
+- Capture baseline screenshots for all existing screens at desktop and mobile sizes.
+- Inventory CSS colors, spacing, radii, typography, shadows, icons and ad-hoc inline styles.
+- Define semantic CSS custom properties in `public/css/app.css`.
+- Introduce consistent focus-visible and reduced-motion rules.
+- Do not redesign individual gameplay screens in this ticket.
+
+Exit criteria:
+- Token table documented.
+- No visual regression in existing navigation and core flows.
+- No horizontal overflow at the target viewports.
+- Existing verification and browser smoke tests pass.
+- Before/after screenshots attached to the PR.
+
+### VO-009 — Original art and interaction feedback
+
+- [x] Six original scalable planet illustrations: Terran, Volcanic, Oceanic, Glacial, Arid and Exotic.
+- [x] Shared SVG symbol sprite: 17 primary navigation icons, five resource icons, nine building icons and six ship icons.
+- [x] Live planet-type artwork preview during empire creation; active planet artwork follows the selected planet.
+- [x] Contextual artwork integrated into resource, building, research, ship inventory, ship construction and colony cards.
+- [x] Existing `aria-busy` behavior now has consistent visual progress feedback; retry/error blocks receive matching styling.
+- [x] Automated Node tests guard sprite symbols, planet assets and rendering hooks.
+- [ ] Run the full CI suite against the updated head and verify rendered screenshots, keyboard navigation, touch behavior, contrast and Lighthouse.
+
+## 13. Current release status
+
+- [x] VO-001—VO-008 presentation-only CSS implementation is committed to PR #54.
+- [x] Footer text contrast issue found during static review was corrected.
+- [x] Latest push and PR staging CI passed (runs #325 and #326).
+- [x] Browser E2E and automated responsive matrix passed.
+- [ ] Triage the three SonarQube Cloud new issues.
+- [ ] Complete full manual all-screen screenshot review, rendered contrast, keyboard/touch and Lighthouse checks.
+- [x] Produce six original planet illustrations and one reusable SVG icon sprite; add automated asset-integrity tests.
+- [ ] Verify browser rendering and network loading at desktop/mobile sizes; capture before/after screenshots and complete manual keyboard/touch/contrast review.
+- [ ] Final review and merge; production deployment remains a separate decision.

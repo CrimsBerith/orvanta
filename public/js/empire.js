@@ -17,6 +17,13 @@ function shipRole(key){return t('ship.role.'+key,shipRoles[key]||'')}
 function colonyRoleName(key){return t('colony.role.'+key,colonyRoles[key]||key)}
 function colonyRoleShort(key){return t('colony.roleShort.'+key,String(key||'')).toLocaleUpperCase(locale())}
 function planetTypeName(key){return t('planetType.'+key,String(key||''))}
+const PLANET_ART_TYPES=new Set(['terran','volcanic','oceanic','glacial','arid','exotic']);
+const GAME_ICON_NAMES=new Set(['nav-overview','nav-buildings','nav-research','nav-fleet','nav-combat','nav-explore','nav-npc-contracts','nav-pirates','nav-trade','nav-diplomacy','nav-science','nav-defense','nav-wreckage','nav-galaxy','nav-sectors','nav-community','nav-store','resource-metal','resource-nanite','resource-plasma','resource-data','resource-energy','building-deep_bore','building-nanite_hive','building-star_siphon','building-energy_core','building-codex','building-slipway','building-memory_core','building-storage_sphere','building-orbital_ring','ship-spark','ship-falcon','ship-lance','ship-bastion','ship-wayfarer','ship-seed_ark']);
+function gameIcon(name,extraClass='game-icon'){
+  const safeName=GAME_ICON_NAMES.has(name)?name:'nav-overview';
+  return `<svg class="${extraClass}" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="/icons/orvanta-sprite.svg#${safeName}"></use></svg>`;
+}
+function planetArtUrl(key){const safeKey=PLANET_ART_TYPES.has(key)?key:'terran';return `/icons/planet-${safeKey}.svg`;}
 
 function renderColonies(){
   const e=state.empire,p=currentPlanet();
@@ -29,7 +36,7 @@ function renderColonies(){
       ?`<div class="small">${esc(t('colony.roleChanging','Changing to {role}',{role:colonyRoleShort(c.pending_role)}))} · ${whenHtml(c.role_change_at)}</div>`
       :`<div class="row"><select aria-label="${esc(t('colony.newRoleFor','New role for {name}',{name:c.name}))}" id="colony-role-${esc(c.id)}" data-role-select="${esc(c.id)}">${roleOptions(c.colony_role)}</select><button data-role-set="${esc(c.id)}" aria-label="${esc(t('colony.changeRoleOf','Change the role of {name}',{name:c.name}))}">${esc(t('colony.changeRole','Change role'))}</button></div>`;
     const pick=c.id===p.id?`<span class="tag">${esc(t('planet.shown','SHOWN'))}</span>`:`<button data-select-planet="${esc(c.id)}" aria-label="${esc(t('planet.showNamed','Show {name}',{name:c.name}))}">${esc(t('planet.show','Show'))}</button>`;
-    return `<div class="card"><div class="row"><h3>${esc(c.name)}</h3><span class="tag">${esc(colonyRoleShort(c.colony_role))}</span></div><div class="row"><span class="muted small">${c.system_x}:${c.system_y}:${c.planet_slot} · ${esc(planetTypeName(c.planet_type))}</span>${pick}</div>${role}</div>`;
+    return `<article class="card colony-card"><div class="colony-heading"><img class="colony-planet-art" src="${planetArtUrl(c.planet_type)}" alt="" aria-hidden="true" loading="lazy" decoding="async" width="54" height="54"><div class="colony-heading-copy"><div class="row"><h3>${esc(c.name)}</h3><span class="tag">${esc(colonyRoleShort(c.colony_role))}</span></div><div class="muted small">${c.system_x}:${c.system_y}:${c.planet_slot} · ${esc(planetTypeName(c.planet_type))}</div></div></div><div class="row colony-actions">${pick}</div>${role}</article>`;
   }).join('');
   const flights=(e.colonyMissions||[]).filter(m=>m.status==='outbound').map(m=>`<div class="row"><span>${esc(t('colony.arkTo','Seed Ark → {coords} · {name}',{coords:`${m.system_x}:${m.system_y}:${m.planet_slot}`,name:m.name}))}</span><span class="small muted">${esc(t('colony.arrives','Arrives'))} ${whenHtml(m.arrives_at)}</span></div>`).join('');
   const arks=Number((p.ships||[]).find(s=>s.ship_key==='seed_ark')?.quantity||0);
@@ -104,6 +111,11 @@ function renderEmpire(){
   const e=state.empire,p=currentPlanet();
   if(!e||!p){return;}
   const rates=p.production?.netRatesPerHour||p.production?.ratesPerHour||{};
+  const planetVisual=PLANET_ART_TYPES.has(p.planet_type)?p.planet_type:'terran';
+  const planetHero=document.querySelector('.planet-hero');
+  const planetImage=$('planetArtwork');
+  if(planetHero){planetHero.dataset.planetType=planetVisual;}
+  if(planetImage&&planetImage.dataset.planetType!==planetVisual){planetImage.src=planetArtUrl(planetVisual);planetImage.dataset.planetType=planetVisual;}
   $('planetKind').textContent=isHomePlanet(p)?t('planet.homeworld','HOMEWORLD'):t('planet.colonyRole','COLONY · {role}',{role:colonyRoleShort(p.colony_role)});
   $('planetName').innerHTML='<span class="planet-dot"></span>'+esc(p.name);
   const pop=p.production?.population;
@@ -112,7 +124,8 @@ function renderEmpire(){
   $('planetTypeBadge').textContent=planetTypeName(p.planet_type).toLocaleUpperCase(locale());
   $('orbits').textContent=fmt(e.wallet?.balance);
   const resources=[['metal','Metal'],['nanite','Nanites'],['plasma','Plasma'],['data','Data'],['energy_balance','Energy balance']];
-  $('resourceCards').innerHTML=resources.map(([key,label])=>`<div class="resource"><span>${esc(t('resource.label.'+key,label))}</span><b>${fmt(p[key])}</b><div class="muted small">${key==='energy_balance'?esc(t('resource.energyBalance','Production − demand')):esc(t('resource.perHour','{amount} / hour',{amount:fmt(rates[key]||0)}))}</div></div>`).join('');
+  const resourceIcons={metal:'resource-metal',nanite:'resource-nanite',plasma:'resource-plasma',data:'resource-data',energy_balance:'resource-energy'};
+  $('resourceCards').innerHTML=resources.map(([key,label])=>`<div class="resource"><div class="resource-heading">${gameIcon(resourceIcons[key]||'resource-metal')}<span>${esc(t('resource.label.'+key,label))}</span></div><b>${fmt(p[key])}</b><div class="muted small">${key==='energy_balance'?esc(t('resource.energyBalance','Production − demand')):esc(t('resource.perHour','{amount} / hour',{amount:fmt(rates[key]||0)}))}</div></div>`).join('');
   renderBuildQueue(p);renderReturnReport();renderEmpireLevel();renderTaskBoard();
   const rj=e.activeResearchJob;
   $('researchStatus').innerHTML=rj?`${esc(researchInfo[rj.technology_key]||rj.technology_key)} → ${esc(t('common.levelShort','L{level}',{level:rj.target_level}))}<div class="small muted">${esc(t('common.completes','Completes'))} ${whenHtml(rj.completes_at)}</div>`:esc(t('research.none','No active research.'));
@@ -156,21 +169,21 @@ function renderStorageHint(){
 function renderBuildingCards(){
   const p=currentPlanet();
   if(!p){return;}
-  $('buildingCards').innerHTML=Object.entries(buildingInfo).map(([key,[name]])=>{const desc=buildingDesc(key);const level=Number(p.buildings.find(b=>b.building_key===key)?.level||0);const disabled=queueFull(p);return `<article class="card"><div class="row"><h3>${esc(name)}</h3><span class="tag">${esc(t('common.levelTag','LV {level}',{level}))}</span></div><p class="muted small">${esc(desc)}</p><button data-build="${key}" aria-label="${esc(t('build.upgradeNamed','Upgrade {name} to level {level}',{name,level:level+1}))}" ${disabled?'disabled':''}>${esc(t('build.upgradeTo','Upgrade to {level}',{level:level+1}))}</button></article>`}).join('');
+  $('buildingCards').innerHTML=Object.entries(buildingInfo).map(([key,[name]])=>{const desc=buildingDesc(key);const level=Number(p.buildings.find(b=>b.building_key===key)?.level||0);const disabled=queueFull(p);return `<article class="card building-card"><div class="game-card-heading"><span class="game-icon-tile">${gameIcon('building-'+key)}</span><div class="game-card-heading-copy"><div class="row"><h3>${esc(name)}</h3><span class="tag">${esc(t('common.levelTag','LV {level}',{level}))}</span></div><p class="muted small">${esc(desc)}</p></div></div><button data-build="${key}" aria-label="${esc(t('build.upgradeNamed','Upgrade {name} to level {level}',{name,level:level+1}))}" ${disabled?'disabled':''}>${esc(t('build.upgradeTo','Upgrade to {level}',{level:level+1}))}</button></article>`}).join('');
   document.querySelectorAll('#buildingCards [data-build]').forEach(b=>{b.onclick=()=>doBuild(b.dataset.build);});
 }
 function renderResearchCards(){
   const e=state.empire,p=currentPlanet();
   if(!e||!p){return;}
   const levels=Object.fromEntries(e.technologies.map(x=>[x.technology_key,Number(x.level)]));
-  $('researchCards').innerHTML=researchBranches.map(([branch,path,techs])=>Object.entries(techs).map(([key,effect])=>{const level=levels[key]||0;return `<article class="card"><div class="row"><h3>${esc(researchInfo[key])}</h3><span class="tag">${esc(t('common.levelTag','LV {level}',{level}))}</span></div><p class="small"><b>${esc(branchName(branch))}</b> · ${esc(t('research.helps','helps {path}',{path:branchPath(path)}))}</p><p class="muted small">${esc(techEffectText(key,effect))}</p><button data-research="${key}" aria-label="${esc(t('research.startNamed','Research {name} level {level}',{name:researchInfo[key],level:level+1}))}" ${e.activeResearchJob?'disabled':''}>${esc(t('research.level','Research level {level}',{level:level+1}))}</button></article>`}).join('')).join('');
+  $('researchCards').innerHTML=researchBranches.map(([branch,path,techs])=>Object.entries(techs).map(([key,effect])=>{const level=levels[key]||0;return `<article class="card research-card"><div class="game-card-heading"><span class="game-icon-tile">${gameIcon('nav-research')}</span><div class="game-card-heading-copy"><div class="row"><h3>${esc(researchInfo[key])}</h3><span class="tag">${esc(t('common.levelTag','LV {level}',{level}))}</span></div><p class="small"><b>${esc(branchName(branch))}</b> · ${esc(t('research.helps','helps {path}',{path:branchPath(path)}))}</p></div></div><p class="muted small">${esc(techEffectText(key,effect))}</p><button data-research="${key}" aria-label="${esc(t('research.startNamed','Research {name} level {level}',{name:researchInfo[key],level:level+1}))}" ${e.activeResearchJob?'disabled':''}>${esc(t('research.level','Research level {level}',{level:level+1}))}</button></article>`}).join('')).join('');
   document.querySelectorAll('[data-research]').forEach(b=>{b.onclick=()=>doResearch(b.dataset.research);});
 }
 function renderFleet(){
   const p=currentPlanet();
   if(!p){return;}
-  $('shipInventory').innerHTML=(p.ships||[]).map(s=>`<div class="card"><div class="row"><h3>${esc(shipInfo[s.ship_key]||s.ship_key)}</h3><b>${fmt(s.quantity)}</b></div><div class="muted small">${esc(t('fleet.availableAt','Available at {planet}',{planet:p.name}))}</div></div>`).join('')||`<div class="muted">${esc(t('fleet.noShipsAt','No ships at {planet}.',{planet:p.name}))}</div>`;
-  setHtmlKeepingInputs($('shipCards'),Object.entries(shipInfo).map(([key,name])=>`<article class="card"><h3>${esc(name)}</h3><p class="small" data-ship-role="${key}">${esc(shipRole(key))}</p><p class="muted small">${esc(t('fleet.buildHint','Build 1–100 ships at once. A Slipway is required.'))}</p><div class="row"><label for="ship-qty-${key}" class="small">${esc(t('fleet.quantity','Quantity'))}</label><input id="ship-qty-${key}" type="number" min="1" max="100" value="1" style="max-width:90px"><button data-ship="${key}" aria-label="${esc(t('fleet.buildNamed','Build {name}',{name}))}">${esc(t('fleet.build','Build'))}</button></div></article>`).join(''));
+  $('shipInventory').innerHTML=(p.ships||[]).map(s=>`<div class="card ship-inventory-card"><div class="game-card-heading"><span class="game-icon-tile">${gameIcon('ship-'+s.ship_key)}</span><div class="game-card-heading-copy"><div class="row"><h3>${esc(shipInfo[s.ship_key]||s.ship_key)}</h3><b class="ship-count">${fmt(s.quantity)}</b></div><div class="muted small">${esc(t('fleet.availableAt','Available at {planet}',{planet:p.name}))}</div></div></div></div>`).join('')||`<div class="muted">${esc(t('fleet.noShipsAt','No ships at {planet}.',{planet:p.name}))}</div>`;
+  setHtmlKeepingInputs($('shipCards'),Object.entries(shipInfo).map(([key,name])=>`<article class="card ship-card"><div class="game-card-heading"><span class="game-icon-tile">${gameIcon('ship-'+key)}</span><div class="game-card-heading-copy"><h3>${esc(name)}</h3><p class="small" data-ship-role="${key}">${esc(shipRole(key))}</p></div></div><p class="muted small">${esc(t('fleet.buildHint','Build 1–100 ships at once. A Slipway is required.'))}</p><div class="row"><label for="ship-qty-${key}" class="small">${esc(t('fleet.quantity','Quantity'))}</label><input id="ship-qty-${key}" type="number" min="1" max="100" value="1" style="max-width:90px"><button data-ship="${key}" aria-label="${esc(t('fleet.buildNamed','Build {name}',{name}))}">${esc(t('fleet.build','Build'))}</button></div></article>`).join(''));
   document.querySelectorAll('[data-ship]').forEach(b=>{b.onclick=()=>doShip(b.dataset.ship);});
 }
 
