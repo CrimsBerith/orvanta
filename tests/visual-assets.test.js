@@ -9,6 +9,7 @@ const sprite=read('public/icons/orvanta-sprite.svg');
 const html=read('public/index.html');
 const empire=read('public/js/empire.js');
 const app=read('public/js/app.js');
+const css=read('public/css/app.css');
 const assetManifest=JSON.parse(read('public/icons/asset-manifest.json'));
 
 const requiredIcons=[
