@@ -2274,3 +2274,198 @@ button:disabled{filter:saturate(.62);border-color:#263d52;color:#8da5bf}
 @media(max-width:820px){.planet-hero{min-height:145px;padding-right:170px}.planet-artwork{right:4px;width:160px;height:160px;max-width:43%}.nav button{flex:0 0 auto;gap:7px}}
 @media(max-width:560px){.planet-hero{min-height:124px;padding:14px 112px 14px 14px}.planet-artwork{right:-13px;width:132px;height:132px;max-width:42%;opacity:.95}.planet-hero::after{right:-36px;width:130px;height:130px}.planet-hero #planetName{font-size:19px!important}.planet-hero #planetMeta{max-width:100%;font-size:10px}.planet-preview{grid-template-columns:82px minmax(0,1fr);gap:10px;padding:10px}.planet-preview-art{width:82px;height:82px}.planet-preview-copy>strong{font-size:16px}.game-icon-tile{width:42px;height:42px;border-radius:10px}.game-icon-tile .game-icon{width:22px;height:22px}.colony-planet-art{width:46px;height:46px}}
 @media(prefers-reduced-motion:reduce){button[aria-busy="true"]::after{animation:none;border-right-color:currentColor;opacity:.7}}
+
+/* VO-010: OBSIDIAN AURORA — unified premium space-strategy color system. */
+:root{
+  color-scheme:dark;
+  --bg:#070b12;
+  --panel:#0e1622;
+  --panel2:#142131;
+  --line:#293b50;
+  --text:#f1f6fc;
+  --muted:#a5b7ca;
+  --cyan:#70e7d4;
+  --blue:#91b8ff;
+  --gold:#e9c58f;
+  --red:#ff8291;
+  --green:#70ddb6;
+  --violet:#b7a2ff;
+  --surface-base:#070b12;
+  --surface-raised:#0e1622;
+  --surface-elevated:#142131;
+  --surface-floating:#19283a;
+  --surface-inset:#09121d;
+  --border-subtle:#1c2a3a;
+  --border-default:#293b50;
+  --border-strong:#3a526c;
+  --text-primary:#f1f6fc;
+  --text-secondary:#b7c6d6;
+  --text-muted:#98abc0;
+  --text-disabled:#71849a;
+  --accent-primary:#70e7d4;
+  --accent-primary-strong:#9af4e5;
+  --accent-secondary:#91b8ff;
+  --accent-violet:#b7a2ff;
+  --accent-economy:#e9c58f;
+  --state-success:#70ddb6;
+  --state-warning:#f1bd79;
+  --state-danger:#ff8291;
+  --state-info:#91b8ff;
+  --resource-metal:#a9c9ee;
+  --resource-nanite:#c0a8ff;
+  --resource-plasma:#f2b77c;
+  --resource-data:#91b8ff;
+  --resource-energy:#70e7d4;
+  --focus-ring:0 0 0 3px #70e7d455;
+  --shadow-panel:0 18px 48px #0007;
+  --shadow-card:0 10px 30px #0004;
+  --glow-cyan:0 0 22px #70e7d422;
+  --radius-control:10px;
+  --radius-card:13px;
+  --radius-panel:17px;
+}
+body{
+  background:
+    radial-gradient(ellipse at 14% -8%,#1d555044 0,transparent 36%),
+    radial-gradient(ellipse at 92% 18%,#39305b38 0,transparent 32%),
+    radial-gradient(ellipse at 50% 100%,#0e39402b 0,transparent 45%),
+    var(--surface-base);
+  color:var(--text-primary);
+}
+.top{
+  border-color:var(--border-default);
+  background:linear-gradient(115deg,#0b1522f2,#101c2cf0 58%,#12192af0);
+  box-shadow:0 18px 50px #0006,inset 0 1px #ffffff0b;
+  backdrop-filter:blur(18px);
+}
+.brand{color:var(--text-primary);text-shadow:0 0 24px #70e7d418}
+.brand span{color:var(--accent-primary)}
+.sub{color:var(--text-muted)}
+.wallet{color:var(--accent-economy);text-shadow:0 0 18px #e9c58f20}
+.side,.panel{
+  border-color:var(--border-default);
+  background:linear-gradient(155deg,#111c2a 0%,#0c1521 72%,#0a131e 100%);
+  box-shadow:inset 0 1px #ffffff08,0 14px 35px #0002;
+}
+.side{backdrop-filter:blur(14px)}
+.panel h2,.card h3{color:var(--text-primary)}
+.card,.resource,.system-card,.planet-chip{
+  border-color:var(--border-default);
+  background:linear-gradient(150deg,#142131 0%,#0e1926 78%);
+  box-shadow:inset 0 1px #ffffff08,0 8px 22px #0002;
+}
+.card:hover,.resource:hover,.system-card:hover{border-color:var(--border-strong)}
+.muted{color:var(--text-secondary)}
+.small.muted,.resource span,.label{color:var(--text-muted)}
+.divider{background:linear-gradient(90deg,transparent,var(--border-default) 12%,var(--border-default) 88%,transparent)}
+.tag,.npc-badge{
+  border-color:#3c6470;
+  background:linear-gradient(120deg,#132c35,#142537);
+  color:var(--accent-primary-strong);
+  box-shadow:inset 0 1px #ffffff0a;
+}
+.green{color:var(--state-success)}
+.gold{color:var(--accent-economy)}
+.danger{color:var(--state-danger)}
+.relation{color:var(--accent-violet)}
+.notice{
+  border-color:#816744;
+  border-left:3px solid var(--state-warning);
+  background:linear-gradient(110deg,#2c261d,#1a1b22);
+  color:#f5d9ae;
+}
+button{
+  border:1px solid #3d7180;
+  border-radius:var(--radius-control);
+  background:linear-gradient(135deg,#173d48 0%,#183346 56%,#1b2b43 100%);
+  color:#eafffa;
+  box-shadow:inset 0 1px #ffffff12,0 5px 14px #0002;
+  transition:background var(--motion-fast) ease,border-color var(--motion-fast) ease,box-shadow var(--motion-fast) ease,transform var(--motion-fast) ease;
+}
+button:not(:disabled):hover{
+  border-color:var(--accent-primary);
+  background:linear-gradient(135deg,#1b4c55,#21445b 58%,#29385a);
+  box-shadow:inset 0 1px #ffffff17,0 0 0 1px #70e7d414,0 8px 22px #0004;
+  filter:none;
+}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{
+  outline:2px solid var(--accent-primary);
+  outline-offset:3px;
+  box-shadow:var(--focus-ring);
+}
+button:disabled{
+  border-color:#293747;
+  background:linear-gradient(135deg,#182330,#141e2a);
+  color:var(--text-disabled);
+  box-shadow:none;
+  filter:none;
+}
+input,select,textarea{
+  border-color:var(--border-default);
+  border-radius:var(--radius-control);
+  background:linear-gradient(180deg,#09131f,#0b1622);
+  color:var(--text-primary);
+  box-shadow:inset 0 2px 6px #0003;
+}
+input::placeholder,textarea::placeholder{color:#8296ac;opacity:1}
+input:hover,select:hover,textarea:hover{border-color:#40566e}
+input:focus,select:focus,textarea:focus{border-color:var(--accent-primary)}
+select option{background:#0e1622;color:var(--text-primary)}
+::selection{background:#70e7d455;color:#f5fffd}
+.nav button{color:#a8b9cb;background:transparent;border-color:transparent;box-shadow:none}
+.nav button.active,.nav button:hover{
+  border-color:#365e6b;
+  background:linear-gradient(105deg,#17343b,#172b40 72%,#1e2944);
+  color:var(--text-primary);
+  box-shadow:inset 3px 0 var(--accent-primary),inset 0 1px #ffffff0c;
+}
+.nav button.active .nav-icon,.nav button:hover .nav-icon{color:var(--accent-primary)}
+.planet-hero{
+  border-color:#365d6a;
+  background:
+    radial-gradient(ellipse at 82% 50%,#2d8d8860 0,transparent 33%),
+    radial-gradient(ellipse at 18% 0%,#263c5b 0,transparent 56%),
+    linear-gradient(112deg,#142536,#0a1420 76%);
+  box-shadow:inset 0 1px #ffffff13,0 18px 42px #0005;
+}
+.planet-hero[data-planet-type="volcanic"]{border-color:#825344;background:radial-gradient(ellipse at 82% 50%,#a14d3e55 0,transparent 35%),linear-gradient(112deg,#31232b,#0d1620 76%)}
+.planet-hero[data-planet-type="oceanic"]{border-color:#347b91;background:radial-gradient(ellipse at 82% 50%,#208cad66 0,transparent 35%),linear-gradient(112deg,#102b43,#0a1420 76%)}
+.planet-hero[data-planet-type="glacial"]{border-color:#527c9e;background:radial-gradient(ellipse at 82% 50%,#8acfea55 0,transparent 35%),linear-gradient(112deg,#1c304b,#0a1420 76%)}
+.planet-hero[data-planet-type="arid"]{border-color:#806347;background:radial-gradient(ellipse at 82% 50%,#d7a16055 0,transparent 35%),linear-gradient(112deg,#312a31,#0b1520 76%)}
+.planet-hero[data-planet-type="exotic"]{border-color:#6b5c9b;background:radial-gradient(ellipse at 82% 50%,#9c82ec55 0,transparent 35%),linear-gradient(112deg,#292640,#0b1520 76%)}
+.planet-dot{background:var(--accent-primary);box-shadow:0 0 0 5px #70e7d41a,0 0 20px #70e7d480}
+#planetKind{color:var(--accent-primary-strong)}
+#planetTypeBadge{border-color:#4b807e;background:#142d35;color:#b0fff0}
+.planet-preview{border-color:#365d6a;background:radial-gradient(ellipse at 12% 50%,#23635c50 0,transparent 45%),linear-gradient(135deg,#15293a,#0c1723 78%)}
+.planet-preview-copy>.sub{color:#9cc8ca}
+#resourceCards .resource{border-color:#30465a;background:linear-gradient(155deg,#172638,#0d1825 75%)}
+#resourceCards .resource:nth-child(1) .resource-heading .game-icon{color:var(--resource-metal)}
+#resourceCards .resource:nth-child(2) .resource-heading .game-icon{color:var(--resource-nanite)}
+#resourceCards .resource:nth-child(3) .resource-heading .game-icon{color:var(--resource-plasma)}
+#resourceCards .resource:nth-child(4) .resource-heading .game-icon{color:var(--resource-data)}
+#resourceCards .resource:nth-child(5) .resource-heading .game-icon{color:var(--resource-energy)}
+.resource-heading span{color:var(--text-muted)}
+.game-icon-tile{border-color:#365765;background:radial-gradient(circle at 50% 0,#27545a 0,transparent 78%),linear-gradient(145deg,#142b39,#0d1b29);box-shadow:inset 0 1px #ffffff14,0 8px 18px #0004}
+.game-icon-tile .game-icon{color:var(--accent-primary);filter:drop-shadow(0 0 7px #70e7d433)}
+.bar{background:#1c2a3a}
+.bar>i{background:linear-gradient(90deg,var(--accent-secondary),var(--accent-primary))}
+#empireLevel progress,#empireLevel progress::-webkit-progress-bar{background:#1c2a3a}
+#empireLevel progress::-webkit-progress-value,#empireLevel progress::-moz-progress-bar{background:linear-gradient(90deg,var(--accent-secondary),var(--accent-primary));box-shadow:0 0 15px #70e7d433}
+#returnReport{border-color:#3b7868;background:linear-gradient(145deg,#102f2c,#0c1b25)}
+#storageHint:not(:empty){border-color:#7d6845;background:linear-gradient(110deg,#30291e,#1d2024);color:#f3d9ad}
+#energyGrid:not(:empty){border-color:#2e495b;background:#0b1723}
+#galaxySystems .system-card,#sectorCards .card{border-color:#30495d;background:radial-gradient(ellipse at 100% 0%,#20596a55 0,transparent 48%),linear-gradient(150deg,#152638,#0b1622 78%)}
+#galaxySystems .system-star{background:var(--accent-primary);box-shadow:0 0 9px var(--accent-primary),0 0 22px #70e7d455}
+#tradeRouteMap{border-color:#345a6c;background:radial-gradient(circle at 50% 50%,#1c5b6255 0,transparent 58%),linear-gradient(145deg,#132a3a,#0d1824);color:var(--accent-primary)}
+#tradeRouteMap svg{color:var(--accent-primary)}
+#tradeQuote,#conversationMessages,#walletLedger,#seasonRankings{border-color:#2c4459;background:#0a1521;color:#c3d1df}
+.toast{border-color:#467c81;background:linear-gradient(120deg,#142f38,#172a3e);color:var(--text-primary);box-shadow:0 12px 44px #0008}
+.toast.error,.load-error{border-color:#914e5a;background:linear-gradient(120deg,#3a202b,#211a27)}
+.load-error .danger{color:#ff9eaa}
+.footer{color:#98abc0}
+::marker{color:var(--accent-primary)}
+::-webkit-scrollbar{width:10px;height:10px}
+::-webkit-scrollbar-track{background:#0a131e}
+::-webkit-scrollbar-thumb{border:2px solid #0a131e;border-radius:99px;background:#33465a}
+::-webkit-scrollbar-thumb:hover{background:#4d687d}
+@media(prefers-reduced-motion:reduce){button:not(:disabled),.card,.resource,.system-card{transition:none}}
