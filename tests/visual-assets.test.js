@@ -135,7 +135,7 @@ test('ship inventory and production cards use original ship art with sprite fall
 });
 
 test('resource, building and ship cards render their contextual artwork',()=>{
-  for(const marker of ['resource-heading','resourceIcons[key]','building-'+"'"+'+key','ship-'+"'"+'+key','colony-planet-art']){
+for(const marker of ['resource-heading','resourceIcons[key]','building-'+'"'+'"'+'+key',"shipArtMarkup(key,'card')",'colony-planet-art']){
     assert.ok(empire.includes(marker),'missing contextual icon rendering: '+marker);
   }
 });
