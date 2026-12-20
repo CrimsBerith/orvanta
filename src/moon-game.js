@@ -357,7 +357,7 @@ export async function scanMoonPhalanx(userId, moonIdInput, targetPlanetIdInput) 
     }
     if (Number(moon.plasma) < MOON_SCAN_COST) throw new HttpError(409, 'INSUFFICIENT_RESOURCES', 'A Sensor Phalanx scan costs 5,000 Plasma.', { required: MOON_SCAN_COST, available: Number(moon.plasma) });
 
-    const [planetFlights, moonFlights] = await Promise.all([
+    const [planetFlights, moonFlights, moonDestructionFlights] = await Promise.all([
       client.query(
         `SELECT id,mission_type,status,ship_manifest,survivor_manifest,recalled_at,
                 COALESCE(CASE WHEN status='returning' THEN survivor_manifest ELSE ship_manifest END,ship_manifest) AS visible_manifest,
@@ -371,11 +371,27 @@ export async function scanMoonPhalanx(userId, moonIdInput, targetPlanetIdInput) 
            FROM moon_transport_missions WHERE status IN ('outbound','returning')
              AND (origin_planet_id=$1 OR target_planet_id=$1)
            ORDER BY arrives_at`, [targetPlanetId]
+      ),
+      client.query(
+        `SELECT id,origin_planet_id,target_planet_id,status,ship_manifest,outcome,created_at,arrives_at,returns_at,
+                CASE WHEN status='returning'
+                  THEN COALESCE(outcome->'returningShips','{}'::jsonb)
+                  ELSE ship_manifest
+                END AS visible_manifest
+           FROM moon_destruction_missions WHERE status IN ('outbound','returning')
+             AND (origin_planet_id=$1 OR target_planet_id=$1)
+           ORDER BY CASE WHEN status='returning' THEN returns_at ELSE arrives_at END`, [targetPlanetId]
       )
     ]);
     const visiblePlanetFlights = planetFlights.rows.filter((row) => isPhalanxMovementVisible(row, targetPlanetId));
     const visibleMoonFlights = moonFlights.rows.filter((row) => isPhalanxMovementVisible({
       mission_type: 'moon_transport',
+      status: row.status,
+      origin_planet_id: row.origin_planet_id,
+      target_planet_id: row.target_planet_id
+    }, targetPlanetId));
+    const visibleMoonDestructionFlights = moonDestructionFlights.rows.filter((row) => isPhalanxMovementVisible({
+      mission_type: 'moon_destruction',
       status: row.status,
       origin_planet_id: row.origin_planet_id,
       target_planet_id: row.target_planet_id
@@ -388,6 +404,11 @@ export async function scanMoonPhalanx(userId, moonIdInput, targetPlanetIdInput) 
       ...visibleMoonFlights.map((row) => ({
         id: row.id, type: 'moon_transport', status: row.status,
         ships: safeJson(row.ship_manifest), startedAt: row.created_at,
+        nextEventAt: row.status === 'returning' ? row.returns_at : row.arrives_at
+      })),
+      ...visibleMoonDestructionFlights.map((row) => ({
+        id: row.id, type: 'moon_destruction', status: row.status,
+        ships: safeJson(row.visible_manifest), startedAt: row.created_at,
         nextEventAt: row.status === 'returning' ? row.returns_at : row.arrives_at
       }))
     ];
