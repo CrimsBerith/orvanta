@@ -138,6 +138,7 @@ Visibility rules to enforce and test:
 - A moon cannot be scanned.
 - A debris field cannot be scanned.
 - A fleet travelling moon-to-moon is invisible.
+- Moon Destruction flights are visible at their target planet while outbound and at their origin planet while returning; the Phalanx reveals ship manifests and timing, never the mission seed or internal outcome.
 - Planet-to-moon flights are visible from the planet side.
 - Normal attack/transport/espionage/hold journeys are visible on the applicable origin or target planet.
 - A recalled deployment is invisible after recall.
