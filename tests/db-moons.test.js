@@ -71,6 +71,7 @@ if (!database) {
 
   test('ship-only moon transport returns its carrier and Phalanx shows movements without cargo', async () => {
     const player = await createPlayer(pool, { prefix: 'mt' });
+    const moonAttackOwner = await createPlayer(pool, { prefix: 'mdscan' });
     const moon = await createMoon(player, player.planetId, 'Courier Moon');
     await setResources(pool, player.planetId, { metal: 1000, nanite: 1000, plasma: 5000, data: 100 });
     await setShips(pool, player, { spark: 1 });
@@ -125,6 +126,15 @@ if (!database) {
       ships: { spark: 1 },
       cargo: {}
     });
+    const moonDestruction = await pool.query(
+      `INSERT INTO moon_destruction_missions(
+         owner_empire_id,owner_user_id,defender_empire_id,target_planet_id,origin_planet_id,target_moon_id,
+         ship_manifest,seed,flight_seconds,fuel_cost,status,arrives_at
+       ) VALUES($1,$2,$3,$4,$5,$6,$7::jsonb,123,3600,0,'outbound',now()+interval '1 hour')
+       RETURNING id`,
+      [moonAttackOwner.empireId, moonAttackOwner.userId, player.empireId, player.planetId,
+        moonAttackOwner.planetId, moon.id, JSON.stringify({ singularity_engine: 1, lance: 2 })]
+    );
     const plasmaBeforeScan = Number((await pool.query('SELECT plasma FROM moons WHERE id=$1', [moon.id])).rows[0].plasma);
     const scan = await scanMoonPhalanx(player.userId, moon.id, player.planetId);
     assert.equal(scan.scanCost, 5000);
@@ -132,6 +142,13 @@ if (!database) {
     const visible = scan.movements.find((movement) => movement.id === returnFlight.mission.id);
     assert.deepEqual(visible.ships, { spark: 1 });
     assert.equal(Object.hasOwn(visible, 'cargo'), false, 'Phalanx never exposes cargo');
+    const visibleMoonAttack = scan.movements.find((movement) => movement.id === moonDestruction.rows[0].id);
+    assert.ok(visibleMoonAttack, 'Phalanx reveals an outbound Moon Destruction mission targeting the scanned planet');
+    assert.equal(visibleMoonAttack.type, 'moon_destruction');
+    assert.equal(visibleMoonAttack.status, 'outbound');
+    assert.deepEqual(visibleMoonAttack.ships, { singularity_engine: 1, lance: 2 });
+    assert.equal(Object.hasOwn(visibleMoonAttack, 'seed'), false);
+    assert.equal(Object.hasOwn(visibleMoonAttack, 'outcome'), false);
     assert.equal(Number((await pool.query('SELECT plasma FROM moons WHERE id=$1', [moon.id])).rows[0].plasma), plasmaBeforeScan - 5000);
   });
 
