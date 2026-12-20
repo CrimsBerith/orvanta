@@ -59,7 +59,7 @@ test('failure collector keeps processing after a failed item', async () => {
 test('worker isolates every stage and every looped item, and records failures in its heartbeat', async () => {
   const worker = await source('worker.js');
   for (const stage of ['construction', 'research', 'ships', 'defense_jobs', 'alliance_defense', 'expeditions', 'planet_economy',
-    'fleet_missions', 'npc_pve_missions', 'pirate_raids', 'trade_convoys', 'diplomacy', 'sector_operations', 'mega_projects', 'seasons']) {
+    'fleet_missions', 'npc_pve_missions', 'pirate_raids', 'trade_convoys', 'diplomacy', 'sector_operations', 'mega_projects']) {
     assert.match(worker, new RegExp(`name: '${stage}'`));
   }
   assert.doesNotMatch(worker, /name: 'seasons'/, 'the persistent universe must not run a season rotation stage');
