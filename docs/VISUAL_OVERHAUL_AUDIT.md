@@ -6,7 +6,8 @@
 **Latest verified code/test HEAD:** `5513c0e48ff0517ac39ba844208c9fc37645e536`  
 **CSS implementation:** `e723c5caa84d57343f004e84121ba3cd6888c2c5`  
 **Footer contrast fix:** `b5a65f63f1bb9638b6b637e92333167992c24420`  
-**Base:** `main` at `6c897d43110f4911dc6f2e2260abc20402baee3a`
+**Base:** `main` at `6c897d43110f4911dc6f2e2260abc20402baee3a`  
+**Audit scope:** Historical VO-001—VO-008 baseline, not a complete description of the later VO-009 follow-up. Current SVG artwork and interaction changes are documented in [`VISUAL_ASSET_AND_INTERACTION_AUDIT.md`](./VISUAL_ASSET_AND_INTERACTION_AUDIT.md).
 
 ## Executive result
 
