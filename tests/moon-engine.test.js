@@ -62,6 +62,26 @@ test('moon destruction loss roll removes the entire surviving attacker fleet', a
   assert.equal(escaped.attackerFleetDestroyed, false);
   assert.deepEqual(escaped.returningShips, survivors);
 
+  const moonSurvivesFleetLost = resolveMoonDestructionAttempt({
+    moonDiameterKm: 8000,
+    survivingDeathStars: 2,
+    seed: '50',
+    survivorManifest: survivors
+  });
+  assert.equal(moonSurvivesFleetLost.moonDestroyed, false);
+  assert.equal(moonSurvivesFleetLost.attackerFleetDestroyed, true);
+  assert.deepEqual(moonSurvivesFleetLost.returningShips, {});
+
+  const bothSurvive = resolveMoonDestructionAttempt({
+    moonDiameterKm: 8000,
+    survivingDeathStars: 2,
+    seed: '9950',
+    survivorManifest: survivors
+  });
+  assert.equal(bothSurvive.moonDestroyed, false);
+  assert.equal(bothSurvive.attackerFleetDestroyed, false);
+  assert.deepEqual(bothSurvive.returningShips, survivors);
+
   const noDeathStars = resolveMoonDestructionAttempt({
     moonDiameterKm: 8000,
     survivingDeathStars: 0,
