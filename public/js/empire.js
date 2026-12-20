@@ -16,7 +16,14 @@ function branchPath(path){return t('research.path.'+path.replace(/\s+/g,''),path
 function shipRole(key){return t('ship.role.'+key,shipRoles[key]||'')}
 function colonyRoleName(key){return t('colony.role.'+key,colonyRoles[key]||key)}
 function colonyRoleShort(key){return t('colony.roleShort.'+key,String(key||'')).toLocaleUpperCase(locale())}
-function planetTypeName(key){return t('planetType.'+key,String(key||''))}
+typeAnchor
+const PLANET_ART_TYPES=new Set(['terran','volcanic','oceanic','glacial','arid','exotic']);
+const GAME_ICON_NAMES=new Set(['nav-overview','nav-buildings','nav-research','nav-fleet','nav-combat','nav-explore','nav-npc-contracts','nav-pirates','nav-trade','nav-diplomacy','nav-science','nav-defense','nav-wreckage','nav-galaxy','nav-sectors','nav-community','nav-store','resource-metal','resource-nanite','resource-plasma','resource-data','resource-energy','building-deep_bore','building-nanite_hive','building-star_siphon','building-energy_core','building-codex','building-slipway','building-memory_core','building-storage_sphere','building-orbital_ring','ship-spark','ship-falcon','ship-lance','ship-bastion','ship-wayfarer','ship-seed_ark']);
+function gameIcon(name,extraClass='game-icon'){
+  const safeName=GAME_ICON_NAMES.has(name)?name:'nav-overview';
+  return `<svg class="${extraClass}" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="/icons/orvanta-sprite.svg#${safeName}"></use></svg>`;
+}
+function planetArtUrl(key){const safeKey=PLANET_ART_TYPES.has(key)?key:'terran';return `/icons/planet-${safeKey}.svg`;}
 
 function renderColonies(){
   const e=state.empire,p=currentPlanet();
@@ -104,6 +111,11 @@ function renderEmpire(){
   const e=state.empire,p=currentPlanet();
   if(!e||!p){return;}
   const rates=p.production?.netRatesPerHour||p.production?.ratesPerHour||{};
+  const planetVisual=PLANET_ART_TYPES.has(p.planet_type)?p.planet_type:'terran';
+  const planetHero=document.querySelector('.planet-hero');
+  const planetImage=$('planetArtwork');
+  if(planetHero){planetHero.dataset.planetType=planetVisual;}
+  if(planetImage&&planetImage.dataset.planetType!==planetVisual){planetImage.src=planetArtUrl(planetVisual);planetImage.dataset.planetType=planetVisual;}
   $('planetKind').textContent=isHomePlanet(p)?t('planet.homeworld','HOMEWORLD'):t('planet.colonyRole','COLONY · {role}',{role:colonyRoleShort(p.colony_role)});
   $('planetName').innerHTML='<span class="planet-dot"></span>'+esc(p.name);
   const pop=p.production?.population;
@@ -112,7 +124,8 @@ function renderEmpire(){
   $('planetTypeBadge').textContent=planetTypeName(p.planet_type).toLocaleUpperCase(locale());
   $('orbits').textContent=fmt(e.wallet?.balance);
   const resources=[['metal','Metal'],['nanite','Nanites'],['plasma','Plasma'],['data','Data'],['energy_balance','Energy balance']];
-  $('resourceCards').innerHTML=resources.map(([key,label])=>`<div class="resource"><span>${esc(t('resource.label.'+key,label))}</span><b>${fmt(p[key])}</b><div class="muted small">${key==='energy_balance'?esc(t('resource.energyBalance','Production − demand')):esc(t('resource.perHour','{amount} / hour',{amount:fmt(rates[key]||0)}))}</div></div>`).join('');
+  const resourceIcons={metal:'resource-metal',nanite:'resource-nanite',plasma:'resource-plasma',data:'resource-data',energy_balance:'resource-energy'};
+  $('resourceCards').innerHTML=resources.map(([key,label])=>`<div class="resource"><div class="resource-heading">${gameIcon(resourceIcons[key]||'resource-metal')}<span>${esc(t('resource.label.'+key,label))}</span></div><b>${fmt(p[key])}</b><div class="muted small">${key==='energy_balance'?esc(t('resource.energyBalance','Production − demand')):esc(t('resource.perHour','{amount} / hour',{amount:fmt(rates[key]||0)}))}</div></div>`).join('');
   renderBuildQueue(p);renderReturnReport();renderEmpireLevel();renderTaskBoard();
   const rj=e.activeResearchJob;
   $('researchStatus').innerHTML=rj?`${esc(researchInfo[rj.technology_key]||rj.technology_key)} → ${esc(t('common.levelShort','L{level}',{level:rj.target_level}))}<div class="small muted">${esc(t('common.completes','Completes'))} ${whenHtml(rj.completes_at)}</div>`:esc(t('research.none','No active research.'));
