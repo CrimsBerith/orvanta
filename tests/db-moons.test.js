@@ -72,6 +72,15 @@ if (!database) {
   test('ship-only moon transport returns its carrier and Phalanx shows movements without cargo', async () => {
     const player = await createPlayer(pool, { prefix: 'mt' });
     const moonAttackOwner = await createPlayer(pool, { prefix: 'mdscan' });
+    const originObserverMoon = await createMoon(moonAttackOwner, moonAttackOwner.planetId, 'Origin Observer');
+    await pool.query(
+      "INSERT INTO moon_buildings(moon_id,building_key,level) VALUES($1,'sensor_phalanx',1)",
+      [originObserverMoon.id]
+    );
+    await pool.query(
+      'UPDATE empires SET public_visibility=TRUE WHERE id=ANY($1::uuid[])',
+      [[player.empireId, moonAttackOwner.empireId]]
+    );
     const moon = await createMoon(player, player.planetId, 'Courier Moon');
     await setResources(pool, player.planetId, { metal: 1000, nanite: 1000, plasma: 5000, data: 100 });
     await setShips(pool, player, { spark: 1 });
@@ -150,6 +159,20 @@ if (!database) {
     assert.equal(Object.hasOwn(visibleMoonAttack, 'seed'), false);
     assert.equal(Object.hasOwn(visibleMoonAttack, 'outcome'), false);
     assert.equal(Number((await pool.query('SELECT plasma FROM moons WHERE id=$1', [moon.id])).rows[0].plasma), plasmaBeforeScan - 5000);
+
+    await pool.query(
+      `UPDATE moon_destruction_missions
+          SET status='returning',returns_at=now()+interval '1 hour',outcome=$2::jsonb
+        WHERE id=$1`,
+      [moonDestruction.rows[0].id, JSON.stringify({ returningShips: { singularity_engine: 1, lance: 2 } })]
+    );
+    const returnScan = await scanMoonPhalanx(moonAttackOwner.userId, originObserverMoon.id, moonAttackOwner.planetId);
+    const visibleReturningAttack = returnScan.movements.find((movement) => movement.id === moonDestruction.rows[0].id);
+    assert.ok(visibleReturningAttack, 'the returning Moon Destruction fleet is visible from its origin planet');
+    assert.equal(visibleReturningAttack.type, 'moon_destruction');
+    assert.equal(visibleReturningAttack.status, 'returning');
+    assert.deepEqual(visibleReturningAttack.ships, { singularity_engine: 1, lance: 2 });
+    assert.equal(Object.hasOwn(visibleReturningAttack, 'outcome'), false);
   });
 
   test('Moon Destruction launch hides its seed and shares PvP cooldowns', async () => {
