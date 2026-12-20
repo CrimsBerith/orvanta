@@ -7,6 +7,7 @@ const migration = await readFile(new URL('../migrations/010_sector_control_megas
 const universeMigration = await readFile(new URL('../migrations/038_persistent_universe.sql', import.meta.url), 'utf8');
 const server = await readFile(new URL('../src/server.js', import.meta.url), 'utf8');
 const worker = await readFile(new URL('../src/worker.js', import.meta.url), 'utf8');
+const stagingSmoke = await readFile(new URL('../scripts/staging-smoke.mjs', import.meta.url), 'utf8');
 const frontend = await clientSource();
 const sectors = await readFile(new URL('../src/sectors.js', import.meta.url), 'utf8');
 
@@ -41,6 +42,11 @@ test('operation and contribution rows have idempotency protections', () => {
 test('server exposes permanent universe routes rather than seasonal endpoints', () => {
   for (const route of ['/api/sectors','/api/sectors/operations','/api/megastructures','/api/universe/current','/api/universe/leaderboard']) assert.ok(server.includes(route));
   assert.doesNotMatch(server, /\/api\/seasons\//);
+});
+
+test('staging smoke uses the permanent universe endpoint', () => {
+  assert.match(stagingSmoke, /\/api\/universe\/current/);
+  assert.doesNotMatch(stagingSmoke, /\/api\/seasons\/current/);
 });
 
 test('worker processes persistent-world operations without rotating or resetting the universe', () => {
@@ -80,6 +86,7 @@ test('project contributions use an atomic cached lifetime total rather than scan
   assert.doesNotMatch(sectors, /SELECT\s+SUM\s*\([\s\S]*?FROM mega_project_contributions[\s\S]*?WHERE user_id=/);
   assert.match(sectors, /universe_player_scores/);
   assert.match(sectors, /universe_alliance_scores/);
+  // Contributions by one player are serialized on the user row before idempotency and cached-total updates.
   assert.match(sectors, /SELECT id FROM users WHERE id=\$1 FOR UPDATE/);
 });
 
