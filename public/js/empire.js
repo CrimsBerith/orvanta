@@ -16,7 +16,7 @@ function branchPath(path){return t('research.path.'+path.replace(/\s+/g,''),path
 function shipRole(key){return t('ship.role.'+key,shipRoles[key]||'')}
 function colonyRoleName(key){return t('colony.role.'+key,colonyRoles[key]||key)}
 function colonyRoleShort(key){return t('colony.roleShort.'+key,String(key||'')).toLocaleUpperCase(locale())}
-typeAnchor
+function planetTypeName(key){return t('planetType.'+key,String(key||''))}
 const PLANET_ART_TYPES=new Set(['terran','volcanic','oceanic','glacial','arid','exotic']);
 const GAME_ICON_NAMES=new Set(['nav-overview','nav-buildings','nav-research','nav-fleet','nav-combat','nav-explore','nav-npc-contracts','nav-pirates','nav-trade','nav-diplomacy','nav-science','nav-defense','nav-wreckage','nav-galaxy','nav-sectors','nav-community','nav-store','resource-metal','resource-nanite','resource-plasma','resource-data','resource-energy','building-deep_bore','building-nanite_hive','building-star_siphon','building-energy_core','building-codex','building-slipway','building-memory_core','building-storage_sphere','building-orbital_ring','ship-spark','ship-falcon','ship-lance','ship-bastion','ship-wayfarer','ship-seed_ark']);
 function gameIcon(name,extraClass='game-icon'){
