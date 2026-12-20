@@ -2513,3 +2513,93 @@ button:disabled:active{
     min-height:24px!important;
   }
 }
+
+
+/* VO-013: original spacecraft illustrations and readable fleet-card hierarchy. */
+.ship-art-frame{
+  --ship-accent:var(--accent-primary);
+  position:relative;
+  isolation:isolate;
+  display:grid;
+  place-items:center;
+  flex:none;
+  overflow:hidden;
+  border:1px solid var(--border-default);
+  border-radius:15px;
+  background:
+    radial-gradient(circle at 50% 8%,var(--ship-accent) 0,transparent 68%),
+    linear-gradient(145deg,#142536,#0a1420 76%);
+  box-shadow:inset 0 1px #ffffff10,0 8px 19px #0004;
+  transition:border-color var(--motion-normal) ease,box-shadow var(--motion-normal) ease,transform var(--motion-normal) ease;
+}
+.ship-art-frame::before{
+  content:"";
+  position:absolute;
+  inset:7px;
+  z-index:-1;
+  border:1px solid var(--ship-accent);
+  border-radius:11px;
+  opacity:.13;
+}
+.ship-art-frame--card{width:82px;height:82px}
+.ship-art-frame--inventory{width:62px;height:62px;border-radius:13px}
+.ship-art-image{
+  position:relative;
+  z-index:1;
+  display:block;
+  width:100%;
+  height:100%;
+  object-fit:contain;
+  filter:drop-shadow(0 7px 12px #0008);
+  transition:transform var(--motion-normal) ease,filter var(--motion-normal) ease;
+}
+.ship-art-fallback{
+  position:absolute;
+  z-index:0;
+  display:block;
+  width:30px;
+  height:30px;
+  color:var(--ship-accent);
+  opacity:.72;
+}
+.ship-art-frame.is-fallback .ship-art-image{display:none}
+.ship-art-frame.is-fallback .ship-art-fallback{position:relative;width:34px;height:34px;opacity:1}
+.ship-art-falcon{--ship-accent:var(--accent-secondary)}
+.ship-art-lance{--ship-accent:var(--accent-violet)}
+.ship-art-bastion{--ship-accent:var(--accent-economy)}
+.ship-art-wayfarer{--ship-accent:#8fd9ff}
+.ship-art-seed_ark{--ship-accent:var(--state-success)}
+.ship-card{
+  border-color:#304a5d;
+  background:
+    radial-gradient(ellipse at 92% 0%,#70e7d410 0,transparent 43%),
+    linear-gradient(150deg,#142333 0%,#0d1723 78%);
+  transition:border-color var(--motion-normal) ease,transform var(--motion-normal) ease,box-shadow var(--motion-normal) ease;
+}
+.ship-card:hover{
+  border-color:#466d7c;
+  transform:translateY(-2px);
+  box-shadow:inset 0 1px #ffffff0c,0 13px 28px #0005;
+}
+.ship-card:hover .ship-art-frame{
+  border-color:var(--ship-accent);
+  box-shadow:inset 0 1px #ffffff14,0 0 0 1px #70e7d412,0 10px 22px #0005;
+}
+.ship-card:hover .ship-art-image{
+  transform:scale(1.045) translateY(-1px);
+  filter:drop-shadow(0 9px 15px #0009) drop-shadow(0 0 9px var(--ship-accent));
+}
+.ship-card .game-card-heading{align-items:center;gap:13px}
+.ship-card .game-card-heading-copy h3{font-size:15px;letter-spacing:-.015em}
+.ship-inventory-card .game-card-heading{align-items:center;gap:11px}
+.ship-inventory-card .ship-count{font-size:19px;color:var(--accent-primary-strong)}
+@media(max-width:560px){
+  .ship-art-frame--card{width:70px;height:70px;border-radius:13px}
+  .ship-art-frame--inventory{width:56px;height:56px}
+  .ship-card .game-card-heading{gap:10px}
+}
+@media(prefers-reduced-motion:reduce){
+  .ship-art-frame,.ship-art-image,.ship-card{transition:none}
+  .ship-card:hover{transform:none}
+  .ship-card:hover .ship-art-image{transform:none}
+}
