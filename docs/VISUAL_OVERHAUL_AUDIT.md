@@ -21,7 +21,7 @@ The current PR diff contains seven files:
 - `tests/code-quality-guards.test.js` — guard assertion updated for the shared screenshot saver.
 - Three visual-overhaul documentation files.
 
-No production `public/js/` modules, HTML, server, API, database, worker, or gameplay files were changed in this visual pass. The JavaScript-related changes are confined to browser test tooling and its code-quality guard.
+No production `public/js/` modules, HTML, server, API, database, worker, or gameplay files were changed in the VO-001—VO-008 CSS-only pass described by this historical audit. VO-009 subsequently updated `public/index.html`, `public/js/app.js` and `public/js/empire.js` to render local artwork; it did not change gameplay rules or server contracts. The JavaScript-related changes are confined to browser test tooling and its code-quality guard.
 
 ## Implemented visual work packages
 
