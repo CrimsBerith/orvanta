@@ -145,6 +145,7 @@ jobs:
           REPORT_PATH: artifacts/browser-e2e.json
           DESKTOP_SCREENSHOT_PATH: artifacts/browser-e2e-desktop.png
           SCREENSHOT_PATH: artifacts/browser-e2e.png
+          PANEL_SCREENSHOT_DIR: artifacts/panels
         run: |
           mkdir -p artifacts
           npm run test:e2e

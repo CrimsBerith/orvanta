@@ -88,6 +88,7 @@ let failure;
 let screenshotSaved = false;
 const errors = [];
 const steps = [];
+const panelScreenshots = [];
 const startedAt = Date.now();
 const runId = Date.now().toString(36) + randomBytes(2).toString('hex');
 const username = ('browser_e2e_' + runId).slice(0, 24);
@@ -192,6 +193,12 @@ try {
   captureScreenshot = async () => {
     if (await saveScreenshot(process.env.SCREENSHOT_PATH, 'SCREENSHOT_PATH')) screenshotSaved = true;
   };
+  const capturePanelScreenshot = async (viewport, tab) => {
+    if (!process.env.PANEL_SCREENSHOT_DIR) return;
+    const filename = viewport + '-' + tab + '.png';
+    await saveScreenshot(join(process.env.PANEL_SCREENSHOT_DIR, filename), 'PANEL_SCREENSHOT_DIR');
+    panelScreenshots.push(filename);
+  };
 
   const pageLoaded = waitEvent('Page.loadEventFired');
   await command('Page.navigate', { url: base.origin + '/' });
@@ -245,6 +252,7 @@ try {
     await click('[data-tab="' + tab + '"]');
     await waitFor(() => visible('[data-panel="' + tab + '"]'), tab + ' panel');
   };
+  const auditTabs = ['overview','buildings','research','fleet','combat','explore','npc-contracts','pirates','trade','diplomacy','science','defense','wreckage','galaxy','sectors','community','store'];
   const dismissToastNotice = async () => {
     const dismissed = await evaluate('typeof dismissToast === "function" ? (dismissToast(), true) : false');
     if (!dismissed) throw new Error('Toast dismissal helper is unavailable.');
@@ -495,6 +503,17 @@ try {
     steps.push({ name: 'Desktop: science, diplomacy, trade and colony flows', status: 'SKIPPED', reason: 'set E2E_DATABASE_URL to give ships and skip timers in the disposable database' });
   }
 
+  if (process.env.PANEL_SCREENSHOT_DIR) {
+    await dismissToastNotice();
+    for (const tab of auditTabs) {
+      await openTab(tab);
+      await evaluate('window.scrollTo(0,0)');
+      await sleep(100);
+      await capturePanelScreenshot('desktop', tab);
+      await noOverflow('Desktop ' + tab + ' panel', 1440);
+    }
+    record('Desktop: theme audit screenshots captured for every primary panel', { count: panelScreenshots.length });
+  }
   await click('[data-tab="overview"]');
   await waitFor(() => visible('#planetName'), 'desktop overview before screenshot');
   await dismissToastNotice();
@@ -508,12 +527,14 @@ try {
   await click('[data-tab="buildings"]');
   await waitFor(() => visible('[data-panel="buildings"]'), 'mobile buildings panel');
   record('Mobile: 390px responsive layout and navigation have no horizontal overflow', mobile);
-  for (const tab of ['explore', 'community', 'combat', 'trade', 'diplomacy', 'science', 'fleet', 'pirates']) {
-    await click('[data-tab="' + tab + '"]');
-    await waitFor(() => visible('[data-panel="' + tab + '"]'), 'mobile ' + tab + ' panel');
-    await noOverflow('Mobile ' + tab + ' panel');
+  for (const tab of auditTabs) {
+    await openTab(tab);
+    await noOverflow('Mobile ' + tab + ' panel', 390);
+    await evaluate('window.scrollTo(0,0)');
+    await sleep(100);
+    await capturePanelScreenshot('mobile', tab);
   }
-  record('Mobile: exploration, community, combat and the six path panels fit 390px');
+  record('Mobile: all primary panels fit 390px and theme audit screenshots were captured', { count: panelScreenshots.length });
 
   // Responsive acceptance matrix: validate the overview at every planned viewport,
   // then exercise every primary panel at the narrowest supported mobile width.
@@ -597,6 +618,7 @@ try {
     viewports: ['1440x1000 desktop', '390x844 mobile'],
     durationMs: Date.now() - startedAt,
     steps,
+    panelScreenshots,
     errors,
     note: 'Creates one disposable browser-E2E account and empire. Use only an isolated test/staging database.'
   };
