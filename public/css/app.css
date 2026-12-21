@@ -2411,7 +2411,7 @@ input::placeholder,textarea::placeholder{color:#8d98a2;opacity:1}
 input:hover,select:hover,textarea:hover{border-color:#4d5861}
 input:focus,select:focus,textarea:focus{border-color:var(--accent-primary)}
 select option{background:#14181c;color:var(--text-primary)}
-::selection{background:#8eb1c955;color:#f8fbfd}
+::selection{background:#3d5162;color:#ffffff}
 .nav button{color:#b1bac2;background:transparent;border-color:transparent;box-shadow:none}
 .nav button.active,.nav button:hover{
   border-color:#45515c;
@@ -2856,7 +2856,7 @@ input::placeholder,textarea::placeholder{color:#8e99a4}
 input:hover,select:hover,textarea:hover{border-color:var(--border-strong)}
 input:focus,select:focus,textarea:focus{border-color:var(--accent-primary)}
 select option{background:var(--surface-raised);color:var(--text-primary)}
-::selection{background:#a6cbe355;color:#ffffff}
+::selection{background:#3d5162;color:#ffffff}
 
 .nav button{color:var(--text-secondary);background:transparent;border-color:transparent;box-shadow:none}
 .nav button:hover{background:var(--surface-elevated);border-color:transparent;color:var(--text-primary);box-shadow:none}
