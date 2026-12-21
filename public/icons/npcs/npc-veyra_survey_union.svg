@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Veyra Survey Union exploration faction emblem">
+<title>Veyra Survey Union exploration faction emblem</title>
+<defs>
+<radialGradient id="veyra_survey_union-aura"><stop offset="0" stop-color="#a9a2ff" stop-opacity=".3"/><stop offset=".7" stop-color="#a9a2ff" stop-opacity=".08"/><stop offset="1" stop-color="#a9a2ff" stop-opacity="0"/></radialGradient>
+<linearGradient id="veyra_survey_union-metal" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f0f8ff"/><stop offset=".2" stop-color="#a9a2ff"/><stop offset=".58" stop-color="#60798f"/><stop offset="1" stop-color="#14283b"/></linearGradient>
+<linearGradient id="veyra_survey_union-accent" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff"/><stop offset=".4" stop-color="#a9a2ff"/><stop offset="1" stop-color="#162c43"/></linearGradient>
+</defs>
+<circle cx="256" cy="256" r="215" fill="url(#veyra_survey_union-aura)"/>
+<circle cx="256" cy="256" r="194" fill="none" stroke="#a9a2ff" stroke-opacity=".23" stroke-width="2" stroke-dasharray="3 14"/>
+<ellipse cx="256" cy="256" rx="178" ry="70" transform="rotate(-25 256 256)" fill="none" stroke="#a9a2ff" stroke-opacity=".18" stroke-width="2"/>
+<g fill="#d8ebf4" opacity=".7"><circle cx="110" cy="135" r="2.5"/><circle cx="396" cy="117" r="2"/><circle cx="410" cy="355" r="2.5"/><circle cx="115" cy="371" r="1.8"/><circle cx="160" cy="82" r="1.5"/></g>
+<g stroke-linejoin="round" stroke-linecap="round">
+<circle cx="256" cy="256" r="164" fill="url(#veyra_survey_union-metal)" stroke="#f0edff" stroke-width="8"/>
+<circle cx="256" cy="256" r="126" fill="#111f34" stroke="#a9a2ff" stroke-width="7" stroke-dasharray="5 12"/>
+<path d="M256 76v360M76 256h360m-307-127 254 254m0-254L129 383" stroke="#a9a2ff" stroke-opacity=".68" stroke-width="5"/>
+<path d="m256 105 37 113 114 38-114 38-37 113-37-113-113-38 113-38Z" fill="url(#veyra_survey_union-accent)" stroke="#f5f0ff" stroke-width="7" stroke-linejoin="round"/>
+<path d="m256 173 23 60 60 23-60 23-23 60-23-60-60-23 60-23Z" fill="#111e33" stroke="#e5e0ff" stroke-width="5"/>
+<circle cx="256" cy="256" r="22" fill="#e9e6ff" stroke="#a9a2ff" stroke-width="6"/>
+<g fill="#a9a2ff" stroke="#f4f1ff" stroke-width="4"><circle cx="256" cy="66" r="13"/><circle cx="256" cy="446" r="13"/><circle cx="66" cy="256" r="13"/><circle cx="446" cy="256" r="13"/></g>
+<path d="M256 35v26M256 451v26M35 256h26m390 0h26" stroke="#dcd7ff" stroke-width="5" stroke-linecap="round"/></g>
+</svg>
