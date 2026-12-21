@@ -330,6 +330,8 @@ test('populated galaxy map points provide accessible navigation to their matchin
 
 test('browser E2E validates and captures the scrolled galaxy map on desktop and mobile',()=>{
   assert.ok(browserE2E.includes('const captureGalaxyMapScreenshot = async (viewport)'));
+  assert.ok(browserE2E.includes('getAttribute("data-t")==="ui.threeSmallScriptedNpcNeighbors"'));
+  assert.ok(browserE2E.includes('getAttribute("data-t")==="ui.nearbyOccupiedSystems"'));
   assert.ok(browserE2E.includes('countersBeforeMap'));
   assert.ok(browserE2E.includes('mapBeforeNotice'));
   assert.ok(browserE2E.includes('noticeBeforeSystemsHeading'));
