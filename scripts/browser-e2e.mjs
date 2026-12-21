@@ -199,6 +199,18 @@ try {
     await saveScreenshot(join(process.env.PANEL_SCREENSHOT_DIR, filename), 'PANEL_SCREENSHOT_DIR');
     panelScreenshots.push(filename);
   };
+  const captureGalaxyMapScreenshot = async (viewport) => {
+    await waitFor(async () => evaluate('Boolean(document.querySelector("#galaxySystems .galaxy-map-svg .galaxy-map-point"))'), 'nearby galaxy map points');
+    const metrics = await evaluate('(() => { const card=document.querySelector("#galaxySystems .galaxy-map-card"); const svg=card?.querySelector(".galaxy-map-svg"); return { present:Boolean(card&&svg), points:svg?.querySelectorAll(".galaxy-map-point").length||0, width:svg?.getBoundingClientRect().width||0 }; })()');
+    if (!metrics.present || metrics.points < 1 || metrics.width < 280) {
+      throw new Error('Nearby galaxy map did not render at a usable width: ' + JSON.stringify(metrics));
+    }
+    await evaluate('document.querySelector("#galaxySystems .galaxy-map-card")?.scrollIntoView({block:"center",inline:"nearest"})');
+    await sleep(120);
+    await capturePanelScreenshot(viewport, 'galaxy-map');
+    await evaluate('window.scrollTo(0,0)');
+    record(viewport + ': nearby galaxy map renders coordinate points at the expected width', metrics);
+  };
 
   const pageLoaded = waitEvent('Page.loadEventFired');
   await command('Page.navigate', { url: base.origin + '/' });
@@ -515,6 +527,7 @@ try {
       await evaluate('window.scrollTo(0,0)');
       await sleep(100);
       await capturePanelScreenshot('desktop', tab);
+      if (tab === 'galaxy') await captureGalaxyMapScreenshot('desktop');
       await noOverflow('Desktop ' + tab + ' panel', 1440);
     }
     record('Desktop: theme audit screenshots captured for every primary panel', { count: panelScreenshots.length });
@@ -551,6 +564,7 @@ try {
     await evaluate('window.scrollTo(0,0)');
     await sleep(100);
     await capturePanelScreenshot('mobile', tab);
+    if (tab === 'galaxy') await captureGalaxyMapScreenshot('mobile');
   }
   record('Mobile: all primary panels fit 390px and theme audit screenshots were captured', { count: panelScreenshots.length, touchTargets: 'all visible controls >=44px' });
   await command('Emulation.setTouchEmulationEnabled', { enabled: false });

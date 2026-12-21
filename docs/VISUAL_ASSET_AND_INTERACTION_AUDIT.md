@@ -84,6 +84,20 @@ The stacked branch `chatgpt/orvanta-research-art-pass` adds seven original 512×
 No technology costs, unlock conditions, research times, level effects, bonus calculations, API payloads or server-side game logic are changed. Desktop/mobile screenshot review and full CI for PR #79 remain pending.
 
 
+## VO-016 — Coordinate-based nearby galaxy map
+
+The stacked branch `chatgpt/orvanta-galaxy-map-pass` adds a 2D star map above the existing occupied-system cards in the Galaxy panel.
+
+- Positions are calculated from the real `x` and `y` fields already returned by `/api/galaxy/nearby`; no coordinates or connections are invented.
+- The selected planet's system, player empires, scripted NPCs and unoccupied systems use distinct markers.
+- The selected system receives a coordinate-aligned reticle; axis ranges and a bilingual legend explain the display.
+- A single inline SVG holds the plotted systems and a restrained background grid/nebula; no map SDK, external image host or runtime package is added.
+- Existing occupied-system and planet cards, player directory, NPC interactions, NPC market and feed remain in place below the map.
+- Automated checks cover map render wiring, coordinate use, marker states, responsive styles and English/Turkish labels.
+
+This pass uses the existing nearby-galaxy read response only. It does not change system generation, coordinates, sector rules, travel, combat, NPC behavior, persistence or any server-side calculations. Full CI and desktop/mobile Galaxy screenshot review for PR #82 remain pending.
+
+
 ## Release decision
 
 VO-009 is implemented on the existing draft PR branch. It is not release-approved. Latest full CI for the fleet artwork passed (push #843 and PR #844). Do not merge or deploy until manual QA, Sonar triage and final review gates are closed; the building-art follow-up must also pass its own CI and browser review.

@@ -2767,3 +2767,114 @@ button:disabled:active{
   .research-card:hover{transform:none}
   .research-card:hover .research-art-image{transform:none}
 }
+
+
+/* VO-016: coordinate-accurate nearby star map, with compact responsive legend. */
+#galaxySystems .galaxy-map-card{
+  grid-column:1/-1;
+  min-width:0;
+  padding:15px;
+  border:1px solid #28536b;
+  border-radius:14px;
+  background:
+    radial-gradient(ellipse at 50% 0%,#16445a77 0,transparent 58%),
+    linear-gradient(155deg,#10243a,#081321 78%);
+  box-shadow:inset 0 1px #ffffff0c,0 12px 28px #0003;
+}
+.galaxy-map-heading{
+  display:flex;
+  align-items:flex-end;
+  justify-content:space-between;
+  gap:10px 18px;
+  flex-wrap:wrap;
+  margin-bottom:11px;
+}
+.galaxy-map-heading h3{
+  margin:3px 0 0;
+  color:#e5f7ff;
+  font-size:15px;
+  letter-spacing:-.015em;
+}
+.galaxy-map-kicker{
+  color:#7faec1;
+  font-size:9px;
+  font-weight:750;
+  letter-spacing:.17em;
+}
+.galaxy-map-summary{
+  color:#9eb9ce;
+  font-size:11px;
+  font-variant-numeric:tabular-nums;
+}
+.galaxy-map-svg{
+  display:block;
+  width:100%;
+  height:auto;
+  overflow:hidden;
+  border:1px solid #1e4059;
+  border-radius:11px;
+  background:#06111d;
+}
+.galaxy-map-rings circle,
+.galaxy-map-rings path{
+  fill:none;
+  stroke:#7cb3c9;
+  stroke-opacity:.17;
+  stroke-width:1.2;
+  stroke-dasharray:3 8;
+}
+.galaxy-map-rings path{stroke-dasharray:2 8;stroke-opacity:.22}
+.galaxy-map-center-ring{
+  fill:none;
+  stroke:#e4bd7a;
+  stroke-opacity:.7;
+  stroke-width:1.5;
+  stroke-dasharray:2 5;
+}
+.galaxy-map-point{
+  stroke-width:1.2;
+  vector-effect:non-scaling-stroke;
+}
+.galaxy-map-point--quiet{fill:#7893aa;stroke:#a9c0d3;opacity:.64}
+.galaxy-map-point--player{fill:#52dce4;stroke:#d8ffff;filter:drop-shadow(0 0 5px #52dce4aa)}
+.galaxy-map-point--npc{fill:#e3ba78;stroke:#fff0d2;filter:drop-shadow(0 0 5px #e3ba78aa)}
+.galaxy-map-point--current{fill:#f3ffff;stroke:#70e7d4;stroke-width:2.2;filter:drop-shadow(0 0 7px #70e7d4)}
+.galaxy-map-axis{
+  fill:#7799b1;
+  font-size:10px;
+  font-family:ui-monospace,SFMono-Regular,Menlo,monospace;
+  opacity:.72;
+}
+.galaxy-map-legend{
+  display:flex;
+  align-items:center;
+  flex-wrap:wrap;
+  gap:8px 17px;
+  padding:11px 2px 0;
+}
+.galaxy-map-legend-item{
+  display:inline-flex;
+  align-items:center;
+  gap:7px;
+  color:#9eb7cb;
+  font-size:10px;
+}
+.galaxy-map-legend-dot{
+  display:inline-block;
+  flex:none;
+  width:8px;
+  height:8px;
+  border-radius:50%;
+  background:#7893aa;
+}
+.galaxy-map-legend-dot.is-current{background:#f3ffff;box-shadow:0 0 0 2px #70e7d4,0 0 10px #70e7d4}
+.galaxy-map-legend-dot.is-player{background:#52dce4;box-shadow:0 0 8px #52dce488}
+.galaxy-map-legend-dot.is-npc{background:#e3ba78;box-shadow:0 0 8px #e3ba7888}
+.galaxy-map-legend-dot.is-quiet{background:#7893aa}
+@media(max-width:560px){
+  #galaxySystems .galaxy-map-card{padding:11px;border-radius:12px}
+  .galaxy-map-heading{align-items:flex-start;gap:5px}
+  .galaxy-map-svg{border-radius:9px}
+  .galaxy-map-legend{gap:8px 12px;padding-top:9px}
+  .galaxy-map-legend-item{font-size:9px}
+}

@@ -1,5 +1,61 @@
 // ORVANTA client · Galaxy map, NPC contact and the ORBIT store.
 // Classic script: shares globals with the other client scripts, loaded in index.html order (plan item C5).
+
+function galaxyMapMarkup(systems,counts){
+  const points=(Array.isArray(systems)?systems:[]).filter(system=>system&&system.x!=null&&system.y!=null).map(system=>({...system,x:Number(system.x),y:Number(system.y)})).filter(system=>Number.isFinite(system.x)&&Number.isFinite(system.y));
+  if(!points.length){return'';}
+  const minX=Math.min(...points.map(system=>system.x)),maxX=Math.max(...points.map(system=>system.x));
+  const minY=Math.min(...points.map(system=>system.y)),maxY=Math.max(...points.map(system=>system.y));
+  const centerX=(minX+maxX)/2,centerY=(minY+maxY)/2;
+  const span=Math.max(1,maxX-minX,maxY-minY),scale=420/span;
+  const selected=currentPlanet();
+  const pointMarkup=points.map(system=>{
+    const planets=Array.isArray(system.planets)?system.planets:[];
+    const hasPlayer=planets.some(planet=>planet.empire?.ownerType==='player');
+    const hasNpc=planets.some(planet=>planet.empire?.isNpc);
+    const isCurrent=Number(selected?.system_x)===system.x&&Number(selected?.system_y)===system.y;
+    const kind=isCurrent?'current':hasPlayer?'player':hasNpc?'npc':'quiet';
+    const radius=isCurrent?8:hasPlayer||hasNpc?5.5:2.15;
+    const x=450+(system.x-centerX)*scale,y=280-(system.y-centerY)*scale;
+    const title=t('galaxy.map.point','{name} · {x}:{y} · {planets} planets',{name:system.name||t('galaxy.unknownSystem','Unknown system'),x:String(system.x),y:String(system.y),planets:fmt(planets.length)});
+    return `<circle class="galaxy-map-point galaxy-map-point--${kind}" cx="${x.toFixed(2)}" cy="${y.toFixed(2)}" r="${radius}"><title>${esc(title)}</title></circle>`;
+  }).join('');
+  const selectedPoint=points.find(system=>Number(selected?.system_x)===system.x&&Number(selected?.system_y)===system.y);
+  const selectedRing=selectedPoint?`<circle cx="${(450+(selectedPoint.x-centerX)*scale).toFixed(2)}" cy="${(280-(selectedPoint.y-centerY)*scale).toFixed(2)}" r="13" class="galaxy-map-center-ring"/>`:'';
+  const stars=Array.from({length:48},(_,i)=>{
+    const x=(i*173+61)%860+20,y=(i*97+19)%520+20,r=i%9===0?1.6:.85,opacity=i%5===0?.48:.22;
+    return `<circle cx="${x}" cy="${y}" r="${r}" fill="#c3e7f4" opacity="${opacity}"/>`;
+  }).join('');
+  const title=t('galaxy.map.title','Nearby star map');
+  const summary=t('galaxy.map.summary','{total} systems · {occupied} occupied planets',{total:fmt(counts?.systems??points.length),occupied:fmt(counts?.occupiedPlanets??0)});
+  return `<article class="galaxy-map-card">
+    <div class="galaxy-map-heading"><div><span class="galaxy-map-kicker">${esc(t('galaxy.map.kicker','SECTOR SCAN'))}</span><h3>${esc(title)}</h3></div><span class="galaxy-map-summary">${esc(summary)}</span></div>
+    <svg class="galaxy-map-svg" viewBox="0 0 900 560" role="img" aria-label="${esc(t('galaxy.map.aria','Nearby galaxy star map'))}">
+      <title>${esc(title)}</title>
+      <desc>${esc(summary)}</desc>
+      <defs>
+        <radialGradient id="galaxy-map-nebula" cx="50%" cy="50%" r="70%"><stop offset="0" stop-color="#1b5368" stop-opacity=".45"/><stop offset=".55" stop-color="#102c49" stop-opacity=".18"/><stop offset="1" stop-color="#071321" stop-opacity="0"/></radialGradient>
+        <pattern id="galaxy-map-grid" width="40" height="40" patternUnits="userSpaceOnUse"><path d="M40 0H0V40" fill="none" stroke="#83a9c0" stroke-opacity=".11" stroke-width="1"/></pattern>
+        
+      </defs>
+      <rect width="900" height="560" rx="12" fill="#06111d"/>
+      <rect width="900" height="560" rx="12" fill="url(#galaxy-map-nebula)"/>
+      <rect width="900" height="560" rx="12" fill="url(#galaxy-map-grid)"/>
+      <g class="galaxy-map-rings"><circle cx="450" cy="280" r="70"/><circle cx="450" cy="280" r="140"/><circle cx="450" cy="280" r="210"/><path d="M450 24V536M24 280H876"/></g>
+      <g class="galaxy-map-starfield">${stars}</g>
+      ${selectedRing}
+      <g class="galaxy-map-points">${pointMarkup}</g>
+      <g class="galaxy-map-axis"><text x="28" y="30">X · ${esc(String(minX))}–${esc(String(maxX))}</text><text x="872" y="30" text-anchor="end">Y · ${esc(String(minY))}–${esc(String(maxY))}</text></g>
+    </svg>
+    <div class="galaxy-map-legend">
+      <span class="galaxy-map-legend-item"><i class="galaxy-map-legend-dot is-current"></i>${esc(t('galaxy.map.legend.current','Selected system'))}</span>
+      <span class="galaxy-map-legend-item"><i class="galaxy-map-legend-dot is-player"></i>${esc(t('galaxy.map.legend.player','Player empire'))}</span>
+      <span class="galaxy-map-legend-item"><i class="galaxy-map-legend-dot is-npc"></i>${esc(t('galaxy.map.legend.npc','Scripted NPC'))}</span>
+      <span class="galaxy-map-legend-item"><i class="galaxy-map-legend-dot is-quiet"></i>${esc(t('galaxy.map.legend.empty','Unoccupied system'))}</span>
+    </div>
+  </article>`;
+}
+
 async function renderGalaxy(){
   try{
     const [galaxy,npcResult,feedResult,marketResult,playerResult]=await Promise.all([
@@ -8,7 +64,7 @@ async function renderGalaxy(){
     state.galaxy=galaxy;state.npcs=npcResult.npcs||[];
     $('galaxyCounts').innerHTML=[[t('galaxy.count.systems','Systems'),galaxy.counts.systems],[t('galaxy.count.occupied','Occupied planets'),galaxy.counts.occupiedPlanets],[t('galaxy.count.npcEmpires','NPC empires'),galaxy.counts.npcEmpires],[t('galaxy.count.playerEmpires','Player empires'),galaxy.counts.playerEmpires]].map(([label,value])=>`<div class="resource"><span>${esc(label)}</span><b>${fmt(value)}</b></div>`).join('');
     const occupied=(galaxy.systems||[]).filter(system=>system.planets.length).slice(0,30);
-    $('galaxySystems').innerHTML=occupied.map(system=>`<article class="system-card"><div class="row"><h3><span class="system-star"></span>${esc(system.name)}</h3><span class="tag">${system.x}:${system.y}</span></div><div class="muted small">${esc(system.sector)} · ${esc(t('galaxy.starLine','{star} class star · danger {danger}',{star:system.starClass,danger:system.dangerLevel}))}</div>${system.planets.map(planet=>`<div class="planet-chip"><div class="row"><b>${esc(planet.name)}</b><span class="tag">${esc(planetTypeName(planet.type))}</span></div><div class="small muted">${esc(t('galaxy.slot','Slot {slot}',{slot:planet.slot}))}${planet.empire?` · ${esc(planet.empire.name)}`:` · ${esc(t('galaxy.unclaimed','Unclaimed'))}`}</div>${planet.empire?.isNpc?`<span class="npc-badge">● ${esc(t('galaxy.npcScripted','NPC · SCRIPTED'))}</span>`:planet.empire?.ownerType==='player'?`<span class="tag">${esc(t('galaxy.playerEmpire','PLAYER EMPIRE'))}</span>`:''}</div>`).join('')}</article>`).join('')||`<p class="muted">${esc(t('galaxy.noSystems','No occupied systems in this radius yet.'))}</p>`;
+    $('galaxySystems').innerHTML=galaxyMapMarkup(galaxy.systems||[],galaxy.counts)+occupied.map(system=>`<article class="system-card"><div class="row"><h3><span class="system-star"></span>${esc(system.name)}</h3><span class="tag">${system.x}:${system.y}</span></div><div class="muted small">${esc(system.sector)} · ${esc(t('galaxy.starLine','{star} class star · danger {danger}',{star:system.starClass,danger:system.dangerLevel}))}</div>${system.planets.map(planet=>`<div class="planet-chip"><div class="row"><b>${esc(planet.name)}</b><span class="tag">${esc(planetTypeName(planet.type))}</span></div><div class="small muted">${esc(t('galaxy.slot','Slot {slot}',{slot:planet.slot}))}${planet.empire?` · ${esc(planet.empire.name)}`:` · ${esc(t('galaxy.unclaimed','Unclaimed'))}`}</div>${planet.empire?.isNpc?`<span class="npc-badge">● ${esc(t('galaxy.npcScripted','NPC · SCRIPTED'))}</span>`:planet.empire?.ownerType==='player'?`<span class="tag">${esc(t('galaxy.playerEmpire','PLAYER EMPIRE'))}</span>`:''}</div>`).join('')}</article>`).join('')||`<p class="muted">${esc(t('galaxy.noSystems','No occupied systems in this radius yet.'))}</p>`;
     $('playerDirectory').innerHTML=(playerResult.players||[]).map(player=>`<article class="card"><div class="row"><h3>${esc(player.name)}</h3><span class="tag">${esc(t('galaxy.playerEmpire','PLAYER EMPIRE'))}</span></div><p class="muted small">${esc(player.display_name||player.username)} · @${esc(player.username)}</p><p class="muted small">${esc(player.home_planet)} · ${esc(planetTypeName(player.planet_type))}</p><div class="small">${esc(t('galaxy.playerLine','Coordinates {x}:{y} · {count} colonies',{x:player.system_x,y:player.system_y,count:fmt(player.colony_count)}))}</div><div class="actions" style="margin-top:8px"><button data-view-player="${esc(player.username)}" aria-label="${esc(t('galaxy.viewProfileNamed','View the profile of @{name}',{name:player.username}))}">${esc(t('galaxy.viewProfile','View profile'))}</button><button data-quick-friend="${esc(player.username)}" aria-label="${esc(t('galaxy.addFriendNamed','Add @{name} as a friend',{name:player.username}))}">${esc(t('galaxy.addFriend','Add friend'))}</button></div></article>`).join('')||`<p class="muted">${esc(t('galaxy.noPlayers','No other player empires in the nearby sector yet.'))}</p>`;
     $('npcDirectory').innerHTML=state.npcs.map(npc=>`<article class="card"><div class="row"><h3>${esc(npc.name)}</h3><span class="npc-badge">${esc(t('galaxy.npcScripted','NPC · SCRIPTED'))}</span></div><p class="muted small">${esc(srv('srv.npc.'+npc.handle+'.tagline',npc.tagline))}</p><div class="small">${esc(t('npc.archetype.'+npc.archetype,npc.archetype))} · ${esc(npc.planet_name||t('galaxy.unknownHomeworld','Unknown homeworld'))} · ${npc.system_x}:${npc.system_y}</div><div class="relation">${esc(t('galaxy.relation','Relation: {status} ({score})',{status:statusText(npc.relation_status),score:fmt(npc.relation_score)}))}</div><div class="npc-actions">${[['greeting','Greet'],['trade_inquiry','Trade'],['research_inquiry','Research'],['non_aggression','Non-aggression']].map(([kind,label])=>`<button data-npc="${esc(npc.id)}" data-kind="${kind}" aria-label="${esc(`${t('galaxy.npc.'+kind,label)}: ${npc.name}`)}">${esc(t('galaxy.npc.'+kind,label))}</button>`).join('')}</div></article>`).join('')||`<p class="muted">${esc(t('galaxy.noNpcs','No nearby NPC neighbors found.'))}</p>`;
     // Up to five lots per trade (the server's limit), never more than the offer still has.
