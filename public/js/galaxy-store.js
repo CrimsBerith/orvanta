@@ -20,6 +20,8 @@ function galaxyMapMarkup(systems,counts){
     const title=t('galaxy.map.point','{name} · {x}:{y} · {planets} planets',{name:system.name||t('galaxy.unknownSystem','Unknown system'),x:String(system.x),y:String(system.y),planets:fmt(planets.length)});
     return `<circle class="galaxy-map-point galaxy-map-point--${kind}" cx="${x.toFixed(2)}" cy="${y.toFixed(2)}" r="${radius}"><title>${esc(title)}</title></circle>`;
   }).join('');
+  const selectedPoint=points.find(system=>Number(selected?.system_x)===system.x&&Number(selected?.system_y)===system.y);
+  const selectedRing=selectedPoint?`<circle cx="${(450+(selectedPoint.x-centerX)*scale).toFixed(2)}" cy="${(280-(selectedPoint.y-centerY)*scale).toFixed(2)}" r="13" class="galaxy-map-center-ring"/>`:'';
   const stars=Array.from({length:48},(_,i)=>{
     const x=(i*173+61)%860+20,y=(i*97+19)%520+20,r=i%9===0?1.6:.85,opacity=i%5===0?.48:.22;
     return `<circle cx="${x}" cy="${y}" r="${r}" fill="#c3e7f4" opacity="${opacity}"/>`;
@@ -41,7 +43,7 @@ function galaxyMapMarkup(systems,counts){
       <rect width="900" height="560" rx="12" fill="url(#galaxy-map-grid)"/>
       <g class="galaxy-map-rings"><circle cx="450" cy="280" r="70"/><circle cx="450" cy="280" r="140"/><circle cx="450" cy="280" r="210"/><path d="M450 24V536M24 280H876"/></g>
       <g class="galaxy-map-starfield">${stars}</g>
-      <circle cx="450" cy="280" r="13" class="galaxy-map-center-ring"/>
+      ${selectedRing}
       <g class="galaxy-map-points">${pointMarkup}</g>
       <g class="galaxy-map-axis"><text x="28" y="30">X · ${esc(String(minX))}</text><text x="872" y="30" text-anchor="end">X · ${esc(String(maxX))}</text><text x="28" y="542">Y · ${esc(String(minY))}</text><text x="872" y="542" text-anchor="end">Y · ${esc(String(maxY))}</text></g>
     </svg>
