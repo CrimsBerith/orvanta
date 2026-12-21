@@ -14,7 +14,7 @@ function galaxyMapMarkup(systems,counts){
     const hasPlayer=planets.some(planet=>planet.empire?.ownerType==='player');
     const hasNpc=planets.some(planet=>planet.empire?.isNpc);
     const isCurrent=Number(selected?.system_x)===system.x&&Number(selected?.system_y)===system.y;
-    const kind=isCurrent?'current':hasPlayer&&hasNpc?'mixed':hasPlayer?'player':hasNpc?'npc':'quiet';
+    const kind=isCurrent?'current':hasPlayer?'player':hasNpc?'npc':'quiet';
     const radius=isCurrent?8:hasPlayer||hasNpc?5.5:2.15;
     const x=450+(system.x-centerX)*scale,y=280-(system.y-centerY)*scale;
     const title=t('galaxy.map.point','{name} · {x}:{y} · {planets} planets',{name:system.name||t('galaxy.unknownSystem','Unknown system'),x:String(system.x),y:String(system.y),planets:fmt(planets.length)});
@@ -36,7 +36,7 @@ function galaxyMapMarkup(systems,counts){
       <defs>
         <radialGradient id="galaxy-map-nebula" cx="50%" cy="50%" r="70%"><stop offset="0" stop-color="#1b5368" stop-opacity=".45"/><stop offset=".55" stop-color="#102c49" stop-opacity=".18"/><stop offset="1" stop-color="#071321" stop-opacity="0"/></radialGradient>
         <pattern id="galaxy-map-grid" width="40" height="40" patternUnits="userSpaceOnUse"><path d="M40 0H0V40" fill="none" stroke="#83a9c0" stroke-opacity=".11" stroke-width="1"/></pattern>
-        <filter id="galaxy-map-glow" x="-200%" y="-200%" width="500%" height="500%"><feGaussianBlur stdDeviation="4"/></filter>
+        
       </defs>
       <rect width="900" height="560" rx="12" fill="#06111d"/>
       <rect width="900" height="560" rx="12" fill="url(#galaxy-map-nebula)"/>
