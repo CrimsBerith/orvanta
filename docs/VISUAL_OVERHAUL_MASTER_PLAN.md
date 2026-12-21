@@ -1,10 +1,10 @@
 # ORVANTA Visual Overhaul — Master Plan
 
-> Status: VO-001—VO-011 visual foundation, VO-012 PWA shell alignment, VO-013 fleet artwork, VO-014 building artwork, VO-015 research artwork, VO-016 galaxy map, VO-017 sector atlas, VO-018 NPC faction emblems and VO-019 interactive galaxy navigation are implemented across stacked draft PRs #54, #76, #77, #78, #81, #82, #83, #85 and #86; the local SVG registry covers 68 logical assets. PR #86 code head `85d21101027be9855d667d7c8a2f98a464a798f5` passed push run #50888744317 and PR run #50888752203 (31/31 each), including 49-step E2E and 200-player load. SonarCloud Quality Gate passed on head `dec20dd7d23b8262583e2bbbf74f011dd928787e` with 17 new issues and 0.0% new-code coverage; findings remain open. Manual QA and release gates remain open.
+> Status: VO-001—VO-011 visual foundation, VO-012 PWA shell alignment, VO-013 fleet artwork, VO-014 building artwork, VO-015 research artwork, VO-016 galaxy map, VO-017 sector atlas, VO-018 NPC faction emblems and VO-019 interactive galaxy navigation are implemented across stacked draft PRs #54, #76, #77, #78, #81, #82, #83, #85 and #86; the local SVG registry covers 68 logical assets. PR #86 latest code/test head `b41aa768115a9baf4ca96826a46ac00d5edf04db` passed push run #50892030349 and PR run #50892040281 (31/31 each), including 51-step browser E2E with live map hierarchy checks. SonarCloud Quality Gate passed on the same head but reports 17 new issues and 0.0% new-code coverage; these remain open. Manual QA and release gates remain open.
 > Target release: v1.0.0-rc.5 visual polish track  
 > Base: `main` at `6c897d43110f4911dc6f2e2260abc20402baee3a`  
 > Working branch: `visual-overhaul/phase-1-design-system`  
-> Latest verified code/test HEAD: `85d21101027be9855d667d7c8a2f98a464a798f5`
+> Latest verified code/test HEAD: `b41aa768115a9baf4ca96826a46ac00d5edf04db`
 
 > **Implementation note:** The existing-screen CSS styling pass VO-001—VO-008 is implemented. Browser E2E evidence now covers five overview viewport sizes, all 16 additional navigation panels at 360px, and separate desktop/mobile screenshots. This does **not** close the original asset-production scope, all-screen manual visual review, rendered accessibility checks, Lighthouse measurements, or release approval.
 
@@ -276,7 +276,7 @@ Exit criteria:
 
 - [x] Make only populated star-map points with an existing visible detail card interactive; empty stars and points without cards remain decorative.
 - [x] Place the map in its own section directly after galaxy counters and before the NPC notice and occupied-system directory; keep the “Nearby occupied systems” heading attached to the actual system-card list.
-- [x] Add a live browser E2E hierarchy check enforcing counters → map → NPC notice → occupied-system heading → card list on both desktop and mobile.
+- [x] Add a live browser E2E hierarchy check enforcing counters → map → NPC notice → occupied-system heading → card list on desktop and mobile.
 - [x] Add accessible button semantics, bilingual action labels, pointer click and keyboard Enter/Space activation.
 - [x] On coarse-pointer devices, expose only spatially separated SVG hit targets above 44×44 CSS pixels; dense clusters remain available in the occupied-system list.
 - [x] Navigate to the exact matching system card by X/Y coordinates; preserve the active planet and do not trigger travel.
@@ -284,13 +284,13 @@ Exit criteria:
 - [x] Rebuild marker semantics on pointer-capability and viewport changes so desktop-only keyboard targets cannot remain on touch layouts.
 - [x] Distinguish player+NPC shared systems and unclaimed colonies with their own marker colors, EN/TR legends and localized point descriptions.
 - [x] Keep mobile legend text at 10px for improved readability.
-- [x] Browser E2E passed 49/49 steps on code head `85d21101027be9855d667d7c8a2f98a464a798f5`; desktop has 625 plotted points and 9 interactive points, mobile has 626 point/touch elements and one non-overlapping 49.8×49.8 CSS-pixel target. Enter/Space, exact card navigation and a 2px focus ring all pass.
-- [x] Desktop/mobile E2E also confirms all three NPC faction symbols, all nine sector-atlas cells, 40 primary-panel theme screenshots and no overflow at 360px, 390px, 768px, 1024px or 1440px.
-- [x] Push run #50888744317 and PR run #50888752203 both passed all 31 workflow steps.
-- [x] Push 200-player mixed load measured 8,044 requests at 134.07 req/s, 18.6ms overall p95, zero unexpected errors/5xx and no invariant failures; building route p95 23.0ms, due-job lag 5.3s and queue drain 32.3s.
-- [x] PR 200-player mixed load measured 8,040 requests at 134.00 req/s, 15.9ms overall p95, zero unexpected errors/5xx and no invariant failures; building route p95 18.2ms, due-job lag 5.7s and queue drain 33.7s.
+- [x] Browser E2E passed 51/51 steps on head `b41aa768115a9baf4ca96826a46ac00d5edf04db`; hierarchy assertions passed on desktop and mobile. Desktop has 625 plotted points and 8–9 interactive points, mobile has 626 point/touch elements and one non-overlapping 49.8×49.8 CSS-pixel target. Enter/Space, exact card navigation and a 2px focus ring all pass.
+- [x] Desktop/mobile E2E confirms all three NPC faction symbols, all nine sector-atlas cells, 40 primary-panel theme screenshots and no overflow at 360px, 390px, 768px, 1024px or 1440px.
+- [x] Push run #50892030349 and PR run #50892040281 both passed all 31 workflow steps.
+- [x] Push 200-player mixed load measured 8,028 requests at 133.80 req/s, 11.7ms overall p95, zero unexpected errors/5xx and no invariant failures; building route p95 12.2ms, due-job lag 5.0s and queue drain 15.7s.
+- [x] PR 200-player mixed load measured 7,969 requests at 132.82 req/s, 25.0ms overall p95, zero unexpected errors/5xx and no invariant failures; building route p95 28.8ms, due-job lag 6.1s and queue drain 35.9s.
 - [x] PostgreSQL restore passed in both runs with 37 migrations, 209 users, 221 empires and 222 planets; wallet and ledger counts matched.
-- [ ] Triage the 17 new SonarCloud issues reported on head `dec20dd7d23b8262583e2bbbf74f011dd928787e`; Quality Gate passed, but new-code coverage is 0.0% and the findings are not resolved.
+- [ ] Triage the 17 SonarCloud issues on this head; Quality Gate passed but reports 0 accepted issues, 0 Security Hotspots, 0.0% new-code coverage and 0.0% duplication.
 - [ ] Complete all-screen manual QA, rendered contrast, broader keyboard/touch review, Lighthouse and release sign-off.
 ### VO-012 — PWA shell and asset registry
 
