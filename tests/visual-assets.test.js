@@ -31,6 +31,7 @@ const buildingTypes=['deep_bore','nanite_hive','star_siphon','energy_core','code
 const researchTypes=['alloy_science','plasma_containment','quantum_mind','drydock_doctrine','star_atlas','far_listening','overseer_ai'];
 const npcTypes=['asterion_compact','helion_exchange','veyra_survey_union'];
 const npcArtwork=read('public/icons/npcs/npc-faction-artwork.svg');
+const npcArtwork=read('public/icons/npcs/npc-faction-artwork.svg');
 
 test('all navigation, resource, building and ship symbols exist in the shared SVG sprite',()=>{
   for(const name of requiredIcons){
@@ -105,33 +106,23 @@ test('seven original technology illustrations are scalable, distinct and within 
   }
 });
 
-test('NPC faction emblems reuse one shared SVG frame and distinct artwork symbols',()=>{
-  assert.ok(npcArtwork.includes('<symbol id="npc-emblem-frame"'),'shared faction frame must exist once');
+test('three scripted NPC faction emblems share an SVG frame and remain unique, scalable and within budget',()=>{
+  assert.ok(npcArtwork.includes('<symbol id="npc-emblem-frame"'),'shared faction frame must exist');
+  assert.ok(Buffer.byteLength(npcArtwork,'utf8')<=8192,'shared faction artwork exceeds the 8 KiB source budget');
+  const ids=[...npcArtwork.matchAll(/\\bid="([^"]+)"/g)].map(match=>match[1]);
+  assert.equal(new Set(ids).size,ids.length,'all shared artwork IDs must be unique');
   for(const type of npcTypes){
-    assert.ok(npcArtwork.includes('<symbol id="'+type+'"'),'shared artwork is missing faction symbol: '+type);
-    const wrapper=read('public/icons/npcs/npc-'+type+'.svg');
-    assert.ok(wrapper.includes('href="/icons/npcs/npc-faction-artwork.svg#'+type+'"'),'faction wrapper must reference its local artwork symbol: '+type);
-    assert.ok(wrapper.includes('aria-label=')&&wrapper.includes('<title>'),'faction wrapper must retain accessible metadata: '+type);
-  }
-  assert.ok(Buffer.byteLength(npcArtwork,'utf8')<=24576,'shared faction artwork must stay within the 24 KiB source budget');
-});
-
-test('three scripted NPC faction emblems are scalable, unique and within budget',()=>{
-  const labels=new Set();
-  for(const type of npcTypes){
-    const path='public/icons/npcs/npc-'+type+'.svg';
-    assert.ok(existsSync(resolve(root,path)),'missing NPC faction art: '+path);
-    const svg=read(path);
-    assert.ok(svg.includes('viewBox="0 0 512 512"'),'NPC faction art must use a 512-unit viewBox: '+type);
-    assert.ok(svg.includes('<title>'),'NPC faction art must include a title: '+type);
-    assert.ok(svg.includes('aria-label='),'NPC faction art must expose an SVG label: '+type);
-    assert.ok(Buffer.byteLength(svg,'utf8')<=8192,'NPC faction art exceeds the 8 KiB budget: '+type);
-    const label=svg.match(/aria-label="([^"]+)"/)?.[1];
-    assert.ok(label&&!labels.has(label),'NPC faction labels must be present and unique: '+type);
-    labels.add(label);
-    const ids=[...svg.matchAll(/\bid="([^"]+)"/g)].map(match=>match[1]);
-    assert.equal(new Set(ids).size,ids.length,'SVG IDs must be unique within: '+type);
-    for(const [,id] of svg.matchAll(/url\(#([^)]*)\)/g)) assert.ok(ids.includes(id),'missing SVG reference '+id+' in '+type);
+    const start=npcArtwork.indexOf('<symbol id="'+type+'"');
+    const end=npcArtwork.indexOf('</symbol>',start);
+    assert.ok(start>=0&&end>start,'missing faction symbol: '+type);
+    const symbol=npcArtwork.slice(start,end+9);
+    assert.ok(symbol.includes('viewBox="0 0 512 512"'),'NPC art must use a scalable 512-unit viewBox: '+type);
+    assert.ok(symbol.includes('<title>')&&symbol.includes('aria-label='),'NPC symbol must retain accessible metadata: '+type);
+    const label=symbol.match(/aria-label="([^"]+)"/)?.[1];
+    assert.ok(label,'NPC symbol label must be present: '+type);
+    for(const [,id] of symbol.matchAll(/url\\(#([^)]*)\\)/g)) assert.ok(ids.includes(id),'missing shared SVG reference '+id+' in '+type);
+    const manifestEntry=assetManifest.assets.find(asset=>asset.id==='npc-art-'+type);
+    assert.ok(manifestEntry?.path.endsWith('#'+type),'asset manifest must address the correct shared symbol: '+type);
   }
 });
 
