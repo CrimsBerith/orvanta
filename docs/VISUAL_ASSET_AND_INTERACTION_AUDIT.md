@@ -126,6 +126,20 @@ The local asset registry now covers 68 entries. Each NPC emblem has a local path
 
 No NPC scripts, decision rules, schedules, economy, dialogue/action handlers, API contracts or server-side game behavior are changed. Push run #50816914469 and PR run #50816923642 both passed all 31 workflow steps on head `1c32d8d37f268531b8b56cbd52f2e34656fdf46a`. CI evidence artifact `orvanta-ci-evidence-962` includes `panels/desktop-npc-factions.png` and `panels/mobile-npc-factions.png`; both were inspected. All three emblems load correctly, and the mobile directory stacks the faction cards without horizontal overflow. Manual all-screen QA, rendered contrast, keyboard/touch review, Lighthouse and final sign-off remain open.
 
+## VO-019 — Interactive galaxy map navigation
+
+The stacked branch `chatgpt/orvanta-galaxy-navigation-pass` makes populated points on the nearby galaxy map navigable to their matching system detail cards.
+
+- Only systems in the existing occupied-card list (the first 30 occupied systems, matching the list beneath the map) receive interactive markers. Empty systems and populated systems without a visible detail card remain decorative, preventing dead-end click targets.
+- Interactive points expose button semantics and descriptive English/Turkish labels. Pointer click and keyboard Enter/Space both activate the same behavior.
+- Navigation uses the exact X/Y coordinate pair to find the corresponding `.system-card`, scrolls that card into view and briefly highlights it.
+- No active planet selection changes and no fleet, expedition or travel action is triggered. Reduced-motion users receive immediate scrolling without the animated highlight.
+- Existing galaxy coordinates, markers, player/NPC distinctions, system-card details and NPC/player actions remain unchanged.
+- Automated source tests cover card-to-point coordinate wiring, keyboard semantics, localization and styling. Browser E2E clicks a real populated map marker on desktop and mobile and verifies that the matching card becomes visible.
+
+This is client-side navigation only. It does not add API calls, change the galaxy response, modify system coordinates, or alter travel, combat, NPC, economy or persistence rules. Full CI and desktop/mobile click verification for PR #86 remain pending.
+
+
 ## Release decision
 
 VO-009 is implemented on the existing draft PR branch. Fleet, building, research and galaxy visual follow-ups have passed their full CI suites and desktop/mobile screenshot verification. PR #83 Sector Atlas and PR #84 NPC faction emblems are the current pending visual packages. None of these draft PRs is release-approved. Do not merge or deploy until all-screen manual QA, Sonar triage, rendered WCAG contrast, keyboard/touch review, Lighthouse measurements and final sign-off are closed.
