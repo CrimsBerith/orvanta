@@ -208,6 +208,11 @@ try {
     if (metrics.coarsePointer && (metrics.touchTargets < 1 || metrics.minTouchWidth < 44 || metrics.minTouchHeight < 44 || metrics.overlappingTargets)) {
       throw new Error('Mobile galaxy map markers must provide >=44px non-overlapping touch targets: ' + JSON.stringify(metrics));
     }
+    const hierarchy = await evaluate('(() => { const counters=document.querySelector("#galaxyCounts")?.getBoundingClientRect(); const map=document.querySelector("#galaxyMap")?.getBoundingClientRect(); const notice=document.querySelector("[data-t=ui.threeSmallScriptedNpcNeighbors]")?.getBoundingClientRect(); const heading=document.querySelector("[data-t=ui.nearbyOccupiedSystems]")?.getBoundingClientRect(); const systems=document.querySelector("#galaxySystems")?.getBoundingClientRect(); const present=Boolean(counters&&map&&notice&&heading&&systems); const countersBeforeMap=present&&counters.bottom<=map.top+1; const mapBeforeNotice=present&&map.bottom<=notice.top+1; const noticeBeforeSystemsHeading=present&&notice.bottom<=heading.top+1; const headingBeforeSystemsList=present&&heading.top<=systems.top+1; return {present,countersBeforeMap,mapBeforeNotice,noticeBeforeSystemsHeading,headingBeforeSystemsList,ordered:present&&countersBeforeMap&&mapBeforeNotice&&noticeBeforeSystemsHeading&&headingBeforeSystemsList}; })()');
+    if (!hierarchy.present || !hierarchy.ordered) {
+      throw new Error('Galaxy map must appear after counters and before the NPC notice and occupied-system directory: ' + JSON.stringify(hierarchy));
+    }
+    record(viewport + ': galaxy map is independently placed before the occupied-system directory', hierarchy);
     await evaluate('document.querySelector("#galaxyMap .galaxy-map-card")?.scrollIntoView({block:"center",inline:"nearest"})');
     await sleep(120);
     await capturePanelScreenshot(viewport, 'galaxy-map');

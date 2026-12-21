@@ -321,6 +321,7 @@ test('populated galaxy map points provide accessible navigation to their matchin
   assert.ok(galaxy.includes('bindGalaxyMapNavigation();'));
   assert.ok(galaxy.includes('role="button" tabindex="0" focusable="true"'));
   assert.ok(galaxy.includes('role="group" aria-label='));
+  assert.ok(css.includes('.galaxy-map-legend-item{font-size:10px}'),'mobile legend text must remain readable');
   for(const selector of ['.galaxy-map-point--interactive','.galaxy-map-touch-target','.galaxy-map-touch-target:focus-visible','.galaxy-map-touch-hint','.system-card.is-map-target','@keyframes galaxy-map-target-pulse','prefers-reduced-motion:reduce']){
     assert.ok(css.includes(selector),'missing interactive galaxy navigation style: '+selector);
   }
@@ -329,6 +330,11 @@ test('populated galaxy map points provide accessible navigation to their matchin
 
 test('browser E2E validates and captures the scrolled galaxy map on desktop and mobile',()=>{
   assert.ok(browserE2E.includes('const captureGalaxyMapScreenshot = async (viewport)'));
+  assert.ok(browserE2E.includes('countersBeforeMap'));
+  assert.ok(browserE2E.includes('mapBeforeNotice'));
+  assert.ok(browserE2E.includes('noticeBeforeSystemsHeading'));
+  assert.ok(browserE2E.includes('headingBeforeSystemsList'));
+  assert.ok(browserE2E.includes('galaxy map is independently placed before the occupied-system directory'));
   assert.ok(browserE2E.includes('nearby galaxy map points'));
   assert.ok(browserE2E.includes('metrics.points < 1'));
   assert.ok(browserE2E.includes("captureGalaxyMapScreenshot('desktop')"));

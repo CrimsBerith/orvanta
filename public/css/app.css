@@ -2881,7 +2881,7 @@ button:disabled:active{
   .galaxy-map-heading{align-items:flex-start;gap:5px}
   .galaxy-map-svg{border-radius:9px}
   .galaxy-map-legend{gap:8px 12px;padding-top:9px}
-  .galaxy-map-legend-item{font-size:9px}
+  .galaxy-map-legend-item{font-size:10px}
 }
 
 
