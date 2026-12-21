@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Quantum Mind neural crystal network">
+<title>Quantum Mind neural crystal network</title>
+<defs>
+<radialGradient id="quantum_mind-aura"><stop offset="0" stop-color="#b49bff" stop-opacity=".28"/><stop offset=".68" stop-color="#b49bff" stop-opacity=".07"/><stop offset="1" stop-color="#b49bff" stop-opacity="0"/></radialGradient>
+<linearGradient id="quantum_mind-metal" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#eff8ff"/><stop offset=".22" stop-color="#b49bff"/><stop offset=".58" stop-color="#637a91"/><stop offset="1" stop-color="#14283b"/></linearGradient>
+<linearGradient id="quantum_mind-accent" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff"/><stop offset=".35" stop-color="#b49bff"/><stop offset="1" stop-color="#152c42"/></linearGradient>
+</defs>
+<circle cx="256" cy="256" r="207" fill="url(#quantum_mind-aura)"/>
+<circle cx="256" cy="256" r="190" fill="none" stroke="#b49bff" stroke-opacity=".2" stroke-width="2" stroke-dasharray="2 13"/>
+<ellipse cx="256" cy="256" rx="170" ry="67" transform="rotate(-25 256 256)" fill="none" stroke="#b49bff" stroke-opacity=".16" stroke-width="2"/>
+<g fill="#d5ecf5" opacity=".7"><circle cx="105" cy="138" r="2.5"/><circle cx="394" cy="115" r="2"/><circle cx="407" cy="354" r="2.5"/><circle cx="117" cy="369" r="1.8"/><circle cx="160" cy="83" r="1.5"/><circle cx="351" cy="420" r="1.7"/></g>
+<g stroke-linejoin="round" stroke-linecap="round"><path d="M256 82 347 134 382 235 329 352 256 416 183 352 130 235 165 134Z" fill="url(#quantum_mind-metal)" stroke="#f1eaff" stroke-width="7"/><path d="m256 82 0 334m-91-282 91 55 91-55m-217 101 126-46 126 46M183 352l73-63 73 63" fill="none" stroke="#d9ccff" stroke-width="6"/><g fill="#17253b" stroke="#cbbaff" stroke-width="6"><circle cx="256" cy="194" r="34"/><circle cx="190" cy="260" r="25"/><circle cx="322" cy="260" r="25"/><circle cx="256" cy="327" r="26"/></g><g fill="url(#quantum_mind-accent)" stroke="#f5f0ff" stroke-width="4"><circle cx="256" cy="194" r="16"/><circle cx="190" cy="260" r="11"/><circle cx="322" cy="260" r="11"/><circle cx="256" cy="327" r="12"/></g><g stroke="#b49bff" stroke-width="5" stroke-linecap="round"><path d="M256 160V116m-28 96-45-24m101 24 45-24M166 260h-50m230 0h-50M256 353v42"/></g></g>
+</svg>
