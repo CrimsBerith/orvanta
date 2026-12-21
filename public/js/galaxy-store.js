@@ -9,19 +9,49 @@ function galaxyMapMarkup(systems,counts){
   const centerX=(minX+maxX)/2,centerY=(minY+maxY)/2;
   const span=Math.max(1,maxX-minX,maxY-minY),scale=420/span;
   const selected=currentPlanet();
-  const cardCoordinates=new Set(points.filter(system=>Array.isArray(system.planets)&&system.planets.length>0).slice(0,30).map(system=>`${system.x}:${system.y}`));
+  const occupiedForCards=points.filter(system=>Array.isArray(system.planets)&&system.planets.length>0).slice(0,30);
+  const cardCoordinates=new Set(occupiedForCards.map(system=>`${system.x}:${system.y}`));
+  const coarsePointer=window.matchMedia?.('(pointer: coarse)').matches===true;
+  const galaxyHostWidth=Math.max(280,document.querySelector('#galaxySystems')?.getBoundingClientRect().width||360);
+  const mapPixelsPerUnit=galaxyHostWidth/900;
+  const touchTargetRadius=25/mapPixelsPerUnit;
+  const touchTargetCoordinates=new Set();
+  if(coarsePointer){
+    const candidates=[...occupiedForCards].sort((a,b)=>{
+      const priority=system=>{
+        const isCurrent=Number(selected?.system_x)===system.x&&Number(selected?.system_y)===system.y;
+        if(isCurrent)return 0;
+        return system.planets.some(planet=>planet.empire?.ownerType==='player')?1:system.planets.some(planet=>planet.empire?.isNpc)?2:3;
+      };
+      return priority(a)-priority(b);
+    });
+    for(const system of candidates){
+      const x=450+(system.x-centerX)*scale,y=280-(system.y-centerY)*scale;
+      const spaced=[...touchTargetCoordinates].every(coordinates=>{
+        const [targetX,targetY]=coordinates.split(':').map(Number);
+        const otherX=450+(targetX-centerX)*scale,otherY=280-(targetY-centerY)*scale;
+        return Math.hypot(x-otherX,y-otherY)*mapPixelsPerUnit>=52;
+      });
+      if(!touchTargetCoordinates.size||spaced)touchTargetCoordinates.add(`${system.x}:${system.y}`);
+    }
+  }
   const pointMarkup=points.map(system=>{
     const planets=Array.isArray(system.planets)?system.planets:[];
     const hasPlayer=planets.some(planet=>planet.empire?.ownerType==='player');
     const hasNpc=planets.some(planet=>planet.empire?.isNpc);
     const isCurrent=Number(selected?.system_x)===system.x&&Number(selected?.system_y)===system.y;
-    const canOpen=cardCoordinates.has(`${system.x}:${system.y}`);
+    const coordinates=`${system.x}:${system.y}`;
+    const canOpen=cardCoordinates.has(coordinates);
+    const isTouchTarget=coarsePointer&&touchTargetCoordinates.has(coordinates);
+    const isInteractive=canOpen&&(!coarsePointer||isTouchTarget);
     const kind=isCurrent?'current':hasPlayer?'player':hasNpc?'npc':'quiet';
     const radius=isCurrent?8:hasPlayer||hasNpc?5.5:2.15;
     const x=450+(system.x-centerX)*scale,y=280-(system.y-centerY)*scale;
     const title=t('galaxy.map.point','{name} · {x}:{y} · {planets} planets',{name:system.name||t('galaxy.unknownSystem','Unknown system'),x:String(system.x),y:String(system.y),planets:fmt(planets.length)});
-    const actionLabel=canOpen?t('galaxy.map.openPoint','{name} · {coordinates} · {action}',{name:system.name||t('galaxy.unknownSystem','Unknown system'),coordinates:`${system.x}:${system.y}`,action:t('galaxy.map.openAction','Open system details')}):'';
-    return `<circle class="galaxy-map-point galaxy-map-point--${kind}${canOpen?' galaxy-map-point--interactive':''}" cx="${x.toFixed(2)}" cy="${y.toFixed(2)}" r="${radius}"${canOpen?` role="button" tabindex="0" focusable="true" aria-label="${esc(actionLabel)}" data-galaxy-jump="${system.x}:${system.y}"`:''}><title>${esc(title)}</title></circle>`;
+    const actionLabel=isInteractive?t('galaxy.map.openPoint','{name} · {coordinates} · {action}',{name:system.name||t('galaxy.unknownSystem','Unknown system'),coordinates,action:t('galaxy.map.openAction','Open system details')}):'';
+    const markerClass=`galaxy-map-point galaxy-map-point--${kind}${isInteractive?' galaxy-map-point--interactive':''}`;
+    const hitRadius=isTouchTarget?touchTargetRadius:radius;
+    return `<circle class="${markerClass}" cx="${x.toFixed(2)}" cy="${y.toFixed(2)}" r="${radius}"${isInteractive&&!isTouchTarget?` role="button" tabindex="0" focusable="true" aria-label="${esc(actionLabel)}" data-galaxy-jump="${coordinates}"`:''}><title>${esc(title)}</title></circle>${isTouchTarget?`<circle class="galaxy-map-point galaxy-map-point--interactive galaxy-map-touch-target" cx="${x.toFixed(2)}" cy="${y.toFixed(2)}" r="${hitRadius.toFixed(2)}" fill="transparent" stroke="transparent" pointer-events="all" role="button" tabindex="0" focusable="true" aria-label="${esc(actionLabel)}" data-galaxy-jump="${coordinates}"><title>${esc(actionLabel)}</title></circle>`:''}`;
   }).join('');
   const selectedPoint=points.find(system=>Number(selected?.system_x)===system.x&&Number(selected?.system_y)===system.y);
   const selectedRing=selectedPoint?`<circle cx="${(450+(selectedPoint.x-centerX)*scale).toFixed(2)}" cy="${(280-(selectedPoint.y-centerY)*scale).toFixed(2)}" r="13" class="galaxy-map-center-ring"/>`:'';
