@@ -36,6 +36,8 @@ test('200-player load: local only address spread, think time, per-route p95 and 
   assert.ok(load.includes('198.18.'));
   assert.ok(load.includes('THINK_MS'));
   assert.ok(load.includes('routeP95Ms'));
+  assert.ok(load.includes('normalizeRouteMetricPath'));
+  assert.ok(load.includes('routeSampleCounts'), 'per-route reports must include sample counts');
 
   const ci = read('.github/workflows/ci.yml');
   const step = ci.slice(ci.indexOf('- name: 200-player load'), ci.indexOf('- name: Configure PostgreSQL 16 client tools'));
