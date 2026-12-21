@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Asterion Compact industrial faction emblem">
+<title>Asterion Compact industrial faction emblem</title>
+<defs>
+<radialGradient id="asterion_compact-aura"><stop offset="0" stop-color="#dca96b" stop-opacity=".3"/><stop offset=".7" stop-color="#dca96b" stop-opacity=".08"/><stop offset="1" stop-color="#dca96b" stop-opacity="0"/></radialGradient>
+<linearGradient id="asterion_compact-metal" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f0f8ff"/><stop offset=".2" stop-color="#dca96b"/><stop offset=".58" stop-color="#60798f"/><stop offset="1" stop-color="#14283b"/></linearGradient>
+<linearGradient id="asterion_compact-accent" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff"/><stop offset=".4" stop-color="#dca96b"/><stop offset="1" stop-color="#162c43"/></linearGradient>
+</defs>
+<circle cx="256" cy="256" r="215" fill="url(#asterion_compact-aura)"/>
+<circle cx="256" cy="256" r="194" fill="none" stroke="#dca96b" stroke-opacity=".23" stroke-width="2" stroke-dasharray="3 14"/>
+<ellipse cx="256" cy="256" rx="178" ry="70" transform="rotate(-25 256 256)" fill="none" stroke="#dca96b" stroke-opacity=".18" stroke-width="2"/>
+<g fill="#d8ebf4" opacity=".7"><circle cx="110" cy="135" r="2.5"/><circle cx="396" cy="117" r="2"/><circle cx="410" cy="355" r="2.5"/><circle cx="115" cy="371" r="1.8"/><circle cx="160" cy="82" r="1.5"/></g>
+<g stroke-linejoin="round" stroke-linecap="round">
+<path d="M256 66 383 139v157l-127 73-127-73V139Z" fill="url(#asterion_compact-metal)" stroke="#f5dfbd" stroke-width="8" stroke-linejoin="round"/>
+<path d="M170 176h172v151H170Z" fill="#101d2b" stroke="#dca96b" stroke-width="7"/>
+<path d="M188 307V216l35-30 35 30v91M264 307V216l25-24 25 24v91" fill="#273b4c" stroke="#d8e2e8" stroke-width="7" stroke-linejoin="round"/>
+<path d="M204 215h37v92h-37Zm75 0h20v92h-20Z" fill="url(#asterion_compact-accent)"/>
+<path d="M151 327h210l-18 36H169Z" fill="#25384a" stroke="#e8c78f" stroke-width="6"/>
+<path d="M211 350v-36h90v36" fill="none" stroke="#fff0d8" stroke-width="6"/>
+<path d="M256 118v39m-151 99h40m223 0h40" stroke="#dca96b" stroke-width="7" stroke-linecap="round"/>
+<g fill="#dca96b" stroke="#fff0d8" stroke-width="4"><circle cx="256" cy="112" r="14"/><circle cx="145" cy="256" r="12"/><circle cx="367" cy="256" r="12"/></g>
+<path d="m226 405 30 27 30-27" fill="none" stroke="#dca96b" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/></g>
+</svg>
