@@ -224,15 +224,22 @@ try {
   };
   const captureSectorAtlasScreenshot = async (viewport) => {
     await waitFor(async () => evaluate('document.querySelectorAll("#sectorCards .sector-atlas-grid .sector-atlas-cell").length === 9'), 'nine Haven Reach atlas sectors');
-    const metrics = await evaluate('(() => { const card=document.querySelector("#sectorCards .sector-atlas-card"); const grid=card?.querySelector(".sector-atlas-grid"); return { present:Boolean(card&&grid), cells:grid?.querySelectorAll(".sector-atlas-cell").length||0, width:grid?.getBoundingClientRect().width||0 }; })()');
-    if (!metrics.present || metrics.cells !== 9 || metrics.width < 280) {
-      throw new Error('Haven Reach sector atlas did not render a usable 3x3 grid: ' + JSON.stringify(metrics));
+    const metrics = await evaluate('(() => { const card=document.querySelector("#sectorCards .sector-atlas-card"); const grid=card?.querySelector(".sector-atlas-grid"); const buttons=Array.from(grid?.querySelectorAll(".sector-atlas-jump[data-sector-jump]")||[]).map(button=>button.getBoundingClientRect()); return { present:Boolean(card&&grid), cells:grid?.querySelectorAll(".sector-atlas-cell").length||0, jumpButtons:buttons.length, minButtonWidth:buttons.length?Math.min(...buttons.map(rect=>rect.width)):0, minButtonHeight:buttons.length?Math.min(...buttons.map(rect=>rect.height)):0, width:grid?.getBoundingClientRect().width||0 }; })()');
+    if (!metrics.present || metrics.cells !== 9 || metrics.jumpButtons !== 9 || metrics.minButtonWidth < 44 || metrics.minButtonHeight < 44 || metrics.width < 280) {
+      throw new Error('Haven Reach sector atlas did not render nine accessible detail controls at a usable width: ' + JSON.stringify(metrics));
     }
     await evaluate('document.querySelector("#sectorCards .sector-atlas-card")?.scrollIntoView({block:"center",inline:"nearest"})');
     await sleep(120);
     await capturePanelScreenshot(viewport, 'sector-atlas');
+    const navigation = await evaluate('(() => { const button=document.querySelector("#sectorCards .sector-atlas-jump[data-sector-jump]"); if(!button)return {available:false,targetFound:false}; const sectorKey=button.getAttribute("data-sector-jump"); const target=Array.from(document.querySelectorAll("#sectorCards .sector-detail-card")).find(card=>card.dataset.sectorDetail===sectorKey); button.click(); return {available:true,sectorKey,targetFound:Boolean(target)}; })()');
+    if (!navigation.available || !navigation.targetFound) {
+      throw new Error('Sector atlas detail control is not connected to its matching sector card: ' + JSON.stringify(navigation));
+    }
+    await waitFor(async () => evaluate('Boolean(document.querySelector("#sectorCards .sector-detail-card.is-atlas-target"))'), 'selected sector detail card highlight');
+    const targetVisible = await evaluate('(() => { const card=document.querySelector("#sectorCards .sector-detail-card.is-atlas-target"); const rect=card?.getBoundingClientRect(); return Boolean(rect&&rect.top<window.innerHeight&&rect.bottom>0); })()');
+    if (!targetVisible) throw new Error('Selecting a sector atlas cell did not bring its detail card into view.');
+    record(viewport + ': sector atlas detail button navigates to the matching card', {...metrics,...navigation,targetVisible});
     await evaluate('window.scrollTo(0,0)');
-    record(viewport + ': Haven Reach atlas renders all nine sectors at the expected width', metrics);
   };
   const captureNpcFactionScreenshot = async (viewport) => {
     await waitFor(async () => evaluate('document.querySelectorAll("#npcDirectory .npc-art-frame").length === 3'), 'three scripted NPC faction emblems');
