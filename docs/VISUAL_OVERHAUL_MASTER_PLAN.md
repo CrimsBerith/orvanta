@@ -1,6 +1,6 @@
 # ORVANTA Visual Overhaul — Master Plan
 
-> Status: VO-001—VO-011 visual foundation, VO-012 PWA shell alignment, VO-013 fleet artwork, VO-014 building artwork, VO-015 research artwork, VO-016 galaxy map, VO-017 sector atlas and VO-018 NPC faction emblems are implemented across stacked draft PRs #54, #76, #77, #78, #81, #82, #83 and #84; the local SVG registry now covers 68 assets. PRs #77, #78, #81 and #82 have passed full CI and desktop/mobile visual verification; PR #83 Sector Atlas and PR #84 NPC emblem verification are pending. Manual QA and release gates remain open.
+> Status: VO-001—VO-011 visual foundation, VO-012 PWA shell alignment, VO-013 fleet artwork, VO-014 building artwork, VO-015 research artwork, VO-016 galaxy map, VO-017 sector atlas and VO-018 NPC faction emblems are implemented across stacked draft PRs #54, #76, #77, #78, #81, #82, #83 and #85; the local SVG registry now covers 68 assets. PRs #77, #78, #81, #82 and #83 have passed full CI and desktop/mobile visual verification; PR #85 CI and NPC faction screenshots are pending. Manual QA and release gates remain open.
 > Target release: v1.0.0-rc.5 visual polish track  
 > Base: `main` at `6c897d43110f4911dc6f2e2260abc20402baee3a`  
 > Working branch: `visual-overhaul/phase-1-design-system`  
@@ -257,7 +257,7 @@ Exit criteria:
 - [x] Preserve existing sector cards, operation selectors, launch actions, megaproject funding and seasonal rankings below the atlas.
 - [x] Add bilingual labels, responsive mobile 3×3 styling, restrained hover feedback and reduced-motion support.
 - [x] Add automated tests for the nine fixed keys, live control-state mapping, translation coverage and desktop/mobile E2E screenshot checks.
-- [ ] Verify rendered Sector Atlas screenshots at desktop/mobile sizes and pass full CI on PR #83.
+- [x] Inspect desktop/mobile Sector Atlas screenshots and pass push/PR CI runs #50815593771 and #50815690009 (31/31 steps each); inspect `desktop-sector-atlas.png` and `mobile-sector-atlas.png` from evidence artifact `orvanta-ci-evidence-938`.
 
 ### VO-018 — Scripted NPC faction identity
 
@@ -268,6 +268,16 @@ Exit criteria:
 - [x] Register all three emblems in the local asset manifest with 8 KiB budgets, decorative semantics, provenance and fallback references.
 - [x] Add automated SVG structure, unique ID/label, manifest, renderer/fallback and desktop/mobile browser screenshot checks.
 - [ ] Verify rendered NPC faction cards at desktop/mobile sizes and pass full CI on PR #84.
+
+### VO-018 — Scripted NPC faction identity
+
+- [x] Add three original 512×512 SVG faction emblems for Asterion Compact, Helion Exchange and Veyra Survey Union.
+- [x] Integrate the matching emblem into each scripted NPC directory card without changing names, taglines, roles, relations or actions.
+- [x] Preserve a local SVG sprite fallback for failed image loads.
+- [x] Use separate industrial, trade and exploration visual accents with responsive sizing, restrained hover feedback and reduced-motion support.
+- [x] Register all three emblems in the local asset manifest with 8 KiB budgets, decorative semantics, provenance and fallback references.
+- [x] Add automated SVG structure, unique ID/label, manifest, renderer/fallback and desktop/mobile browser screenshot checks.
+- [ ] Verify rendered NPC faction cards at desktop/mobile sizes and pass full CI on PR #85.
 
 ### VO-012 — PWA shell and asset registry
 
