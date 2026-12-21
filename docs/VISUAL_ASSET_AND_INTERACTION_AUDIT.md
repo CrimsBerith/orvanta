@@ -96,7 +96,7 @@ The stacked branch `chatgpt/orvanta-galaxy-atlas-pass` adds a responsive star at
 - The current occupied-system cards, directories, NPC interaction controls, exchange offers, signal feed and all game handlers remain unchanged.
 - Automated tests cover the API coordinate mapping, centre/radius, ownership markers, responsive styling, reduced-motion behavior and both locales.
 
-This is a presentation-only addition. It does not change galaxy generation, coordinates, sector membership, danger levels, visibility rules, ownership, NPC behavior, server APIs or persistence. Desktop/mobile Galaxy screenshots and full CI for PR #82 remain pending.
+This is a presentation-only addition. It does not change galaxy generation, coordinates, sector membership, danger levels, visibility rules, ownership, NPC behavior, server APIs or persistence. Desktop/mobile Galaxy screenshots and full CI for PR #84 remain pending.
 
 
 ## Release decision
