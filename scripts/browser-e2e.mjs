@@ -551,6 +551,16 @@ try {
     await evaluate('window.scrollTo(0,0)');
     await sleep(100);
     await capturePanelScreenshot('mobile', tab);
+    if(tab==='galaxy'){
+      await waitFor(()=>visible('#galaxyMap .galaxy-map-svg'),'mobile Galaxy atlas rendered');
+      const scrolled=await evaluate('(() => { const atlas=document.querySelector("#galaxyMap"); if(!atlas) return false; atlas.scrollIntoView({block:"center"}); return true; })()');
+      if(!scrolled) throw new Error('Mobile Galaxy atlas could not be brought into view.');
+      await sleep(180);
+      await noOverflow('Mobile Galaxy atlas',390);
+      await capturePanelScreenshot('mobile','galaxy-atlas');
+      record('Mobile: Galaxy atlas is visible after scroll and screenshot was captured');
+      await evaluate('window.scrollTo(0,0)');
+    }
   }
   record('Mobile: all primary panels fit 390px and theme audit screenshots were captured', { count: panelScreenshots.length, touchTargets: 'all visible controls >=44px' });
   await command('Emulation.setTouchEmulationEnabled', { enabled: false });

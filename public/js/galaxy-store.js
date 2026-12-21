@@ -1,11 +1,48 @@
 // ORVANTA client · Galaxy map, NPC contact and the ORBIT store.
 // Classic script: shares globals with the other client scripts, loaded in index.html order (plan item C5).
+
+function galaxyMapMarkup(galaxy){
+  const systems=Array.isArray(galaxy?.systems)?galaxy.systems:[];
+  const center=galaxy?.center||{x:currentPlanet()?.system_x||0,y:currentPlanet()?.system_y||0};
+  const radius=Math.max(1,Number(galaxy?.radius)||12);
+  const width=760,height=420,cx=380,cy=210,rx=158,ry=158;
+  const nodes=systems.map(system=>{
+    const x=Number(system.x),y=Number(system.y);
+    if(!Number.isFinite(x)||!Number.isFinite(y)){return '';}
+    const px=cx+((x-Number(center.x))/radius)*rx;
+    const py=cy-((y-Number(center.y))/radius)*ry;
+    const planets=Array.isArray(system.planets)?system.planets:[];
+    const hasPlayer=planets.some(planet=>planet.empire?.ownerType==='player');
+    const hasNpc=planets.some(planet=>planet.empire?.isNpc||planet.empire?.ownerType==='npc');
+    const hasUnclaimed=planets.some(planet=>!planet.empire);
+    const isHome=x===Number(center.x)&&y===Number(center.y);
+    const kind=isHome?'home':hasPlayer&&hasNpc?'shared':hasPlayer?'player':hasNpc?'npc':hasUnclaimed?'unclaimed':planets.length?'occupied':'empty';
+    const aria=t('galaxy.mapNode','{name} · {x}:{y} · {planets} visible planets · {star} class · danger {danger}',{
+      name:system.name||t('galaxy.unknownSystem','Unknown system'),x,y,planets:fmt(planets.length),star:system.starClass||'—',danger:fmt(system.dangerLevel??0)
+    });
+    const title=isHome?t('galaxy.mapHomeNode','Your home system · {x}:{y} · {planets} visible planets',{x,y,planets:fmt(planets.length)}):aria;
+    const dot=planets.length?4.3:2.05;
+    const halo=isHome?12:planets.length?8:0;
+    return `<g class="galaxy-map-node galaxy-map-node--${kind}" transform="translate(${px.toFixed(2)} ${py.toFixed(2)})"><title>${esc(title)}</title>${halo?`<circle class="galaxy-map-halo" r="${halo}"></circle>`:''}<circle class="galaxy-map-dot" r="${dot}"></circle>${isHome?'<path class="galaxy-map-home-cross" d="M-17 0H17M0-17V17"></path>':''}</g>`;
+  }).join('');
+  const legend=[
+    ['home','galaxy.mapLegendHome','Home system'],
+    ['player','galaxy.mapLegendPlayers','Player empire'],
+    ['npc','galaxy.mapLegendNpc','Scripted NPC'],
+    ['shared','galaxy.mapLegendShared','Player + NPC system'],
+    ['unclaimed','galaxy.mapLegendUnclaimed','Unclaimed colony'],
+    ['empty','galaxy.mapLegendEmpty','Unoccupied system']
+  ].map(([kind,key,fallback])=>`<span class="galaxy-map-legend-item"><i class="galaxy-map-legend-dot galaxy-map-legend-dot--${kind}"></i>${esc(t(key,fallback))}</span>`).join('');
+  return `<div class="galaxy-map-shell"><div class="galaxy-map-header"><div><b>${esc(t('galaxy.mapTitle','Haven Reach · Star Atlas'))}</b><span>${esc(t('galaxy.mapSummary','{count} charted systems · centred on {x}:{y}',{count:fmt(systems.length),x:center.x,y:center.y}))}</span></div><span class="tag">${esc(t('galaxy.mapRadius','RADIUS {radius}',{radius:fmt(radius)}))}</span></div><svg class="galaxy-map-svg" viewBox="0 0 ${width} ${height}" role="img" aria-label="${esc(t('galaxy.mapLabel','Nearby star systems, positioned by their actual galaxy coordinates'))}" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid meet"><defs><radialGradient id="galaxy-map-core"><stop offset="0" stop-color="#70e7d4" stop-opacity=".14"/><stop offset="1" stop-color="#70e7d4" stop-opacity="0"/></radialGradient><linearGradient id="galaxy-map-sweep" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#70e7d4" stop-opacity=".2"/><stop offset="1" stop-color="#70e7d4" stop-opacity="0"/></linearGradient></defs><rect width="${width}" height="${height}" fill="url(#galaxy-map-core)"/><g class="galaxy-map-grid"><circle cx="${cx}" cy="${cy}" r="52"/><circle cx="${cx}" cy="${cy}" r="105"/><circle cx="${cx}" cy="${cy}" r="158"/><path d="M${cx} 22V398M48 ${cy}H712M${cx-158} 52  ${cx+158} 368M${cx+158} 52 ${cx-158} 368"/></g><path class="galaxy-map-crosshair" d="M${cx} 30V390M56 ${cy}H704"/><g class="galaxy-map-nebula"><ellipse cx="250" cy="154" rx="170" ry="62" transform="rotate(-24 250 154)"/><ellipse cx="524" cy="280" rx="138" ry="52" transform="rotate(-27 524 280)"/></g><g class="galaxy-map-nodes">${nodes}</g><g class="galaxy-map-axis-labels"><text x="380" y="17">Y+</text><text x="728" y="214">X+</text><text x="380" y="414">Y−</text><text x="24" y="214">X−</text></g></svg><div class="galaxy-map-legend">${legend}</div></div>`;
+}
+
 async function renderGalaxy(){
   try{
     const [galaxy,npcResult,feedResult,marketResult,playerResult]=await Promise.all([
       api('/api/galaxy/nearby?radius=12'),api('/api/galaxy/npcs'),api('/api/galaxy/feed?limit=25'),api('/api/market/npc-offers'),api('/api/galaxy/players')
     ]);
     state.galaxy=galaxy;state.npcs=npcResult.npcs||[];
+    $('galaxyMap').innerHTML=galaxyMapMarkup(galaxy);
     $('galaxyCounts').innerHTML=[[t('galaxy.count.systems','Systems'),galaxy.counts.systems],[t('galaxy.count.occupied','Occupied planets'),galaxy.counts.occupiedPlanets],[t('galaxy.count.npcEmpires','NPC empires'),galaxy.counts.npcEmpires],[t('galaxy.count.playerEmpires','Player empires'),galaxy.counts.playerEmpires]].map(([label,value])=>`<div class="resource"><span>${esc(label)}</span><b>${fmt(value)}</b></div>`).join('');
     const occupied=(galaxy.systems||[]).filter(system=>system.planets.length).slice(0,30);
     $('galaxySystems').innerHTML=occupied.map(system=>`<article class="system-card"><div class="row"><h3><span class="system-star"></span>${esc(system.name)}</h3><span class="tag">${system.x}:${system.y}</span></div><div class="muted small">${esc(system.sector)} · ${esc(t('galaxy.starLine','{star} class star · danger {danger}',{star:system.starClass,danger:system.dangerLevel}))}</div>${system.planets.map(planet=>`<div class="planet-chip"><div class="row"><b>${esc(planet.name)}</b><span class="tag">${esc(planetTypeName(planet.type))}</span></div><div class="small muted">${esc(t('galaxy.slot','Slot {slot}',{slot:planet.slot}))}${planet.empire?` · ${esc(planet.empire.name)}`:` · ${esc(t('galaxy.unclaimed','Unclaimed'))}`}</div>${planet.empire?.isNpc?`<span class="npc-badge">● ${esc(t('galaxy.npcScripted','NPC · SCRIPTED'))}</span>`:planet.empire?.ownerType==='player'?`<span class="tag">${esc(t('galaxy.playerEmpire','PLAYER EMPIRE'))}</span>`:''}</div>`).join('')}</article>`).join('')||`<p class="muted">${esc(t('galaxy.noSystems','No occupied systems in this radius yet.'))}</p>`;

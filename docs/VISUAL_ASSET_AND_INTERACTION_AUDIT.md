@@ -84,6 +84,21 @@ The stacked branch `chatgpt/orvanta-research-art-pass` adds seven original 512×
 No technology costs, unlock conditions, research times, level effects, bonus calculations, API payloads or server-side game logic are changed. Desktop/mobile screenshot review and full CI for PR #79 remain pending.
 
 
+## VO-016 — Haven Reach coordinate atlas
+
+The stacked branch `chatgpt/orvanta-galaxy-atlas-pass` adds a responsive star atlas to the Galaxy panel.
+
+- The atlas plots every system returned by the existing nearby-galaxy API using the real system X/Y coordinates, returned centre and radius; it does not fabricate positions or request additional server data.
+- The home system is highlighted at the map centre.
+- Unoccupied systems, systems with unclaimed colonies, player empires, scripted NPCs and shared player/NPC systems use distinct markers.
+- Each marker has a system-name and coordinate title, with visible-planet count, star class and danger level included in its description.
+- A localized legend and coordinate/radius summary are provided in English and Turkish.
+- The current occupied-system cards, directories, NPC interaction controls, exchange offers, signal feed and all game handlers remain unchanged.
+- Automated tests cover the API coordinate mapping, centre/radius, ownership markers, responsive styling, reduced-motion behavior and both locales.
+
+This is a presentation-only addition. It does not change galaxy generation, coordinates, sector membership, danger levels, visibility rules, ownership, NPC behavior, server APIs or persistence. Desktop/mobile Galaxy screenshots and full CI for PR #84 remain pending.
+
+
 ## Release decision
 
 VO-009 is implemented on the existing draft PR branch. It is not release-approved. Latest full CI for the fleet artwork passed (push #843 and PR #844). Do not merge or deploy until manual QA, Sonar triage and final review gates are closed; the building-art follow-up must also pass its own CI and browser review.
