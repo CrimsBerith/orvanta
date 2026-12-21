@@ -1,6 +1,6 @@
 # ORVANTA Visual Overhaul — Master Plan
 
-> Status: VO-001—VO-011 visual foundation, VO-012 PWA shell alignment, VO-013 fleet artwork, VO-014 building artwork, VO-015 research artwork, VO-016 galaxy map and VO-017 sector atlas are implemented across stacked draft PRs #54, #76, #77, #78, #81, #82 and #83; the local SVG registry covers 65 assets. PRs #77, #78, #81 and #82 have passed full CI and desktop/mobile visual verification; PR #83 CI and Sector Atlas screenshots are pending. Manual QA and release gates remain open.
+> Status: VO-001—VO-011 visual foundation, VO-012 PWA shell alignment, VO-013 fleet artwork, VO-014 building artwork, VO-015 research artwork, VO-016 galaxy map, VO-017 sector atlas and VO-018 NPC faction emblems are implemented across stacked draft PRs #54, #76, #77, #78, #81, #82, #83 and #85; the local SVG registry covers 68 logical assets. PR #85's shared 4.7 KB NPC sprite passed Sonar Quality Gate and both latest push/PR CI suites (31/31 each), including the 200-user test, browser E2E and PostgreSQL restore. Per-route latency now aggregates UUID resource paths with sample counts; the normalized building route measured 14.4 ms p95 across 512 samples. Manual QA and release gates remain open.
 > Target release: v1.0.0-rc.5 visual polish track  
 > Base: `main` at `6c897d43110f4911dc6f2e2260abc20402baee3a`  
 > Working branch: `visual-overhaul/phase-1-design-system`  
@@ -257,7 +257,20 @@ Exit criteria:
 - [x] Preserve existing sector cards, operation selectors, launch actions, megaproject funding and seasonal rankings below the atlas.
 - [x] Add bilingual labels, responsive mobile 3×3 styling, restrained hover feedback and reduced-motion support.
 - [x] Add automated tests for the nine fixed keys, live control-state mapping, translation coverage and desktop/mobile E2E screenshot checks.
-- [ ] Verify rendered Sector Atlas screenshots at desktop/mobile sizes and pass full CI on PR #83.
+- [x] Inspect desktop/mobile Sector Atlas screenshots and pass push/PR CI runs #50815593771 and #50815690009 (31/31 steps each); inspect `desktop-sector-atlas.png` and `mobile-sector-atlas.png` from evidence artifact `orvanta-ci-evidence-938`.
+
+### VO-018 — Scripted NPC faction identity
+
+- [x] Create three original, distinct 512×512 faction symbols for Asterion Compact, Helion Exchange and Veyra Survey Union in one shared local SVG sprite (approximately 4.7 KB).
+- [x] Render each symbol through an inline SVG reference; retain local fallback artwork and preserve NPC cards and gameplay behavior.
+- [x] Register all three fragment references in the 68-entry asset manifest with provenance, decorative semantics and 8 KiB budgets.
+- [x] Add tests for symbol uniqueness, accessible labels/titles, manifest fragment targets and the shared source size.
+- [x] Update desktop/mobile browser E2E to verify that all three external SVG symbols render non-empty drawing bounds before screenshots.
+- [x] SonarCloud Quality Gate passed: 2 new issues, 0 Security Hotspots, 0.5% duplication on new code.
+- [x] Push run #50838387238 and PR run #50838397309 passed all 31 workflow steps each on head `551e508bfca9f121ba6c156ee997ea34341ed034`.
+- [x] Inspect desktop/mobile NPC faction evidence from artifacts `orvanta-ci-evidence-1094` and `orvanta-ci-evidence-1095`; all three SVG symbols render and the mobile directory has no horizontal overflow.
+- [x] 200-user mixed load, PostgreSQL backup/restore parity and immutable image build passed. The run measured 8,065 requests at 134.42 req/s, 12.3 ms overall p95 and 0 unexpected errors or 5xx responses.
+- [x] Normalize UUID-based route metrics and report per-route sample counts; `/api/planets/:id/buildings` measured 14.4 ms p95 across 512 samples.
 
 ### VO-012 — PWA shell and asset registry
 

@@ -73,7 +73,9 @@ as hard limits: read p95 under 750 ms, write p95 under 1.5 s, under 1% errors, n
 within 30 seconds and every invariant clean. Each virtual user waits `THINK_MS` (1.5 s, randomised
 between half and one and a half times that) between requests, the way a player reads the screen, so the
 run sends roughly 130 requests a second rather than an unrealistic back-to-back stream. The report adds
-`routeP95Ms`, the p95 of each route, so a slow screen is named directly.
+`routeP95Ms` and `routeSampleCounts` for each endpoint template. UUID path segments are normalized to `:id`
+(e.g. `/api/planets/:id/buildings`) so requests for different players' planets are measured together rather
+than appearing as many one-sample routes. Query strings remain part of the route key.
 
 Sign-up allows 6 accounts a minute per address. For this local run only, `LOAD_SPREAD_CLIENT_IPS=YES`
 gives each account its own `X-Forwarded-For` address in the 198.18.0.0/15 benchmark range, and the CI API

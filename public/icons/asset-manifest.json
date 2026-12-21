@@ -960,6 +960,54 @@
       "provenance": "Original ORVANTA vector artwork.",
       "displayName": "Overseer AI",
       "visualRole": "Decorative research technology card illustration"
+    },
+    {
+      "id": "npc-art-asterion_compact",
+      "category": "npc-illustration",
+      "path": "/icons/npcs/npc-faction-artwork.svg#asterion_compact",
+      "format": "svg",
+      "width": 512,
+      "height": 512,
+      "viewBox": "0 0 512 512",
+      "maxBytes": 8192,
+      "altText": "",
+      "decorative": true,
+      "fallback": "/icons/orvanta-sprite.svg#building-deep_bore",
+      "provenance": "Original ORVANTA vector artwork.",
+      "displayName": "Asterion Compact",
+      "visualRole": "Industrial faction emblem"
+    },
+    {
+      "id": "npc-art-helion_exchange",
+      "category": "npc-illustration",
+      "path": "/icons/npcs/npc-faction-artwork.svg#helion_exchange",
+      "format": "svg",
+      "width": 512,
+      "height": 512,
+      "viewBox": "0 0 512 512",
+      "maxBytes": 8192,
+      "altText": "",
+      "decorative": true,
+      "fallback": "/icons/orvanta-sprite.svg#nav-trade",
+      "provenance": "Original ORVANTA vector artwork.",
+      "displayName": "Helion Exchange",
+      "visualRole": "Trade faction emblem"
+    },
+    {
+      "id": "npc-art-veyra_survey_union",
+      "category": "npc-illustration",
+      "path": "/icons/npcs/npc-faction-artwork.svg#veyra_survey_union",
+      "format": "svg",
+      "width": 512,
+      "height": 512,
+      "viewBox": "0 0 512 512",
+      "maxBytes": 8192,
+      "altText": "",
+      "decorative": true,
+      "fallback": "/icons/orvanta-sprite.svg#nav-explore",
+      "provenance": "Original ORVANTA vector artwork.",
+      "displayName": "Veyra Survey Union",
+      "visualRole": "Exploration faction emblem"
     }
   ]
 }

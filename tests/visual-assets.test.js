@@ -29,6 +29,8 @@ const planetTypes=['terran','volcanic','oceanic','glacial','arid','exotic'];
 const shipTypes=['spark','falcon','lance','bastion','wayfarer','seed_ark'];
 const buildingTypes=['deep_bore','nanite_hive','star_siphon','energy_core','codex','slipway','memory_core','storage_sphere','orbital_ring'];
 const researchTypes=['alloy_science','plasma_containment','quantum_mind','drydock_doctrine','star_atlas','far_listening','overseer_ai'];
+const npcTypes=['asterion_compact','helion_exchange','veyra_survey_union'];
+const npcArtwork=read('public/icons/npcs/npc-faction-artwork.svg');
 
 test('all navigation, resource, building and ship symbols exist in the shared SVG sprite',()=>{
   for(const name of requiredIcons){
@@ -103,6 +105,26 @@ test('seven original technology illustrations are scalable, distinct and within 
   }
 });
 
+test('three scripted NPC faction emblems share an SVG frame and remain unique, scalable and within budget',()=>{
+  assert.ok(npcArtwork.includes('<symbol id="npc-emblem-frame"'),'shared faction frame must exist');
+  assert.ok(Buffer.byteLength(npcArtwork,'utf8')<=8192,'shared faction artwork exceeds the 8 KiB source budget');
+  const ids=npcArtwork.split(' id="').slice(1).map(part=>part.split('"')[0]);
+  assert.equal(new Set(ids).size,ids.length,'all shared artwork IDs must be unique');
+  for(const type of npcTypes){
+    const start=npcArtwork.indexOf('<symbol id="'+type+'"');
+    const end=npcArtwork.indexOf('</symbol>',start);
+    assert.ok(start>=0&&end>start,'missing faction symbol: '+type);
+    const symbol=npcArtwork.slice(start,end+9);
+    assert.ok(symbol.includes('viewBox="0 0 512 512"'),'NPC art must use a scalable 512-unit viewBox: '+type);
+    assert.ok(symbol.includes('<title>')&&symbol.includes('aria-label='),'NPC symbol must retain accessible metadata: '+type);
+    const label=symbol.match(/aria-label="([^"]+)"/)?.[1];
+    assert.ok(label,'NPC symbol label must be present: '+type);
+    assert.ok(npcArtwork.includes('id="npc-emblem-metal"'),'shared metal gradient must exist');
+    const manifestEntry=assetManifest.assets.find(asset=>asset.id==='npc-art-'+type);
+    assert.ok(manifestEntry?.path.endsWith('#'+type),'asset manifest must address the correct shared symbol: '+type);
+  }
+});
+
 test('planet creation preview and active planet art are wired to supported planet types',()=>{
   assert.ok(html.includes('id="planetPreviewImage"'));
   assert.ok(html.includes('id="planetArtwork"'));
@@ -119,7 +141,7 @@ test('planet creation preview and active planet art are wired to supported plane
 test('asset manifest covers every local SVG symbol and planet illustration within its byte budget',()=>{
   assert.equal(assetManifest.manifestVersion,1);
   assert.equal(assetManifest.designSystem,'Obsidian Aurora');
-  assert.equal(assetManifest.assets.length,65,'manifest should cover 37 interface symbols, six planet illustrations, six ship illustrations, nine building illustrations and seven technology illustrations');
+  assert.equal(assetManifest.assets.length,68,'manifest should cover 37 interface symbols, six planet illustrations, six ship illustrations, nine building illustrations, seven technology illustrations and three NPC faction illustrations');
   const ids=assetManifest.assets.map(asset=>asset.id);
   assert.equal(new Set(ids).size,ids.length,'asset IDs must be unique');
   const byId=new Map(assetManifest.assets.map(asset=>[asset.id,asset]));
@@ -137,6 +159,8 @@ test('asset manifest covers every local SVG symbol and planet illustration withi
   assert.equal(assetManifest.assets.filter(asset=>asset.category==='ship-illustration').length,6);
   assert.equal(assetManifest.assets.filter(asset=>asset.category==='building-illustration').length,9);
   assert.equal(assetManifest.assets.filter(asset=>asset.category==='research-illustration').length,7);
+  assert.equal(assetManifest.assets.filter(asset=>asset.category==='npc-illustration').length,3);
+  for(const type of npcTypes) assert.ok(byId.has('npc-art-'+type),'asset manifest missing NPC faction illustration: '+type);
   for(const type of researchTypes) assert.ok(byId.has('research-art-'+type),'asset manifest missing research illustration: '+type);
   for(const type of buildingTypes) assert.ok(byId.has('building-art-'+type),'asset manifest missing building illustration: '+type);
   for(const type of shipTypes) assert.ok(byId.has('ship-art-'+type),'asset manifest missing spacecraft illustration: '+type);
@@ -159,7 +183,7 @@ test('asset manifest covers every local SVG symbol and planet illustration withi
       assert.ok(Buffer.byteLength(svg,'utf8')<=asset.maxBytes,'illustration exceeds its declared byte budget: '+asset.id);
       if(asset.category==='planet-illustration'){
         assert.ok(svg.includes('<clipPath'),'planet surface must be clipped to its sphere: '+asset.id);
-      }else if(asset.category==='ship-illustration'||asset.category==='building-illustration'||asset.category==='research-illustration'){
+      }else if(asset.category==='ship-illustration'||asset.category==='building-illustration'||asset.category==='research-illustration'||asset.category==='npc-illustration'){
         assert.ok(svg.includes('aria-label='),'illustration must be named: '+asset.id);
         assert.ok(svg.includes('<title>'),'illustration must include a title: '+asset.id);
       }else{
@@ -212,6 +236,30 @@ test('browser E2E captures the full 3x3 sector atlas on desktop and mobile',()=>
   assert.ok(browserE2E.includes("captureSectorAtlasScreenshot('desktop')"));
   assert.ok(browserE2E.includes("captureSectorAtlasScreenshot('mobile')"));
   assert.ok(browserE2E.includes("capturePanelScreenshot(viewport, 'sector-atlas')"));
+});
+
+test('scripted NPC directory uses faction-specific artwork with a local sprite fallback',()=>{
+  assert.ok(galaxy.includes('const NPC_ART_TYPES=new Set('));
+  assert.ok(galaxy.includes('function npcArtUrl(handle)'));
+  assert.ok(galaxy.includes('function npcArtMarkup(npc)'));
+  assert.ok(galaxy.includes('npcArtMarkup(npc)'));
+  assert.ok(galaxy.includes('#npcDirectory .npc-art-image'));
+  assert.ok(galaxy.includes("classList.add('is-fallback')"));
+  for(const type of npcTypes) assert.ok(galaxy.includes(type+':')||galaxy.includes("'"+type+"'"),'NPC handle missing from faction artwork mapping: '+type);
+  for(const selector of ['.npc-art-frame','.npc-art-image','.npc-card:hover .npc-art-image','.npc-art-asterion_compact','.npc-art-helion_exchange','.npc-art-veyra_survey_union','prefers-reduced-motion:reduce']){
+    assert.ok(css.includes(selector),'missing NPC faction visual styling: '+selector);
+  }
+});
+
+test('browser E2E verifies and captures all three shared SVG NPC faction emblems on desktop and mobile',()=>{
+  assert.ok(browserE2E.includes('const captureNpcFactionScreenshot = async (viewport)'));
+  assert.ok(browserE2E.includes('three scripted NPC faction emblems'));
+  assert.ok(browserE2E.includes('.npc-art-image use'));
+  assert.ok(browserE2E.includes('use.getBBox()'));
+  assert.ok(browserE2E.includes('metrics.rendered !== 3'));
+  assert.ok(browserE2E.includes("captureNpcFactionScreenshot('desktop')"));
+  assert.ok(browserE2E.includes("captureNpcFactionScreenshot('mobile')"));
+  assert.ok(browserE2E.includes("capturePanelScreenshot(viewport, 'npc-factions')"));
 });
 
 test('nearby galaxy renders a coordinate-based star map with bilingual legend',()=>{

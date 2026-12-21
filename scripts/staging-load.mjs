@@ -4,6 +4,7 @@
 // and can check database invariants afterwards when INVARIANT_DATABASE_URL is set.
 import { randomBytes, randomInt, randomUUID } from 'node:crypto';
 import assert from 'node:assert/strict';
+import { normalizeRouteMetricPath } from '../src/route-metrics.js';
 
 const baseUrl = String(process.env.BASE_URL || '').replace(/\/$/, '');
 if (!baseUrl) throw new Error('BASE_URL is required.');
@@ -210,6 +211,12 @@ const refused = results.filter((item) => item.status === 409 || item.status === 
 const failures = results.filter((item) => item.status < 200 || (item.status >= 400 && item.status !== 409 && item.status !== 429));
 const reads = results.filter((item) => item.kind === 'read');
 const writes = results.filter((item) => item.kind === 'write');
+const routeSamples = new Map();
+for (const item of results) {
+  const path = normalizeRouteMetricPath(item.path);
+  if (!routeSamples.has(path)) routeSamples.set(path, []);
+  routeSamples.get(path).push(item);
+}
 const summary = {
   status: 'MEASURED',
   scenario,
@@ -228,8 +235,10 @@ const summary = {
   latencyMs: latency(results),
   readLatencyMs: latency(reads),
   writeLatencyMs: latency(writes),
-  routeP95Ms: Object.fromEntries([...new Set(results.map((item) => item.path))].sort((a, b) => a.localeCompare(b))
-    .map((path) => [path, latency(results.filter((item) => item.path === path)).p95])),
+  routeP95Ms: Object.fromEntries([...routeSamples].sort(([a], [b]) => a.localeCompare(b))
+    .map(([path, items]) => [path, latency(items).p95])),
+  routeSampleCounts: Object.fromEntries([...routeSamples].sort(([a], [b]) => a.localeCompare(b))
+    .map(([path, items]) => [path, items.length])),
   worstJobLagSeconds: Number(worstJobLagSeconds.toFixed(1)),
   drainSeconds,
   invariantFailures,

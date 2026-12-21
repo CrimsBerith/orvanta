@@ -109,9 +109,23 @@ The stacked branch `chatgpt/orvanta-sector-atlas-pass` adds a 3×3 strategic con
 - Existing sector cards, operation selectors and launch actions, megastructure funding and seasonal rankings remain intact below the atlas.
 - Automated tests verify all nine sector keys, live controller-state mapping, locale coverage and CSS. Browser E2E checks all nine cells and captures scrolled desktop/mobile atlas screenshots.
 
-The atlas reads the existing `/api/sectors` response only. No sector influence, control threshold, lock timing, operation, combat, funding, mega-project, season score or server-side game calculation is changed. Full CI and desktop/mobile sector screenshots for PR #83 remain pending.
+The atlas reads the existing `/api/sectors` response only. No sector influence, control threshold, lock timing, operation, combat, funding, mega-project, season score or server-side game calculation is changed. Push run #50815593771 and PR run #50815690009 both passed all 31 workflow steps on head `0ddb234ff7ddc202daa4a0bde17b51e81d093578`. The evidence artifact `orvanta-ci-evidence-938` includes `desktop-sector-atlas.png` and `mobile-sector-atlas.png`; both were inspected. The desktop view shows the full 3×3 Haven Reach control grid, current counts and legend. The mobile view preserves all nine cells in three columns, wraps the legend cleanly and has no horizontal overflow. Browser E2E asserts exactly nine cells and a usable grid width in both viewports.
 
+
+## VO-018 — Scripted NPC faction emblems
+
+The stacked branch `chatgpt/orvanta-npc-faction-art-pass` adds three original 512×512 faction emblems for the authored starter NPCs:
+
+- Asterion Compact — an industrial forge and alloy core.
+- Helion Exchange — orbital trade rings and connected exchange paths.
+- Veyra Survey Union — a navigation compass and long-range survey marker.
+
+The three illustrations are maintained as separate symbols in one local SVG sprite, `public/icons/npcs/npc-faction-artwork.svg` (approximately 4.7 KB). The Galaxy NPC directory renders each symbol through an inline SVG `<use>` reference to the same-origin sprite. This removes duplicated SVG framing while preserving each faction's distinct silhouette and accent. A local sprite icon remains available as a fallback. NPC names, scripted labels, taglines, archetypes, homeworlds, coordinates, relation status and four interaction buttons are unchanged.
+
+The asset manifest exposes 68 logical assets. The three NPC entries point to their respective fragments and retain decorative semantics, provenance, display names and 8 KiB budgets. Automated checks verify symbol IDs, unique identifiers, 512×512 view boxes, accessible titles/labels, manifest fragment targets and shared-file size. Browser E2E checks non-empty drawing bounds for all three SVG symbols before capturing desktop and mobile NPC directory screenshots.
+
+No NPC scripts, decision rules, schedules, economy, dialogue/action handlers, API contracts or server-side game behavior are changed. SonarCloud Quality Gate passed with 2 new issues, 0 Security Hotspots and 0.5% duplication on new code. Push run #50838387238 and PR run #50838397309 both passed all 31 workflow steps on head `551e508bfca9f121ba6c156ee997ea34341ed034`. Evidence artifacts `orvanta-ci-evidence-1094` and `orvanta-ci-evidence-1095` include desktop/mobile NPC faction screenshots; both were inspected and all three emblems render. The 200-user mixed load, staging journey, PostgreSQL backup/restore parity and immutable image build passed. The run measured 8,065 requests at 134.42 req/s, 0 unexpected errors or 5xx responses, 12.3 ms overall p95, 238.3 ms p99, 5.3 s worst due-job lag and 25.8 s queue drain. The 817 refused responses are expected game-level 409/429 results. Route metrics now aggregate resource UUIDs by endpoint template and expose sample counts; the building route measured 14.4 ms p95 across 512 samples. Manual all-screen QA, rendered contrast, broader keyboard/touch review, Lighthouse and final sign-off remain open.
 
 ## Release decision
 
-VO-009 is implemented on the existing draft PR branch. Fleet, building, research and galaxy visual follow-ups have passed their full CI suites and desktop/mobile screenshot verification. PR #83 Sector Atlas is the current pending visual package. None of these draft PRs is release-approved. Do not merge or deploy until all-screen manual QA, Sonar triage, rendered WCAG contrast, keyboard/touch review, Lighthouse measurements and final sign-off are closed.
+VO-009 is implemented on the existing draft PR branch. Fleet, building, research and galaxy visual follow-ups have passed their full CI suites and desktop/mobile screenshot verification. PR #83 Sector Atlas, PR #85 NPC faction emblems and PR #86 galaxy-map navigation are the current pending visual packages. None of these draft PRs is release-approved. Do not merge or deploy until all-screen manual QA, Sonar triage, rendered WCAG contrast, keyboard/touch review, Lighthouse measurements and final sign-off are closed.
