@@ -1,6 +1,6 @@
 # ORVANTA Visual Overhaul — Master Plan
 
-> Status: VO-001—VO-011 visual foundation, VO-012 PWA shell alignment, VO-013 fleet artwork, VO-014 building artwork, VO-015 research artwork, VO-016 galaxy map, VO-017 sector atlas, VO-018 NPC faction emblems and VO-019 interactive galaxy navigation are implemented across stacked draft PRs #54, #76, #77, #78, #81, #82, #83, #85 and #86; the local SVG registry covers 68 logical assets. PR #86 latest head `95cfe736f79f38b25780417725f625673468ba33` passed push run #50849675241 and PR run #50849680634 (31/31 each), including browser E2E, 200-player load/invariants and PostgreSQL restore. Performance variance between the matching push/PR load samples remains under review; manual QA and release gates remain open.
+> Status: VO-001—VO-011 visual foundation, VO-012 PWA shell alignment, VO-013 fleet artwork, VO-014 building artwork, VO-015 research artwork, VO-016 galaxy map, VO-017 sector atlas, VO-018 NPC faction emblems and VO-019 interactive galaxy navigation are implemented across stacked draft PRs #54, #76, #77, #78, #81, #82, #83, #85 and #86; the local SVG registry covers 68 logical assets. PR #86 code/test head `95cfe736f79f38b25780417725f625673468ba33` and documentation commit `613671626f514cfb1ce952173d040d0ca71dcfa5` passed the latest full CI suites. Follow-up push/PR load runs #1114/#1115 returned 11.5ms/19.3ms overall p95, so the earlier PR p95 spike did not recur. Manual QA, Sonar follow-up and release gates remain open.
 > Target release: v1.0.0-rc.5 visual polish track  
 > Base: `main` at `6c897d43110f4911dc6f2e2260abc20402baee3a`  
 > Working branch: `visual-overhaul/phase-1-design-system`  
@@ -281,12 +281,12 @@ Exit criteria:
 - [x] Highlight the destination while respecting `prefers-reduced-motion`.
 - [x] Rebuild marker semantics on pointer-capability and viewport changes so desktop-only keyboard targets cannot remain on touch layouts.
 - [x] Distinguish player+NPC shared systems and unclaimed colonies with their own marker colors, EN/TR legends and localized point descriptions.
-- [x] Latest browser E2E passed 49/49 steps with no errors on head `95cfe736f79f38b25780417725f625673468ba33`; desktop has 9 interactive points, mobile has one non-overlapping 49.8×49.8 CSS-pixel touch target, and Enter/Space both navigate correctly.
+- [x] Latest browser E2E passed 49/49 steps with no errors on code/test head `95cfe736f79f38b25780417725f625673468ba33`; desktop has 9 interactive points, mobile has one non-overlapping 49.8×49.8 CSS-pixel touch target, and Enter/Space both navigate correctly.
 - [x] Desktop/mobile E2E also confirms all three NPC faction symbols, all nine sector-atlas cells, responsive layouts and a visible 2px keyboard focus ring.
-- [x] Push run #50849675241 and PR run #50849680634 both passed all 31 workflow steps on the same head.
-- [x] Push 200-player mixed load measured 8,069 requests at 134.48 req/s, 12.8ms overall p95, zero unexpected errors/5xx and no invariant failures; due-job lag was 5.5s and queue drain was 35.5s.
-- [x] PostgreSQL restore passed with 37 migrations, 209 users, 221 empires and 222 planets; wallet and ledger counts matched.
-- [ ] Repeat/ investigate the PR-triggered load discrepancy before performance sign-off: the matching PR run measured 107.7ms overall p95 and 215.1ms for `/api/planets/:id/buildings`, versus 12.8ms and 16.4ms respectively in the push run. Both remain within CI limits, but the variance is unresolved.
+- [x] Code/test runs #50849675241/#50849680634 and documentation runs #50886463979/#50886471914 all passed 31/31 workflow steps.
+- [x] Follow-up push/PR 200-player mixed loads (runs #50886463979/#50886471914) measured 8,085 requests at 134.75 req/s and 8,022 requests at 133.70 req/s, with 11.5ms/19.3ms overall p95, zero unexpected errors/5xx and no invariant failures.
+- [x] The building route measured 13.3ms p95 in push and 21.1ms in PR; due-job lag was 5.1s/6.0s and queue drain was 26.1s/34.7s. The prior 107.7ms PR sample did not recur in the repeat, indicating no sustained performance regression.
+- [x] PostgreSQL restore passed on both latest runs with 37 migrations, 209 users, 221 empires and 222 planets; wallet and ledger counts matched.
 - [ ] Re-run SonarCloud analysis on the latest marker/keyboard-test commits and triage the 11 issues from the previous recorded scan.
 - [ ] Complete all-screen manual QA, rendered contrast, broader keyboard/touch review, Lighthouse and release sign-off.
 ### VO-012 — PWA shell and asset registry
