@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Helion Exchange trade faction emblem">
+<title>Helion Exchange trade faction emblem</title>
+<defs>
+<radialGradient id="helion_exchange-aura"><stop offset="0" stop-color="#70d4cb" stop-opacity=".3"/><stop offset=".7" stop-color="#70d4cb" stop-opacity=".08"/><stop offset="1" stop-color="#70d4cb" stop-opacity="0"/></radialGradient>
+<linearGradient id="helion_exchange-metal" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f0f8ff"/><stop offset=".2" stop-color="#70d4cb"/><stop offset=".58" stop-color="#60798f"/><stop offset="1" stop-color="#14283b"/></linearGradient>
+<linearGradient id="helion_exchange-accent" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff"/><stop offset=".4" stop-color="#70d4cb"/><stop offset="1" stop-color="#162c43"/></linearGradient>
+</defs>
+<circle cx="256" cy="256" r="215" fill="url(#helion_exchange-aura)"/>
+<circle cx="256" cy="256" r="194" fill="none" stroke="#70d4cb" stroke-opacity=".23" stroke-width="2" stroke-dasharray="3 14"/>
+<ellipse cx="256" cy="256" rx="178" ry="70" transform="rotate(-25 256 256)" fill="none" stroke="#70d4cb" stroke-opacity=".18" stroke-width="2"/>
+<g fill="#d8ebf4" opacity=".7"><circle cx="110" cy="135" r="2.5"/><circle cx="396" cy="117" r="2"/><circle cx="410" cy="355" r="2.5"/><circle cx="115" cy="371" r="1.8"/><circle cx="160" cy="82" r="1.5"/></g>
+<g stroke-linejoin="round" stroke-linecap="round">
+<circle cx="256" cy="256" r="153" fill="url(#helion_exchange-metal)" stroke="#e5f7f2" stroke-width="8"/>
+<ellipse cx="256" cy="256" rx="204" ry="78" transform="rotate(-29 256 256)" fill="none" stroke="#70d4cb" stroke-width="13"/>
+<ellipse cx="256" cy="256" rx="204" ry="78" transform="rotate(29 256 256)" fill="none" stroke="#d1fff4" stroke-opacity=".78" stroke-width="7"/>
+<path d="M256 139v234m-77-156h154m-154 78h154" stroke="#d8f8f1" stroke-width="7" stroke-linecap="round"/>
+<path d="m180 217 76-47 76 47v79l-76 47-76-47Z" fill="#102536" stroke="#70d4cb" stroke-width="7"/>
+<path d="M210 266v-38h23v38m13 0v-64h23v64m13 0v-47h23v47" fill="none" stroke="url(#helion_exchange-accent)" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"/>
+<g fill="#70d4cb" stroke="#edfffa" stroke-width="4"><circle cx="256" cy="75" r="13"/><circle cx="256" cy="437" r="13"/><circle cx="75" cy="256" r="13"/><circle cx="437" cy="256" r="13"/></g>
+<path d="m371 151 23 8-8 23m-267 177-23-8 8-23" fill="none" stroke="#70d4cb" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/></g>
+</svg>
