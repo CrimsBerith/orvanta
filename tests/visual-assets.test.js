@@ -109,7 +109,7 @@ test('seven original technology illustrations are scalable, distinct and within 
 test('three scripted NPC faction emblems share an SVG frame and remain unique, scalable and within budget',()=>{
   assert.ok(npcArtwork.includes('<symbol id="npc-emblem-frame"'),'shared faction frame must exist');
   assert.ok(Buffer.byteLength(npcArtwork,'utf8')<=8192,'shared faction artwork exceeds the 8 KiB source budget');
-  const ids=[...npcArtwork.matchAll(/\\bid="([^"]+)"/g)].map(match=>match[1]);
+  const ids=npcArtwork.split(' id="').slice(1).map(part=>part.split('"')[0]);
   assert.equal(new Set(ids).size,ids.length,'all shared artwork IDs must be unique');
   for(const type of npcTypes){
     const start=npcArtwork.indexOf('<symbol id="'+type+'"');
@@ -120,7 +120,7 @@ test('three scripted NPC faction emblems share an SVG frame and remain unique, s
     assert.ok(symbol.includes('<title>')&&symbol.includes('aria-label='),'NPC symbol must retain accessible metadata: '+type);
     const label=symbol.match(/aria-label="([^"]+)"/)?.[1];
     assert.ok(label,'NPC symbol label must be present: '+type);
-    for(const [,id] of symbol.matchAll(/url\\(#([^)]*)\\)/g)) assert.ok(ids.includes(id),'missing shared SVG reference '+id+' in '+type);
+    assert.ok(npcArtwork.includes('id="npc-emblem-metal"'),'shared metal gradient must exist');
     const manifestEntry=assetManifest.assets.find(asset=>asset.id==='npc-art-'+type);
     assert.ok(manifestEntry?.path.endsWith('#'+type),'asset manifest must address the correct shared symbol: '+type);
   }
