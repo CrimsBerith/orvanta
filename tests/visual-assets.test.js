@@ -229,6 +229,18 @@ test('research cards use unique technology artwork with sprite fallback and redu
   for(const selector of ['.research-art-frame','.research-art-image','.research-card:hover .research-art-image','prefers-reduced-motion:reduce']) assert.ok(css.includes(selector),'missing research art interaction style: '+selector);
 });
 
+test('browser E2E clicks a populated star-map point and verifies the matching system card',()=>{
+  assert.ok(browserE2E.includes('point.dispatchEvent(new MouseEvent("click"'));
+  assert.ok(browserE2E.includes('card.dataset.systemCoordinates===coordinates'));
+  assert.ok(browserE2E.includes('map-selected system card to enter the viewport'));
+  assert.ok(browserE2E.includes('cardVisibleCheck'));
+  assert.ok(browserE2E.includes('targetVisible'));
+  assert.ok(browserE2E.includes('populated galaxy map point navigates to its corresponding system card'));
+  assert.ok(browserE2E.includes('metrics.touchTargets < 1'));
+  assert.ok(browserE2E.includes('metrics.minTouchWidth < 44'));
+  assert.ok(browserE2E.includes('metrics.minTouchHeight < 44'));
+  assert.ok(browserE2E.includes('metrics.overlappingTargets'),'mobile galaxy hit regions must not overlap');
+
 test('browser E2E captures the full 3x3 sector atlas on desktop and mobile',()=>{
   assert.ok(browserE2E.includes('const captureSectorAtlasScreenshot = async (viewport)'));
   assert.ok(browserE2E.includes('nine Haven Reach atlas sectors'));
@@ -272,6 +284,27 @@ test('nearby galaxy renders a coordinate-based star map with bilingual legend',(
     assert.equal(i18n.split("'"+key+"':").length-1,2,'translation must exist in English and Turkish: '+key);
   }
 });
+
+test('populated galaxy map points provide accessible navigation to their matching system cards',()=>{
+  assert.ok(galaxy.includes('const cardCoordinates=new Set('));
+  assert.ok(galaxy.includes('const coarsePointer=window.matchMedia?.(\'(pointer: coarse)\').matches===true'));
+  assert.ok(galaxy.includes('const touchTargetCoordinates=new Set()'));
+  assert.ok(galaxy.includes('const touchTargetRadius=27/mapPixelsPerUnit'));
+  assert.ok(galaxy.includes('Math.max(Math.abs(x-otherX),Math.abs(y-otherY))*mapPixelsPerUnit>=56'),'mobile hit-target bounding boxes must not overlap on either axis');
+  assert.ok(galaxy.includes('galaxy-map-touch-target'));
+  assert.ok(galaxy.includes('data-galaxy-jump='));
+  assert.ok(galaxy.includes('data-system-coordinates='));
+  assert.ok(galaxy.includes('function bindGalaxyMapNavigation()'));
+  assert.ok(galaxy.includes("point.addEventListener('click',jumpToSystem)"));
+  assert.ok(galaxy.includes("event.key==='Enter'||event.key===' '"));
+  assert.ok(galaxy.includes("card.scrollIntoView({behavior:reduceMotion?'auto':'smooth'"));
+  assert.ok(galaxy.includes("card.classList.add('is-map-target')"));
+  assert.ok(galaxy.includes('bindGalaxyMapNavigation();'));
+  assert.ok(galaxy.includes('role="button" tabindex="0" focusable="true"'));
+  assert.ok(galaxy.includes('role="group" aria-label='));
+  for(const selector of ['.galaxy-map-point--interactive','.galaxy-map-touch-target','.galaxy-map-touch-target:focus-visible','.galaxy-map-touch-hint','.system-card.is-map-target','@keyframes galaxy-map-target-pulse','prefers-reduced-motion:reduce']){
+    assert.ok(css.includes(selector),'missing interactive galaxy navigation style: '+selector);
+  for(const key of ['galaxy.map.openAction','galaxy.map.openPoint','galaxy.map.touchHint']) assert.equal(i18n.split("'"+key+"':").length-1,2,'translation must exist in English and Turkish: '+key);
 
 test('browser E2E validates and captures the scrolled galaxy map on desktop and mobile',()=>{
   assert.ok(browserE2E.includes('const captureGalaxyMapScreenshot = async (viewport)'));

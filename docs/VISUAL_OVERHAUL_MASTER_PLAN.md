@@ -1,6 +1,6 @@
 # ORVANTA Visual Overhaul — Master Plan
 
-> Status: VO-001—VO-011 visual foundation, VO-012 PWA shell alignment, VO-013 fleet artwork, VO-014 building artwork, VO-015 research artwork, VO-016 galaxy map, VO-017 sector atlas and VO-018 NPC faction emblems are implemented across stacked draft PRs #54, #76, #77, #78, #81, #82, #83 and #85; the local SVG registry covers 68 logical assets. The #85 artwork is consolidated into one 4.7 KB SVG sprite with three individually addressable faction symbols. Sonar Quality Gate passed on the shared-sprite revision; its fresh full CI and desktop/mobile screenshot evidence are pending. Manual QA and release gates remain open.
+> Status: VO-001—VO-011 visual foundation, VO-012 PWA shell alignment, VO-013 fleet artwork, VO-014 building artwork, VO-015 research artwork, VO-016 galaxy map, VO-017 sector atlas, VO-018 NPC faction emblems and VO-019 interactive galaxy navigation are implemented across stacked draft PRs #54, #76, #77, #78, #81, #82, #83, #85 and #86; the local SVG registry covers 68 logical assets. PR #85's shared 4.7 KB sprite passed Sonar Quality Gate, with its fresh full CI pending; PR #86 is being synchronized to the latest #85 head and its full CI must be rerun. Manual QA and release gates remain open.
 > Target release: v1.0.0-rc.5 visual polish track  
 > Base: `main` at `6c897d43110f4911dc6f2e2260abc20402baee3a`  
 > Working branch: `visual-overhaul/phase-1-design-system`  
@@ -268,6 +268,16 @@ Exit criteria:
 - [x] Update desktop/mobile browser E2E to verify that all three external SVG symbols render non-empty drawing bounds before screenshots.
 - [x] SonarCloud Quality Gate passed on the shared-sprite revision (2 new issues, 0 Security Hotspots).
 - [ ] Re-run the full GitHub Actions suite on the shared-sprite revision and inspect its fresh desktop/mobile NPC screenshots.
+
+### VO-019 — Interactive galaxy map navigation
+
+- [x] Make only populated star-map points with an existing detail card interactive; unoccupied points remain decorative.
+- [x] Add accessible button semantics, descriptive EN/TR labels, keyboard Enter/Space support and pointer interaction.
+- [x] On coarse-pointer devices, provide spaced touch hit areas above 44×44 CSS pixels with no overlap; dense clusters remain accessible in the system list.
+- [x] Navigate to the matching system card using its exact X/Y coordinate pair; preserve the selected planet and do not trigger travel.
+- [x] Briefly highlight the destination card while respecting reduced-motion preferences.
+- [x] Preserve the existing coordinate map, player/NPC/empty markers, system cards and galaxy actions.
+- [ ] Re-run the full GitHub Actions suite against the latest #85 base and inspect fresh desktop/mobile map interaction screenshots.
 
 ### VO-012 — PWA shell and asset registry
 

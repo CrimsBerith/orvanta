@@ -126,6 +126,17 @@ The asset manifest continues to expose 68 logical assets. The three NPC entries 
 
 No NPC scripts, decision rules, schedules, economy, dialogue/action handlers, API contracts or server-side game behavior are changed. SonarCloud's latest analysis on the shared-sprite revision passed its Quality Gate, with 2 new issues and 0 Security Hotspots. The fresh full GitHub Actions run for this refactor is still required; the earlier 31-step CI result and screenshots belong to the preceding separate-image implementation and are not presented as validation of this revision. Manual all-screen QA, rendered contrast, keyboard/touch review, Lighthouse and final sign-off remain open.
 
+## VO-019 — Interactive galaxy map navigation
+
+The stacked branch `chatgpt/orvanta-galaxy-navigation-pass` makes populated points on the nearby galaxy map navigable to their matching system detail cards.
+
+- Only systems in the existing occupied-card list (the first 30 occupied systems, matching the list beneath the map) receive interactive markers. Empty systems and populated systems without a visible detail card remain decorative, preventing dead-end click targets.
+- Interactive points expose button semantics and descriptive English/Turkish labels. Pointer click and keyboard Enter/Space activate the same navigation behavior.
+- On coarse-pointer screens, only spatially separated markers receive transparent SVG hit circles larger than 44×44 CSS pixels. The spacing rule prevents the rectangular hit areas from overlapping; dense clusters remain visible and accessible through the occupied-system list.
+- Navigation uses the exact X/Y coordinate pair to find the matching `.system-card`, scrolls it into view and briefly highlights it. Reduced-motion users receive immediate scrolling without the highlight animation.
+- Browser E2E checks coordinate wiring, visible destination cards, touch-target size/spacing and desktop/mobile rendering.
+
+The map and system directory use the existing nearby-galaxy API response. No API calls, galaxy coordinates, generation, travel, fleets, expeditions, combat, NPC behavior, economy, persistence or server-side rules are changed. The full CI run on the updated stacked base must be re-verified before integration.
 ## Release decision
 
 VO-009 is implemented on the existing draft PR branch. Fleet, building, research and galaxy visual follow-ups have passed their full CI suites and desktop/mobile screenshot verification. PR #83 Sector Atlas and PR #84 NPC faction emblems are the current pending visual packages. None of these draft PRs is release-approved. Do not merge or deploy until all-screen manual QA, Sonar triage, rendered WCAG contrast, keyboard/touch review, Lighthouse measurements and final sign-off are closed.
