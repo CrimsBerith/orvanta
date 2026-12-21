@@ -12,6 +12,7 @@ const app=read('public/js/app.js');
 const css=read('public/css/app.css');
 const galaxy=read('public/js/galaxy-store.js');
 const i18n=read('public/js/i18n.js');
+const browserE2E=read('scripts/browser-e2e.mjs');
 const assetManifest=JSON.parse(read('public/icons/asset-manifest.json'));
 
 const requiredIcons=[
@@ -218,6 +219,10 @@ test('Haven Reach atlas plots real galaxy coordinates and exposes ownership lege
   assert.ok(galaxy.includes('hasPlayer&&hasNpc'),'systems with both player and NPC empires need a shared marker');
   assert.ok(galaxy.includes("const isHome=x===Number(center.x)&&y===Number(center.y)"),'home system must have a distinct marker');
   assert.ok(galaxy.includes('galaxy-map-node--${kind}'),'map nodes must expose ownership classes');
+  assert.ok(browserE2E.includes("waitFor(()=>visible('#galaxyMap .galaxy-map-svg')"),'mobile E2E must wait for the rendered atlas');
+  assert.ok(browserE2E.includes('scrollIntoView({block:"center"})'),'mobile E2E must scroll the atlas into the viewport before capture');
+  assert.ok(browserE2E.includes("capturePanelScreenshot('mobile','galaxy-atlas')"),'CI must save a dedicated mobile atlas screenshot');
+  assert.ok(browserE2E.includes("noOverflow('Mobile Galaxy atlas',390)"),'mobile atlas capture must verify horizontal overflow');
   for(const selector of ['.galaxy-map-shell','.galaxy-map-svg','.galaxy-map-node--home','.galaxy-map-node--player','.galaxy-map-node--npc','.galaxy-map-node--shared','.galaxy-map-legend','.galaxy-map-legend-dot--shared','@media(max-width:560px)','prefers-reduced-motion:reduce']){
     assert.ok(css.includes(selector),'missing galaxy atlas presentation rule: '+selector);
   }
