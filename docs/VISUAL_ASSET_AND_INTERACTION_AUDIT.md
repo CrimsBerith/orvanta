@@ -109,7 +109,7 @@ The stacked branch `chatgpt/orvanta-sector-atlas-pass` adds a 3×3 strategic con
 - Existing sector cards, operation selectors and launch actions, megastructure funding and seasonal rankings remain intact below the atlas.
 - Automated tests verify all nine sector keys, live controller-state mapping, locale coverage and CSS. Browser E2E checks all nine cells and captures scrolled desktop/mobile atlas screenshots.
 
-The atlas reads the existing `/api/sectors` response only. No sector influence, control threshold, lock timing, operation, combat, funding, mega-project, season score or server-side game calculation is changed. Full CI and desktop/mobile sector screenshots for PR #83 remain pending.
+The atlas reads the existing `/api/sectors` response only. No sector influence, control threshold, lock timing, operation, combat, funding, mega-project, season score or server-side game calculation is changed. Push run #50815593771 and PR run #50815690009 both passed all 31 workflow steps on head `0ddb234ff7ddc202daa4a0bde17b51e81d093578`. The evidence artifact `orvanta-ci-evidence-938` includes `desktop-sector-atlas.png` and `mobile-sector-atlas.png`; both were inspected. The desktop view shows the full 3×3 Haven Reach control grid, current counts and legend. The mobile view preserves all nine cells in three columns, wraps the legend cleanly and has no horizontal overflow. Browser E2E asserts exactly nine cells and a usable grid width in both viewports.
 
 
 ## VO-018 — Scripted NPC faction emblems
@@ -125,6 +125,21 @@ The Galaxy NPC directory uses the emblem that matches each existing NPC handle. 
 The local asset registry now covers 68 entries. Each NPC emblem has a local path, decorative semantics, provenance, display name, sprite fallback and 8 KiB file budget. Automated tests verify SVG structure, unique IDs and labels, asset registry coverage, renderer wiring and fallback behavior. Browser E2E also verifies that all three original images load and captures separate desktop/mobile NPC faction screenshots.
 
 No NPC scripts, decision rules, schedules, economy, dialogue/action handlers, API contracts or server-side game behavior are changed. Full CI and desktop/mobile NPC screenshot review for PR #84 remain pending.
+
+
+## VO-018 — Scripted NPC faction emblems
+
+The stacked branch `chatgpt/orvanta-npc-faction-art-pass` adds three original 512×512 local SVG faction emblems for the authored starter NPCs:
+
+- Asterion Compact — a heavy industrial forge and alloy core.
+- Helion Exchange — linked orbital trade rings and exchange paths.
+- Veyra Survey Union — a navigation compass and long-range survey marker.
+
+The Galaxy NPC directory uses the emblem that matches each existing NPC handle. The shared sprite retains a local fallback if a faction SVG fails to load. Each card keeps its existing name, scripted-NPC label, tagline, archetype, homeworld, coordinates, relation status and four interaction buttons.
+
+The local asset registry now covers 68 entries. Each NPC emblem has a local path, decorative semantics, provenance, display name, sprite fallback and 8 KiB file budget. Automated tests verify SVG structure, unique IDs and labels, asset registry coverage, renderer wiring and fallback behavior. Browser E2E also verifies that all three original images load and captures separate desktop/mobile NPC faction screenshots.
+
+No NPC scripts, decision rules, schedules, economy, dialogue/action handlers, API contracts or server-side game behavior are changed. Full CI and desktop/mobile NPC screenshot review for PR #85 remain pending.
 
 
 ## Release decision
