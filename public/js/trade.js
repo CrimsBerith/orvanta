@@ -24,9 +24,11 @@ function tradeMarketCard(m){
   const supplies=m.goods.filter(g=>m.produces.includes(g.key)).map(g=>tradeGoodName(g.key)).join(' · ')||'—';
   const demands=m.goods.filter(g=>m.demands.includes(g.key)).map(g=>tradeGoodName(g.key)).join(' · ')||'—';
   const who=esc(m.npcHandle?t('trade.standing','Standing: {standing}',{standing:m.standing?srv(null,m.standing):t('trade.stranger','Stranger')}):t('trade.freePort','Free port · no standing'));
+  const distance=t('trade.distanceFromHome','{count} systems from home',{count:m.distance});
   const status=m.open?t('trade.marketOpen','MARKET OPEN'):t('trade.marketLocked','LOCKED · LEVEL {level}',{level:m.minEmpireLevel});
   return `<article class="card trade-market-card trade-market-card--${tone}${m.open?' trade-market-card--open':' trade-market-card--locked'}" data-trade-market="${esc(m.key)}">
     <div class="trade-market-heading"><div class="trade-market-title"><h3>${esc(m.name)}</h3><span class="trade-market-standing">${who}</span></div><span class="trade-market-status">${esc(status)}</span></div>
+    <div class="trade-market-distance">${esc(distance)}</div>
     <div class="trade-market-focus">
       <div class="trade-market-focus-line trade-market-focus-line--supply"><span>${esc(t('trade.marketSupplies','SUPPLIES'))}</span><b>${esc(supplies)}</b></div>
       <div class="trade-market-focus-line trade-market-focus-line--demand"><span>${esc(t('trade.marketWants','WANTS'))}</span><b>${esc(demands)}</b></div>
