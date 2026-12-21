@@ -2686,3 +2686,84 @@ button:disabled:active{
   .building-card:hover{transform:none}
   .building-card:hover .building-art-image{transform:none}
 }
+
+
+/* VO-015: unique technology illustrations and consistent research-card hierarchy. */
+.research-art-frame{
+  --research-accent:var(--accent-primary);
+  position:relative;
+  isolation:isolate;
+  display:grid;
+  place-items:center;
+  flex:none;
+  width:68px;
+  height:68px;
+  overflow:hidden;
+  border:1px solid var(--border-default);
+  border-radius:15px;
+  background:
+    radial-gradient(circle at 50% 8%,var(--research-accent) 0,transparent 68%),
+    linear-gradient(145deg,#142536,#0a1420 76%);
+  box-shadow:inset 0 1px #ffffff10,0 8px 19px #0004;
+  transition:border-color var(--motion-normal) ease,box-shadow var(--motion-normal) ease,transform var(--motion-normal) ease;
+}
+.research-art-frame::before{
+  content:"";
+  position:absolute;
+  inset:6px;
+  z-index:-1;
+  border:1px solid var(--research-accent);
+  border-radius:11px;
+  opacity:.14;
+}
+.research-art-image{
+  position:relative;
+  z-index:1;
+  display:block;
+  width:100%;
+  height:100%;
+  object-fit:contain;
+  filter:drop-shadow(0 7px 12px #0008);
+  transition:transform var(--motion-normal) ease,filter var(--motion-normal) ease;
+}
+.research-art-fallback{
+  position:absolute;
+  z-index:0;
+  display:block;
+  width:30px;
+  height:30px;
+  color:var(--research-accent);
+  opacity:.75;
+}
+.research-art-frame.is-fallback .research-art-image{display:none}
+.research-art-frame.is-fallback .research-art-fallback{position:relative;width:34px;height:34px;opacity:1}
+.research-art-plasma_containment{--research-accent:#f0789a}
+.research-art-quantum_mind{--research-accent:var(--accent-violet)}
+.research-art-drydock_doctrine{--research-accent:#8fd4f4}
+.research-art-star_atlas{--research-accent:var(--state-success)}
+.research-art-far_listening{--research-accent:#80c7ed}
+.research-art-overseer_ai{--research-accent:var(--accent-violet)}
+.research-card .game-card-heading{align-items:center;gap:12px}
+.research-card .game-card-heading-copy h3{letter-spacing:-.015em}
+.research-card:hover{
+  border-color:#466d7c;
+  transform:translateY(-2px);
+  box-shadow:inset 0 1px #ffffff0c,0 13px 28px #0005;
+}
+.research-card:hover .research-art-frame{
+  border-color:var(--research-accent);
+  box-shadow:inset 0 1px #ffffff14,0 0 0 1px #70e7d412,0 10px 22px #0005;
+}
+.research-card:hover .research-art-image{
+  transform:scale(1.045) translateY(-1px);
+  filter:drop-shadow(0 9px 15px #0009) drop-shadow(0 0 9px var(--research-accent));
+}
+@media(max-width:560px){
+  .research-art-frame{width:60px;height:60px;border-radius:13px}
+  .research-card .game-card-heading{gap:10px}
+}
+@media(prefers-reduced-motion:reduce){
+  .research-art-frame,.research-art-image,.research-card{transition:none}
+  .research-card:hover{transform:none}
+  .research-card:hover .research-art-image{transform:none}
+}
