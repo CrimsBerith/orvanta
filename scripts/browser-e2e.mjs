@@ -201,9 +201,12 @@ try {
   };
   const captureGalaxyMapScreenshot = async (viewport) => {
     await waitFor(async () => evaluate('Boolean(document.querySelector("#galaxySystems .galaxy-map-svg .galaxy-map-point"))'), 'nearby galaxy map points');
-    const metrics = await evaluate('(() => { const card=document.querySelector("#galaxySystems .galaxy-map-card"); const svg=card?.querySelector(".galaxy-map-svg"); return { present:Boolean(card&&svg), points:svg?.querySelectorAll(".galaxy-map-point").length||0, interactivePoints:svg?.querySelectorAll(".galaxy-map-point--interactive").length||0, width:svg?.getBoundingClientRect().width||0 }; })()');
+    const metrics = await evaluate('(() => { const card=document.querySelector("#galaxySystems .galaxy-map-card"); const svg=card?.querySelector(".galaxy-map-svg"); const targets=Array.from(svg?.querySelectorAll(".galaxy-map-touch-target[role=button]")||[]).map(target=>target.getBoundingClientRect()); return { present:Boolean(card&&svg), points:svg?.querySelectorAll(".galaxy-map-point").length||0, interactivePoints:svg?.querySelectorAll(".galaxy-map-point--interactive[data-galaxy-jump]").length||0, touchTargets:targets.length, minTouchWidth:targets.length?Math.min(...targets.map(rect=>rect.width)):0, minTouchHeight:targets.length?Math.min(...targets.map(rect=>rect.height)):0, coarsePointer:matchMedia("(pointer: coarse)").matches, width:svg?.getBoundingClientRect().width||0 }; })()');
     if (!metrics.present || metrics.points < 1 || metrics.interactivePoints < 1 || metrics.width < 280) {
       throw new Error('Nearby galaxy map did not render interactive coordinate points at a usable width: ' + JSON.stringify(metrics));
+    }
+    if (metrics.coarsePointer && (metrics.touchTargets < 1 || metrics.minTouchWidth < 44 || metrics.minTouchHeight < 44)) {
+      throw new Error('Mobile galaxy map markers must provide >=44px non-overlapping touch targets: ' + JSON.stringify(metrics));
     }
     await evaluate('document.querySelector("#galaxySystems .galaxy-map-card")?.scrollIntoView({block:"center",inline:"nearest"})');
     await sleep(120);
