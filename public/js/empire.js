@@ -192,9 +192,18 @@ function renderResearchCards(){
   const e=state.empire,p=currentPlanet();
   if(!e||!p){return;}
   const levels=Object.fromEntries(e.technologies.map(x=>[x.technology_key,Number(x.level)]));
-  $('researchCards').innerHTML=researchBranches.map(([branch,path,techs])=>Object.entries(techs).map(([key,effect])=>{const level=levels[key]||0;return `<article class="card research-card"><div class="game-card-heading"><span class="game-icon-tile">${gameIcon('nav-research')}</span><div class="game-card-heading-copy"><div class="row"><h3>${esc(researchInfo[key])}</h3><span class="tag">${esc(t('common.levelTag','LV {level}',{level}))}</span></div><p class="small"><b>${esc(branchName(branch))}</b> · ${esc(t('research.helps','helps {path}',{path:branchPath(path)}))}</p></div></div><p class="muted small">${esc(techEffectText(key,effect))}</p><button data-research="${key}" aria-label="${esc(t('research.startNamed','Research {name} level {level}',{name:researchInfo[key],level:level+1}))}" ${e.activeResearchJob?'disabled':''}>${esc(t('research.level','Research level {level}',{level:level+1}))}</button></article>`}).join('')).join('');
+  $('researchCards').innerHTML=researchBranches.map(([branch,path,techs])=>Object.entries(techs).map(([key,effect])=>{const level=levels[key]||0;return `<article class="card research-card"><div class="game-card-heading">${researchArtMarkup(key)}<div class="game-card-heading-copy"><div class="row"><h3>${esc(researchInfo[key])}</h3><span class="tag">${esc(t('common.levelTag','LV {level}',{level}))}</span></div><p class="small"><b>${esc(branchName(branch))}</b> · ${esc(t('research.helps','helps {path}',{path:branchPath(path)}))}</p></div></div><p class="muted small">${esc(techEffectText(key,effect))}</p><button data-research="${key}" aria-label="${esc(t('research.startNamed','Research {name} level {level}',{name:researchInfo[key],level:level+1}))}" ${e.activeResearchJob?'disabled':''}>${esc(t('research.level','Research level {level}',{level:level+1}))}</button></article>`}).join('')).join('');
   document.querySelectorAll('[data-research]').forEach(b=>{b.onclick=()=>doResearch(b.dataset.research);});
+  document.querySelectorAll('#researchCards .research-art-image').forEach(img=>{img.addEventListener('error',()=>img.closest('.research-art-frame')?.classList.add('is-fallback'),{once:true});});
 }
+
+const RESEARCH_ART_TYPES=new Set(Object.keys(researchInfo));
+function researchArtUrl(key){const safeKey=RESEARCH_ART_TYPES.has(key)?key:'alloy_science';return `/icons/research/research-${safeKey}.svg`;}
+function researchArtMarkup(key){
+  const safeKey=RESEARCH_ART_TYPES.has(key)?key:'alloy_science';
+  return `<span class="research-art-frame research-art-${safeKey}" aria-hidden="true">${gameIcon('nav-research','research-art-fallback')}<img class="research-art-image" src="${researchArtUrl(safeKey)}" alt="" aria-hidden="true" loading="lazy" decoding="async" width="72" height="72" draggable="false"></span>`;
+}
+
 function renderFleet(){
   const p=currentPlanet();
   if(!p){return;}
