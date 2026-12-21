@@ -201,15 +201,22 @@ try {
   };
   const captureGalaxyMapScreenshot = async (viewport) => {
     await waitFor(async () => evaluate('Boolean(document.querySelector("#galaxySystems .galaxy-map-svg .galaxy-map-point"))'), 'nearby galaxy map points');
-    const metrics = await evaluate('(() => { const card=document.querySelector("#galaxySystems .galaxy-map-card"); const svg=card?.querySelector(".galaxy-map-svg"); return { present:Boolean(card&&svg), points:svg?.querySelectorAll(".galaxy-map-point").length||0, width:svg?.getBoundingClientRect().width||0 }; })()');
-    if (!metrics.present || metrics.points < 1 || metrics.width < 280) {
-      throw new Error('Nearby galaxy map did not render at a usable width: ' + JSON.stringify(metrics));
+    const metrics = await evaluate('(() => { const card=document.querySelector("#galaxySystems .galaxy-map-card"); const svg=card?.querySelector(".galaxy-map-svg"); return { present:Boolean(card&&svg), points:svg?.querySelectorAll(".galaxy-map-point").length||0, interactivePoints:svg?.querySelectorAll(".galaxy-map-point--interactive").length||0, width:svg?.getBoundingClientRect().width||0 }; })()');
+    if (!metrics.present || metrics.points < 1 || metrics.interactivePoints < 1 || metrics.width < 280) {
+      throw new Error('Nearby galaxy map did not render interactive coordinate points at a usable width: ' + JSON.stringify(metrics));
     }
     await evaluate('document.querySelector("#galaxySystems .galaxy-map-card")?.scrollIntoView({block:"center",inline:"nearest"})');
     await sleep(120);
     await capturePanelScreenshot(viewport, 'galaxy-map');
+    const navigation = await evaluate('(() => { const point=document.querySelector("#galaxySystems .galaxy-map-point--interactive[data-galaxy-jump]"); if(!point)return {available:false,targetFound:false}; const coordinates=point.getAttribute("data-galaxy-jump"); const target=Array.from(document.querySelectorAll("#galaxySystems .system-card")).find(card=>card.dataset.systemCoordinates===coordinates); point.click(); return {available:true,coordinates,targetFound:Boolean(target)}; })()');
+    if (!navigation.available || !navigation.targetFound) {
+      throw new Error('Galaxy map point is not connected to a populated system card: ' + JSON.stringify(navigation));
+    }
+    await waitFor(async () => evaluate('Boolean(document.querySelector("#galaxySystems .system-card.is-map-target"))'), 'map-selected system card highlight');
+    const targetVisible = await evaluate('(() => { const card=document.querySelector("#galaxySystems .system-card.is-map-target"); const rect=card?.getBoundingClientRect(); return Boolean(rect&&rect.top<window.innerHeight&&rect.bottom>0); })()');
+    if (!targetVisible) throw new Error('Selecting a galaxy point did not bring its system card into view.');
+    record(viewport + ': populated galaxy map point navigates to its corresponding system card', {...metrics,...navigation,targetVisible});
     await evaluate('window.scrollTo(0,0)');
-    record(viewport + ': nearby galaxy map renders coordinate points at the expected width', metrics);
   };
   const captureSectorAtlasScreenshot = async (viewport) => {
     await waitFor(async () => evaluate('document.querySelectorAll("#sectorCards .sector-atlas-grid .sector-atlas-cell").length === 9'), 'nine Haven Reach atlas sectors');
