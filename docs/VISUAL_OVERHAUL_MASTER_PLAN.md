@@ -1,6 +1,6 @@
 # ORVANTA Visual Overhaul — Master Plan
 
-> Status: VO-001—VO-011 visual foundation, VO-012 PWA shell alignment, VO-013 fleet artwork, VO-014 building artwork, VO-015 research artwork, VO-016 galaxy map, VO-017 sector atlas and VO-018 NPC faction emblems are implemented across stacked draft PRs #54, #76, #77, #78, #81, #82, #83 and #85; the local SVG registry covers 68 logical assets. PR #85's shared 4.7 KB NPC sprite passed Sonar Quality Gate and both latest push/PR CI suites (31/31 each), including the 200-user test, browser E2E and PostgreSQL restore. Per-route latency now aggregates UUID resource paths with sample counts; the normalized building route measured 14.4 ms p95 across 512 samples. Manual QA and release gates remain open.
+> Status: VO-001—VO-011 visual foundation, VO-012 PWA shell alignment, VO-013 fleet artwork, VO-014 building artwork, VO-015 research artwork, VO-016 galaxy map, VO-017 sector atlas, VO-018 NPC faction emblems and VO-019 interactive galaxy navigation are implemented across stacked draft PRs #54, #76, #77, #78, #81, #82, #83, #85 and #86; the local SVG registry covers 68 logical assets. PR #85 and #86 both passed Sonar Quality Gate and both latest push/PR CI suites (31/31 each); desktop/mobile evidence was inspected. Route p95 metrics now use endpoint templates and sample counts. Manual QA and final release gates remain open.
 > Target release: v1.0.0-rc.5 visual polish track  
 > Base: `main` at `6c897d43110f4911dc6f2e2260abc20402baee3a`  
 > Working branch: `visual-overhaul/phase-1-design-system`  
@@ -271,6 +271,24 @@ Exit criteria:
 - [x] Inspect desktop/mobile NPC faction evidence from artifacts `orvanta-ci-evidence-1094` and `orvanta-ci-evidence-1095`; all three SVG symbols render and the mobile directory has no horizontal overflow.
 - [x] 200-user mixed load, PostgreSQL backup/restore parity and immutable image build passed. The run measured 8,065 requests at 134.42 req/s, 12.3 ms overall p95 and 0 unexpected errors or 5xx responses.
 - [x] Normalize UUID-based route metrics and report per-route sample counts; `/api/planets/:id/buildings` measured 14.4 ms p95 across 512 samples.
+
+### VO-019 — Interactive galaxy map navigation
+
+- [x] Make only populated star-map points with an existing detail card interactive; unoccupied points remain decorative.
+- [x] Add accessible button semantics, descriptive EN/TR labels, keyboard Enter/Space support and pointer interaction.
+- [x] On coarse-pointer devices, provide spaced touch hit areas above 44×44 CSS pixels with no overlap; dense clusters remain accessible in the system list.
+- [x] Navigate to the matching system card using its exact X/Y coordinate pair; preserve the selected planet and do not trigger travel.
+- [x] Briefly highlight the destination card while respecting reduced-motion preferences.
+- [x] Preserve the existing coordinate map, player/NPC/empty markers, system cards and galaxy actions.
+- [x] Inspect desktop/mobile galaxy-map and NPC-faction screenshots in evidence artifact `orvanta-ci-evidence-1067`; both layouts are usable without horizontal overflow.
+- [x] E2E confirmed desktop navigation to the matching system card and mobile 49.8px hit target with no overlapping touch target.
+- [x] SonarCloud Quality Gate passed: 11 new issues, 0 Security Hotspots and 0.0% duplication on new code; the 11 issues remain for triage.
+- [x] Push run #50838469651 and PR run #50838481925 passed all 31 workflow steps on head `4bc8750e723c28193113a58acd451c08c243600e`.
+- [x] Inspect desktop/mobile galaxy-map and NPC-faction evidence from artifacts `orvanta-ci-evidence-1096` and `orvanta-ci-evidence-1097`; both layouts are usable without horizontal overflow.
+- [x] E2E confirmed desktop navigation to the matching system card and mobile 49.8px hit targets with no overlap.
+- [x] 200-user mixed load, PostgreSQL restore parity and immutable image build passed. The run measured 7,984 requests at 133.07 req/s, 22.4 ms overall p95, 0 unexpected errors/5xx and no invariant failures.
+- [x] UUID routes are aggregated by endpoint template with sample counts; `/api/planets/:id/buildings` measured 28.1 ms p95 across 539 samples.
+- [x] Push run #50831821250 and PR run #50831835991 passed all 31 workflow steps each on the current #85 base.
 
 ### VO-012 — PWA shell and asset registry
 
