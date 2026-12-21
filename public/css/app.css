@@ -2838,6 +2838,8 @@ button:disabled:active{
 .galaxy-map-point--quiet{fill:#7893aa;stroke:#a9c0d3;opacity:.64}
 .galaxy-map-point--player{fill:#52dce4;stroke:#d8ffff;filter:drop-shadow(0 0 5px #52dce4aa)}
 .galaxy-map-point--npc{fill:#e3ba78;stroke:#fff0d2;filter:drop-shadow(0 0 5px #e3ba78aa)}
+.galaxy-map-point--shared{fill:#8fd4f4;stroke:#e4f8ff;filter:drop-shadow(0 0 6px #8fd4f4bb)}
+.galaxy-map-point--unclaimed{fill:#f0b96f;stroke:#fff0cc;filter:drop-shadow(0 0 5px #f0b96faa)}
 .galaxy-map-point--current{fill:#f3ffff;stroke:#70e7d4;stroke-width:2.2;filter:drop-shadow(0 0 7px #70e7d4)}
 .galaxy-map-axis{
   fill:#7799b1;
@@ -2870,6 +2872,8 @@ button:disabled:active{
 .galaxy-map-legend-dot.is-current{background:#f3ffff;box-shadow:0 0 0 2px #70e7d4,0 0 10px #70e7d4}
 .galaxy-map-legend-dot.is-player{background:#52dce4;box-shadow:0 0 8px #52dce488}
 .galaxy-map-legend-dot.is-npc{background:#e3ba78;box-shadow:0 0 8px #e3ba7888}
+.galaxy-map-legend-dot.is-shared{background:#8fd4f4;box-shadow:0 0 8px #8fd4f488}
+.galaxy-map-legend-dot.is-unclaimed{background:#f0b96f;box-shadow:0 0 8px #f0b96f88}
 .galaxy-map-legend-dot.is-quiet{background:#7893aa}
 @media(max-width:560px){
   #galaxySystems .galaxy-map-card{padding:11px;border-radius:12px}
