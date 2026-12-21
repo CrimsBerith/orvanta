@@ -231,6 +231,10 @@ test('research cards use unique technology artwork with sprite fallback and redu
 
 test('browser E2E clicks a populated star-map point and verifies the matching system card',()=>{
   assert.ok(browserE2E.includes('point.dispatchEvent(new MouseEvent("click"'));
+  assert.ok(browserE2E.includes('new KeyboardEvent("keydown",{key:"Enter"'));
+  assert.ok(browserE2E.includes('new KeyboardEvent("keydown",{key:" "'));
+  assert.ok(browserE2E.includes('enterHandled'));
+  assert.ok(browserE2E.includes('spaceHandled'));
   assert.ok(browserE2E.includes('card.dataset.systemCoordinates===coordinates'));
   assert.ok(browserE2E.includes('map-selected system card to enter the viewport'));
   assert.ok(browserE2E.includes('cardVisibleCheck'));
