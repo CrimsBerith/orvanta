@@ -5,7 +5,7 @@ function galaxyMapMarkup(galaxy){
   const systems=Array.isArray(galaxy?.systems)?galaxy.systems:[];
   const center=galaxy?.center||{x:currentPlanet()?.system_x||0,y:currentPlanet()?.system_y||0};
   const radius=Math.max(1,Number(galaxy?.radius)||12);
-  const width=760,height=420,cx=380,cy=210,rx=316,ry=158;
+  const width=760,height=420,cx=380,cy=210,rx=158,ry=158;
   const nodes=systems.map(system=>{
     const x=Number(system.x),y=Number(system.y);
     if(!Number.isFinite(x)||!Number.isFinite(y))return '';
@@ -29,6 +29,7 @@ function galaxyMapMarkup(galaxy){
     ['home','galaxy.mapLegendHome','Home system'],
     ['player','galaxy.mapLegendPlayers','Player empire'],
     ['npc','galaxy.mapLegendNpc','Scripted NPC'],
+    ['shared','galaxy.mapLegendShared','Player + NPC system'],
     ['unclaimed','galaxy.mapLegendUnclaimed','Unclaimed colony'],
     ['empty','galaxy.mapLegendEmpty','Unoccupied system']
   ].map(([kind,key,fallback])=>`<span class="galaxy-map-legend-item"><i class="galaxy-map-legend-dot galaxy-map-legend-dot--${kind}"></i>${esc(t(key,fallback))}</span>`).join('');
