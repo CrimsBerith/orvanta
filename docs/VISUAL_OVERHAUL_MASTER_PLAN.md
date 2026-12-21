@@ -1,6 +1,6 @@
 # ORVANTA Visual Overhaul — Master Plan
 
-> Status: VO-001—VO-011 visual foundation, VO-012 PWA shell alignment, VO-013 fleet artwork, VO-014 building artwork, VO-015 research artwork, VO-016 galaxy map, VO-017 sector atlas and VO-018 NPC faction emblems are implemented across stacked draft PRs #54, #76, #77, #78, #81, #82, #83 and #85; the local SVG registry covers 68 logical assets. PR #85's shared 4.7 KB sprite passed Sonar Quality Gate and both full CI workflows (31/31), with desktop/mobile screenshots inspected. Manual QA and release gates remain open.
+> Status: VO-001—VO-011 visual foundation, VO-012 PWA shell alignment, VO-013 fleet artwork, VO-014 building artwork, VO-015 research artwork, VO-016 galaxy map, VO-017 sector atlas, VO-018 NPC faction emblems and VO-019 interactive galaxy navigation are implemented across stacked draft PRs #54, #76, #77, #78, #81, #82, #83, #85 and #86; the local SVG registry covers 68 logical assets. PRs #85 and #86 both passed Sonar Quality Gate and their fresh push/PR CI suites (31/31 each); desktop/mobile evidence was inspected. Manual QA and final release gates remain open.
 > Target release: v1.0.0-rc.5 visual polish track  
 > Base: `main` at `6c897d43110f4911dc6f2e2260abc20402baee3a`  
 > Working branch: `visual-overhaul/phase-1-design-system`  
@@ -270,6 +270,19 @@ Exit criteria:
 - [x] Push run #50831792005 and PR run #50831804950 passed all 31 workflow steps each.
 - [x] Inspect desktop/mobile NPC faction evidence from artifact `orvanta-ci-evidence-1065`; all three SVG symbols render, and the mobile directory has no horizontal overflow.
 - [x] 200-user mixed load, PostgreSQL backup/restore parity and immutable image build passed. The slowest sampled building route was 710.2 ms p95; monitor it during further load work.
+
+### VO-019 — Interactive galaxy map navigation
+
+- [x] Make only populated star-map points with an existing detail card interactive; unoccupied points remain decorative.
+- [x] Add accessible button semantics, descriptive EN/TR labels, keyboard Enter/Space support and pointer interaction.
+- [x] On coarse-pointer devices, provide spaced touch hit areas above 44×44 CSS pixels with no overlap; dense clusters remain accessible in the system list.
+- [x] Navigate to the matching system card using its exact X/Y coordinate pair; preserve the selected planet and do not trigger travel.
+- [x] Briefly highlight the destination card while respecting reduced-motion preferences.
+- [x] Preserve the existing coordinate map, player/NPC/empty markers, system cards and galaxy actions.
+- [x] Inspect desktop/mobile galaxy-map and NPC-faction screenshots in evidence artifact `orvanta-ci-evidence-1067`; both layouts are usable without horizontal overflow.
+- [x] E2E confirmed desktop navigation to the matching system card and mobile 49.8px hit target with no overlapping touch target.
+- [x] 200-user load, PostgreSQL restore parity and immutable image build passed; Sonar Quality Gate passed with 11 new issues and 0 Security Hotspots.
+- [x] Push run #50831821250 and PR run #50831835991 passed all 31 workflow steps each on the current #85 base.
 
 ### VO-012 — PWA shell and asset registry
 
