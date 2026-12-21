@@ -1,6 +1,6 @@
 # ORVANTA Visual Overhaul — Master Plan
 
-> Status: VO-001—VO-011 visual foundation, VO-012 PWA shell alignment, VO-013 fleet artwork and VO-014 building artwork are implemented across stacked draft PRs #54, #76, #77 and #78; the local SVG registry covers 58 assets. PR #77 full CI and Fleet screenshots are verified; PR #78 CI and Building screenshots are pending. Manual QA and release gates remain open.  
+> Status: VO-001—VO-011 visual foundation, VO-012 PWA shell alignment, VO-013 fleet artwork and VO-014 building artwork are implemented across stacked draft PRs #54, #76, #77 and #78; the local SVG registry covers 58 assets. PR #77 full CI and Fleet screenshots are verified; PR #78 full CI and desktop/mobile Building screenshots are verified. Manual QA and release gates remain open.  
 > Target release: v1.0.0-rc.5 visual polish track  
 > Base: `main` at `6c897d43110f4911dc6f2e2260abc20402baee3a`  
 > Working branch: `visual-overhaul/phase-1-design-system`  
@@ -227,7 +227,7 @@ Exit criteria:
 - [x] Add per-building Obsidian Aurora accent framing, responsive sizing and reduced-motion behavior.
 - [x] Register all nine assets with decorative semantics, provenance, fallback references and 8 KiB budgets.
 - [x] Add automated integrity, manifest-coverage, renderer-wiring and fallback checks.
-- [ ] Verify rendered Building screenshots at desktop/mobile sizes and pass full CI on PR #78.
+- [x] Inspect desktop/mobile Building screenshots and pass full push/PR CI runs #50690147855 and #50690152513 (31/31 steps each).
 
 ### VO-012 — PWA shell and asset registry
 
