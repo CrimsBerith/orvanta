@@ -1,6 +1,6 @@
 # ORVANTA Visual Overhaul — Master Plan
 
-> Status: VO-001—VO-011 visual foundation, VO-012 PWA shell alignment, VO-013 fleet artwork, VO-014 building artwork and VO-015 research artwork are implemented across stacked draft PRs #54, #76, #77, #78 and #79; the local SVG registry now covers 65 assets. PRs #77 and #78 have full CI and desktop/mobile screenshot verification; PR #81 CI and Research screenshots are pending. Manual QA and release gates remain open.  
+> Status: VO-001—VO-011 visual foundation, VO-012 PWA shell alignment, VO-013 fleet artwork, VO-014 building artwork, VO-015 research artwork, VO-016 galaxy map and VO-017 sector atlas are implemented across stacked draft PRs #54, #76, #77, #78, #81, #82 and #83; the local SVG registry covers 65 assets. PRs #77, #78, #81 and #82 have passed full CI and desktop/mobile visual verification; PR #83 CI and Sector Atlas screenshots are pending. Manual QA and release gates remain open.
 > Target release: v1.0.0-rc.5 visual polish track  
 > Base: `main` at `6c897d43110f4911dc6f2e2260abc20402baee3a`  
 > Working branch: `visual-overhaul/phase-1-design-system`  
@@ -229,16 +229,6 @@ Exit criteria:
 - [x] Add automated integrity, manifest-coverage, renderer-wiring and fallback checks.
 - [x] Inspect desktop/mobile Building screenshots and pass full push/PR CI runs #50690147855 and #50690152513 (31/31 steps each).
 
-### VO-016 — Nearby galaxy star map
-
-- [x] Render the existing nearby-system response as a coordinate-based SVG star map using each system's real X/Y coordinates.
-- [x] Show the selected planet's system, player empires, scripted NPCs and unoccupied systems with distinct markers and a bilingual legend.
-- [x] Include coordinate ranges, an accessible SVG title/description and responsive desktop/mobile presentation.
-- [x] Preserve the existing occupied-system cards, planet chips, player directory, NPC actions, market offers and feed below the map.
-- [x] Reuse the existing galaxy API response; add no API calls, runtime dependencies, backend logic or persistent data.
-- [x] Add automated checks for coordinate wiring, localized labels and map styles.
-- [ ] Verify rendered Galaxy screenshots at desktop/mobile sizes and pass full CI on PR #82.
-
 ### VO-015 — Research technology illustrations
 
 - [x] Add seven original 512×512 SVG illustrations for Alloy Science, Plasma Containment, Quantum Mind, Drydock Doctrine, Star Atlas, Far Listening and Overseer AI.
@@ -248,6 +238,26 @@ Exit criteria:
 - [x] Register all seven assets with decorative semantics, provenance, fallback references and 8 KiB budgets.
 - [x] Add automated SVG structure, unique ID/label, local reference, manifest coverage, renderer and fallback checks.
 - [x] Inspect desktop/mobile Research screenshots and pass full push/PR CI runs #50798550630 and #50798557952 (31/31 steps each).
+
+### VO-016 — Nearby galaxy star map
+
+- [x] Render the existing nearby-system response as a coordinate-based SVG star map using each system's real X/Y coordinates.
+- [x] Show the selected planet's system, player empires, scripted NPCs and unoccupied systems with distinct markers and a bilingual legend.
+- [x] Include coordinate ranges, an accessible SVG title/description and responsive desktop/mobile presentation.
+- [x] Preserve the existing occupied-system cards, planet chips, player directory, NPC actions, market offers and feed below the map.
+- [x] Reuse the existing galaxy API response; add no API calls, runtime dependencies, backend logic or persistent data.
+- [x] Add automated checks for coordinate wiring, localized labels and map styles.
+- [x] Verify desktop/mobile map-focused screenshots and pass push/PR CI runs #50813770984 and #50813778121 (31/31 steps each); inspect `desktop-galaxy-map.png` and `mobile-galaxy-map.png` from evidence artifact `orvanta-ci-evidence-916`.
+
+### VO-017 — Haven Reach sector control atlas
+
+- [x] Render all nine fixed Haven Reach sector keys in their correct 3×3 north/west/core/east/south positions from the existing sector overview response.
+- [x] Distinguish sectors controlled by the player's alliance, held by another alliance and unclaimed using live control fields.
+- [x] Show the controller tag, system and colony counts, and leading influence score when available.
+- [x] Preserve existing sector cards, operation selectors, launch actions, megaproject funding and seasonal rankings below the atlas.
+- [x] Add bilingual labels, responsive mobile 3×3 styling, restrained hover feedback and reduced-motion support.
+- [x] Add automated tests for the nine fixed keys, live control-state mapping, translation coverage and desktop/mobile E2E screenshot checks.
+- [ ] Verify rendered Sector Atlas screenshots at desktop/mobile sizes and pass full CI on PR #83.
 
 ### VO-012 — PWA shell and asset registry
 
