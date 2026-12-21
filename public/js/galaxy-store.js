@@ -68,10 +68,12 @@ function bindGalaxyMapNavigation(){
       if(!card){return;}
       const reduceMotion=window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
       card.scrollIntoView({behavior:reduceMotion?'auto':'smooth',block:'center',inline:'nearest'});
-      card.classList.remove('is-map-target');
-      void card.offsetWidth;
-      card.classList.add('is-map-target');
-      card.addEventListener('animationend',()=>card.classList.remove('is-map-target'),{once:true});
+      if(!reduceMotion){
+        card.classList.remove('is-map-target');
+        void card.offsetWidth;
+        card.classList.add('is-map-target');
+        card.addEventListener('animationend',()=>card.classList.remove('is-map-target'),{once:true});
+      }
     };
     point.addEventListener('click',jumpToSystem);
     point.addEventListener('keydown',event=>{
