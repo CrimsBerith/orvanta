@@ -1,6 +1,6 @@
 # ORVANTA Visual Overhaul — Master Plan
 
-> Status: VO-001—VO-011 visual foundation, VO-012 PWA shell alignment, VO-013 fleet artwork, VO-014 building artwork, VO-015 research artwork, VO-016 galaxy map, VO-017 sector atlas, VO-018 NPC faction emblems and VO-019 interactive galaxy navigation are implemented across stacked draft PRs #54, #76, #77, #78, #81, #82, #83, #85 and #86; the local SVG registry covers 68 assets. PRs #77, #78, #81, #82, #83 and #85 have passed full CI and desktop/mobile visual verification; PR #86 interactive navigation verification is pending. Manual QA and release gates remain open.
+> Status: VO-001—VO-011 visual foundation, VO-012 PWA shell alignment, VO-013 fleet artwork, VO-014 building artwork, VO-015 research artwork, VO-016 galaxy map, VO-017 sector atlas, VO-018 NPC faction emblems and VO-019 interactive galaxy navigation are implemented across stacked draft PRs #54, #76, #77, #78, #81, #82, #83, #85 and #86; the local SVG registry covers 68 assets. PRs #77, #78, #81, #82, #83, #85 and #86 have passed full CI and desktop/mobile visual verification. Manual QA and release gates remain open.
 > Target release: v1.0.0-rc.5 visual polish track  
 > Base: `main` at `6c897d43110f4911dc6f2e2260abc20402baee3a`  
 > Working branch: `visual-overhaul/phase-1-design-system`  
@@ -272,12 +272,12 @@ Exit criteria:
 ### VO-019 — Interactive galaxy map navigation
 
 - [x] Make only populated star-map points with an existing detail card interactive; unoccupied points remain decorative.
-- [x] Add accessible button semantics, descriptive EN/TR labels, keyboard Enter/Space support and pointer interaction.
+- [x] Add accessible button semantics, descriptive EN/TR labels, keyboard Enter/Space support and pointer interaction; coarse-pointer devices use spaced 50px+ hit areas without overlap, while dense marker clusters remain accessible in the system list.
 - [x] Navigate to the matching system card using its exact X/Y coordinate pair; do not change the current planet or trigger travel.
 - [x] Briefly highlight the destination card, respecting the user's reduced-motion preference.
 - [x] Preserve the existing coordinate map, player/NPC/empty markers, system cards and galaxy actions.
 - [x] Extend unit/source tests and desktop/mobile browser E2E to click a populated map point and verify its matching card enters the viewport.
-- [ ] Verify interactive map navigation on desktop/mobile and pass full CI on PR #86.
+- [x] Verify desktop/mobile map navigation and pass push/PR CI runs #50827253785 and #50827261205 (31/31 steps each); inspect `desktop-galaxy-map.png` and `mobile-galaxy-map.png` from evidence artifact `orvanta-ci-evidence-1017`, including 46px+ touch hit-box measurements and non-overlap assertions.
 
 ### VO-012 — PWA shell and asset registry
 
