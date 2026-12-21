@@ -2770,7 +2770,8 @@ button:disabled:active{
 
 
 /* VO-016: coordinate-accurate nearby star map, with compact responsive legend. */
-#galaxySystems .galaxy-map-card{
+.galaxy-map-slot{margin:12px 0 16px;min-width:0}
+.galaxy-map-slot .galaxy-map-card{
   grid-column:1/-1;
   min-width:0;
   padding:15px;
@@ -2876,7 +2877,7 @@ button:disabled:active{
 .galaxy-map-legend-dot.is-unclaimed{background:#f0b96f;box-shadow:0 0 8px #f0b96f88}
 .galaxy-map-legend-dot.is-quiet{background:#7893aa}
 @media(max-width:560px){
-  #galaxySystems .galaxy-map-card{padding:11px;border-radius:12px}
+  .galaxy-map-slot .galaxy-map-card{padding:11px;border-radius:12px}
   .galaxy-map-heading{align-items:flex-start;gap:5px}
   .galaxy-map-svg{border-radius:9px}
   .galaxy-map-legend{gap:8px 12px;padding-top:9px}

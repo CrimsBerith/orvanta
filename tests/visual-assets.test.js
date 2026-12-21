@@ -281,6 +281,11 @@ test('browser E2E verifies and captures all three shared SVG NPC faction emblems
 
 test('nearby galaxy renders a coordinate-based star map with bilingual legend',()=>{
   assert.ok(galaxy.includes('function galaxyMapMarkup(systems,counts)'));
+  assert.ok(html.includes('id="galaxyMap"'),'galaxy map must have its own mount above the occupied-system directory');
+  assert.ok(galaxy.includes("$('galaxyMap').innerHTML=galaxyMapMarkup(galaxy.systems||[],galaxy.counts)"),'map must render outside the occupied-system card list');
+  assert.ok(galaxy.includes("$('galaxySystems').innerHTML=occupied.map(system=>"),'occupied-system cards must render in their separate directory');
+  assert.ok(css.includes('.galaxy-map-slot .galaxy-map-card'),'the standalone map mount must own its card layout');
+  assert.ok(browserE2E.includes('#galaxyMap .galaxy-map-card'),'browser E2E must capture the standalone map block');
   assert.ok(galaxy.includes('galaxyMapMarkup(galaxy.systems||[],galaxy.counts)'));
   assert.ok(galaxy.includes('Number(system.x)')&&galaxy.includes('Number(system.y)'),'map points must use real system coordinates');
   assert.ok(galaxy.includes("const kind=isCurrent?'current':hasPlayer&&hasNpc?'shared':hasPlayer?'player':hasNpc?'npc':hasUnclaimed?'unclaimed':'quiet'"),'map must distinguish shared and unclaimed systems');

@@ -12,7 +12,7 @@ function galaxyMapMarkup(systems,counts){
   const occupiedForCards=points.filter(system=>Array.isArray(system.planets)&&system.planets.length>0).slice(0,30);
   const cardCoordinates=new Set(occupiedForCards.map(system=>`${system.x}:${system.y}`));
   const coarsePointer=window.matchMedia?.('(pointer: coarse)').matches===true;
-  const galaxyHostWidth=Math.max(280,document.querySelector('#galaxySystems')?.getBoundingClientRect().width||360);
+  const galaxyHostWidth=Math.max(280,document.querySelector('#galaxyMap')?.getBoundingClientRect().width||360);
   const mapPixelsPerUnit=galaxyHostWidth/900;
   const touchTargetRadius=27/mapPixelsPerUnit;
   const touchTargetCoordinates=new Set();
@@ -96,7 +96,7 @@ function galaxyMapMarkup(systems,counts){
 }
 
 function bindGalaxyMapNavigation(){
-  document.querySelectorAll('#galaxySystems .galaxy-map-point[data-galaxy-jump]').forEach(point=>{
+  document.querySelectorAll('#galaxyMap .galaxy-map-point[data-galaxy-jump]').forEach(point=>{
     const jumpToSystem=()=>{
       const coordinates=point.dataset.galaxyJump;
       const card=Array.from(document.querySelectorAll('#galaxySystems .system-card')).find(item=>item.dataset.systemCoordinates===coordinates);
@@ -121,7 +121,7 @@ let lastGalaxyMapLayoutKey = '';
 
 function galaxyMapLayoutKey(){
   const coarsePointer=window.matchMedia?.('(pointer: coarse)').matches===true;
-  const hostWidth=Math.max(280,document.querySelector('#galaxySystems')?.getBoundingClientRect().width||360);
+  const hostWidth=Math.max(280,document.querySelector('#galaxyMap')?.getBoundingClientRect().width||360);
   return (coarsePointer?'coarse':'fine')+':'+Math.round(hostWidth);
 }
 
@@ -129,7 +129,7 @@ function galaxyMapLayoutKey(){
 // enters mobile touch emulation or a device is connected to a touch display). Rebuild only
 // the map SVG so small desktop-only points do not remain keyboard buttons on touch screens.
 function refreshGalaxyMapInputMode(){
-  const host=document.querySelector('#galaxySystems');
+  const host=document.querySelector('#galaxyMap');
   const current=host?.querySelector('.galaxy-map-card');
   if(!current||!state.galaxy){return;}
   const nextKey=galaxyMapLayoutKey();
@@ -160,7 +160,8 @@ async function renderGalaxy(){
     state.galaxy=galaxy;state.npcs=npcResult.npcs||[];
     $('galaxyCounts').innerHTML=[[t('galaxy.count.systems','Systems'),galaxy.counts.systems],[t('galaxy.count.occupied','Occupied planets'),galaxy.counts.occupiedPlanets],[t('galaxy.count.npcEmpires','NPC empires'),galaxy.counts.npcEmpires],[t('galaxy.count.playerEmpires','Player empires'),galaxy.counts.playerEmpires]].map(([label,value])=>`<div class="resource"><span>${esc(label)}</span><b>${fmt(value)}</b></div>`).join('');
     const occupied=(galaxy.systems||[]).filter(system=>system.planets.length).slice(0,30);
-    $('galaxySystems').innerHTML=galaxyMapMarkup(galaxy.systems||[],galaxy.counts)+occupied.map(system=>`<article class="system-card" data-system-coordinates="${system.x}:${system.y}"><div class="row"><h3><span class="system-star"></span>${esc(system.name)}</h3><span class="tag">${system.x}:${system.y}</span></div><div class="muted small">${esc(system.sector)} · ${esc(t('galaxy.starLine','{star} class star · danger {danger}',{star:system.starClass,danger:system.dangerLevel}))}</div>${system.planets.map(planet=>`<div class="planet-chip"><div class="row"><b>${esc(planet.name)}</b><span class="tag">${esc(planetTypeName(planet.type))}</span></div><div class="small muted">${esc(t('galaxy.slot','Slot {slot}',{slot:planet.slot}))}${planet.empire?` · ${esc(planet.empire.name)}`:` · ${esc(t('galaxy.unclaimed','Unclaimed'))}`}</div>${planet.empire?.isNpc?`<span class="npc-badge">● ${esc(t('galaxy.npcScripted','NPC · SCRIPTED'))}</span>`:planet.empire?.ownerType==='player'?`<span class="tag">${esc(t('galaxy.playerEmpire','PLAYER EMPIRE'))}</span>`:''}</div>`).join('')}</article>`).join('')||`<p class="muted">${esc(t('galaxy.noSystems','No occupied systems in this radius yet.'))}</p>`;
+    $('galaxyMap').innerHTML=galaxyMapMarkup(galaxy.systems||[],galaxy.counts);
+    $('galaxySystems').innerHTML=occupied.map(system=>`<article class="system-card" data-system-coordinates="${system.x}:${system.y}"><div class="row"><h3><span class="system-star"></span>${esc(system.name)}</h3><span class="tag">${system.x}:${system.y}</span></div><div class="muted small">${esc(system.sector)} · ${esc(t('galaxy.starLine','{star} class star · danger {danger}',{star:system.starClass,danger:system.dangerLevel}))}</div>${system.planets.map(planet=>`<div class="planet-chip"><div class="row"><b>${esc(planet.name)}</b><span class="tag">${esc(planetTypeName(planet.type))}</span></div><div class="small muted">${esc(t('galaxy.slot','Slot {slot}',{slot:planet.slot}))}${planet.empire?` · ${esc(planet.empire.name)}`:` · ${esc(t('galaxy.unclaimed','Unclaimed'))}`}</div>${planet.empire?.isNpc?`<span class="npc-badge">● ${esc(t('galaxy.npcScripted','NPC · SCRIPTED'))}</span>`:planet.empire?.ownerType==='player'?`<span class="tag">${esc(t('galaxy.playerEmpire','PLAYER EMPIRE'))}</span>`:''}</div>`).join('')}</article>`).join('')||`<p class="muted">${esc(t('galaxy.noSystems','No occupied systems in this radius yet.'))}</p>`;
     bindGalaxyMapNavigation();
     lastGalaxyMapLayoutKey=galaxyMapLayoutKey();
     $('playerDirectory').innerHTML=(playerResult.players||[]).map(player=>`<article class="card"><div class="row"><h3>${esc(player.name)}</h3><span class="tag">${esc(t('galaxy.playerEmpire','PLAYER EMPIRE'))}</span></div><p class="muted small">${esc(player.display_name||player.username)} · @${esc(player.username)}</p><p class="muted small">${esc(player.home_planet)} · ${esc(planetTypeName(player.planet_type))}</p><div class="small">${esc(t('galaxy.playerLine','Coordinates {x}:{y} · {count} colonies',{x:player.system_x,y:player.system_y,count:fmt(player.colony_count)}))}</div><div class="actions" style="margin-top:8px"><button data-view-player="${esc(player.username)}" aria-label="${esc(t('galaxy.viewProfileNamed','View the profile of @{name}',{name:player.username}))}">${esc(t('galaxy.viewProfile','View profile'))}</button><button data-quick-friend="${esc(player.username)}" aria-label="${esc(t('galaxy.addFriendNamed','Add @{name} as a friend',{name:player.username}))}">${esc(t('galaxy.addFriend','Add friend'))}</button></div></article>`).join('')||`<p class="muted">${esc(t('galaxy.noPlayers','No other player empires in the nearby sector yet.'))}</p>`;
