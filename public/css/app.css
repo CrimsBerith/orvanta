@@ -3194,3 +3194,32 @@ button:disabled:active{
   .galaxy-map-point--interactive{transition:none}
   .system-card.is-map-target{animation:none;border-color:#70e7d4}
 }
+
+
+/* VO-019: coarse-pointer hit regions stay at least 50px and never overlap. */
+.galaxy-map-touch-target{
+  fill:transparent;
+  stroke:transparent;
+  stroke-width:0;
+  pointer-events:all;
+  cursor:pointer;
+}
+.galaxy-map-touch-target:hover,
+.galaxy-map-touch-target:focus-visible{
+  fill:#70e7d414;
+  stroke:#70e7d4;
+  stroke-width:2;
+  filter:drop-shadow(0 0 7px #70e7d466);
+  outline:none;
+}
+.galaxy-map-touch-hint{
+  display:none;
+  margin:9px 2px 0;
+  color:#8daabd;
+  font-size:10px;
+  line-height:1.45;
+}
+@media(pointer:coarse){
+  .galaxy-map-touch-hint{display:block}
+  .galaxy-map-point--interactive:not(.galaxy-map-touch-target){cursor:default;pointer-events:none}
+}
