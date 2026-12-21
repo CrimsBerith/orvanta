@@ -964,7 +964,7 @@
     {
       "id": "npc-art-asterion_compact",
       "category": "npc-illustration",
-      "path": "/icons/npcs/npc-asterion_compact.svg",
+      "path": "/icons/npcs/npc-faction-artwork.svg#asterion_compact",
       "format": "svg",
       "width": 512,
       "height": 512,
@@ -980,7 +980,7 @@
     {
       "id": "npc-art-helion_exchange",
       "category": "npc-illustration",
-      "path": "/icons/npcs/npc-helion_exchange.svg",
+      "path": "/icons/npcs/npc-faction-artwork.svg#helion_exchange",
       "format": "svg",
       "width": 512,
       "height": 512,
@@ -996,7 +996,7 @@
     {
       "id": "npc-art-veyra_survey_union",
       "category": "npc-illustration",
-      "path": "/icons/npcs/npc-veyra_survey_union.svg",
+      "path": "/icons/npcs/npc-faction-artwork.svg#veyra_survey_union",
       "format": "svg",
       "width": 512,
       "height": 512,
