@@ -89,3 +89,15 @@ test('disabled action buttons stay readable and coarse-pointer controls meet 44p
   assert.match(rules,/button\{\s*min-width:44px!important/);
   assert.ok(contrast(token('text-disabled'),token('surface-floating'))>=4.5,'disabled text must meet WCAG AA on the disabled surface');
 });
+
+test('Regolith (VO-015) is the effective matte theme and its fonts are self-hosted',()=>{
+  assert.equal(token('surface-base').toLowerCase(),'#161c23','the last --surface-base is the Regolith basalt');
+  assert.equal(token('accent-primary').toLowerCase(),'#a6cbe3','the last --accent-primary is Regolith ice');
+  const layer=css.slice(css.indexOf('/* VO-015'));
+  assert.match(layer,/text-shadow:none!important/,'matte surfaces carry no text glow');
+  const fonts=[...layer.matchAll(/url\((\/fonts\/[a-z0-9-]+\.woff2)\)/g)].map((m)=>m[1]);
+  assert.ok(fonts.length>=10,'Chakra Petch and IBM Plex Sans faces are declared');
+  for(const font of new Set(fonts)) assert.ok(readFileSync(resolve(process.cwd(),'public'+font)).length>1000,font+' is in the repository');
+  assert.ok(readFileSync(resolve(process.cwd(),'public/fonts/OFL-chakra-petch.txt'),'utf8').includes('Open Font License'));
+  assert.ok(readFileSync(resolve(process.cwd(),'public/fonts/OFL-ibm-plex-sans.txt'),'utf8').includes('Open Font License'));
+});

@@ -238,9 +238,9 @@ function selectPlanet(id){
 }
 
 // ---- Screens ----
-function showAuth(){ $('authView').classList.remove('hidden');$('createEmpireView').classList.add('hidden');$('gameView').classList.add('hidden');$('logoutBtn').classList.add('hidden');$('userBadge').textContent=t('top.notSignedIn','Not signed in');}
-function showEmpireChoice(){ $('authView').classList.add('hidden');$('createEmpireView').classList.remove('hidden');$('gameView').classList.add('hidden');$('logoutBtn').classList.remove('hidden');$('userBadge').textContent=state.user.username; }
-function showGame(){ $('authView').classList.add('hidden');$('createEmpireView').classList.add('hidden');$('gameView').classList.remove('hidden');$('logoutBtn').classList.remove('hidden');$('userBadge').textContent=state.user.username; }
+function showAuth(){ $('resourceBar').classList.add('hidden');$('authView').classList.remove('hidden');$('createEmpireView').classList.add('hidden');$('gameView').classList.add('hidden');$('logoutBtn').classList.add('hidden');$('userBadge').textContent=t('top.notSignedIn','Not signed in');}
+function showEmpireChoice(){ $('resourceBar').classList.add('hidden');$('authView').classList.add('hidden');$('createEmpireView').classList.remove('hidden');$('gameView').classList.add('hidden');$('logoutBtn').classList.remove('hidden');$('userBadge').textContent=state.user.username; }
+function showGame(){ $('resourceBar').classList.remove('hidden');$('authView').classList.add('hidden');$('createEmpireView').classList.add('hidden');$('gameView').classList.remove('hidden');$('logoutBtn').classList.remove('hidden');$('userBadge').textContent=state.user.username; }
 const TAB_RENDERERS={
   store:()=>renderStore(),galaxy:()=>renderGalaxy(),community:()=>renderCommunity(),combat:()=>renderCombat(),
   'npc-contracts':()=>renderNpcContracts(),pirates:()=>renderPirates(),trade:()=>renderTrade(),diplomacy:()=>renderDiplomacy(),
