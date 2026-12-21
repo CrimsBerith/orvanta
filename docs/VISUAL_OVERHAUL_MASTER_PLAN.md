@@ -1,6 +1,6 @@
 # ORVANTA Visual Overhaul — Master Plan
 
-> Status: VO-001—VO-011 visual foundation, VO-012 PWA shell alignment and VO-013 fleet artwork are implemented across stacked draft PRs #54, #76 and #77; the local SVG registry now covers 49 assets. Manual QA and release gates remain open.  
+> Status: VO-001—VO-011 visual foundation, VO-012 PWA shell alignment, VO-013 fleet artwork and VO-014 building artwork are implemented across stacked draft PRs #54, #76, #77 and #78; the local SVG registry covers 58 assets. PR #77 full CI and Fleet screenshots are verified; PR #78 full CI and desktop/mobile Building screenshots are verified. Manual QA and release gates remain open.  
 > Target release: v1.0.0-rc.5 visual polish track  
 > Base: `main` at `6c897d43110f4911dc6f2e2260abc20402baee3a`  
 > Working branch: `visual-overhaul/phase-1-design-system`  
@@ -215,9 +215,19 @@ Exit criteria:
 - [x] Add six separate original 512×512 spacecraft SVG illustrations for Spark, Falcon, Lance, Bastion, Wayfarer and Seed Ark.
 - [x] Replace the generic ship glyph in inventory and production cards with the matching local illustration.
 - [x] Preserve a local SVG-sprite fallback when an illustration fails to load.
-- [x] Add responsive art-frame treatments, restrained hover feedback and reduced-motion behavior.
+- [x] Add responsive art-frame treatments, restrained hover feedback and reduced-motion support.
 - [x] Register all six assets with 8 KiB budgets and add automated integrity/rendering tests.
-- [ ] Verify visual rendering in desktop/mobile browser screenshots and rerun full CI.
+- [x] Inspect desktop/mobile Fleet screenshots and pass full push/PR CI runs #843 and #844 (including 200-player load and backup/restore parity).
+
+### VO-014 — Building illustration pass
+
+- [x] Add nine original 512×512 SVG illustrations for Deep Bore, Nanite Hive, Star Siphon, Energy Core, Codex, Slipway, Memory Core, Storage Sphere and Orbital Ring.
+- [x] Replace generic building glyphs in upgrade cards with structure-specific local artwork.
+- [x] Preserve the existing building-symbol sprite as a safe image-load fallback.
+- [x] Add per-building Obsidian Aurora accent framing, responsive sizing and reduced-motion behavior.
+- [x] Register all nine assets with decorative semantics, provenance, fallback references and 8 KiB budgets.
+- [x] Add automated integrity, manifest-coverage, renderer-wiring and fallback checks.
+- [x] Inspect desktop/mobile Building screenshots and pass full push/PR CI runs #50690147855 and #50690152513 (31/31 steps each).
 
 ### VO-012 — PWA shell and asset registry
 

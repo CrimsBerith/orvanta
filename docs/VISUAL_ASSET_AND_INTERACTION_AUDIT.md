@@ -54,8 +54,22 @@ The stacked branch `chatgpt/orvanta-fleet-illustration-pass` adds six original, 
 
 The Fleet inventory and ship-production cards now use their matching illustrations. The shared sprite symbol remains as a local fallback if an artwork file fails to load. Responsive art frames use the Obsidian Aurora palette, restrained hover elevation and reduced-motion handling. Each illustration is registered with an 8 KiB file budget, decorative semantics and a fallback reference.
 
-This work changes presentation and asset loading only. Ship statistics, prices, production times, combat behavior, API payloads and server-side calculations are unchanged. Full CI and browser visual review for this follow-up are pending.
+This work changes presentation and asset loading only. Ship statistics, prices, production times, combat behavior, API payloads and server-side calculations are unchanged. Full push and PR CI runs #843 and #844 passed, including desktop/mobile browser onboarding, 200-player load invariants, PostgreSQL backup/restore and restored-database smoke. The desktop and mobile Fleet screenshots from CI evidence were inspected; all six ship illustrations load in their expected cards. Manual all-screen QA, rendered contrast, keyboard/touch review, Lighthouse and final sign-off remain open.
+
+## VO-014 — Original building illustrations
+
+The stacked branch `chatgpt/orvanta-building-art-pass` adds nine original 512×512 local SVG illustrations for Deep Bore, Nanite Hive, Star Siphon, Energy Core, Codex, Slipway, Memory Core, Storage Sphere and Orbital Ring.
+
+- Each building has a distinct structural silhouette and a restrained accent hue within the Obsidian Aurora palette.
+- The building upgrade cards use the matching art instead of the generic sprite glyph.
+- The shared building icon symbol is retained as a fallback if the local SVG fails to load.
+- Art frames use responsive sizing, restrained hover feedback and reduced-motion handling.
+- The manifest registers each illustration with an 8 KiB size budget, decorative semantics, provenance, display name and sprite fallback.
+- Automated tests validate all nine files, unique SVG IDs and labels, local SVG references, manifest coverage and renderer/fallback wiring.
+
+No building costs, levels, output rates, queue rules, upgrade times, API payloads or server-side game calculations are changed. Push and PR CI runs #50690147855 and #50690152513 both passed all 31 steps on head `536c0d64bf2f35fe20c259acf63d29d33adbf51a`. The evidence artifact `orvanta-ci-evidence-866` contains desktop and mobile Building panel screenshots; both were inspected and show all nine building illustrations correctly loaded with responsive cards. Static SVG integrity checks, migrations, PostgreSQL regression, API/worker smoke, load invariants, desktop/mobile browser E2E, 200-player load and backup/restore parity all passed. Manual all-screen QA, rendered contrast, keyboard/touch review, Lighthouse and final sign-off remain open.
+
 
 ## Release decision
 
-VO-009 is implemented on the existing draft PR branch. It is not release-approved. Do not merge or deploy until the latest CI is green and the manual QA, Sonar triage and review gates are closed.
+VO-009 is implemented on the existing draft PR branch. It is not release-approved. Latest full CI for the fleet artwork passed (push #843 and PR #844). Do not merge or deploy until manual QA, Sonar triage and final review gates are closed; the building-art follow-up must also pass its own CI and browser review.

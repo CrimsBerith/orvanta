@@ -32,6 +32,14 @@ function shipArtMarkup(key,variant='card'){
   return `<span class="ship-art-frame ship-art-frame--${variant} ship-art-${safeKey}" aria-hidden="true">${gameIcon('ship-'+safeKey,'ship-art-fallback')}<img class="ship-art-image" src="${shipArtUrl(safeKey)}" alt="" aria-hidden="true" loading="lazy" decoding="async" width="${size}" height="${size}" draggable="false"></span>`;
 }
 
+
+const BUILDING_ART_TYPES=new Set(Object.keys(buildingInfo));
+function buildingArtUrl(key){const safeKey=BUILDING_ART_TYPES.has(key)?key:'deep_bore';return `/icons/buildings/building-${safeKey}.svg`;}
+function buildingArtMarkup(key){
+  const safeKey=BUILDING_ART_TYPES.has(key)?key:'deep_bore';
+  return `<span class="building-art-frame building-art-${safeKey}" aria-hidden="true">${gameIcon('building-'+safeKey,'building-art-fallback')}<img class="building-art-image" src="${buildingArtUrl(safeKey)}" alt="" aria-hidden="true" loading="lazy" decoding="async" width="72" height="72" draggable="false"></span>`;
+}
+
 function renderColonies(){
   const e=state.empire,p=currentPlanet();
   if(!e||!p||!$('colonyPanel')){return;}
@@ -176,8 +184,9 @@ function renderStorageHint(){
 function renderBuildingCards(){
   const p=currentPlanet();
   if(!p){return;}
-  $('buildingCards').innerHTML=Object.entries(buildingInfo).map(([key,[name]])=>{const desc=buildingDesc(key);const level=Number(p.buildings.find(b=>b.building_key===key)?.level||0);const disabled=queueFull(p);return `<article class="card building-card"><div class="game-card-heading"><span class="game-icon-tile">${gameIcon('building-'+key)}</span><div class="game-card-heading-copy"><div class="row"><h3>${esc(name)}</h3><span class="tag">${esc(t('common.levelTag','LV {level}',{level}))}</span></div><p class="muted small">${esc(desc)}</p></div></div><button data-build="${key}" aria-label="${esc(t('build.upgradeNamed','Upgrade {name} to level {level}',{name,level:level+1}))}" ${disabled?'disabled':''}>${esc(t('build.upgradeTo','Upgrade to {level}',{level:level+1}))}</button></article>`}).join('');
+  $('buildingCards').innerHTML=Object.entries(buildingInfo).map(([key,[name]])=>{const desc=buildingDesc(key);const level=Number(p.buildings.find(b=>b.building_key===key)?.level||0);const disabled=queueFull(p);return `<article class="card building-card"><div class="game-card-heading">${buildingArtMarkup(key)}<div class="game-card-heading-copy"><div class="row"><h3>${esc(name)}</h3><span class="tag">${esc(t('common.levelTag','LV {level}',{level}))}</span></div><p class="muted small">${esc(desc)}</p></div></div><button data-build="${key}" aria-label="${esc(t('build.upgradeNamed','Upgrade {name} to level {level}',{name,level:level+1}))}" ${disabled?'disabled':''}>${esc(t('build.upgradeTo','Upgrade to {level}',{level:level+1}))}</button></article>`}).join('');
   document.querySelectorAll('#buildingCards [data-build]').forEach(b=>{b.onclick=()=>doBuild(b.dataset.build);});
+  document.querySelectorAll('#buildingCards .building-art-image').forEach(img=>{img.addEventListener('error',()=>img.closest('.building-art-frame')?.classList.add('is-fallback'),{once:true});});
 }
 function renderResearchCards(){
   const e=state.empire,p=currentPlanet();

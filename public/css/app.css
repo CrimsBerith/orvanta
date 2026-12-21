@@ -2603,3 +2603,86 @@ button:disabled:active{
   .ship-card:hover{transform:none}
   .ship-card:hover .ship-art-image{transform:none}
 }
+
+
+/* VO-014: original building illustrations, balanced card framing and safe sprite fallback. */
+.building-art-frame{
+  --building-accent:var(--accent-primary);
+  position:relative;
+  isolation:isolate;
+  display:grid;
+  place-items:center;
+  flex:none;
+  width:68px;
+  height:68px;
+  overflow:hidden;
+  border:1px solid var(--border-default);
+  border-radius:15px;
+  background:
+    radial-gradient(circle at 50% 8%,var(--building-accent) 0,transparent 68%),
+    linear-gradient(145deg,#142536,#0a1420 76%);
+  box-shadow:inset 0 1px #ffffff10,0 8px 19px #0004;
+  transition:border-color var(--motion-normal) ease,box-shadow var(--motion-normal) ease,transform var(--motion-normal) ease;
+}
+.building-art-frame::before{
+  content:"";
+  position:absolute;
+  inset:6px;
+  z-index:-1;
+  border:1px solid var(--building-accent);
+  border-radius:11px;
+  opacity:.14;
+}
+.building-art-image{
+  position:relative;
+  z-index:1;
+  display:block;
+  width:100%;
+  height:100%;
+  object-fit:contain;
+  filter:drop-shadow(0 7px 12px #0008);
+  transition:transform var(--motion-normal) ease,filter var(--motion-normal) ease;
+}
+.building-art-fallback{
+  position:absolute;
+  z-index:0;
+  display:block;
+  width:30px;
+  height:30px;
+  color:var(--building-accent);
+  opacity:.75;
+}
+.building-art-frame.is-fallback .building-art-image{display:none}
+.building-art-frame.is-fallback .building-art-fallback{position:relative;width:34px;height:34px;opacity:1}
+.building-art-nanite_hive{--building-accent:var(--accent-violet)}
+.building-art-star_siphon{--building-accent:var(--accent-economy)}
+.building-art-energy_core{--building-accent:var(--accent-primary)}
+.building-art-codex{--building-accent:var(--accent-violet)}
+.building-art-slipway{--building-accent:#8fd4f4}
+.building-art-memory_core{--building-accent:var(--state-success)}
+.building-art-storage_sphere{--building-accent:#83c8ed}
+.building-art-orbital_ring{--building-accent:#f0bd83}
+.building-card .game-card-heading{align-items:center;gap:12px}
+.building-card .game-card-heading-copy h3{letter-spacing:-.015em}
+.building-card:hover{
+  border-color:#466d7c;
+  transform:translateY(-2px);
+  box-shadow:inset 0 1px #ffffff0c,0 13px 28px #0005;
+}
+.building-card:hover .building-art-frame{
+  border-color:var(--building-accent);
+  box-shadow:inset 0 1px #ffffff14,0 0 0 1px #70e7d412,0 10px 22px #0005;
+}
+.building-card:hover .building-art-image{
+  transform:scale(1.045) translateY(-1px);
+  filter:drop-shadow(0 9px 15px #0009) drop-shadow(0 0 9px var(--building-accent));
+}
+@media(max-width:560px){
+  .building-art-frame{width:60px;height:60px;border-radius:13px}
+  .building-card .game-card-heading{gap:10px}
+}
+@media(prefers-reduced-motion:reduce){
+  .building-art-frame,.building-art-image,.building-card{transition:none}
+  .building-card:hover{transform:none}
+  .building-card:hover .building-art-image{transform:none}
+}
