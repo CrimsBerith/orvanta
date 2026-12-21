@@ -226,15 +226,15 @@ try {
   const captureNpcFactionScreenshot = async (viewport) => {
     await waitFor(async () => evaluate('document.querySelectorAll("#npcDirectory .npc-art-frame").length === 3'), 'three scripted NPC faction emblems');
     await evaluate('document.querySelector("#npcDirectory")?.scrollIntoView({block:"center",inline:"nearest"})');
-    await waitFor(async () => evaluate('Array.from(document.querySelectorAll("#npcDirectory .npc-art-image")).length === 3 && Array.from(document.querySelectorAll("#npcDirectory .npc-art-image")).every(image => image.complete && image.naturalWidth > 0)'), 'three original NPC faction emblems loaded');
-    const metrics = await evaluate('(() => { const directory=document.querySelector("#npcDirectory"); const images=Array.from(directory?.querySelectorAll(".npc-art-image")||[]); return { present:Boolean(directory), emblems:images.length, loaded:images.filter(image=>image.complete&&image.naturalWidth>0).length, width:directory?.getBoundingClientRect().width||0 }; })()');
-    if (!metrics.present || metrics.emblems !== 3 || metrics.loaded !== 3 || metrics.width < 280) {
+    await waitFor(async () => evaluate('Array.from(document.querySelectorAll("#npcDirectory .npc-art-image use")).length === 3 && Array.from(document.querySelectorAll("#npcDirectory .npc-art-image use")).every(use => { const box=use.getBBox(); return box.width > 0 && box.height > 0; })'), 'three shared NPC faction symbols rendered');
+    const metrics = await evaluate('(() => { const directory=document.querySelector("#npcDirectory"); const emblems=Array.from(directory?.querySelectorAll(".npc-art-image use")||[]); const rendered=emblems.filter(use=>{try{const box=use.getBBox();return box.width>0&&box.height>0;}catch{return false;}}).length; return { present:Boolean(directory), emblems:emblems.length, rendered, width:directory?.getBoundingClientRect().width||0 }; })()');
+    if (!metrics.present || metrics.emblems !== 3 || metrics.rendered !== 3 || metrics.width < 280) {
       throw new Error('Scripted NPC faction emblems did not render correctly: ' + JSON.stringify(metrics));
     }
     await sleep(120);
     await capturePanelScreenshot(viewport, 'npc-factions');
     await evaluate('window.scrollTo(0,0)');
-    record(viewport + ': all three original NPC faction emblems load at the expected width', metrics);
+    record(viewport + ': all three shared NPC faction symbols render at the expected width', metrics);
   };
 
   const pageLoaded = waitEvent('Page.loadEventFired');
