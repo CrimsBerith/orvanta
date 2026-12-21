@@ -86,6 +86,7 @@ function galaxyMapMarkup(systems,counts){
       <span class="galaxy-map-legend-item"><i class="galaxy-map-legend-dot is-npc"></i>${esc(t('galaxy.map.legend.npc','Scripted NPC'))}</span>
       <span class="galaxy-map-legend-item"><i class="galaxy-map-legend-dot is-quiet"></i>${esc(t('galaxy.map.legend.empty','Unoccupied system'))}</span>
     </div>
+    ${coarsePointer?`<p class="galaxy-map-touch-hint">${esc(t('galaxy.map.touchHint','Tap spaced markers to open their system cards. Dense clusters remain listed below.'))}</p>`:''}
   </article>`;
 }
 
