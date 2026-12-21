@@ -81,7 +81,7 @@ The stacked branch `chatgpt/orvanta-research-art-pass` adds seven original 512×
 - The asset registry records all seven illustrations with local paths, decorative semantics, provenance, display names, fallback references and 8 KiB budgets.
 - Automated tests cover file structure, unique SVG IDs and labels, local references, manifest completeness, renderer wiring and fallback behavior.
 
-No technology costs, unlock conditions, research times, level effects, bonus calculations, API payloads or server-side game logic are changed. Desktop/mobile screenshot review and full CI for PR #79 remain pending.
+No technology costs, unlock conditions, research times, level effects, bonus calculations, API payloads or server-side game logic are changed. Push run #50798550630 and PR run #50798557952 both passed all 31 steps on the final research-art head; desktop/mobile Research screenshots in `orvanta-ci-evidence-894` were inspected. All seven technology illustrations load in the expected cards and the mobile layout remains a readable single column. Manual all-screen QA, rendered contrast, keyboard/touch review, Lighthouse and final sign-off remain open.
 
 
 ## VO-016 — Coordinate-based nearby galaxy map
@@ -95,9 +95,23 @@ The stacked branch `chatgpt/orvanta-galaxy-map-pass` adds a 2D star map above th
 - Existing occupied-system and planet cards, player directory, NPC interactions, NPC market and feed remain in place below the map.
 - Automated checks cover map render wiring, coordinate use, marker states, responsive styles and English/Turkish labels.
 
-This pass uses the existing nearby-galaxy read response only. It does not change system generation, coordinates, sector rules, travel, combat, NPC behavior, persistence or any server-side calculations. Full CI and desktop/mobile Galaxy screenshot review for PR #82 remain pending.
+This pass uses the existing nearby-galaxy read response only. It does not change system generation, coordinates, sector rules, travel, combat, NPC behavior, persistence or any server-side calculations. Push run #50813770984 and PR run #50813778121 both passed all 31 workflow steps on head `2d13550f91cfb6734fcb5357581dca4fad731f48`. The CI artifact `orvanta-ci-evidence-916` includes map-focused `desktop-galaxy-map.png` and `mobile-galaxy-map.png` captures; both were inspected. The desktop view shows the 625-system coordinate grid, selected-system reticle and distinct player/NPC/empty markers. The mobile view shows the complete map within the viewport width with a wrapped legend and no horizontal overflow. The extra E2E assertions verify that at least one coordinate point renders and that the map width remains usable.
+
+
+## VO-017 — Haven Reach sector control atlas
+
+The stacked branch `chatgpt/orvanta-sector-atlas-pass` adds a 3×3 strategic control atlas above the existing sector cards.
+
+- The layout maps the nine fixed sector keys `haven-nw`, `haven-n`, `haven-ne`, `haven-w`, `haven-core`, `haven-e`, `haven-sw`, `haven-s` and `haven-se` to their corresponding grid positions.
+- Cell state is derived from the current server fields: `isControlledByMyAlliance` and `controller_tag`. The map separates our alliance, another alliance and unclaimed sectors.
+- Each cell shows its controller tag, system/colony counts and the leading influence record when one exists.
+- English/Turkish translations, responsive 3×3 mobile sizing, restrained hover elevation and reduced-motion behavior are included.
+- Existing sector cards, operation selectors and launch actions, megastructure funding and seasonal rankings remain intact below the atlas.
+- Automated tests verify all nine sector keys, live controller-state mapping, locale coverage and CSS. Browser E2E checks all nine cells and captures scrolled desktop/mobile atlas screenshots.
+
+The atlas reads the existing `/api/sectors` response only. No sector influence, control threshold, lock timing, operation, combat, funding, mega-project, season score or server-side game calculation is changed. Full CI and desktop/mobile sector screenshots for PR #83 remain pending.
 
 
 ## Release decision
 
-VO-009 is implemented on the existing draft PR branch. It is not release-approved. Latest full CI for the fleet artwork passed (push #843 and PR #844). Do not merge or deploy until manual QA, Sonar triage and final review gates are closed; the building-art follow-up must also pass its own CI and browser review.
+VO-009 is implemented on the existing draft PR branch. Fleet, building, research and galaxy visual follow-ups have passed their full CI suites and desktop/mobile screenshot verification. PR #83 Sector Atlas is the current pending visual package. None of these draft PRs is release-approved. Do not merge or deploy until all-screen manual QA, Sonar triage, rendered WCAG contrast, keyboard/touch review, Lighthouse measurements and final sign-off are closed.
