@@ -32,7 +32,7 @@ function galaxyMapMarkup(systems,counts){
         const otherX=450+(targetX-centerX)*scale,otherY=280-(targetY-centerY)*scale;
         return Math.hypot(x-otherX,y-otherY)*mapPixelsPerUnit>=52;
       });
-      if(!touchTargetCoordinates.size||spaced)touchTargetCoordinates.add(`${system.x}:${system.y}`);
+      if(!touchTargetCoordinates.size||spaced){touchTargetCoordinates.add(`${system.x}:${system.y}`);}
     }
   }
   const pointMarkup=points.map(system=>{
