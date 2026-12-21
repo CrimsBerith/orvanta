@@ -2838,7 +2838,6 @@ button:disabled:active{
 .galaxy-map-point--quiet{fill:#7893aa;stroke:#a9c0d3;opacity:.64}
 .galaxy-map-point--player{fill:#52dce4;stroke:#d8ffff;filter:drop-shadow(0 0 5px #52dce4aa)}
 .galaxy-map-point--npc{fill:#e3ba78;stroke:#fff0d2;filter:drop-shadow(0 0 5px #e3ba78aa)}
-.galaxy-map-point--mixed{fill:#b49bff;stroke:#f0eaff;filter:drop-shadow(0 0 5px #b49bffaa)}
 .galaxy-map-point--current{fill:#f3ffff;stroke:#70e7d4;stroke-width:2.2;filter:drop-shadow(0 0 7px #70e7d4)}
 .galaxy-map-axis{
   fill:#7799b1;
