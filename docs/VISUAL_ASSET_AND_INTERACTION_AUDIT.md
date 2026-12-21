@@ -122,25 +122,9 @@ The stacked branch `chatgpt/orvanta-npc-faction-art-pass` adds three original 51
 
 The Galaxy NPC directory uses the emblem that matches each existing NPC handle. The shared sprite retains a local fallback if a faction SVG fails to load. Each card keeps its existing name, scripted-NPC label, tagline, archetype, homeworld, coordinates, relation status and four interaction buttons.
 
-The local asset registry now covers 68 entries. Each NPC emblem has a local path, decorative semantics, provenance, display name, sprite fallback and 8 KiB file budget. Automated tests verify SVG structure, unique IDs and labels, asset registry coverage, renderer wiring and fallback behavior. Browser E2E also verifies that all three original images load and captures separate desktop/mobile NPC faction screenshots.
+The local asset registry now covers 68 entries. Each NPC emblem has a local path, decorative semantics, provenance, display name, sprite fallback and 8 KiB file budget. Automated tests verify SVG structure, unique IDs and labels, asset registry coverage, renderer wiring and fallback behavior. Browser E2E verifies that all three original images load and captures separate desktop/mobile NPC faction screenshots.
 
-No NPC scripts, decision rules, schedules, economy, dialogue/action handlers, API contracts or server-side game behavior are changed. Full CI and desktop/mobile NPC screenshot review for PR #84 remain pending.
-
-
-## VO-018 — Scripted NPC faction emblems
-
-The stacked branch `chatgpt/orvanta-npc-faction-art-pass` adds three original 512×512 local SVG faction emblems for the authored starter NPCs:
-
-- Asterion Compact — a heavy industrial forge and alloy core.
-- Helion Exchange — linked orbital trade rings and exchange paths.
-- Veyra Survey Union — a navigation compass and long-range survey marker.
-
-The Galaxy NPC directory uses the emblem that matches each existing NPC handle. The shared sprite retains a local fallback if a faction SVG fails to load. Each card keeps its existing name, scripted-NPC label, tagline, archetype, homeworld, coordinates, relation status and four interaction buttons.
-
-The local asset registry now covers 68 entries. Each NPC emblem has a local path, decorative semantics, provenance, display name, sprite fallback and 8 KiB file budget. Automated tests verify SVG structure, unique IDs and labels, asset registry coverage, renderer wiring and fallback behavior. Browser E2E also verifies that all three original images load and captures separate desktop/mobile NPC faction screenshots.
-
-No NPC scripts, decision rules, schedules, economy, dialogue/action handlers, API contracts or server-side game behavior are changed. Full CI and desktop/mobile NPC screenshot review for PR #85 remain pending.
-
+No NPC scripts, decision rules, schedules, economy, dialogue/action handlers, API contracts or server-side game behavior are changed. Push run #50816914469 and PR run #50816923642 both passed all 31 workflow steps on head `1c32d8d37f268531b8b56cbd52f2e34656fdf46a`. CI evidence artifact `orvanta-ci-evidence-962` includes `panels/desktop-npc-factions.png` and `panels/mobile-npc-factions.png`; both were inspected. All three emblems load correctly, and the mobile directory stacks the faction cards without horizontal overflow. Manual all-screen QA, rendered contrast, keyboard/touch review, Lighthouse and final sign-off remain open.
 
 ## Release decision
 
