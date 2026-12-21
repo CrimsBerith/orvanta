@@ -237,7 +237,7 @@ Exit criteria:
 - [x] Add responsive art framing, restrained hover feedback, technology-specific accent hues and reduced-motion support.
 - [x] Register all seven assets with decorative semantics, provenance, fallback references and 8 KiB budgets.
 - [x] Add automated SVG structure, unique ID/label, local reference, manifest coverage, renderer and fallback checks.
-- [ ] Verify rendered Research screenshots at desktop/mobile sizes and pass full CI on PR #81.
+- [x] Inspect desktop/mobile Research screenshots and pass full push/PR CI runs #50798550630 and #50798557952 (31/31 steps each).
 
 ### VO-012 — PWA shell and asset registry
 
