@@ -30,6 +30,7 @@ const shipTypes=['spark','falcon','lance','bastion','wayfarer','seed_ark'];
 const buildingTypes=['deep_bore','nanite_hive','star_siphon','energy_core','codex','slipway','memory_core','storage_sphere','orbital_ring'];
 const researchTypes=['alloy_science','plasma_containment','quantum_mind','drydock_doctrine','star_atlas','far_listening','overseer_ai'];
 const npcTypes=['asterion_compact','helion_exchange','veyra_survey_union'];
+const npcArtwork=read('public/icons/npcs/npc-faction-artwork.svg');
 
 test('all navigation, resource, building and ship symbols exist in the shared SVG sprite',()=>{
   for(const name of requiredIcons){
@@ -102,6 +103,17 @@ test('seven original technology illustrations are scalable, distinct and within 
     assert.equal(new Set(ids).size,ids.length,'SVG IDs must be unique within: '+type);
     for(const [,id] of svg.matchAll(/url\(#([^)]*)\)/g)) assert.ok(ids.includes(id),'missing SVG reference '+id+' in '+type);
   }
+});
+
+test('NPC faction emblems reuse one shared SVG frame and distinct artwork symbols',()=>{
+  assert.ok(npcArtwork.includes('<symbol id="npc-emblem-frame"'),'shared faction frame must exist once');
+  for(const type of npcTypes){
+    assert.ok(npcArtwork.includes('<symbol id="'+type+'"'),'shared artwork is missing faction symbol: '+type);
+    const wrapper=read('public/icons/npcs/npc-'+type+'.svg');
+    assert.ok(wrapper.includes('href="/icons/npcs/npc-faction-artwork.svg#'+type+'"'),'faction wrapper must reference its local artwork symbol: '+type);
+    assert.ok(wrapper.includes('aria-label=')&&wrapper.includes('<title>'),'faction wrapper must retain accessible metadata: '+type);
+  }
+  assert.ok(Buffer.byteLength(npcArtwork,'utf8')<=24576,'shared faction artwork must stay within the 24 KiB source budget');
 });
 
 test('three scripted NPC faction emblems are scalable, unique and within budget',()=>{
