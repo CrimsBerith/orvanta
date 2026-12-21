@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Drydock Doctrine tactical ship blueprint">
+<title>Drydock Doctrine tactical ship blueprint</title>
+<defs>
+<radialGradient id="drydock_doctrine-aura"><stop offset="0" stop-color="#8fd4f4" stop-opacity=".28"/><stop offset=".68" stop-color="#8fd4f4" stop-opacity=".07"/><stop offset="1" stop-color="#8fd4f4" stop-opacity="0"/></radialGradient>
+<linearGradient id="drydock_doctrine-metal" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#eff8ff"/><stop offset=".22" stop-color="#8fd4f4"/><stop offset=".58" stop-color="#637a91"/><stop offset="1" stop-color="#14283b"/></linearGradient>
+<linearGradient id="drydock_doctrine-accent" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff"/><stop offset=".35" stop-color="#8fd4f4"/><stop offset="1" stop-color="#152c42"/></linearGradient>
+</defs>
+<circle cx="256" cy="256" r="207" fill="url(#drydock_doctrine-aura)"/>
+<circle cx="256" cy="256" r="190" fill="none" stroke="#8fd4f4" stroke-opacity=".2" stroke-width="2" stroke-dasharray="2 13"/>
+<ellipse cx="256" cy="256" rx="170" ry="67" transform="rotate(-25 256 256)" fill="none" stroke="#8fd4f4" stroke-opacity=".16" stroke-width="2"/>
+<g fill="#d5ecf5" opacity=".7"><circle cx="105" cy="138" r="2.5"/><circle cx="394" cy="115" r="2"/><circle cx="407" cy="354" r="2.5"/><circle cx="117" cy="369" r="1.8"/><circle cx="160" cy="83" r="1.5"/><circle cx="351" cy="420" r="1.7"/></g>
+<g stroke-linejoin="round" stroke-linecap="round"><path d="M256 76 291 180 382 256 291 283 269 408 256 437 243 408 221 283 130 256 221 180Z" fill="url(#drydock_doctrine-metal)" stroke="#e8f7ff" stroke-width="7"/><path d="M256 95v305M228 190l-70 66 78 15m48-81 70 66-78 15" fill="none" stroke="#8fd4f4" stroke-width="7"/><path d="m256 153 34 100-34 73-34-73Z" fill="url(#drydock_doctrine-accent)" stroke="#eaf8ff" stroke-width="5"/><path d="M105 147h62m-31-31v62M345 147h62m-31-31v62M105 365h62m-31-31v62M345 365h62m-31-31v62" stroke="#8fd4f4" stroke-width="5" stroke-linecap="round"/><g fill="#8fd4f4"><circle cx="256" cy="55" r="8"/><circle cx="256" cy="457" r="8"/><circle cx="82" cy="256" r="8"/><circle cx="430" cy="256" r="8"/></g></g>
+</svg>
