@@ -67,7 +67,7 @@ The stacked branch `chatgpt/orvanta-building-art-pass` adds nine original 512×5
 - The manifest registers each illustration with an 8 KiB size budget, decorative semantics, provenance, display name and sprite fallback.
 - Automated tests validate all nine files, unique SVG IDs and labels, local SVG references, manifest coverage and renderer/fallback wiring.
 
-No building costs, levels, output rates, queue rules, upgrade times, API payloads or server-side game calculations are changed. CI and rendered desktop/mobile Building screenshots for this new follow-up remain pending until PR #78 completes.
+No building costs, levels, output rates, queue rules, upgrade times, API payloads or server-side game calculations are changed. Push and PR CI runs #50690147855 and #50690152513 both passed all 31 steps on head `536c0d64bf2f35fe20c259acf63d29d33adbf51a`. The evidence artifact `orvanta-ci-evidence-866` contains desktop and mobile Building panel screenshots; both were inspected and show all nine building illustrations correctly loaded with responsive cards. Static SVG integrity checks, migrations, PostgreSQL regression, API/worker smoke, load invariants, desktop/mobile browser E2E, 200-player load and backup/restore parity all passed. Manual all-screen QA, rendered contrast, keyboard/touch review, Lighthouse and final sign-off remain open.
 
 
 ## Release decision
