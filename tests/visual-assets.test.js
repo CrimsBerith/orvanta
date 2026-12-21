@@ -205,6 +205,15 @@ test('research cards use unique technology artwork with sprite fallback and redu
   for(const selector of ['.research-art-frame','.research-art-image','.research-card:hover .research-art-image','prefers-reduced-motion:reduce']) assert.ok(css.includes(selector),'missing research art interaction style: '+selector);
 });
 
+test('browser E2E captures the full 3x3 sector atlas on desktop and mobile',()=>{
+  assert.ok(browserE2E.includes('const captureSectorAtlasScreenshot = async (viewport)'));
+  assert.ok(browserE2E.includes('nine Haven Reach atlas sectors'));
+  assert.ok(browserE2E.includes('metrics.cells !== 9'));
+  assert.ok(browserE2E.includes("captureSectorAtlasScreenshot('desktop')"));
+  assert.ok(browserE2E.includes("captureSectorAtlasScreenshot('mobile')"));
+  assert.ok(browserE2E.includes("capturePanelScreenshot(viewport, 'sector-atlas')"));
+});
+
 test('nearby galaxy renders a coordinate-based star map with bilingual legend',()=>{
   assert.ok(galaxy.includes('function galaxyMapMarkup(systems,counts)'));
   assert.ok(galaxy.includes('galaxyMapMarkup(galaxy.systems||[],galaxy.counts)'));
