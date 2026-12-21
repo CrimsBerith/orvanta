@@ -31,7 +31,6 @@ const buildingTypes=['deep_bore','nanite_hive','star_siphon','energy_core','code
 const researchTypes=['alloy_science','plasma_containment','quantum_mind','drydock_doctrine','star_atlas','far_listening','overseer_ai'];
 const npcTypes=['asterion_compact','helion_exchange','veyra_survey_union'];
 const npcArtwork=read('public/icons/npcs/npc-faction-artwork.svg');
-const npcArtwork=read('public/icons/npcs/npc-faction-artwork.svg');
 
 test('all navigation, resource, building and ship symbols exist in the shared SVG sprite',()=>{
   for(const name of requiredIcons){
