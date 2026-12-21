@@ -242,7 +242,8 @@ test('Haven Reach sector control atlas maps all nine sectors into a bilingual 3x
   assert.ok(sectorsUi.includes('sectorAtlasMarkup(sectors)+sectors.map'));
   const sectorKeys=['haven-nw','haven-n','haven-ne','haven-w','haven-core','haven-e','haven-sw','haven-s','haven-se'];
   for(const key of sectorKeys) assert.ok(sectorsUi.includes("'"+key+"'"),'sector atlas is missing fixed sector: '+key);
-  for(const marker of ['sector-atlas-cell--mine','sector-atlas-cell--held','sector-atlas-cell--open','sector-atlas-position','sector-atlas-metrics','sector-atlas-legend']){
+  assert.ok(sectorsUi.includes("const status=sector.isControlledByMyAlliance?'mine':sector.controller_tag?'held':'open'"),'sector cells must reflect the current alliance controller');
+  for(const marker of ['sector-atlas-cell--${status}','sector-atlas-position','sector-atlas-metrics','sector-atlas-legend']){
     assert.ok(sectorsUi.includes(marker),'missing sector atlas status/metadata markup: '+marker);
   }
   for(const selector of ['#sectorCards .sector-atlas-card','.sector-atlas-grid','.sector-atlas-cell--mine','.sector-atlas-cell--held','.sector-atlas-cell--open','.sector-atlas-legend','prefers-reduced-motion:reduce']){
