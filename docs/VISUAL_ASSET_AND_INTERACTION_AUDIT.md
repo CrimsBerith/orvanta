@@ -155,6 +155,20 @@ The stacked branch `chatgpt/orvanta-sector-atlas-navigation-pass` adds a direct 
 This is client-side navigation only. It does not change sector control, influence, operations, combat, resource funding, season scoring, API contracts or persistence. Push run #50831015510 and PR run #50831024599 both passed all 31 workflow steps on head `6c6029f15e9817c1b3469c2c8447d22ec1dc83a2`. The CI evidence artifact `orvanta-ci-evidence-1058` contains `panels/desktop-sector-atlas.png` and `panels/mobile-sector-atlas.png`; both were inspected. Browser E2E verified all nine detail buttons, each button's 44×44 CSS-pixel minimum hit area and navigation to its matching sector detail card in desktop and mobile viewports.
 
 
+## VO-021 — NPC trade-market visual identity
+
+The stacked branch `chatgpt/orvanta-market-visuals-pass` upgrades the Trade Routes market board using only the market data already returned by the API.
+
+- The four markets use their existing NPC faction handles as presentation accents: Helion teal, Asterion gold, Veyra lavender and Free Port silver-blue. Locked markets remain visually dimmed and retain their Empire-level requirement.
+- Market specialization is derived directly from `produces` and `demands`. The card shows the supply and demand lists and labels every good row SUPPLY, DEMAND or NEUTRAL using the same existing key arrays.
+- Each current `price` remains the displayed value, with an explicit KE-per-unit label. The market's existing distance from the home system remains visible.
+- The route diagram uses the API's existing `offset.x` and `offset.y` values, with the home marker, concentric reference rings and one spoke per market. These spokes are spatial guides from home to the market markers; they do not depict a selected convoy or promise a travel route.
+- EN/TR labels and responsive cards keep the distinction legible at desktop and mobile sizes.
+- Browser E2E verifies four market cards, 20 goods/price rows, supply and demand states, four map nodes and spokes, then captures the trade route map and market cards separately at desktop/mobile sizes.
+
+This is a presentation-only pass. It does not change market prices, supply/demand multipliers, floors/ceilings, market depth, price drift, convoy routes or duration, pirate risk, escort, contracts, commission, reputation, payments, stock, cargo or any server-side trade calculation. Full CI and desktop/mobile trade screenshots for PR #88 remain pending.
+
+
 ## Release decision
 
 VO-009 is implemented on the existing draft PR branch. Fleet, building, research and galaxy visual follow-ups have passed their full CI suites and desktop/mobile screenshot verification. PR #83 Sector Atlas, PR #85 NPC faction emblems, PR #86 interactive galaxy navigation and PR #87 sector atlas navigation have full CI and desktop/mobile screenshot verification. None of these draft PRs is release-approved. Do not merge or deploy until all-screen manual QA, Sonar triage, rendered WCAG contrast, keyboard/touch review, Lighthouse measurements and final sign-off are closed.
