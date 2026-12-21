@@ -1,6 +1,6 @@
 # ORVANTA Visual Overhaul — Master Plan
 
-> Status: VO-001—VO-011 visual foundation, VO-012 PWA shell alignment, VO-013 fleet artwork, VO-014 building artwork, VO-015 research artwork, VO-016 galaxy map, VO-017 sector atlas, VO-018 NPC faction emblems, VO-019 interactive galaxy navigation and VO-020 sector atlas navigation are implemented across stacked draft PRs #54, #76, #77, #78, #81, #82, #83, #85, #86 and #87; the local SVG registry covers 68 assets. PRs #77, #78, #81, #82, #83, #85, #86 and #87 have passed full CI and desktop/mobile visual verification. Manual QA and release gates remain open.
+> Status: VO-001—VO-011 visual foundation, VO-012 PWA shell alignment, VO-013 fleet artwork, VO-014 building artwork, VO-015 research artwork, VO-016 galaxy map, VO-017 sector atlas, VO-018 NPC faction emblems, VO-019 interactive galaxy navigation, VO-020 sector atlas navigation and VO-021 trade-market visual identity are implemented across stacked draft PRs #54, #76, #77, #78, #81, #82, #83, #85, #86, #87 and #88; the local SVG registry covers 68 assets. PRs #77, #78, #81, #82, #83, #85, #86 and #87 have passed full CI and desktop/mobile visual verification; PR #88 trade-market verification is pending. Manual QA and release gates remain open.
 > Target release: v1.0.0-rc.5 visual polish track  
 > Base: `main` at `6c897d43110f4911dc6f2e2260abc20402baee3a`  
 > Working branch: `visual-overhaul/phase-1-design-system`  
@@ -288,6 +288,16 @@ Exit criteria:
 - [x] Add accessible English/Turkish labels and native keyboard activation.
 - [x] Extend source tests and desktop/mobile E2E to verify all nine buttons, target dimensions and matching-card navigation.
 - [x] Verify desktop/mobile sector-atlas navigation and pass push/PR CI runs #50831015510 and #50831024599 (31/31 steps each); inspect `desktop-sector-atlas.png` and `mobile-sector-atlas.png` from evidence artifact `orvanta-ci-evidence-1058`.
+
+### VO-021 — NPC trade-market visual identity
+
+- [x] Give the four NPC markets distinct visual identity using their existing faction handles: Helion teal, Asterion gold, Veyra lavender and Free Port silver-blue.
+- [x] Turn the existing `produces` and `demands` data into clear market focus labels and per-good SUPPLY / DEMAND / NEUTRAL badges.
+- [x] Keep existing live KE unit prices visible with an explicit per-unit label; preserve each market's distance from the home system and open/level-locked state.
+- [x] Improve the relative market map using the exact API-provided offsets, home-system marker, orbital guides and a spoke to each market; locked nodes remain dimmed.
+- [x] Add English/Turkish labels and responsive desktop/mobile market cards.
+- [x] Extend automated tests and browser E2E to verify four market cards, 20 good-price rows, supply/demand states, four map nodes/spokes and desktop/mobile screenshots.
+- [ ] Verify rendered trade-map/market screenshots at desktop/mobile sizes and pass full CI on PR #88.
 
 ### VO-012 — PWA shell and asset registry
 
