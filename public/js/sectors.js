@@ -2,6 +2,46 @@
 // Classic script: shares globals with the other client scripts, loaded in index.html order (plan item C5).
 const megaEffects={galactic_gate:'20% faster sector operations',orbital_shipyard:'10% faster ship production in sector',research_array:'10% faster research in sector'};
 function megaName(type){return t('srv.mega.'+type,String(type||'').replaceAll('_',' '))}
+
+const SECTOR_ATLAS_LAYOUT=[
+  [['haven-nw','nw'],['haven-n','n'],['haven-ne','ne']],
+  [['haven-w','w'],['haven-core','core'],['haven-e','e']],
+  [['haven-sw','sw'],['haven-s','s'],['haven-se','se']]
+];
+function sectorAtlasMarkup(sectors){
+  const entries=Array.isArray(sectors)?sectors:[];
+  if(!entries.length){return'';}
+  const byKey=new Map(entries.map(sector=>[sector.sector_key,sector]));
+  const controlled=entries.filter(sector=>sector.isControlledByMyAlliance).length;
+  const cells=SECTOR_ATLAS_LAYOUT.flat().map(([key,position])=>{
+    const sector=byKey.get(key);
+    if(!sector){return `<div class="sector-atlas-cell sector-atlas-cell--missing" role="listitem"><span class="sector-atlas-position">${esc(position.toUpperCase())}</span><span class="sector-atlas-missing">${esc(t('sectors.map.unavailable','Unavailable'))}</span></div>`;}
+    const status=sector.isControlledByMyAlliance?'mine':sector.controller_tag?'held':'open';
+    const statusLabel=t('sectors.map.status.'+status,status==='mine'?'ALLIED':status==='held'?'HELD':'OPEN');
+    const controller=sector.controller_tag||t('sectors.map.unclaimed','Unclaimed');
+    const leading=(sector.influence_leaders||[])[0];
+    const influence=leading?t('sectors.map.leading','Top influence: {tag} · {points}',{tag:leading.tag,points:fmt(leading.points)}):t('sectors.noInfluence','No influence recorded');
+    return `<article class="sector-atlas-cell sector-atlas-cell--${status} sector-atlas-cell--${position}" role="listitem" aria-label="${esc(sector.display_name)} · ${esc(statusLabel)}">
+      <div class="sector-atlas-cell-head"><span class="sector-atlas-position">${esc(t('sectors.map.position.'+position,position.toUpperCase()))}</span><span class="sector-atlas-status">${esc(statusLabel)}</span></div>
+      <h4>${esc(sector.display_name)}</h4>
+      <div class="sector-atlas-controller">${esc(controller)}</div>
+      <div class="sector-atlas-metrics"><span>${esc(t('sectors.systems','{count} systems',{count:fmt(sector.system_count)}))}</span><span>${esc(t('sectors.map.colonies','{count} colonies',{count:fmt(sector.colony_count)}))}</span></div>
+      <p class="sector-atlas-influence">${esc(influence)}</p>
+    </article>`;
+  }).join('');
+  const title=t('sectors.map.title','Sector control atlas');
+  const summary=t('sectors.map.summary','{controlled} / {total} sectors controlled by your alliance',{controlled:fmt(controlled),total:fmt(entries.length)});
+  return `<section class="sector-atlas-card" aria-label="${esc(t('sectors.map.aria','Haven Reach control grid with nine sectors'))}">
+    <div class="sector-atlas-heading"><div><span class="sector-atlas-kicker">${esc(t('sectors.map.kicker','HAVEN REACH · SECTOR CONTROL'))}</span><h3>${esc(title)}</h3></div><span class="sector-atlas-summary">${esc(summary)}</span></div>
+    <div class="sector-atlas-grid" role="list" aria-label="${esc(title)}">${cells}</div>
+    <div class="sector-atlas-legend">
+      <span class="sector-atlas-legend-item"><i class="sector-atlas-legend-dot is-mine"></i>${esc(t('sectors.map.legend.mine','Controlled by your alliance'))}</span>
+      <span class="sector-atlas-legend-item"><i class="sector-atlas-legend-dot is-held"></i>${esc(t('sectors.map.legend.held','Controlled by another alliance'))}</span>
+      <span class="sector-atlas-legend-item"><i class="sector-atlas-legend-dot is-open"></i>${esc(t('sectors.map.legend.open','Unclaimed'))}</span>
+    </div>
+  </section>`;
+}
+
 async function renderSectors(){
   try{
     const [overview,operations,projects,season,rankings]=await Promise.all([
@@ -12,7 +52,7 @@ async function renderSectors(){
     setOptions($('sectorOperationTarget'),options);
     setOptions($('megaProjectSector'),sectors.filter(s=>s.isControlledByMyAlliance).map(s=>`<option value="${esc(s.sector_key)}">${esc(s.display_name)}</option>`).join('')||`<option value="">${esc(t('sectors.noneControlled','No sector controlled by your alliance'))}</option>`);
     $('seasonTag').textContent=season.season?t('sectors.seasonLeft','{name} · {duration} left',{name:season.season.name,duration:fmtDuration(Math.max(0,Number(season.season.seconds_remaining||0)))}):t('sectors.noSeason','NO ACTIVE SEASON');
-    $('sectorCards').innerHTML=sectors.map(s=>{
+    $('sectorCards').innerHTML=sectorAtlasMarkup(sectors)+sectors.map(s=>{
       const leaders=(s.influence_leaders||[]).slice(0,3).map(x=>`${esc(x.tag)} ${fmt(x.points)}`).join(' · ')||esc(t('sectors.noInfluence','No influence recorded'));
       const controller=s.controller_tag?`${esc(s.controller_tag)} · ${esc(s.controller_name)}`:esc(t('galaxy.unclaimed','Unclaimed'));
       return `<article class="card"><div class="row"><h3>${esc(s.display_name)}</h3><span class="tag">${esc(t('sectors.systems','{count} systems',{count:fmt(s.system_count)}))}</span></div><p class="small">${esc(t('sectors.controller','Controller:'))} <b>${controller}</b></p><p class="muted small">${esc(t('sectors.colonies','Colonies: {count}',{count:fmt(s.colony_count)}))} · ${esc(t('sectors.influence','Influence:'))} ${leaders}</p>${s.isControlledByMyAlliance?`<span class="green small">${esc(t('sectors.controlled','Controlled by your alliance'))}</span>`:''}</article>`;
