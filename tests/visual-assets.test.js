@@ -227,6 +227,14 @@ test('research cards use unique technology artwork with sprite fallback and redu
   for(const selector of ['.research-art-frame','.research-art-image','.research-card:hover .research-art-image','prefers-reduced-motion:reduce']) assert.ok(css.includes(selector),'missing research art interaction style: '+selector);
 });
 
+test('browser E2E clicks a populated star-map point and verifies the matching system card',()=>{
+  assert.ok(browserE2E.includes('point.click()'));
+  assert.ok(browserE2E.includes('data-system-coordinates===coordinates'));
+  assert.ok(browserE2E.includes('map-selected system card highlight'));
+  assert.ok(browserE2E.includes('targetVisible'));
+  assert.ok(browserE2E.includes('populated galaxy map point navigates to its corresponding system card'));
+});
+
 test('browser E2E captures the full 3x3 sector atlas on desktop and mobile',()=>{
   assert.ok(browserE2E.includes('const captureSectorAtlasScreenshot = async (viewport)'));
   assert.ok(browserE2E.includes('nine Haven Reach atlas sectors'));
