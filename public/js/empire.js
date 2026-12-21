@@ -138,9 +138,7 @@ function renderEmpire(){
   $('planetMeta').textContent=`${t('planet.coordinates','Coordinates')} ${p.system_x}:${p.system_y}:${p.planet_slot} · ${t('planet.population','Population')} ${fmt(p.population)}${workforce}${upkeepText(p.production?.upkeep)}`;
   $('planetTypeBadge').textContent=planetTypeName(p.planet_type).toLocaleUpperCase(locale());
   $('orbits').textContent=fmt(e.wallet?.balance);
-  const resources=[['metal','Metal'],['nanite','Nanites'],['plasma','Plasma'],['data','Data'],['energy_balance','Energy balance']];
-  const resourceIcons={metal:'resource-metal',nanite:'resource-nanite',plasma:'resource-plasma',data:'resource-data',energy_balance:'resource-energy'};
-  $('resourceCards').innerHTML=resources.map(([key,label])=>`<div class="resource"><div class="resource-heading">${gameIcon(resourceIcons[key]||'resource-metal')}<span>${esc(t('resource.label.'+key,label))}</span></div><b>${fmt(p[key])}</b><div class="muted small">${key==='energy_balance'?esc(t('resource.energyBalance','Production − demand')):esc(t('resource.perHour','{amount} / hour',{amount:fmt(rates[key]||0)}))}</div></div>`).join('');
+  renderResourceBar(p,rates);
   renderBuildQueue(p);renderReturnReport();renderEmpireLevel();renderTaskBoard();
   const rj=e.activeResearchJob;
   $('researchStatus').innerHTML=rj?`${esc(researchInfo[rj.technology_key]||rj.technology_key)} → ${esc(t('common.levelShort','L{level}',{level:rj.target_level}))}<div class="small muted">${esc(t('common.completes','Completes'))} ${whenHtml(rj.completes_at)}</div>`:esc(t('research.none','No active research.'));
@@ -149,6 +147,47 @@ function renderEmpire(){
   renderStorageHint();renderEnergyGrid();renderBuildingCards();renderResearchCards();renderFleet();renderColonies();renderPlanetNames();
   void renderNpcInbox();
 }
+// The resource bar sits above every screen, as in classic browser strategy games: stock, output per hour and how
+// full storage is. Stock counts up each second from the server's figure and stops at the storage cap; the next
+// refresh replaces it with the server's own number.
+const RESOURCE_BAR=[['metal','Metal'],['nanite','Nanites'],['plasma','Plasma'],['data','Data']];
+const resourceIcons={metal:'resource-metal',nanite:'resource-nanite',plasma:'resource-plasma',data:'resource-data',energy_balance:'resource-energy'};
+const resourceLive={at:0,stock:{},rates:{},caps:{}};
+function renderResourceBar(p,rates){
+  resourceLive.at=Date.now();
+  const prod=p.production||{};
+  const items=RESOURCE_BAR.map(([key,label])=>{
+    const stock=Number(p[key]||0),cap=Number(p[key+'_capacity']||0),rate=Number(rates[key]||0);
+    resourceLive.stock[key]=stock;resourceLive.rates[key]=rate;resourceLive.caps[key]=cap;
+    const share=cap>0?Math.min(1,stock/cap):0;
+    const title=cap>0?t('resource.stockOf','{amount} of {capacity} stored',{amount:fmt(stock),capacity:fmt(cap)}):'';
+    return `<div class="resource" data-resource="${key}" title="${esc(title)}"><div class="resource-heading">${gameIcon(resourceIcons[key])}<span>${esc(t('resource.label.'+key,label))}</span></div><b data-res-amount="${key}" class="${share>=1?'is-full':''}">${fmt(stock)}</b><div class="resource-rate small">${esc(t('resource.perHour','{amount} / hour',{amount:(rate>0?'+':'')+fmt(rate)}))}</div>${cap>0?`<div class="resource-meter" aria-hidden="true"><i data-res-meter="${key}" style="width:${(share*100).toFixed(1)}%"></i></div>`:''}</div>`;
+  });
+  const balance=Number(p.energy_balance||0);
+  // How much of the grid's output is drawn; a full bar means every unit of energy is in use.
+  const produced=Number(prod.energyProduction||0),drawn=Number(prod.energyUsed??prod.energyDemand??0);
+  const energyMeter=produced>0?`<div class="resource-meter" aria-hidden="true"><i style="width:${(Math.min(1,drawn/produced)*100).toFixed(1)}%"></i></div>`:'';
+  const energyTitle=prod.energyProduction!=null?t('resource.energyOf','{produced} produced, {used} used',{produced:fmt(prod.energyProduction),used:fmt(prod.energyUsed??prod.energyDemand)}):'';
+  items.push(`<div class="resource" data-resource="energy_balance" title="${esc(energyTitle)}"><div class="resource-heading">${gameIcon(resourceIcons.energy_balance)}<span>${esc(t('resource.label.energy_balance','Energy balance'))}</span></div><b class="${balance<0?'danger':''}">${fmt(balance)}</b><div class="resource-rate small">${esc(t('resource.energyBalance','Production − demand'))}</div>${energyMeter}</div>`);
+  $('resourceCards').innerHTML=items.join('');
+}
+function tickResourceBar(){
+  if(document.hidden||!resourceLive.at){return;}
+  const hours=(Date.now()-resourceLive.at)/3_600_000;
+  for(const [key] of RESOURCE_BAR){
+    const el=document.querySelector(`[data-res-amount="${key}"]`);
+    if(!el){continue;}
+    const cap=resourceLive.caps[key],start=resourceLive.stock[key],rate=resourceLive.rates[key];
+    // Stock already at or over the cap stays as it is; production only fills free storage.
+    const value=rate>0&&cap>0&&start<cap?Math.min(cap,start+rate*hours):start;
+    const text=fmt(Math.floor(value));
+    if(el.textContent!==text){el.textContent=text;}
+    el.classList.toggle('is-full',cap>0&&value>=cap);
+    const meter=document.querySelector(`[data-res-meter="${key}"]`);
+    if(meter&&cap>0){meter.style.width=`${(Math.min(1,value/cap)*100).toFixed(1)}%`;}
+  }
+}
+setInterval(tickResourceBar,1000);
 // Static labels that name the planet actions are sent from.
 function renderPlanetNames(){
   const name=currentPlanet()?.name||'';
@@ -181,10 +220,21 @@ function renderStorageHint(){
   $('storageHint').innerHTML=`<div class="row"><span>${esc(t('storage.hint','Storage fills in {duration} of production. Upgrade the Storage Sphere to hold 16 h.',{duration:fmtDuration(low*3600)}))}</span><button data-build="storage_sphere" ${queueFull(p)?'disabled':''}>${esc(t('storage.upgrade','Upgrade Storage Sphere'))}</button></div>`;
   document.querySelectorAll('#storageHint [data-build]').forEach(b=>{b.onclick=()=>doBuild(b.dataset.build);});
 }
+// Cost, time and any missing requirement of a building's next level, from the server's nextUpgrades. A cost the
+// planet cannot pay yet is marked, as in classic strategy games; the server still decides.
+const UPGRADE_RESOURCES=['metal','nanite','plasma','data'];
+function upgradeDetails(p,key){
+  const next=p.nextUpgrades?.[key];
+  if(!next){return '';}
+  if(next.maxed){return `<p class="upgrade-note small">${esc(t('build.maxLevel','Highest level reached'))}</p>`;}
+  const costs=UPGRADE_RESOURCES.filter(r=>Number(next.costs?.[r])>0).map(r=>{const short=Number(p[r]||0)<Number(next.costs[r]);return `<li class="${short?'is-short':''}" title="${esc(resourceTitle(r))}">${gameIcon(resourceIcons[r])}<span class="visually-hidden">${esc(resourceTitle(r))}</span>${fmt(next.costs[r])}</li>`}).join('');
+  const req=next.requirement?`<p class="upgrade-note small danger">${esc(t('build.requires','Requires {name} level {level}',{name:buildingInfo[next.requirement.key]?buildingName(next.requirement.key):(researchInfo[next.requirement.key]||next.requirement.key),level:next.requirement.required}))}</p>`:'';
+  return `<div class="upgrade-details"><ul class="upgrade-costs" aria-label="${esc(t('build.costLabel','Cost of the next level'))}">${costs}</ul><p class="upgrade-time small">${esc(t('build.duration','Takes {duration}',{duration:fmtDuration(next.seconds)}))}</p>${req}</div>`;
+}
 function renderBuildingCards(){
   const p=currentPlanet();
   if(!p){return;}
-  $('buildingCards').innerHTML=Object.entries(buildingInfo).map(([key,[name]])=>{const desc=buildingDesc(key);const level=Number(p.buildings.find(b=>b.building_key===key)?.level||0);const disabled=queueFull(p);return `<article class="card building-card"><div class="game-card-heading">${buildingArtMarkup(key)}<div class="game-card-heading-copy"><div class="row"><h3>${esc(name)}</h3><span class="tag">${esc(t('common.levelTag','LV {level}',{level}))}</span></div><p class="muted small">${esc(desc)}</p></div></div><button data-build="${key}" aria-label="${esc(t('build.upgradeNamed','Upgrade {name} to level {level}',{name,level:level+1}))}" ${disabled?'disabled':''}>${esc(t('build.upgradeTo','Upgrade to {level}',{level:level+1}))}</button></article>`}).join('');
+  $('buildingCards').innerHTML=Object.entries(buildingInfo).map(([key,[name]])=>{const desc=buildingDesc(key);const level=Number(p.buildings.find(b=>b.building_key===key)?.level||0);const disabled=queueFull(p);return `<article class="card building-card"><div class="game-card-heading">${buildingArtMarkup(key)}<div class="game-card-heading-copy"><div class="row"><h3>${esc(name)}</h3><span class="tag">${esc(t('common.levelTag','LV {level}',{level}))}</span></div><p class="muted small">${esc(desc)}</p></div></div>${upgradeDetails(p,key)}<button data-build="${key}" aria-label="${esc(t('build.upgradeNamed','Upgrade {name} to level {level}',{name,level:level+1}))}" ${disabled?'disabled':''}>${esc(t('build.upgradeTo','Upgrade to {level}',{level:level+1}))}</button></article>`}).join('');
   document.querySelectorAll('#buildingCards [data-build]').forEach(b=>{b.onclick=()=>doBuild(b.dataset.build);});
   document.querySelectorAll('#buildingCards .building-art-image').forEach(img=>{img.addEventListener('error',()=>img.closest('.building-art-frame')?.classList.add('is-fallback'),{once:true});});
 }

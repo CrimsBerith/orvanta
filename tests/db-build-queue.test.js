@@ -100,4 +100,20 @@ if (!database) {
     assert.equal(levels.nanite_hive, Number(second.job.target_level));
     await assertWorldInvariants(pool);
   });
+
+  test('the snapshot shows each next level at the cost and time a build then charges, after the queue', async () => {
+    const player = await funded('nu');
+    const findPlanet = (snapshot) => snapshot.planets.find((planet) => planet.id === player.planetId);
+    const before = findPlanet(await getEmpireSnapshot(player.userId)).nextUpgrades;
+    assert.ok(before.deep_bore && before.storage_sphere, 'every building has a next level');
+    const started = await startBuilding(player.userId, player.planetId, 'deep_bore');
+    assert.equal(before.deep_bore.targetLevel, Number(started.job.target_level));
+    assert.deepEqual(before.deep_bore.costs, started.costs, 'the card shows what the build charged');
+    assert.equal(before.deep_bore.seconds, started.durationSeconds, 'the card shows how long the build takes');
+    // With that job queued, the card moves on to the level after it.
+    const after = findPlanet(await getEmpireSnapshot(player.userId)).nextUpgrades;
+    assert.equal(after.deep_bore.targetLevel, before.deep_bore.targetLevel + 1);
+    const queued = await startBuilding(player.userId, player.planetId, 'deep_bore');
+    assert.deepEqual(after.deep_bore.costs, queued.costs);
+  });
 }

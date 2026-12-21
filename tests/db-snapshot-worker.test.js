@@ -85,7 +85,9 @@ if (!database) {
     assert.equal(snapshot.planets.length, 3);
     assert.ok(snapshot.planets.every((planet) => planet.buildings.length > 0 && Array.isArray(planet.ships) && planet.production));
     assert.equal(tripleQueries.length, singleQueries.length, 'more planets cost no more queries');
-    assert.ok(singleQueries.length <= 25, `${singleQueries.length} queries per snapshot`);
+    // 24 in steady play; the building cards' next-level costs add one query, and while a new account's first-steps
+    // guide is open (its first 30 minutes) checking the guide's one shortened build adds up to three more.
+    assert.ok(singleQueries.length <= 28, `${singleQueries.length} queries per snapshot`);
   });
 
   test('the snapshot shows what settling would store', async () => {

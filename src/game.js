@@ -16,8 +16,8 @@ import { planQueueCancel, projectedLevels, refundOf, scheduleQueue } from './bui
 import { buildLines, empireUnlocks, queueSlots } from './empire-level.js';
 import { empireProgressSummary, planetEmpireLevel } from './empire-progress.js';
 import { taskBoard } from './tasks.js';
-import { guideTimerCap, startGuide } from './guide-progress.js';
-import { applyGuideCap } from './guide.js';
+import { GUIDE_CAP_WINDOW_MINUTES, guideTimerCap, startGuide } from './guide-progress.js';
+import { applyGuideCap, guideCapSeconds } from './guide.js';
 import { returnReport } from './return-report-db.js';
 import { HttpError } from './errors.js';
 import { welcomeTransmission } from './npc-policy.js';
@@ -25,8 +25,8 @@ import { withoutSecretFields } from './public-rows.js';
 import { uuidField } from './validation.js';
 import { equippedArtifactBonuses } from './artifacts-db.js';
 import { empireSideTechFactors } from './science-effects.js';
-import { scaleCost } from './science-engine.js';
-import { reduceByBonus } from './artifacts.js';
+import { scaleCost, sideTechFactors } from './science-engine.js';
+import { artifactBonuses, reduceByBonus } from './artifacts.js';
 
 const MAX_PLANETS_PER_SYSTEM = 8;
 const FALLBACK_SPAWN_ATTEMPTS = 20;
@@ -357,6 +357,57 @@ export async function createEmpire(userId, input) {
   });
 }
 
+/**
+ * What the next level of each building would cost and how long it would take, worked out exactly as startBuilding
+ * does: after every queued job (projected levels), with Patient Foundry, Alloy Science, artifacts and the guide's
+ * timer cap. The client shows it on each building card. Reads only; the guide caps are looked up only while the
+ * first-steps guide is open.
+ */
+async function nextUpgradeFactors(client, empireId, techLevels) {
+  // One round trip for what every card needs: switched-on side technologies, equipped artifacts and, while the
+  // first-steps guide is open in its timer window, its step.
+  const facts = (await client.query(
+    `SELECT ARRAY(SELECT tech_key FROM science_side_techs WHERE empire_id=$1 AND active=TRUE) AS side_techs,
+            ARRAY(SELECT artifact_key FROM empire_discovery_chains
+                   WHERE empire_id=$1 AND status='done' AND artifact_key IS NOT NULL AND equipped_at IS NOT NULL) AS artifacts,
+            (SELECT step FROM empire_guide WHERE empire_id=$1 AND status='open'
+               AND created_at>now()-($2 * interval '1 minute')) AS guide_step`,
+    [empireId, GUIDE_CAP_WINDOW_MINUTES]
+  )).rows[0];
+  // Only a building the open guide step caps can have a shorter timer; guideTimerCap then checks it is still unused.
+  const guideCaps = {};
+  if (facts.guide_step !== null && facts.guide_step !== undefined) {
+    for (const key of Object.keys(BUILDINGS)) {
+      if (guideCapSeconds(Number(facts.guide_step), 'building', key) != null) guideCaps[key] = await guideTimerCap(client, empireId, 'building', key);
+    }
+  }
+  return {
+    sideTech: sideTechFactors(facts.side_techs || []),
+    artifacts: artifactBonuses(facts.artifacts || []),
+    guideCaps,
+    reduction: buildingTimeReduction(techLevels)
+  };
+}
+
+export function nextUpgradesFor(levels, techLevels, { sideTech, artifacts, guideCaps = {}, reduction = 0 }) {
+  const result = {};
+  for (const [key, definition] of Object.entries(BUILDINGS)) {
+    const currentLevel = levels[key] || 0;
+    if (currentLevel >= 100) { result[key] = { targetLevel: null, maxed: true }; continue; }
+    const missing = missingRequirement(definition.requirements, levels, techLevels);
+    result[key] = {
+      targetLevel: currentLevel + 1,
+      costs: scaleCost(buildingCost(definition.base, currentLevel + 1), sideTech.buildingCost),
+      seconds: applyGuideCap(
+        Math.ceil(reduceByBonus(buildingDuration(definition.baseSeconds, currentLevel, reduction), artifacts.building_time) * sideTech.buildingTime),
+        guideCaps[key] ?? null
+      ),
+      requirement: missing
+    };
+  }
+  return result;
+}
+
 /** Groups rows by their planet_id, leaving that column out, for the planets given (each gets a list). */
 function rowsByPlanet(planetIds, rows) {
   const grouped = new Map(planetIds.map((id) => [id, []]));
@@ -388,9 +439,11 @@ export async function getEmpireSnapshot(userId) {
       `SELECT planet_id,${QUEUE_JOB_COLUMNS} FROM building_jobs WHERE planet_id=ANY($1::uuid[]) AND status IN ('active','queued')
         ORDER BY planet_id, (status='active') DESC, queue_position NULLS FIRST, created_at`, [planetIds]
     )).rows);
+    const upgradeFactors = await nextUpgradeFactors(client, empire.id, techLevels);
     const planets = planetResult.rows.map((planet) => {
       const settled = computePlanetEconomy(planet, context);
       const buildQueue = queues.get(planet.id).map(({ costs, ...job }) => job);
+      const buildingLevels = Object.fromEntries((context.buildingsByPlanet.get(planet.id) || []).map((row) => [row.building_key, Number(row.level)]));
       return {
         ...settled.planet,
         isHome: planet.id === empire.home_planet_id,
@@ -399,6 +452,7 @@ export async function getEmpireSnapshot(userId) {
         buildQueue,
         buildQueueSlots: unlocks.queueSlots,
         buildLines: unlocks.buildLines,
+        nextUpgrades: nextUpgradesFor(projectedLevels(buildingLevels, buildQueue), techLevels, upgradeFactors),
         ships: ships.get(planet.id),
         production: settled.production
       };
