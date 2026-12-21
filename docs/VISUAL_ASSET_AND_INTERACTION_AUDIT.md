@@ -135,11 +135,11 @@ The stacked branch `chatgpt/orvanta-galaxy-navigation-pass` makes populated poin
 - Navigation uses the exact X/Y coordinate pair to find the corresponding `.system-card`, scrolls that card into view and briefly highlights it.
 - No active planet selection changes and no fleet, expedition or travel action is triggered. Reduced-motion users receive immediate scrolling without the animated highlight.
 - Existing galaxy coordinates, markers, player/NPC distinctions, system-card details and NPC/player actions remain unchanged.
-- Automated source tests cover card-to-point coordinate wiring, keyboard semantics, localization and styling. Browser E2E clicks a real populated map marker on desktop and mobile and verifies that the matching card becomes visible.
+- Automated source tests cover card-to-point coordinate wiring, keyboard semantics, localization and styling. Browser E2E clicks a real populated map marker on desktop and mobile, waits for smooth scrolling to finish, then verifies that the matching card is actually inside the viewport.
 
 This is client-side navigation only. It does not add API calls, change the galaxy response, modify system coordinates, or alter travel, combat, NPC, economy or persistence rules. Full CI and desktop/mobile click verification for PR #86 remain pending.
 
 
 ## Release decision
 
-VO-009 is implemented on the existing draft PR branch. Fleet, building, research and galaxy visual follow-ups have passed their full CI suites and desktop/mobile screenshot verification. PR #83 Sector Atlas and PR #84 NPC faction emblems are the current pending visual packages. None of these draft PRs is release-approved. Do not merge or deploy until all-screen manual QA, Sonar triage, rendered WCAG contrast, keyboard/touch review, Lighthouse measurements and final sign-off are closed.
+VO-009 is implemented on the existing draft PR branch. Fleet, building, research and galaxy visual follow-ups have passed their full CI suites and desktop/mobile screenshot verification. PR #83 Sector Atlas and PR #85 NPC faction emblems have full CI and desktop/mobile screenshot verification. PR #86 interactive galaxy navigation is the current pending visual package. None of these draft PRs is release-approved. Do not merge or deploy until all-screen manual QA, Sonar triage, rendered WCAG contrast, keyboard/touch review, Lighthouse measurements and final sign-off are closed.
