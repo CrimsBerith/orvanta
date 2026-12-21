@@ -8,7 +8,7 @@ function galaxyMapMarkup(galaxy){
   const width=760,height=420,cx=380,cy=210,rx=158,ry=158;
   const nodes=systems.map(system=>{
     const x=Number(system.x),y=Number(system.y);
-    if(!Number.isFinite(x)||!Number.isFinite(y))return '';
+    if(!Number.isFinite(x)||!Number.isFinite(y)){return '';}
     const px=cx+((x-Number(center.x))/radius)*rx;
     const py=cy-((y-Number(center.y))/radius)*ry;
     const planets=Array.isArray(system.planets)?system.planets:[];
