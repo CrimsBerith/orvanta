@@ -1,6 +1,6 @@
 # ORVANTA Visual Overhaul — Master Plan
 
-> Status: VO-001—VO-011 visual foundation, VO-012 PWA shell alignment, VO-013 fleet artwork, VO-014 building artwork, VO-015 research artwork, VO-016 galaxy map, VO-017 sector atlas and VO-018 NPC faction emblems are implemented across stacked draft PRs #54, #76, #77, #78, #81, #82, #83 and #85; the local SVG registry covers 68 logical assets. PR #85's shared 4.7 KB sprite passed Sonar Quality Gate and both full CI workflows (31/31), with desktop/mobile screenshots inspected. Manual QA and release gates remain open.
+> Status: VO-001—VO-011 visual foundation, VO-012 PWA shell alignment, VO-013 fleet artwork, VO-014 building artwork, VO-015 research artwork, VO-016 galaxy map, VO-017 sector atlas and VO-018 NPC faction emblems are implemented across stacked draft PRs #54, #76, #77, #78, #81, #82, #83 and #85; the local SVG registry covers 68 logical assets. PR #85's shared 4.7 KB NPC sprite passed Sonar Quality Gate and both latest push/PR CI suites (31/31 each), including the 200-user test, browser E2E and PostgreSQL restore. Per-route latency now aggregates UUID resource paths with sample counts; the normalized building route measured 14.4 ms p95 across 512 samples. Manual QA and release gates remain open.
 > Target release: v1.0.0-rc.5 visual polish track  
 > Base: `main` at `6c897d43110f4911dc6f2e2260abc20402baee3a`  
 > Working branch: `visual-overhaul/phase-1-design-system`  
@@ -266,10 +266,11 @@ Exit criteria:
 - [x] Register all three fragment references in the 68-entry asset manifest with provenance, decorative semantics and 8 KiB budgets.
 - [x] Add tests for symbol uniqueness, accessible labels/titles, manifest fragment targets and the shared source size.
 - [x] Update desktop/mobile browser E2E to verify that all three external SVG symbols render non-empty drawing bounds before screenshots.
-- [x] SonarCloud Quality Gate passed: 2 new issues, 0 Security Hotspots, 0.6% duplication on new code.
-- [x] Push run #50831792005 and PR run #50831804950 passed all 31 workflow steps each.
-- [x] Inspect desktop/mobile NPC faction evidence from artifact `orvanta-ci-evidence-1065`; all three SVG symbols render, and the mobile directory has no horizontal overflow.
-- [x] 200-user mixed load, PostgreSQL backup/restore parity and immutable image build passed. The slowest sampled building route was 710.2 ms p95; monitor it during further load work.
+- [x] SonarCloud Quality Gate passed: 2 new issues, 0 Security Hotspots, 0.5% duplication on new code.
+- [x] Push run #50838387238 and PR run #50838397309 passed all 31 workflow steps each on head `551e508bfca9f121ba6c156ee997ea34341ed034`.
+- [x] Inspect desktop/mobile NPC faction evidence from artifacts `orvanta-ci-evidence-1094` and `orvanta-ci-evidence-1095`; all three SVG symbols render and the mobile directory has no horizontal overflow.
+- [x] 200-user mixed load, PostgreSQL backup/restore parity and immutable image build passed. The run measured 8,065 requests at 134.42 req/s, 12.3 ms overall p95 and 0 unexpected errors or 5xx responses.
+- [x] Normalize UUID-based route metrics and report per-route sample counts; `/api/planets/:id/buildings` measured 14.4 ms p95 across 512 samples.
 
 ### VO-012 — PWA shell and asset registry
 
