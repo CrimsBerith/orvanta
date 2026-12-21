@@ -558,6 +558,7 @@ try {
       await sleep(180);
       await noOverflow('Mobile Galaxy atlas',390);
       await capturePanelScreenshot('mobile','galaxy-atlas');
+      record('Mobile: Galaxy atlas is visible after scroll and screenshot was captured');
       await evaluate('window.scrollTo(0,0)');
     }
   }
