@@ -1,6 +1,6 @@
 # ORVANTA Visual Overhaul — Master Plan
 
-> Status: VO-001—VO-011 visual foundation, VO-012 PWA shell alignment, VO-013 fleet artwork and VO-014 building artwork are implemented across stacked draft PRs #54, #76, #77 and #78; the local SVG registry covers 58 assets. PR #77 full CI and Fleet screenshots are verified; PR #78 full CI and desktop/mobile Building screenshots are verified. Manual QA and release gates remain open.  
+> Status: VO-001—VO-011 visual foundation, VO-012 PWA shell alignment, VO-013 fleet artwork, VO-014 building artwork and VO-015 research artwork are implemented across stacked draft PRs #54, #76, #77, #78 and #79; the local SVG registry now covers 65 assets. PRs #77 and #78 have full CI and desktop/mobile screenshot verification; PR #81 CI and Research screenshots are pending. Manual QA and release gates remain open.  
 > Target release: v1.0.0-rc.5 visual polish track  
 > Base: `main` at `6c897d43110f4911dc6f2e2260abc20402baee3a`  
 > Working branch: `visual-overhaul/phase-1-design-system`  
@@ -228,6 +228,16 @@ Exit criteria:
 - [x] Register all nine assets with decorative semantics, provenance, fallback references and 8 KiB budgets.
 - [x] Add automated integrity, manifest-coverage, renderer-wiring and fallback checks.
 - [x] Inspect desktop/mobile Building screenshots and pass full push/PR CI runs #50690147855 and #50690152513 (31/31 steps each).
+
+### VO-015 — Research technology illustrations
+
+- [x] Add seven original 512×512 SVG illustrations for Alloy Science, Plasma Containment, Quantum Mind, Drydock Doctrine, Star Atlas, Far Listening and Overseer AI.
+- [x] Replace the repeated generic research glyph in each technology card with its matching local artwork.
+- [x] Preserve the shared research symbol as a fallback if a technology illustration fails to load.
+- [x] Add responsive art framing, restrained hover feedback, technology-specific accent hues and reduced-motion support.
+- [x] Register all seven assets with decorative semantics, provenance, fallback references and 8 KiB budgets.
+- [x] Add automated SVG structure, unique ID/label, local reference, manifest coverage, renderer and fallback checks.
+- [x] Inspect desktop/mobile Research screenshots and pass full push/PR CI runs #50798550630 and #50798557952 (31/31 steps each).
 
 ### VO-012 — PWA shell and asset registry
 

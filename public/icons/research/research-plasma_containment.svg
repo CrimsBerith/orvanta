@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Plasma Containment magnetic torus chamber">
+<title>Plasma Containment magnetic torus chamber</title>
+<defs>
+<radialGradient id="plasma_containment-aura"><stop offset="0" stop-color="#f0789a" stop-opacity=".28"/><stop offset=".68" stop-color="#f0789a" stop-opacity=".07"/><stop offset="1" stop-color="#f0789a" stop-opacity="0"/></radialGradient>
+<linearGradient id="plasma_containment-metal" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#eff8ff"/><stop offset=".22" stop-color="#f0789a"/><stop offset=".58" stop-color="#637a91"/><stop offset="1" stop-color="#14283b"/></linearGradient>
+<linearGradient id="plasma_containment-accent" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff"/><stop offset=".35" stop-color="#f0789a"/><stop offset="1" stop-color="#152c42"/></linearGradient>
+</defs>
+<circle cx="256" cy="256" r="207" fill="url(#plasma_containment-aura)"/>
+<circle cx="256" cy="256" r="190" fill="none" stroke="#f0789a" stroke-opacity=".2" stroke-width="2" stroke-dasharray="2 13"/>
+<ellipse cx="256" cy="256" rx="170" ry="67" transform="rotate(-25 256 256)" fill="none" stroke="#f0789a" stroke-opacity=".16" stroke-width="2"/>
+<g fill="#d5ecf5" opacity=".7"><circle cx="105" cy="138" r="2.5"/><circle cx="394" cy="115" r="2"/><circle cx="407" cy="354" r="2.5"/><circle cx="117" cy="369" r="1.8"/><circle cx="160" cy="83" r="1.5"/><circle cx="351" cy="420" r="1.7"/></g>
+<g stroke-linejoin="round" stroke-linecap="round"><ellipse cx="256" cy="256" rx="171" ry="80" transform="rotate(-28 256 256)" fill="none" stroke="#d7e3ee" stroke-width="20"/><ellipse cx="256" cy="256" rx="171" ry="80" transform="rotate(28 256 256)" fill="none" stroke="#f0789a" stroke-width="13"/><circle cx="256" cy="256" r="86" fill="#12253a" stroke="#f6c3d2" stroke-width="8"/><circle cx="256" cy="256" r="64" fill="url(#plasma_containment-accent)" opacity=".9"/><path d="M256 164c-29 38-45 65-45 92s16 54 45 92c29-38 45-65 45-92s-16-54-45-92Z" fill="#fff0f5" stroke="#ffbad0" stroke-width="6"/><path d="M256 183v146M183 256h146" stroke="#fff" stroke-opacity=".75" stroke-width="5"/><g fill="#f0789a" stroke="#ffeaf0" stroke-width="4"><circle cx="256" cy="75" r="15"/><circle cx="256" cy="437" r="15"/><circle cx="74" cy="256" r="15"/><circle cx="438" cy="256" r="15"/></g></g>
+</svg>

@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Alloy Science metallurgical research array">
+<title>Alloy Science metallurgical research array</title>
+<defs>
+<radialGradient id="alloy_science-aura"><stop offset="0" stop-color="#e4b77b" stop-opacity=".28"/><stop offset=".68" stop-color="#e4b77b" stop-opacity=".07"/><stop offset="1" stop-color="#e4b77b" stop-opacity="0"/></radialGradient>
+<linearGradient id="alloy_science-metal" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#eff8ff"/><stop offset=".22" stop-color="#e4b77b"/><stop offset=".58" stop-color="#637a91"/><stop offset="1" stop-color="#14283b"/></linearGradient>
+<linearGradient id="alloy_science-accent" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff"/><stop offset=".35" stop-color="#e4b77b"/><stop offset="1" stop-color="#152c42"/></linearGradient>
+</defs>
+<circle cx="256" cy="256" r="207" fill="url(#alloy_science-aura)"/>
+<circle cx="256" cy="256" r="190" fill="none" stroke="#e4b77b" stroke-opacity=".2" stroke-width="2" stroke-dasharray="2 13"/>
+<ellipse cx="256" cy="256" rx="170" ry="67" transform="rotate(-25 256 256)" fill="none" stroke="#e4b77b" stroke-opacity=".16" stroke-width="2"/>
+<g fill="#d5ecf5" opacity=".7"><circle cx="105" cy="138" r="2.5"/><circle cx="394" cy="115" r="2"/><circle cx="407" cy="354" r="2.5"/><circle cx="117" cy="369" r="1.8"/><circle cx="160" cy="83" r="1.5"/><circle cx="351" cy="420" r="1.7"/></g>
+<g stroke-linejoin="round" stroke-linecap="round"><path d="m256 76 113 65v130l-113 65-113-65V141Z" fill="url(#alloy_science-metal)" stroke="#edf5fb" stroke-width="8"/><path d="m256 76 0 260m-113-195 113 65 113-65" fill="none" stroke="#fff0d7" stroke-opacity=".8" stroke-width="6"/><path d="m191 177 65-38 65 38v76l-65 38-65-38Z" fill="#172b3d" stroke="#e4b77b" stroke-width="7"/><path d="m218 200 38-23 38 23v30l-38 22-38-22Z" fill="url(#alloy_science-accent)" stroke="#fff1d8" stroke-width="5"/><path d="M113 385h286M150 385l-19 36m231-36 19 36" stroke="#e4b77b" stroke-width="8" stroke-linecap="round"/><g fill="#e4b77b"><circle cx="256" cy="54" r="9"/><circle cx="102" cy="141" r="7"/><circle cx="410" cy="141" r="7"/></g></g>
+</svg>

@@ -70,6 +70,20 @@ The stacked branch `chatgpt/orvanta-building-art-pass` adds nine original 512×5
 No building costs, levels, output rates, queue rules, upgrade times, API payloads or server-side game calculations are changed. Push and PR CI runs #50690147855 and #50690152513 both passed all 31 steps on head `536c0d64bf2f35fe20c259acf63d29d33adbf51a`. The evidence artifact `orvanta-ci-evidence-866` contains desktop and mobile Building panel screenshots; both were inspected and show all nine building illustrations correctly loaded with responsive cards. Static SVG integrity checks, migrations, PostgreSQL regression, API/worker smoke, load invariants, desktop/mobile browser E2E, 200-player load and backup/restore parity all passed. Manual all-screen QA, rendered contrast, keyboard/touch review, Lighthouse and final sign-off remain open.
 
 
+## VO-015 — Original research technology illustrations
+
+The stacked branch `chatgpt/orvanta-research-art-pass` adds seven original 512×512 local SVG illustrations for Alloy Science, Plasma Containment, Quantum Mind, Drydock Doctrine, Star Atlas, Far Listening and Overseer AI.
+
+- Each technology now has an individual conceptual visual: alloy lattice, plasma torus, neural crystal, ship blueprint, navigation sphere, radio observatory and intelligence processor.
+- Repeated generic research glyphs are replaced in the corresponding research cards.
+- The shared research sprite icon remains as a local image-load fallback.
+- Responsive art frames use restrained accent hues, subtle hover feedback and reduced-motion handling.
+- The asset registry records all seven illustrations with local paths, decorative semantics, provenance, display names, fallback references and 8 KiB budgets.
+- Automated tests cover file structure, unique SVG IDs and labels, local references, manifest completeness, renderer wiring and fallback behavior.
+
+No technology costs, unlock conditions, research times, level effects, bonus calculations, API payloads or server-side game logic are changed. Desktop/mobile screenshot review and full CI for PR #79 remain pending.
+
+
 ## Release decision
 
 VO-009 is implemented on the existing draft PR branch. It is not release-approved. Latest full CI for the fleet artwork passed (push #843 and PR #844). Do not merge or deploy until manual QA, Sonar triage and final review gates are closed; the building-art follow-up must also pass its own CI and browser review.
