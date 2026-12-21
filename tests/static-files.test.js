@@ -7,7 +7,7 @@ import { request } from 'node:http';
 import { createServer } from 'node:net';
 import { once } from 'node:events';
 import { gunzipSync } from 'node:zlib';
-import { acceptsGzip, cacheControlFor, IMMUTABLE_CACHE, renderIndexHtml } from '../src/static-files.js';
+import { acceptsGzip, cacheControlFor, contentTypeFor, IMMUTABLE_CACHE, renderIndexHtml } from '../src/static-files.js';
 
 test('gzip is accepted unless the client refuses it', () => {
   assert.equal(acceptsGzip('gzip, deflate, br'), true);
@@ -26,6 +26,11 @@ test('only a script or stylesheet asked for by its current hash is cached for a 
   assert.equal(cacheControlFor('/p/index.html', 'abc', 'abc'), 'no-store');
   assert.equal(cacheControlFor('/p/manifest.webmanifest', null, 'abc'), 'no-store');
   assert.equal(cacheControlFor('/p/icons/icon-192.png', null, 'abc'), 'public, max-age=86400');
+});
+
+test('self-hosted fonts are served as font/woff2 and cached for a week', () => {
+  assert.equal(contentTypeFor('/p/fonts/ibm-plex-sans-latin-400-normal.woff2'), 'font/woff2');
+  assert.equal(cacheControlFor('/p/fonts/ibm-plex-sans-latin-400-normal.woff2', null, 'abc'), 'public, max-age=604800');
 });
 
 test('the page links each local script and stylesheet by its content hash and keeps the nonce and version', async () => {

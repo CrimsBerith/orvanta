@@ -24,7 +24,8 @@ const CONTENT_TYPES = Object.freeze({
   '.js': 'text/javascript; charset=utf-8',
   '.css': 'text/css; charset=utf-8',
   '.json': 'application/json; charset=utf-8',
-  '.svg': 'image/svg+xml'
+  '.svg': 'image/svg+xml',
+  '.woff2': 'font/woff2'
 });
 
 export function contentTypeFor(filePath) {
@@ -83,6 +84,8 @@ export function cacheControlFor(filePath, requestedVersion, hash) {
   const extension = extname(filePath).toLowerCase();
   if (extension === '.html' || extension === '.webmanifest') return 'no-store';
   if (extension === '.png') return 'public, max-age=86400';
+  // Self-hosted fonts (VO-015) change only with a new file name, so a week of caching is safe.
+  if (extension === '.woff2') return 'public, max-age=604800';
   if ((extension === '.js' || extension === '.css') && requestedVersion) {
     return requestedVersion === hash ? IMMUTABLE_CACHE : 'no-cache';
   }
