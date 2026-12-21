@@ -10,6 +10,8 @@ const html=read('public/index.html');
 const empire=read('public/js/empire.js');
 const app=read('public/js/app.js');
 const css=read('public/css/app.css');
+const galaxy=read('public/js/galaxy-store.js');
+const i18n=read('public/js/i18n.js');
 const assetManifest=JSON.parse(read('public/icons/asset-manifest.json'));
 
 const requiredIcons=[
@@ -199,6 +201,27 @@ test('research cards use unique technology artwork with sprite fallback and redu
   const researchInfoSource=empire.split('const researchInfo=')[1]?.split(';')[0]||'';
   for(const type of researchTypes) assert.ok(researchInfoSource.includes(type+':'),'research type missing from renderer: '+type);
   for(const selector of ['.research-art-frame','.research-art-image','.research-card:hover .research-art-image','prefers-reduced-motion:reduce']) assert.ok(css.includes(selector),'missing research art interaction style: '+selector);
+});
+
+
+test('Haven Reach atlas plots real galaxy coordinates and exposes ownership legend',()=>{
+  assert.ok(html.includes('id="galaxyMap"'),'galaxy panel must include the map mount');
+  assert.ok(galaxy.includes('function galaxyMapMarkup(galaxy)'),'galaxy map renderer must be present');
+  assert.ok(galaxy.includes("$('galaxyMap').innerHTML=galaxyMapMarkup(galaxy)"),'galaxy map must render from the fetched galaxy payload');
+  assert.ok(galaxy.includes('const systems=Array.isArray(galaxy?.systems)?galaxy.systems:[]'),'atlas must use API systems');
+  assert.ok(galaxy.includes('Number(system.x)')&&galaxy.includes('Number(system.y)'),'atlas must plot actual system X/Y coordinates');
+  assert.ok(galaxy.includes('Number(center.x)')&&galaxy.includes('Number(center.y)'),'atlas must centre on the returned home coordinates');
+  assert.ok(galaxy.includes('Number(galaxy?.radius)||12'),'atlas must respect the API radius');
+  assert.ok(galaxy.includes("planet.empire?.ownerType==='player'"),'player systems need a distinct marker');
+  assert.ok(galaxy.includes("planet.empire?.isNpc||planet.empire?.ownerType==='npc'"),'scripted NPC systems need a distinct marker');
+  assert.ok(galaxy.includes("const isHome=x===Number(center.x)&&y===Number(center.y)"),'home system must have a distinct marker');
+  assert.ok(galaxy.includes('galaxy-map-node--${kind}'),'map nodes must expose ownership classes');
+  for(const selector of ['.galaxy-map-shell','.galaxy-map-svg','.galaxy-map-node--home','.galaxy-map-node--player','.galaxy-map-node--npc','.galaxy-map-legend','@media(max-width:560px)','prefers-reduced-motion:reduce']){
+    assert.ok(css.includes(selector),'missing galaxy atlas presentation rule: '+selector);
+  }
+  for(const key of ['galaxy.mapTitle','galaxy.mapSummary','galaxy.mapLabel','galaxy.mapNode','galaxy.mapLegendHome','galaxy.mapLegendPlayers','galaxy.mapLegendNpc','galaxy.mapLegendUnclaimed','galaxy.mapLegendEmpty']){
+    assert.equal((i18n.match(new RegExp("'"+key+"'","g"))||[]).length,2,'English and Turkish translations must both exist: '+key);
+  }
 });
 
 test('resource, building and ship cards render their contextual artwork',()=>{
