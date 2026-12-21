@@ -575,10 +575,13 @@ try {
   await dismissToastNotice();
   await captureDesktopScreenshot?.();
 
+  // Start from a known navigation control so focus-ring verification is not affected by
+  // a previously focused live region or command-log element.
+  await evaluate('document.querySelector("#nav [data-tab=overview]")?.focus()');
   await command('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 });
   await command('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 });
-  const keyboardFocus = await evaluate('(() => { const element=document.activeElement; const style=getComputedStyle(element); return { tag:element?.tagName || "", id:element?.id || "", focusVisible:Boolean(element?.matches(":focus-visible")), outlineStyle:style.outlineStyle, outlineWidth:style.outlineWidth }; })()');
-  if (!keyboardFocus.focusVisible || Number.parseFloat(keyboardFocus.outlineWidth) < 2 || keyboardFocus.outlineStyle === 'none') {
+  const keyboardFocus = await evaluate('(() => { const element=document.activeElement; const style=getComputedStyle(element); return { tag:element?.tagName || "", id:element?.id || "", inNavigation:Boolean(element?.closest("#nav")), tab:element?.dataset?.tab || "", focusVisible:Boolean(element?.matches(":focus-visible")), outlineStyle:style.outlineStyle, outlineWidth:style.outlineWidth }; })()');
+  if (keyboardFocus.tag !== 'BUTTON' || !keyboardFocus.inNavigation || !keyboardFocus.focusVisible || Number.parseFloat(keyboardFocus.outlineWidth) < 2 || keyboardFocus.outlineStyle === 'none') {
     throw new Error('Keyboard Tab did not reveal the visible focus ring: ' + JSON.stringify(keyboardFocus));
   }
   record('Accessibility: keyboard Tab reveals a visible focus ring', keyboardFocus);
