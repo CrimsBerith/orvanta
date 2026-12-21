@@ -13,6 +13,7 @@ const css=read('public/css/app.css');
 const galaxy=read('public/js/galaxy-store.js');
 const i18n=read('public/js/i18n.js');
 const browserE2E=read('scripts/browser-e2e.mjs');
+const sectorsUi=read('public/js/sectors.js');
 const assetManifest=JSON.parse(read('public/icons/asset-manifest.json'));
 
 const requiredIcons=[
@@ -204,6 +205,15 @@ test('research cards use unique technology artwork with sprite fallback and redu
   for(const selector of ['.research-art-frame','.research-art-image','.research-card:hover .research-art-image','prefers-reduced-motion:reduce']) assert.ok(css.includes(selector),'missing research art interaction style: '+selector);
 });
 
+test('browser E2E captures the full 3x3 sector atlas on desktop and mobile',()=>{
+  assert.ok(browserE2E.includes('const captureSectorAtlasScreenshot = async (viewport)'));
+  assert.ok(browserE2E.includes('nine Haven Reach atlas sectors'));
+  assert.ok(browserE2E.includes('metrics.cells !== 9'));
+  assert.ok(browserE2E.includes("captureSectorAtlasScreenshot('desktop')"));
+  assert.ok(browserE2E.includes("captureSectorAtlasScreenshot('mobile')"));
+  assert.ok(browserE2E.includes("capturePanelScreenshot(viewport, 'sector-atlas')"));
+});
+
 test('nearby galaxy renders a coordinate-based star map with bilingual legend',()=>{
   assert.ok(galaxy.includes('function galaxyMapMarkup(systems,counts)'));
   assert.ok(galaxy.includes('galaxyMapMarkup(galaxy.systems||[],galaxy.counts)'));
@@ -224,6 +234,24 @@ test('browser E2E validates and captures the scrolled galaxy map on desktop and 
   assert.ok(browserE2E.includes("captureGalaxyMapScreenshot('desktop')"));
   assert.ok(browserE2E.includes("captureGalaxyMapScreenshot('mobile')"));
   assert.ok(browserE2E.includes("capturePanelScreenshot(viewport, 'galaxy-map')"));
+});
+
+test('Haven Reach sector control atlas maps all nine sectors into a bilingual 3x3 grid',()=>{
+  assert.ok(sectorsUi.includes('const SECTOR_ATLAS_LAYOUT=['));
+  assert.ok(sectorsUi.includes('function sectorAtlasMarkup(sectors)'));
+  assert.ok(sectorsUi.includes('sectorAtlasMarkup(sectors)+sectors.map'));
+  const sectorKeys=['haven-nw','haven-n','haven-ne','haven-w','haven-core','haven-e','haven-sw','haven-s','haven-se'];
+  for(const key of sectorKeys) assert.ok(sectorsUi.includes("'"+key+"'"),'sector atlas is missing fixed sector: '+key);
+  assert.ok(sectorsUi.includes("const status=sector.isControlledByMyAlliance?'mine':sector.controller_tag?'held':'open'"),'sector cells must reflect the current alliance controller');
+  for(const marker of ['sector-atlas-cell--${status}','sector-atlas-position','sector-atlas-metrics','sector-atlas-legend']){
+    assert.ok(sectorsUi.includes(marker),'missing sector atlas status/metadata markup: '+marker);
+  }
+  for(const selector of ['#sectorCards .sector-atlas-card','.sector-atlas-grid','.sector-atlas-cell--mine','.sector-atlas-cell--held','.sector-atlas-cell--open','.sector-atlas-legend','prefers-reduced-motion:reduce']){
+    assert.ok(css.includes(selector),'missing sector atlas presentation style: '+selector);
+  }
+  for(const key of ['sectors.map.aria','sectors.map.colonies','sectors.map.kicker','sectors.map.leading','sectors.map.legend.held','sectors.map.legend.mine','sectors.map.legend.open','sectors.map.position.core','sectors.map.status.held','sectors.map.status.mine','sectors.map.status.open','sectors.map.summary','sectors.map.title','sectors.map.unavailable','sectors.map.unclaimed']){
+    assert.equal(i18n.split("'"+key+"':").length-1,2,'translation must exist in English and Turkish: '+key);
+  }
 });
 
 test('resource, building and ship cards render their contextual artwork',()=>{

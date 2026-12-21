@@ -211,6 +211,18 @@ try {
     await evaluate('window.scrollTo(0,0)');
     record(viewport + ': nearby galaxy map renders coordinate points at the expected width', metrics);
   };
+  const captureSectorAtlasScreenshot = async (viewport) => {
+    await waitFor(async () => evaluate('document.querySelectorAll("#sectorCards .sector-atlas-grid .sector-atlas-cell").length === 9'), 'nine Haven Reach atlas sectors');
+    const metrics = await evaluate('(() => { const card=document.querySelector("#sectorCards .sector-atlas-card"); const grid=card?.querySelector(".sector-atlas-grid"); return { present:Boolean(card&&grid), cells:grid?.querySelectorAll(".sector-atlas-cell").length||0, width:grid?.getBoundingClientRect().width||0 }; })()');
+    if (!metrics.present || metrics.cells !== 9 || metrics.width < 280) {
+      throw new Error('Haven Reach sector atlas did not render a usable 3x3 grid: ' + JSON.stringify(metrics));
+    }
+    await evaluate('document.querySelector("#sectorCards .sector-atlas-card")?.scrollIntoView({block:"center",inline:"nearest"})');
+    await sleep(120);
+    await capturePanelScreenshot(viewport, 'sector-atlas');
+    await evaluate('window.scrollTo(0,0)');
+    record(viewport + ': Haven Reach atlas renders all nine sectors at the expected width', metrics);
+  };
 
   const pageLoaded = waitEvent('Page.loadEventFired');
   await command('Page.navigate', { url: base.origin + '/' });
@@ -528,6 +540,7 @@ try {
       await sleep(100);
       await capturePanelScreenshot('desktop', tab);
       if (tab === 'galaxy') await captureGalaxyMapScreenshot('desktop');
+      if (tab === 'sectors') await captureSectorAtlasScreenshot('desktop');
       await noOverflow('Desktop ' + tab + ' panel', 1440);
     }
     record('Desktop: theme audit screenshots captured for every primary panel', { count: panelScreenshots.length });
@@ -565,6 +578,7 @@ try {
     await sleep(100);
     await capturePanelScreenshot('mobile', tab);
     if (tab === 'galaxy') await captureGalaxyMapScreenshot('mobile');
+    if (tab === 'sectors') await captureSectorAtlasScreenshot('mobile');
   }
   record('Mobile: all primary panels fit 390px and theme audit screenshots were captured', { count: panelScreenshots.length, touchTargets: 'all visible controls >=44px' });
   await command('Emulation.setTouchEmulationEnabled', { enabled: false });
