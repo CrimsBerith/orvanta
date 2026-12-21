@@ -237,6 +237,7 @@ test('browser E2E clicks a populated star-map point and verifies the matching sy
   assert.ok(browserE2E.includes('metrics.touchTargets < 1'));
   assert.ok(browserE2E.includes('metrics.minTouchWidth < 44'));
   assert.ok(browserE2E.includes('metrics.minTouchHeight < 44'));
+  assert.ok(browserE2E.includes('metrics.overlappingTargets'),'mobile galaxy hit regions must not overlap');
 });
 
 test('browser E2E captures the full 3x3 sector atlas on desktop and mobile',()=>{
