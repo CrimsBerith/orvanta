@@ -45,7 +45,7 @@ function galaxyMapMarkup(systems,counts){
       <g class="galaxy-map-starfield">${stars}</g>
       ${selectedRing}
       <g class="galaxy-map-points">${pointMarkup}</g>
-      <g class="galaxy-map-axis"><text x="28" y="30">X · ${esc(String(minX))}</text><text x="872" y="30" text-anchor="end">X · ${esc(String(maxX))}</text><text x="28" y="542">Y · ${esc(String(minY))}</text><text x="872" y="542" text-anchor="end">Y · ${esc(String(maxY))}</text></g>
+      <g class="galaxy-map-axis"><text x="28" y="30">X · ${esc(String(minX))}–${esc(String(maxX))}</text><text x="872" y="30" text-anchor="end">Y · ${esc(String(minY))}–${esc(String(maxY))}</text></g>
     </svg>
     <div class="galaxy-map-legend">
       <span class="galaxy-map-legend-item"><i class="galaxy-map-legend-dot is-current"></i>${esc(t('galaxy.map.legend.current','Selected system'))}</span>
