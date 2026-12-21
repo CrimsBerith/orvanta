@@ -208,7 +208,7 @@ try {
     await evaluate('document.querySelector("#galaxySystems .galaxy-map-card")?.scrollIntoView({block:"center",inline:"nearest"})');
     await sleep(120);
     await capturePanelScreenshot(viewport, 'galaxy-map');
-    const navigation = await evaluate('(() => { const point=document.querySelector("#galaxySystems .galaxy-map-point--interactive[data-galaxy-jump]"); if(!point)return {available:false,targetFound:false}; const coordinates=point.getAttribute("data-galaxy-jump"); const target=Array.from(document.querySelectorAll("#galaxySystems .system-card")).find(card=>card.dataset.systemCoordinates===coordinates); point.click(); return {available:true,coordinates,targetFound:Boolean(target)}; })()');
+    const navigation = await evaluate('(() => { const point=document.querySelector("#galaxySystems .galaxy-map-point--interactive[data-galaxy-jump]"); if(!point)return {available:false,targetFound:false}; const coordinates=point.getAttribute("data-galaxy-jump"); const target=Array.from(document.querySelectorAll("#galaxySystems .system-card")).find(card=>card.dataset.systemCoordinates===coordinates); point.dispatchEvent(new MouseEvent("click",{bubbles:true,cancelable:true,view:window})); return {available:true,coordinates,targetFound:Boolean(target)}; })()');
     if (!navigation.available || !navigation.targetFound) {
       throw new Error('Galaxy map point is not connected to a populated system card: ' + JSON.stringify(navigation));
     }
