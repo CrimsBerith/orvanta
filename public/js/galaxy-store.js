@@ -9,16 +9,52 @@ function galaxyMapMarkup(systems,counts){
   const centerX=(minX+maxX)/2,centerY=(minY+maxY)/2;
   const span=Math.max(1,maxX-minX,maxY-minY),scale=420/span;
   const selected=currentPlanet();
+  const occupiedForCards=points.filter(system=>Array.isArray(system.planets)&&system.planets.length>0).slice(0,30);
+  const cardCoordinates=new Set(occupiedForCards.map(system=>`${system.x}:${system.y}`));
+  const coarsePointer=window.matchMedia?.('(pointer: coarse)').matches===true;
+  const galaxyHostWidth=Math.max(280,document.querySelector('#galaxyMap')?.getBoundingClientRect().width||360);
+  const mapPixelsPerUnit=galaxyHostWidth/900;
+  const touchTargetRadius=27/mapPixelsPerUnit;
+  const touchTargetCoordinates=new Set();
+  if(coarsePointer){
+    const candidates=[...occupiedForCards].sort((a,b)=>{
+      const priority=system=>{
+        const isCurrent=Number(selected?.system_x)===system.x&&Number(selected?.system_y)===system.y;
+        if(isCurrent){return 0;}
+        return system.planets.some(planet=>planet.empire?.ownerType==='player')?1:system.planets.some(planet=>planet.empire?.isNpc)?2:3;
+      };
+      return priority(a)-priority(b);
+    });
+    for(const system of candidates){
+      const x=450+(system.x-centerX)*scale,y=280-(system.y-centerY)*scale;
+      const spaced=[...touchTargetCoordinates].every(coordinates=>{
+        const [targetX,targetY]=coordinates.split(':').map(Number);
+        const otherX=450+(targetX-centerX)*scale,otherY=280-(targetY-centerY)*scale;
+        return Math.max(Math.abs(x-otherX),Math.abs(y-otherY))*mapPixelsPerUnit>=56;
+      });
+      if(!touchTargetCoordinates.size||spaced){touchTargetCoordinates.add(`${system.x}:${system.y}`);}
+    }
+  }
   const pointMarkup=points.map(system=>{
     const planets=Array.isArray(system.planets)?system.planets:[];
     const hasPlayer=planets.some(planet=>planet.empire?.ownerType==='player');
-    const hasNpc=planets.some(planet=>planet.empire?.isNpc);
+    const hasNpc=planets.some(planet=>planet.empire?.isNpc||planet.empire?.ownerType==='npc');
+    const hasUnclaimed=planets.some(planet=>!planet.empire);
     const isCurrent=Number(selected?.system_x)===system.x&&Number(selected?.system_y)===system.y;
-    const kind=isCurrent?'current':hasPlayer?'player':hasNpc?'npc':'quiet';
-    const radius=isCurrent?8:hasPlayer||hasNpc?5.5:2.15;
+    const coordinates=`${system.x}:${system.y}`;
+    const canOpen=cardCoordinates.has(coordinates);
+    const isTouchTarget=coarsePointer&&touchTargetCoordinates.has(coordinates);
+    const isInteractive=canOpen&&(!coarsePointer||isTouchTarget);
+    const kind=isCurrent?'current':hasPlayer&&hasNpc?'shared':hasPlayer?'player':hasNpc?'npc':hasUnclaimed?'unclaimed':'quiet';
+    const radius=isCurrent?8:planets.length?5.5:2.15;
     const x=450+(system.x-centerX)*scale,y=280-(system.y-centerY)*scale;
-    const title=t('galaxy.map.point','{name} · {x}:{y} · {planets} planets',{name:system.name||t('galaxy.unknownSystem','Unknown system'),x:String(system.x),y:String(system.y),planets:fmt(planets.length)});
-    return `<circle class="galaxy-map-point galaxy-map-point--${kind}" cx="${x.toFixed(2)}" cy="${y.toFixed(2)}" r="${radius}"><title>${esc(title)}</title></circle>`;
+    const markerKey=kind==='quiet'?'empty':kind;
+    const markerLabel=t('galaxy.map.legend.'+markerKey,kind==='shared'?'Player + NPC system':kind==='unclaimed'?'Unclaimed colony':kind);
+    const title=t('galaxy.map.point','{name} · {x}:{y} · {planets} planets',{name:system.name||t('galaxy.unknownSystem','Unknown system'),x:String(system.x),y:String(system.y),planets:fmt(planets.length)})+' · '+markerLabel;
+    const actionLabel=isInteractive?t('galaxy.map.openPoint','{name} · {coordinates} · {action}',{name:system.name||t('galaxy.unknownSystem','Unknown system'),coordinates,action:t('galaxy.map.openAction','Open system details')}):'';
+    const markerClass=`galaxy-map-point galaxy-map-point--${kind}${isInteractive?' galaxy-map-point--interactive':''}`;
+    const hitRadius=isTouchTarget?touchTargetRadius:radius;
+    return `<circle class="${markerClass}" cx="${x.toFixed(2)}" cy="${y.toFixed(2)}" r="${radius}"${isInteractive&&!isTouchTarget?` role="button" tabindex="0" focusable="true" aria-label="${esc(actionLabel)}" data-galaxy-jump="${coordinates}"`:''}><title>${esc(title)}</title></circle>${isTouchTarget?`<circle class="galaxy-map-point galaxy-map-point--interactive galaxy-map-touch-target" cx="${x.toFixed(2)}" cy="${y.toFixed(2)}" r="${hitRadius.toFixed(2)}" fill="transparent" stroke="transparent" pointer-events="all" role="button" tabindex="0" focusable="true" aria-label="${esc(actionLabel)}" data-galaxy-jump="${coordinates}"><title>${esc(actionLabel)}</title></circle>`:''}`;
   }).join('');
   const selectedPoint=points.find(system=>Number(selected?.system_x)===system.x&&Number(selected?.system_y)===system.y);
   const selectedRing=selectedPoint?`<circle cx="${(450+(selectedPoint.x-centerX)*scale).toFixed(2)}" cy="${(280-(selectedPoint.y-centerY)*scale).toFixed(2)}" r="13" class="galaxy-map-center-ring"/>`:'';
@@ -30,7 +66,7 @@ function galaxyMapMarkup(systems,counts){
   const summary=t('galaxy.map.summary','{total} systems · {occupied} occupied planets',{total:fmt(counts?.systems??points.length),occupied:fmt(counts?.occupiedPlanets??0)});
   return `<article class="galaxy-map-card">
     <div class="galaxy-map-heading"><div><span class="galaxy-map-kicker">${esc(t('galaxy.map.kicker','SECTOR SCAN'))}</span><h3>${esc(title)}</h3></div><span class="galaxy-map-summary">${esc(summary)}</span></div>
-    <svg class="galaxy-map-svg" viewBox="0 0 900 560" role="img" aria-label="${esc(t('galaxy.map.aria','Nearby galaxy star map'))}">
+    <svg class="galaxy-map-svg" viewBox="0 0 900 560" role="group" aria-label="${esc(t('galaxy.map.aria','Nearby galaxy star map'))}">
       <title>${esc(title)}</title>
       <desc>${esc(summary)}</desc>
       <defs>
@@ -51,11 +87,61 @@ function galaxyMapMarkup(systems,counts){
       <span class="galaxy-map-legend-item"><i class="galaxy-map-legend-dot is-current"></i>${esc(t('galaxy.map.legend.current','Selected system'))}</span>
       <span class="galaxy-map-legend-item"><i class="galaxy-map-legend-dot is-player"></i>${esc(t('galaxy.map.legend.player','Player empire'))}</span>
       <span class="galaxy-map-legend-item"><i class="galaxy-map-legend-dot is-npc"></i>${esc(t('galaxy.map.legend.npc','Scripted NPC'))}</span>
+      <span class="galaxy-map-legend-item"><i class="galaxy-map-legend-dot is-shared"></i>${esc(t('galaxy.map.legend.shared','Player + NPC system'))}</span>
+      <span class="galaxy-map-legend-item"><i class="galaxy-map-legend-dot is-unclaimed"></i>${esc(t('galaxy.map.legend.unclaimed','Unclaimed colony'))}</span>
       <span class="galaxy-map-legend-item"><i class="galaxy-map-legend-dot is-quiet"></i>${esc(t('galaxy.map.legend.empty','Unoccupied system'))}</span>
     </div>
+    ${coarsePointer?`<p class="galaxy-map-touch-hint">${esc(t('galaxy.map.touchHint','Tap spaced markers to open their system cards. Dense clusters remain listed below.'))}</p>`:''}
   </article>`;
 }
 
+function bindGalaxyMapNavigation(){
+  document.querySelectorAll('#galaxyMap .galaxy-map-point[data-galaxy-jump]').forEach(point=>{
+    const jumpToSystem=()=>{
+      const coordinates=point.dataset.galaxyJump;
+      const card=Array.from(document.querySelectorAll('#galaxySystems .system-card')).find(item=>item.dataset.systemCoordinates===coordinates);
+      if(!card){return;}
+      const reduceMotion=window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+      card.scrollIntoView({behavior:reduceMotion?'auto':'smooth',block:'center',inline:'nearest'});
+      if(!reduceMotion){
+        card.classList.remove('is-map-target');
+        void card.offsetWidth;
+        card.classList.add('is-map-target');
+        card.addEventListener('animationend',()=>card.classList.remove('is-map-target'),{once:true});
+      }
+    };
+    point.addEventListener('click',jumpToSystem);
+    point.addEventListener('keydown',event=>{
+      if(event.key==='Enter'||event.key===' '){event.preventDefault();jumpToSystem();}
+    });
+  });
+}
+
+let lastGalaxyMapLayoutKey = '';
+
+function galaxyMapLayoutKey(){
+  const coarsePointer=window.matchMedia?.('(pointer: coarse)').matches===true;
+  const hostWidth=Math.max(280,document.querySelector('#galaxyMap')?.getBoundingClientRect().width||360);
+  return (coarsePointer?'coarse':'fine')+':'+Math.round(hostWidth);
+}
+
+// Pointer capability can change after the map has rendered (for example when a browser
+// enters mobile touch emulation or a device is connected to a touch display). Rebuild only
+// the map SVG so small desktop-only points do not remain keyboard buttons on touch screens.
+function refreshGalaxyMapInputMode(){
+  const host=document.querySelector('#galaxyMap');
+  const current=host?.querySelector('.galaxy-map-card');
+  if(!current||!state.galaxy){return;}
+  const nextKey=galaxyMapLayoutKey();
+  if(nextKey===lastGalaxyMapLayoutKey){return;}
+  lastGalaxyMapLayoutKey=nextKey;
+  current.outerHTML=galaxyMapMarkup(state.galaxy.systems||[],state.galaxy.counts);
+  bindGalaxyMapNavigation();
+}
+
+const coarsePointerMedia=window.matchMedia?.('(pointer: coarse)');
+coarsePointerMedia?.addEventListener?.('change',refreshGalaxyMapInputMode);
+window.addEventListener('resize',refreshGalaxyMapInputMode);
 
 const NPC_ART_TYPES=new Set(['asterion_compact','helion_exchange','veyra_survey_union']);
 const NPC_ART_FALLBACK_SYMBOLS={asterion_compact:'building-deep_bore',helion_exchange:'nav-trade',veyra_survey_union:'nav-explore'};
@@ -74,7 +160,10 @@ async function renderGalaxy(){
     state.galaxy=galaxy;state.npcs=npcResult.npcs||[];
     $('galaxyCounts').innerHTML=[[t('galaxy.count.systems','Systems'),galaxy.counts.systems],[t('galaxy.count.occupied','Occupied planets'),galaxy.counts.occupiedPlanets],[t('galaxy.count.npcEmpires','NPC empires'),galaxy.counts.npcEmpires],[t('galaxy.count.playerEmpires','Player empires'),galaxy.counts.playerEmpires]].map(([label,value])=>`<div class="resource"><span>${esc(label)}</span><b>${fmt(value)}</b></div>`).join('');
     const occupied=(galaxy.systems||[]).filter(system=>system.planets.length).slice(0,30);
-    $('galaxySystems').innerHTML=galaxyMapMarkup(galaxy.systems||[],galaxy.counts)+occupied.map(system=>`<article class="system-card"><div class="row"><h3><span class="system-star"></span>${esc(system.name)}</h3><span class="tag">${system.x}:${system.y}</span></div><div class="muted small">${esc(system.sector)} · ${esc(t('galaxy.starLine','{star} class star · danger {danger}',{star:system.starClass,danger:system.dangerLevel}))}</div>${system.planets.map(planet=>`<div class="planet-chip"><div class="row"><b>${esc(planet.name)}</b><span class="tag">${esc(planetTypeName(planet.type))}</span></div><div class="small muted">${esc(t('galaxy.slot','Slot {slot}',{slot:planet.slot}))}${planet.empire?` · ${esc(planet.empire.name)}`:` · ${esc(t('galaxy.unclaimed','Unclaimed'))}`}</div>${planet.empire?.isNpc?`<span class="npc-badge">● ${esc(t('galaxy.npcScripted','NPC · SCRIPTED'))}</span>`:planet.empire?.ownerType==='player'?`<span class="tag">${esc(t('galaxy.playerEmpire','PLAYER EMPIRE'))}</span>`:''}</div>`).join('')}</article>`).join('')||`<p class="muted">${esc(t('galaxy.noSystems','No occupied systems in this radius yet.'))}</p>`;
+    $('galaxyMap').innerHTML=galaxyMapMarkup(galaxy.systems||[],galaxy.counts);
+    $('galaxySystems').innerHTML=occupied.map(system=>`<article class="system-card" data-system-coordinates="${system.x}:${system.y}"><div class="row"><h3><span class="system-star"></span>${esc(system.name)}</h3><span class="tag">${system.x}:${system.y}</span></div><div class="muted small">${esc(system.sector)} · ${esc(t('galaxy.starLine','{star} class star · danger {danger}',{star:system.starClass,danger:system.dangerLevel}))}</div>${system.planets.map(planet=>`<div class="planet-chip"><div class="row"><b>${esc(planet.name)}</b><span class="tag">${esc(planetTypeName(planet.type))}</span></div><div class="small muted">${esc(t('galaxy.slot','Slot {slot}',{slot:planet.slot}))}${planet.empire?` · ${esc(planet.empire.name)}`:` · ${esc(t('galaxy.unclaimed','Unclaimed'))}`}</div>${planet.empire?.isNpc?`<span class="npc-badge">● ${esc(t('galaxy.npcScripted','NPC · SCRIPTED'))}</span>`:planet.empire?.ownerType==='player'?`<span class="tag">${esc(t('galaxy.playerEmpire','PLAYER EMPIRE'))}</span>`:''}</div>`).join('')}</article>`).join('')||`<p class="muted">${esc(t('galaxy.noSystems','No occupied systems in this radius yet.'))}</p>`;
+    bindGalaxyMapNavigation();
+    lastGalaxyMapLayoutKey=galaxyMapLayoutKey();
     $('playerDirectory').innerHTML=(playerResult.players||[]).map(player=>`<article class="card"><div class="row"><h3>${esc(player.name)}</h3><span class="tag">${esc(t('galaxy.playerEmpire','PLAYER EMPIRE'))}</span></div><p class="muted small">${esc(player.display_name||player.username)} · @${esc(player.username)}</p><p class="muted small">${esc(player.home_planet)} · ${esc(planetTypeName(player.planet_type))}</p><div class="small">${esc(t('galaxy.playerLine','Coordinates {x}:{y} · {count} colonies',{x:player.system_x,y:player.system_y,count:fmt(player.colony_count)}))}</div><div class="actions" style="margin-top:8px"><button data-view-player="${esc(player.username)}" aria-label="${esc(t('galaxy.viewProfileNamed','View the profile of @{name}',{name:player.username}))}">${esc(t('galaxy.viewProfile','View profile'))}</button><button data-quick-friend="${esc(player.username)}" aria-label="${esc(t('galaxy.addFriendNamed','Add @{name} as a friend',{name:player.username}))}">${esc(t('galaxy.addFriend','Add friend'))}</button></div></article>`).join('')||`<p class="muted">${esc(t('galaxy.noPlayers','No other player empires in the nearby sector yet.'))}</p>`;
     $('npcDirectory').innerHTML=state.npcs.map(npc=>`<article class="card npc-card"><div class="npc-card-heading">${npcArtMarkup(npc)}<div class="npc-card-heading-copy"><div class="row"><h3>${esc(npc.name)}</h3><span class="npc-badge">${esc(t('galaxy.npcScripted','NPC · SCRIPTED'))}</span></div><p class="muted small">${esc(srv('srv.npc.'+npc.handle+'.tagline',npc.tagline))}</p></div></div><div class="small">${esc(t('npc.archetype.'+npc.archetype,npc.archetype))} · ${esc(npc.planet_name||t('galaxy.unknownHomeworld','Unknown homeworld'))} · ${npc.system_x}:${npc.system_y}</div><div class="relation">${esc(t('galaxy.relation','Relation: {status} ({score})',{status:statusText(npc.relation_status),score:fmt(npc.relation_score)}))}</div><div class="npc-actions">${[['greeting','Greet'],['trade_inquiry','Trade'],['research_inquiry','Research'],['non_aggression','Non-aggression']].map(([kind,label])=>`<button data-npc="${esc(npc.id)}" data-kind="${kind}" aria-label="${esc(`${t('galaxy.npc.'+kind,label)}: ${npc.name}`)}">${esc(t('galaxy.npc.'+kind,label))}</button>`).join('')}</div></article>`).join('')||`<p class="muted">${esc(t('galaxy.noNpcs','No nearby NPC neighbors found.'))}</p>`;
     document.querySelectorAll('#npcDirectory .npc-art-image use').forEach(use=>{use.addEventListener('error',()=>use.closest('.npc-art-frame')?.classList.add('is-fallback'),{once:true});});

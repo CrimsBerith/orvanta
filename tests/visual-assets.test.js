@@ -229,6 +229,23 @@ test('research cards use unique technology artwork with sprite fallback and redu
   for(const selector of ['.research-art-frame','.research-art-image','.research-card:hover .research-art-image','prefers-reduced-motion:reduce']) assert.ok(css.includes(selector),'missing research art interaction style: '+selector);
 });
 
+test('browser E2E clicks a populated star-map point and verifies the matching system card',()=>{
+  assert.ok(browserE2E.includes('point.dispatchEvent(new MouseEvent("click"'));
+  assert.ok(browserE2E.includes('new KeyboardEvent("keydown",{key:"Enter"'));
+  assert.ok(browserE2E.includes('new KeyboardEvent("keydown",{key:" "'));
+  assert.ok(browserE2E.includes('enterHandled'));
+  assert.ok(browserE2E.includes('spaceHandled'));
+  assert.ok(browserE2E.includes('card.dataset.systemCoordinates===coordinates'));
+  assert.ok(browserE2E.includes('map-selected system card to enter the viewport'));
+  assert.ok(browserE2E.includes('cardVisibleCheck'));
+  assert.ok(browserE2E.includes('targetVisible'));
+  assert.ok(browserE2E.includes('populated galaxy map point navigates to its corresponding system card'));
+  assert.ok(browserE2E.includes('metrics.touchTargets < 1'));
+  assert.ok(browserE2E.includes('metrics.minTouchWidth < 44'));
+  assert.ok(browserE2E.includes('metrics.minTouchHeight < 44'));
+  assert.ok(browserE2E.includes('metrics.overlappingTargets'),'mobile galaxy hit regions must not overlap');
+});
+
 test('browser E2E captures the full 3x3 sector atlas on desktop and mobile',()=>{
   assert.ok(browserE2E.includes('const captureSectorAtlasScreenshot = async (viewport)'));
   assert.ok(browserE2E.includes('nine Haven Reach atlas sectors'));
@@ -264,19 +281,62 @@ test('browser E2E verifies and captures all three shared SVG NPC faction emblems
 
 test('nearby galaxy renders a coordinate-based star map with bilingual legend',()=>{
   assert.ok(galaxy.includes('function galaxyMapMarkup(systems,counts)'));
+  assert.ok(html.includes('id="galaxyMap"'),'galaxy map must have its own mount above the occupied-system directory');
+  assert.ok(galaxy.includes("$('galaxyMap').innerHTML=galaxyMapMarkup(galaxy.systems||[],galaxy.counts)"),'map must render outside the occupied-system card list');
+  assert.ok(galaxy.includes("$('galaxySystems').innerHTML=occupied.map(system=>"),'occupied-system cards must render in their separate directory');
+  assert.ok(css.includes('.galaxy-map-slot .galaxy-map-card'),'the standalone map mount must own its card layout');
+  assert.ok(browserE2E.includes('#galaxyMap .galaxy-map-card'),'browser E2E must capture the standalone map block');
   assert.ok(galaxy.includes('galaxyMapMarkup(galaxy.systems||[],galaxy.counts)'));
   assert.ok(galaxy.includes('Number(system.x)')&&galaxy.includes('Number(system.y)'),'map points must use real system coordinates');
-  assert.ok(galaxy.includes("const kind=isCurrent?'current':hasPlayer?'player':hasNpc?'npc':'quiet'"));
-  for(const selector of ['.galaxy-map-card','.galaxy-map-svg','.galaxy-map-point--current','.galaxy-map-point--player','.galaxy-map-point--npc','.galaxy-map-point--quiet','.galaxy-map-legend']){
+  assert.ok(galaxy.includes("const kind=isCurrent?'current':hasPlayer&&hasNpc?'shared':hasPlayer?'player':hasNpc?'npc':hasUnclaimed?'unclaimed':'quiet'"),'map must distinguish shared and unclaimed systems');
+  assert.ok(galaxy.includes("const hasUnclaimed=planets.some(planet=>!planet.empire)"),'unclaimed colonies must be identified from returned planet ownership');
+  assert.ok(galaxy.includes("const markerKey=kind==='quiet'?'empty':kind"),'marker tooltip must expose localized ownership state');
+  for(const selector of ['.galaxy-map-card','.galaxy-map-svg','.galaxy-map-point--current','.galaxy-map-point--player','.galaxy-map-point--npc','.galaxy-map-point--shared','.galaxy-map-point--unclaimed','.galaxy-map-point--quiet','.galaxy-map-legend']){
     assert.ok(css.includes(selector),'missing galaxy map presentation style: '+selector);
   }
-  for(const key of ['galaxy.map.aria','galaxy.map.kicker','galaxy.map.legend.current','galaxy.map.legend.empty','galaxy.map.legend.npc','galaxy.map.legend.player','galaxy.map.point','galaxy.map.summary','galaxy.map.title','galaxy.unknownSystem']){
+  for(const key of ['galaxy.map.aria','galaxy.map.kicker','galaxy.map.legend.current','galaxy.map.legend.empty','galaxy.map.legend.npc','galaxy.map.legend.player','galaxy.map.legend.shared','galaxy.map.legend.unclaimed','galaxy.map.point','galaxy.map.summary','galaxy.map.title','galaxy.unknownSystem']){
     assert.equal(i18n.split("'"+key+"':").length-1,2,'translation must exist in English and Turkish: '+key);
   }
 });
 
+test('populated galaxy map points provide accessible navigation to their matching system cards',()=>{
+  assert.ok(galaxy.includes('const cardCoordinates=new Set('));
+  assert.ok(galaxy.includes('const coarsePointer=window.matchMedia?.(\'(pointer: coarse)\').matches===true'));
+  assert.ok(galaxy.includes('const touchTargetCoordinates=new Set()'));
+  assert.ok(galaxy.includes('const touchTargetRadius=27/mapPixelsPerUnit'));
+  assert.ok(galaxy.includes('Math.max(Math.abs(x-otherX),Math.abs(y-otherY))*mapPixelsPerUnit>=56'),'mobile hit-target bounding boxes must not overlap on either axis');
+  assert.ok(galaxy.includes('galaxy-map-touch-target'));
+  assert.ok(galaxy.includes('data-galaxy-jump='));
+  assert.ok(galaxy.includes('data-system-coordinates='));
+  assert.ok(galaxy.includes('function bindGalaxyMapNavigation()'));
+  assert.ok(galaxy.includes('function refreshGalaxyMapInputMode()'));
+  assert.ok(galaxy.includes("coarsePointerMedia?.addEventListener?.('change',refreshGalaxyMapInputMode)"));
+  assert.ok(galaxy.includes("window.addEventListener('resize',refreshGalaxyMapInputMode)"));
+  assert.ok(galaxy.includes('lastGalaxyMapLayoutKey=galaxyMapLayoutKey()'));
+  assert.ok(galaxy.includes('current.outerHTML=galaxyMapMarkup(state.galaxy.systems||[],state.galaxy.counts)'),'changing pointer mode must rebuild marker semantics from current galaxy data');
+  assert.ok(galaxy.includes("point.addEventListener('click',jumpToSystem)"));
+  assert.ok(galaxy.includes("event.key==='Enter'||event.key===' '"));
+  assert.ok(galaxy.includes("card.scrollIntoView({behavior:reduceMotion?'auto':'smooth'"));
+  assert.ok(galaxy.includes("card.classList.add('is-map-target')"));
+  assert.ok(galaxy.includes('bindGalaxyMapNavigation();'));
+  assert.ok(galaxy.includes('role="button" tabindex="0" focusable="true"'));
+  assert.ok(galaxy.includes('role="group" aria-label='));
+  assert.ok(css.includes('.galaxy-map-legend-item{font-size:10px}'),'mobile legend text must remain readable');
+  for(const selector of ['.galaxy-map-point--interactive','.galaxy-map-touch-target','.galaxy-map-touch-target:focus-visible','.galaxy-map-touch-hint','.system-card.is-map-target','@keyframes galaxy-map-target-pulse','prefers-reduced-motion:reduce']){
+    assert.ok(css.includes(selector),'missing interactive galaxy navigation style: '+selector);
+  }
+  for(const key of ['galaxy.map.openAction','galaxy.map.openPoint','galaxy.map.touchHint']) assert.equal(i18n.split("'"+key+"':").length-1,2,'translation must exist in English and Turkish: '+key);
+});
+
 test('browser E2E validates and captures the scrolled galaxy map on desktop and mobile',()=>{
   assert.ok(browserE2E.includes('const captureGalaxyMapScreenshot = async (viewport)'));
+  assert.ok(browserE2E.includes('getAttribute("data-t")==="ui.threeSmallScriptedNpcNeighbors"'));
+  assert.ok(browserE2E.includes('getAttribute("data-t")==="ui.nearbyOccupiedSystems"'));
+  assert.ok(browserE2E.includes('countersBeforeMap'));
+  assert.ok(browserE2E.includes('mapBeforeNotice'));
+  assert.ok(browserE2E.includes('noticeBeforeSystemsHeading'));
+  assert.ok(browserE2E.includes('headingBeforeSystemsList'));
+  assert.ok(browserE2E.includes('galaxy map is independently placed before the occupied-system directory'));
   assert.ok(browserE2E.includes('nearby galaxy map points'));
   assert.ok(browserE2E.includes('metrics.points < 1'));
   assert.ok(browserE2E.includes("captureGalaxyMapScreenshot('desktop')"));

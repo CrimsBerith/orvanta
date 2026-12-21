@@ -200,16 +200,32 @@ try {
     panelScreenshots.push(filename);
   };
   const captureGalaxyMapScreenshot = async (viewport) => {
-    await waitFor(async () => evaluate('Boolean(document.querySelector("#galaxySystems .galaxy-map-svg .galaxy-map-point"))'), 'nearby galaxy map points');
-    const metrics = await evaluate('(() => { const card=document.querySelector("#galaxySystems .galaxy-map-card"); const svg=card?.querySelector(".galaxy-map-svg"); return { present:Boolean(card&&svg), points:svg?.querySelectorAll(".galaxy-map-point").length||0, width:svg?.getBoundingClientRect().width||0 }; })()');
-    if (!metrics.present || metrics.points < 1 || metrics.width < 280) {
-      throw new Error('Nearby galaxy map did not render at a usable width: ' + JSON.stringify(metrics));
+    await waitFor(async () => evaluate('Boolean(document.querySelector("#galaxyMap .galaxy-map-svg .galaxy-map-point"))'), 'nearby galaxy map points');
+    const metrics = await evaluate('(() => { const card=document.querySelector("#galaxyMap .galaxy-map-card"); const svg=card?.querySelector(".galaxy-map-svg"); const targets=Array.from(svg?.querySelectorAll(".galaxy-map-touch-target[role=button]")||[]).map(target=>target.getBoundingClientRect()); const overlappingTargets=targets.some((a,index)=>targets.slice(index+1).some(b=>a.left<b.right&&a.right>b.left&&a.top<b.bottom&&a.bottom>b.top)); return { present:Boolean(card&&svg), points:svg?.querySelectorAll(".galaxy-map-point").length||0, interactivePoints:svg?.querySelectorAll(".galaxy-map-point--interactive[data-galaxy-jump]").length||0, touchTargets:targets.length, minTouchWidth:targets.length?Math.min(...targets.map(rect=>rect.width)):0, minTouchHeight:targets.length?Math.min(...targets.map(rect=>rect.height)):0, overlappingTargets, coarsePointer:matchMedia("(pointer: coarse)").matches, width:svg?.getBoundingClientRect().width||0 }; })()');
+    if (!metrics.present || metrics.points < 1 || metrics.interactivePoints < 1 || metrics.width < 280) {
+      throw new Error('Nearby galaxy map did not render interactive coordinate points at a usable width: ' + JSON.stringify(metrics));
     }
-    await evaluate('document.querySelector("#galaxySystems .galaxy-map-card")?.scrollIntoView({block:"center",inline:"nearest"})');
+    if (metrics.coarsePointer && (metrics.touchTargets < 1 || metrics.minTouchWidth < 44 || metrics.minTouchHeight < 44 || metrics.overlappingTargets)) {
+      throw new Error('Mobile galaxy map markers must provide >=44px non-overlapping touch targets: ' + JSON.stringify(metrics));
+    }
+    const hierarchy = await evaluate('(() => { const counters=document.querySelector("#galaxyCounts")?.getBoundingClientRect(); const map=document.querySelector("#galaxyMap")?.getBoundingClientRect(); const notice=Array.from(document.querySelectorAll("[data-t]")).find(node=>node.getAttribute("data-t")==="ui.threeSmallScriptedNpcNeighbors")?.getBoundingClientRect(); const heading=Array.from(document.querySelectorAll("[data-t]")).find(node=>node.getAttribute("data-t")==="ui.nearbyOccupiedSystems")?.getBoundingClientRect(); const systems=document.querySelector("#galaxySystems")?.getBoundingClientRect(); const present=Boolean(counters&&map&&notice&&heading&&systems); const countersBeforeMap=present&&counters.bottom<=map.top+1; const mapBeforeNotice=present&&map.bottom<=notice.top+1; const noticeBeforeSystemsHeading=present&&notice.bottom<=heading.top+1; const headingBeforeSystemsList=present&&heading.top<=systems.top+1; return {present,countersBeforeMap,mapBeforeNotice,noticeBeforeSystemsHeading,headingBeforeSystemsList,ordered:present&&countersBeforeMap&&mapBeforeNotice&&noticeBeforeSystemsHeading&&headingBeforeSystemsList}; })()');
+    if (!hierarchy.present || !hierarchy.ordered) {
+      throw new Error('Galaxy map must appear after counters and before the NPC notice and occupied-system directory: ' + JSON.stringify(hierarchy));
+    }
+    record(viewport + ': galaxy map is independently placed before the occupied-system directory', hierarchy);
+    await evaluate('document.querySelector("#galaxyMap .galaxy-map-card")?.scrollIntoView({block:"center",inline:"nearest"})');
     await sleep(120);
     await capturePanelScreenshot(viewport, 'galaxy-map');
+    const navigation = await evaluate('(() => { const point=document.querySelector("#galaxyMap .galaxy-map-point--interactive[data-galaxy-jump]"); if(!point)return {available:false,targetFound:false}; const coordinates=point.getAttribute("data-galaxy-jump"); const target=Array.from(document.querySelectorAll("#galaxySystems .system-card")).find(card=>card.dataset.systemCoordinates===coordinates); if(!target)return {available:true,coordinates,targetFound:false,enterHandled:false,spaceHandled:false}; let scrollCalls=0; const originalScrollIntoView=target.scrollIntoView; target.scrollIntoView=()=>{scrollCalls+=1;}; point.focus(); const enterEvent=new KeyboardEvent("keydown",{key:"Enter",bubbles:true,cancelable:true}); point.dispatchEvent(enterEvent); const enterHandled=enterEvent.defaultPrevented&&scrollCalls===1; const beforeSpace=scrollCalls; const spaceEvent=new KeyboardEvent("keydown",{key:" ",bubbles:true,cancelable:true}); point.dispatchEvent(spaceEvent); const spaceHandled=spaceEvent.defaultPrevented&&scrollCalls-beforeSpace===1; target.scrollIntoView=originalScrollIntoView; point.dispatchEvent(new MouseEvent("click",{bubbles:true,cancelable:true,view:window})); return {available:true,coordinates,targetFound:true,enterHandled,spaceHandled}; })()');
+    if (!navigation.available || !navigation.targetFound || !navigation.enterHandled || !navigation.spaceHandled) {
+      throw new Error('Galaxy map point must navigate to its exact system card by click, Enter and Space: ' + JSON.stringify(navigation));
+    }
+    const cardVisibleCheck='(() => { const card=document.querySelector("#galaxySystems .system-card.is-map-target"); const rect=card?.getBoundingClientRect(); return Boolean(rect&&rect.top<window.innerHeight&&rect.bottom>0); })()';
+    await waitFor(async () => evaluate(cardVisibleCheck), 'map-selected system card to enter the viewport');
+    const targetVisible = await evaluate(cardVisibleCheck);
+    if (!targetVisible) throw new Error('Selecting a galaxy point did not bring its system card into view.');
+    record(viewport + ': populated galaxy map point navigates to its corresponding system card', {...metrics,...navigation,targetVisible});
     await evaluate('window.scrollTo(0,0)');
-    record(viewport + ': nearby galaxy map renders coordinate points at the expected width', metrics);
   };
   const captureSectorAtlasScreenshot = async (viewport) => {
     await waitFor(async () => evaluate('document.querySelectorAll("#sectorCards .sector-atlas-grid .sector-atlas-cell").length === 9'), 'nine Haven Reach atlas sectors');
@@ -564,10 +580,13 @@ try {
   await dismissToastNotice();
   await captureDesktopScreenshot?.();
 
+  // Start from a known navigation control so focus-ring verification is not affected by
+  // a previously focused live region or command-log element.
+  await evaluate('document.querySelector("#nav [data-tab=overview]")?.focus()');
   await command('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 });
   await command('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 });
-  const keyboardFocus = await evaluate('(() => { const element=document.activeElement; const style=getComputedStyle(element); return { tag:element?.tagName || "", id:element?.id || "", focusVisible:Boolean(element?.matches(":focus-visible")), outlineStyle:style.outlineStyle, outlineWidth:style.outlineWidth }; })()');
-  if (!keyboardFocus.focusVisible || Number.parseFloat(keyboardFocus.outlineWidth) < 2 || keyboardFocus.outlineStyle === 'none') {
+  const keyboardFocus = await evaluate('(() => { const element=document.activeElement; const style=getComputedStyle(element); return { tag:element?.tagName || "", id:element?.id || "", inNavigation:Boolean(element?.closest("#nav")), tab:element?.dataset?.tab || "", focusVisible:Boolean(element?.matches(":focus-visible")), outlineStyle:style.outlineStyle, outlineWidth:style.outlineWidth }; })()');
+  if (keyboardFocus.tag !== 'BUTTON' || !keyboardFocus.inNavigation || !keyboardFocus.focusVisible || Number.parseFloat(keyboardFocus.outlineWidth) < 2 || keyboardFocus.outlineStyle === 'none') {
     throw new Error('Keyboard Tab did not reveal the visible focus ring: ' + JSON.stringify(keyboardFocus));
   }
   record('Accessibility: keyboard Tab reveals a visible focus ring', keyboardFocus);
