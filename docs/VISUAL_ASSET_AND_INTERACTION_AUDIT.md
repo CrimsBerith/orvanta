@@ -141,6 +141,20 @@ The stacked branch `chatgpt/orvanta-galaxy-navigation-pass` makes populated poin
 This is client-side navigation only. It does not add API calls, change the galaxy response, modify system coordinates, or alter travel, combat, NPC, economy or persistence rules. Push run #50827253785 and PR run #50827261205 both passed all 31 workflow steps on head `c136f4e64492425fa7b445c72c8250e8e29f2b22`. The evidence artifact `orvanta-ci-evidence-1017` contains `panels/desktop-galaxy-map.png` and `panels/mobile-galaxy-map.png`; both were inspected. Browser E2E verified the map-point-to-card navigation, mobile coarse-pointer hit boxes of at least 44×44 CSS pixels, and no overlap between touch targets. The mobile map includes a localized touch hint; desktop keeps every card-backed marker directly interactive.
 
 
+## VO-020 — Sector atlas navigation
+
+The stacked branch `chatgpt/orvanta-sector-atlas-navigation-pass` adds a direct path from every available 3×3 Haven Reach atlas cell to its corresponding detailed sector card.
+
+- Each fixed `haven-*` sector cell receives a native `button` carrying the exact `data-sector-jump` key. Missing sectors remain non-interactive.
+- The matching detailed card is labelled with `data-sector-detail`. Client navigation compares the exact sector key, scrolls the corresponding card into view and briefly highlights it.
+- Buttons have a minimum 44×44 CSS-pixel hit area, descriptive English/Turkish labels and native Enter/Space keyboard behavior. They remain clear at the narrow mobile three-column atlas width.
+- `prefers-reduced-motion` users receive immediate scrolling without the highlight animation.
+- Existing sector control state, influence, operations, megastructure contributions, seasonal scores and server rules remain untouched.
+- Browser E2E verifies nine atlas cells, nine detail controls, their physical dimensions and navigation to the matching sector detail card in both desktop and mobile viewports.
+
+This is client-side navigation only. It does not change sector control, influence, operations, combat, resource funding, season scoring, API contracts or persistence. Full CI and desktop/mobile sector-card navigation verification for PR #87 remain pending.
+
+
 ## Release decision
 
-VO-009 is implemented on the existing draft PR branch. Fleet, building, research and galaxy visual follow-ups have passed their full CI suites and desktop/mobile screenshot verification. PR #83 Sector Atlas, PR #85 NPC faction emblems and PR #86 interactive galaxy navigation have full CI and desktop/mobile screenshot verification. None of these draft PRs is release-approved. Do not merge or deploy until all-screen manual QA, Sonar triage, rendered WCAG contrast, keyboard/touch review, Lighthouse measurements and final sign-off are closed.
+VO-009 is implemented on the existing draft PR branch. Fleet, building, research and galaxy visual follow-ups have passed their full CI suites and desktop/mobile screenshot verification. PR #83 Sector Atlas, PR #85 NPC faction emblems and PR #86 interactive galaxy navigation have full CI and desktop/mobile screenshot verification. PR #87 sector atlas navigation is the current pending visual package. None of these draft PRs is release-approved. Do not merge or deploy until all-screen manual QA, Sonar triage, rendered WCAG contrast, keyboard/touch review, Lighthouse measurements and final sign-off are closed.
