@@ -27,6 +27,7 @@ function sectorAtlasMarkup(sectors){
       <div class="sector-atlas-controller">${esc(controller)}</div>
       <div class="sector-atlas-metrics"><span>${esc(t('sectors.systems','{count} systems',{count:fmt(sector.system_count)}))}</span><span>${esc(t('sectors.map.colonies','{count} colonies',{count:fmt(sector.colony_count)}))}</span></div>
       <p class="sector-atlas-influence">${esc(influence)}</p>
+      <button class="sector-atlas-jump" type="button" data-sector-jump="${esc(key)}" aria-label="${esc(t('sectors.map.openNamed','View details for {name}',{name:sector.display_name}))}">${esc(t('sectors.map.openAction','View details'))}</button>
     </article>`;
   }).join('');
   const title=t('sectors.map.title','Sector control atlas');
@@ -42,6 +43,25 @@ function sectorAtlasMarkup(sectors){
   </section>`;
 }
 
+function bindSectorAtlasNavigation(){
+  document.querySelectorAll('#sectorCards .sector-atlas-jump[data-sector-jump]').forEach(button=>{
+    const jumpToSector=()=>{
+      const sectorKey=button.dataset.sectorJump;
+      const card=Array.from(document.querySelectorAll('#sectorCards .sector-detail-card')).find(item=>item.dataset.sectorDetail===sectorKey);
+      if(!card){return;}
+      const reduceMotion=window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+      card.scrollIntoView({behavior:reduceMotion?'auto':'smooth',block:'center',inline:'nearest'});
+      if(!reduceMotion){
+        card.classList.remove('is-atlas-target');
+        void card.offsetWidth;
+        card.classList.add('is-atlas-target');
+        card.addEventListener('animationend',()=>card.classList.remove('is-atlas-target'),{once:true});
+      }
+    };
+    button.addEventListener('click',jumpToSector);
+  });
+}
+
 async function renderSectors(){
   try{
     const [overview,operations,projects,season,rankings]=await Promise.all([
@@ -55,8 +75,9 @@ async function renderSectors(){
     $('sectorCards').innerHTML=sectorAtlasMarkup(sectors)+sectors.map(s=>{
       const leaders=(s.influence_leaders||[]).slice(0,3).map(x=>`${esc(x.tag)} ${fmt(x.points)}`).join(' · ')||esc(t('sectors.noInfluence','No influence recorded'));
       const controller=s.controller_tag?`${esc(s.controller_tag)} · ${esc(s.controller_name)}`:esc(t('galaxy.unclaimed','Unclaimed'));
-      return `<article class="card"><div class="row"><h3>${esc(s.display_name)}</h3><span class="tag">${esc(t('sectors.systems','{count} systems',{count:fmt(s.system_count)}))}</span></div><p class="small">${esc(t('sectors.controller','Controller:'))} <b>${controller}</b></p><p class="muted small">${esc(t('sectors.colonies','Colonies: {count}',{count:fmt(s.colony_count)}))} · ${esc(t('sectors.influence','Influence:'))} ${leaders}</p>${s.isControlledByMyAlliance?`<span class="green small">${esc(t('sectors.controlled','Controlled by your alliance'))}</span>`:''}</article>`;
+      return `<article class="card sector-detail-card" data-sector-detail="${esc(s.sector_key)}"><div class="row"><h3>${esc(s.display_name)}</h3><span class="tag">${esc(t('sectors.systems','{count} systems',{count:fmt(s.system_count)}))}</span></div><p class="small">${esc(t('sectors.controller','Controller:'))} <b>${controller}</b></p><p class="muted small">${esc(t('sectors.colonies','Colonies: {count}',{count:fmt(s.colony_count)}))} · ${esc(t('sectors.influence','Influence:'))} ${leaders}</p>${s.isControlledByMyAlliance?`<span class="green small">${esc(t('sectors.controlled','Controlled by your alliance'))}</span>`:''}</article>`;
     }).join('')||emptyState(t('sectors.none','No sectors are available.'));
+    bindSectorAtlasNavigation();
     $('sectorOperationList').innerHTML=(operations.operations||[]).map(o=>`<article class="card"><div class="row"><b>${esc(t('sectors.op.'+o.operation_type,o.operation_type).toLocaleUpperCase(locale()))} · ${esc(o.sector_name)}</b><span class="tag">${esc(statusTag(o.status))}</span></div><p class="muted small">${esc(t('fleet.returnsBy','Fleet returns'))} ${whenHtml(o.completes_at)} · ${esc(t('sectors.fuel','Fuel: {amount} plasma',{amount:fmt(o.fuel_cost)}))}</p>${o.outcome?`<p class="small">${esc(t('sectors.influenceEarned','Influence earned:'))} <b class="gold">${fmt(o.influence_awarded)}</b></p>`:''}</article>`).join('')||emptyState(t('sectors.noOperations','No sector operations yet.'));
     setHtmlKeepingInputs($('megaProjectList'),(projects.projects||[]).map(project=>{
       const req=project.requirements||{},fund=project.funded||{};
