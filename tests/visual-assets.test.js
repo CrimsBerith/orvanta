@@ -212,7 +212,7 @@ test('nearby galaxy renders a coordinate-based star map with bilingual legend',(
     assert.ok(css.includes(selector),'missing galaxy map presentation style: '+selector);
   }
   for(const key of ['galaxy.map.aria','galaxy.map.kicker','galaxy.map.legend.current','galaxy.map.legend.empty','galaxy.map.legend.npc','galaxy.map.legend.player','galaxy.map.point','galaxy.map.summary','galaxy.map.title','galaxy.unknownSystem']){
-    const escaped=key.replaceAll('.','\\\\.');
+    const escaped=key.replaceAll('.','\.');
     assert.equal((i18n.match(new RegExp("'"+escaped+"':",'g'))||[]).length,2,'translation must exist in English and Turkish: '+key);
   }
 });
