@@ -249,6 +249,8 @@ test('browser E2E verifies sector atlas detail buttons and destination-card navi
   assert.ok(browserE2E.includes('metrics.minButtonHeight < 44'));
   assert.ok(browserE2E.includes('button.click()'));
   assert.ok(browserE2E.includes('sector-detail-card.is-atlas-target'));
+  assert.ok(browserE2E.includes('sector detail card to enter the viewport'));
+  assert.ok(browserE2E.includes('sectorCardVisibleCheck'));
   assert.ok(browserE2E.includes('targetVisible'));
   assert.ok(browserE2E.includes("captureSectorAtlasScreenshot('desktop')"));
   assert.ok(browserE2E.includes("captureSectorAtlasScreenshot('mobile')"));
