@@ -283,11 +283,13 @@ test('nearby galaxy renders a coordinate-based star map with bilingual legend',(
   assert.ok(galaxy.includes('function galaxyMapMarkup(systems,counts)'));
   assert.ok(galaxy.includes('galaxyMapMarkup(galaxy.systems||[],galaxy.counts)'));
   assert.ok(galaxy.includes('Number(system.x)')&&galaxy.includes('Number(system.y)'),'map points must use real system coordinates');
-  assert.ok(galaxy.includes("const kind=isCurrent?'current':hasPlayer?'player':hasNpc?'npc':'quiet'"));
-  for(const selector of ['.galaxy-map-card','.galaxy-map-svg','.galaxy-map-point--current','.galaxy-map-point--player','.galaxy-map-point--npc','.galaxy-map-point--quiet','.galaxy-map-legend']){
+  assert.ok(galaxy.includes("const kind=isCurrent?'current':hasPlayer&&hasNpc?'shared':hasPlayer?'player':hasNpc?'npc':hasUnclaimed?'unclaimed':'quiet'"),'map must distinguish shared and unclaimed systems');
+  assert.ok(galaxy.includes("const hasUnclaimed=planets.some(planet=>!planet.empire)"),'unclaimed colonies must be identified from returned planet ownership');
+  assert.ok(galaxy.includes("const markerKey=kind==='quiet'?'empty':kind"),'marker tooltip must expose localized ownership state');
+  for(const selector of ['.galaxy-map-card','.galaxy-map-svg','.galaxy-map-point--current','.galaxy-map-point--player','.galaxy-map-point--npc','.galaxy-map-point--shared','.galaxy-map-point--unclaimed','.galaxy-map-point--quiet','.galaxy-map-legend']){
     assert.ok(css.includes(selector),'missing galaxy map presentation style: '+selector);
   }
-  for(const key of ['galaxy.map.aria','galaxy.map.kicker','galaxy.map.legend.current','galaxy.map.legend.empty','galaxy.map.legend.npc','galaxy.map.legend.player','galaxy.map.point','galaxy.map.summary','galaxy.map.title','galaxy.unknownSystem']){
+  for(const key of ['galaxy.map.aria','galaxy.map.kicker','galaxy.map.legend.current','galaxy.map.legend.empty','galaxy.map.legend.npc','galaxy.map.legend.player','galaxy.map.legend.shared','galaxy.map.legend.unclaimed','galaxy.map.point','galaxy.map.summary','galaxy.map.title','galaxy.unknownSystem']){
     assert.equal(i18n.split("'"+key+"':").length-1,2,'translation must exist in English and Turkish: '+key);
   }
 });
