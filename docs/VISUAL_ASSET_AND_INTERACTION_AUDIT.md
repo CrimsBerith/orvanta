@@ -114,17 +114,17 @@ The atlas reads the existing `/api/sectors` response only. No sector influence, 
 
 ## VO-018 — Scripted NPC faction emblems
 
-The stacked branch `chatgpt/orvanta-npc-faction-art-pass` adds three original 512×512 local SVG faction emblems for the authored starter NPCs:
+The stacked branch `chatgpt/orvanta-npc-faction-art-pass` adds three original 512×512 faction emblems for the authored starter NPCs:
 
-- Asterion Compact — a heavy industrial forge and alloy core.
-- Helion Exchange — linked orbital trade rings and exchange paths.
+- Asterion Compact — an industrial forge and alloy core.
+- Helion Exchange — orbital trade rings and connected exchange paths.
 - Veyra Survey Union — a navigation compass and long-range survey marker.
 
-The Galaxy NPC directory uses the emblem that matches each existing NPC handle. The shared sprite retains a local fallback if a faction SVG fails to load. Each card keeps its existing name, scripted-NPC label, tagline, archetype, homeworld, coordinates, relation status and four interaction buttons.
+The three illustrations are now maintained as separate symbols in one local SVG sprite, `public/icons/npcs/npc-faction-artwork.svg` (approximately 4.7 KB). The Galaxy NPC directory renders each symbol through an inline SVG `<use>` reference to the same-origin sprite. This avoids three nearly duplicated SVG documents while preserving each faction's distinct silhouette and accent. A local sprite icon remains available as a fallback. NPC names, scripted labels, taglines, archetypes, homeworlds, coordinates, relation status and four interaction buttons are unchanged.
 
-The local asset registry now covers 68 entries. Each NPC emblem has a local path, decorative semantics, provenance, display name, sprite fallback and 8 KiB file budget. Automated tests verify SVG structure, unique IDs and labels, asset registry coverage, renderer wiring and fallback behavior. Browser E2E verifies that all three original images load and captures separate desktop/mobile NPC faction screenshots.
+The asset manifest continues to expose 68 logical assets. The three NPC entries point to their respective fragments in the shared sprite and retain decorative semantics, provenance, display names and 8 KiB budgets. Automated checks verify the three symbol IDs, unique identifiers, 512×512 view boxes, accessible titles/labels, manifest fragment targets and shared-file size. Browser E2E now checks that all three referenced SVG symbols produce non-empty drawing bounds before capturing desktop and mobile NPC directory screenshots.
 
-No NPC scripts, decision rules, schedules, economy, dialogue/action handlers, API contracts or server-side game behavior are changed. Push run #50816914469 and PR run #50816923642 both passed all 31 workflow steps on head `1c32d8d37f268531b8b56cbd52f2e34656fdf46a`. CI evidence artifact `orvanta-ci-evidence-962` includes `panels/desktop-npc-factions.png` and `panels/mobile-npc-factions.png`; both were inspected. All three emblems load correctly, and the mobile directory stacks the faction cards without horizontal overflow. Manual all-screen QA, rendered contrast, keyboard/touch review, Lighthouse and final sign-off remain open.
+No NPC scripts, decision rules, schedules, economy, dialogue/action handlers, API contracts or server-side game behavior are changed. SonarCloud's latest analysis on the shared-sprite revision passed its Quality Gate, with 2 new issues and 0 Security Hotspots. The fresh full GitHub Actions run for this refactor is still required; the earlier 31-step CI result and screenshots belong to the preceding separate-image implementation and are not presented as validation of this revision. Manual all-screen QA, rendered contrast, keyboard/touch review, Lighthouse and final sign-off remain open.
 
 ## Release decision
 

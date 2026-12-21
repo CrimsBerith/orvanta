@@ -1,6 +1,6 @@
 # ORVANTA Visual Overhaul — Master Plan
 
-> Status: VO-001—VO-011 visual foundation, VO-012 PWA shell alignment, VO-013 fleet artwork, VO-014 building artwork, VO-015 research artwork, VO-016 galaxy map, VO-017 sector atlas and VO-018 NPC faction emblems are implemented across stacked draft PRs #54, #76, #77, #78, #81, #82, #83 and #85; the local SVG registry covers 68 assets. PRs #77, #78, #81, #82, #83 and #85 have passed full CI and desktop/mobile visual verification. Manual QA and release gates remain open.
+> Status: VO-001—VO-011 visual foundation, VO-012 PWA shell alignment, VO-013 fleet artwork, VO-014 building artwork, VO-015 research artwork, VO-016 galaxy map, VO-017 sector atlas and VO-018 NPC faction emblems are implemented across stacked draft PRs #54, #76, #77, #78, #81, #82, #83 and #85; the local SVG registry covers 68 logical assets. The #85 artwork is consolidated into one 4.7 KB SVG sprite with three individually addressable faction symbols. Sonar Quality Gate passed on the shared-sprite revision; its fresh full CI and desktop/mobile screenshot evidence are pending. Manual QA and release gates remain open.
 > Target release: v1.0.0-rc.5 visual polish track  
 > Base: `main` at `6c897d43110f4911dc6f2e2260abc20402baee3a`  
 > Working branch: `visual-overhaul/phase-1-design-system`  
@@ -261,13 +261,13 @@ Exit criteria:
 
 ### VO-018 — Scripted NPC faction identity
 
-- [x] Add three original 512×512 SVG faction emblems for Asterion Compact, Helion Exchange and Veyra Survey Union.
-- [x] Integrate the matching emblem into each scripted NPC directory card without changing names, taglines, roles, relations or actions.
-- [x] Preserve a local SVG sprite fallback for failed image loads.
-- [x] Use separate industrial, trade and exploration visual accents with responsive sizing, restrained hover feedback and reduced-motion support.
-- [x] Register all three emblems in the local asset manifest with 8 KiB budgets, decorative semantics, provenance and fallback references.
-- [x] Add automated SVG structure, unique ID/label, manifest, renderer/fallback and desktop/mobile browser screenshot checks.
-- [x] Inspect desktop/mobile NPC faction screenshots and pass full push/PR CI runs #50816914469 and #50816923642 (31/31 steps each); verify all three faction images load.
+- [x] Create three original, distinct 512×512 faction symbols for Asterion Compact, Helion Exchange and Veyra Survey Union in one shared local SVG sprite (approximately 4.7 KB).
+- [x] Render each symbol through an inline SVG reference; retain local fallback artwork and preserve NPC cards and gameplay behavior.
+- [x] Register all three fragment references in the 68-entry asset manifest with provenance, decorative semantics and 8 KiB budgets.
+- [x] Add tests for symbol uniqueness, accessible labels/titles, manifest fragment targets and the shared source size.
+- [x] Update desktop/mobile browser E2E to verify that all three external SVG symbols render non-empty drawing bounds before screenshots.
+- [x] SonarCloud Quality Gate passed on the shared-sprite revision (2 new issues, 0 Security Hotspots).
+- [ ] Re-run the full GitHub Actions suite on the shared-sprite revision and inspect its fresh desktop/mobile NPC screenshots.
 
 ### VO-012 — PWA shell and asset registry
 
