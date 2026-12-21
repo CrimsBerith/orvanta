@@ -313,6 +313,7 @@ test('browser E2E captures all four trade markets, their 20 good rows and home-s
   assert.ok(browserE2E.includes("captureTradeMarketScreenshot('mobile')"));
   assert.ok(browserE2E.includes("capturePanelScreenshot(viewport, 'trade-route-map')"));
   assert.ok(browserE2E.includes("capturePanelScreenshot(viewport, 'trade-markets')"));
+  assert.ok(browserE2E.includes('previousElementSibling?.scrollIntoView({block:"start"'),'trade screenshot must begin at the market section heading');
 });
 
 test('NPC trade markets show faction identity, supply-demand roles and home-system routes',()=>{
