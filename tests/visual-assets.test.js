@@ -288,8 +288,8 @@ test('populated galaxy map points provide accessible navigation to their matchin
   assert.ok(galaxy.includes('const cardCoordinates=new Set('));
   assert.ok(galaxy.includes('const coarsePointer=window.matchMedia?.(\'(pointer: coarse)\').matches===true'));
   assert.ok(galaxy.includes('const touchTargetCoordinates=new Set()'));
-  assert.ok(galaxy.includes('const touchTargetRadius=25/mapPixelsPerUnit'));
-  assert.ok(galaxy.includes('Math.hypot(x-otherX,y-otherY)*mapPixelsPerUnit>=52'),'mobile hit targets must keep physical spacing');
+  assert.ok(galaxy.includes('const touchTargetRadius=27/mapPixelsPerUnit'));
+  assert.ok(galaxy.includes('Math.max(Math.abs(x-otherX),Math.abs(y-otherY))*mapPixelsPerUnit>=56'),'mobile hit-target bounding boxes must not overlap on either axis');
   assert.ok(galaxy.includes('galaxy-map-touch-target'));
   assert.ok(galaxy.includes('data-galaxy-jump='));
   assert.ok(galaxy.includes('data-system-coordinates='));
