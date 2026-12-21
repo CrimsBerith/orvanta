@@ -249,6 +249,15 @@ test('scripted NPC directory uses faction-specific artwork with a local sprite f
   }
 });
 
+test('browser E2E verifies and captures all three NPC faction emblems on desktop and mobile',()=>{
+  assert.ok(browserE2E.includes('const captureNpcFactionScreenshot = async (viewport)'));
+  assert.ok(browserE2E.includes('three scripted NPC faction emblems'));
+  assert.ok(browserE2E.includes('image.naturalWidth > 0'));
+  assert.ok(browserE2E.includes("captureNpcFactionScreenshot('desktop')"));
+  assert.ok(browserE2E.includes("captureNpcFactionScreenshot('mobile')"));
+  assert.ok(browserE2E.includes("capturePanelScreenshot(viewport, 'npc-factions')"));
+});
+
 test('nearby galaxy renders a coordinate-based star map with bilingual legend',()=>{
   assert.ok(galaxy.includes('function galaxyMapMarkup(systems,counts)'));
   assert.ok(galaxy.includes('galaxyMapMarkup(galaxy.systems||[],galaxy.counts)'));
