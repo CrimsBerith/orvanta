@@ -230,7 +230,8 @@ test('research cards use unique technology artwork with sprite fallback and redu
 test('browser E2E clicks a populated star-map point and verifies the matching system card',()=>{
   assert.ok(browserE2E.includes('point.click()'));
   assert.ok(browserE2E.includes('card.dataset.systemCoordinates===coordinates'));
-  assert.ok(browserE2E.includes('map-selected system card highlight'));
+  assert.ok(browserE2E.includes('map-selected system card to enter the viewport'));
+  assert.ok(browserE2E.includes('cardVisibleCheck'));
   assert.ok(browserE2E.includes('targetVisible'));
   assert.ok(browserE2E.includes('populated galaxy map point navigates to its corresponding system card'));
 });
