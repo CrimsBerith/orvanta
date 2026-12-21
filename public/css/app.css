@@ -2767,3 +2767,201 @@ button:disabled:active{
   .research-card:hover{transform:none}
   .research-card:hover .research-art-image{transform:none}
 }
+
+
+/* VO-016: coordinate-accurate Haven Reach star atlas. */
+.galaxy-map-slot{margin:12px 0 16px;min-width:0}
+.galaxy-map-shell{
+  position:relative;
+  overflow:hidden;
+  border:1px solid #2c596c;
+  border-radius:15px;
+  background:
+    radial-gradient(ellipse at 50% 44%,#1c57624d 0,transparent 48%),
+    radial-gradient(ellipse at 12% 10%,#273c6d35 0,transparent 44%),
+    linear-gradient(150deg,#0c1a2a 0%,#091522 56%,#07111d 100%);
+  box-shadow:inset 0 1px #ffffff0b,0 14px 34px #0003;
+}
+.galaxy-map-shell::before{
+  content:"";
+  position:absolute;
+  inset:0;
+  pointer-events:none;
+  opacity:.26;
+  background-image:radial-gradient(#a6d6e7 0.7px,transparent 0.9px),radial-gradient(#82a5c9 0.6px,transparent 0.9px);
+  background-size:43px 43px,71px 71px;
+  background-position:9px 6px,27px 19px;
+}
+.galaxy-map-header{
+  position:relative;
+  z-index:1;
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:12px;
+  padding:14px 16px 5px;
+}
+.galaxy-map-header>div{display:grid;gap:3px;min-width:0}
+.galaxy-map-header b{
+  color:#e4f7ff;
+  font-size:12px;
+  letter-spacing:.13em;
+  text-transform:uppercase;
+}
+.galaxy-map-header span:not(.tag){
+  color:var(--text-muted);
+  font-size:11px;
+  font-variant-numeric:tabular-nums;
+}
+.galaxy-map-header .tag{flex:none}
+.galaxy-map-svg{
+  position:relative;
+  z-index:1;
+  display:block;
+  width:100%;
+  height:auto;
+  min-height:220px;
+  overflow:visible;
+  color:var(--accent-primary);
+}
+.galaxy-map-grid circle{
+  fill:none;
+  stroke:#6a9bb1;
+  stroke-opacity:.13;
+  stroke-width:1;
+  stroke-dasharray:2 8;
+}
+.galaxy-map-grid path{
+  fill:none;
+  stroke:#6a9bb1;
+  stroke-opacity:.12;
+  stroke-width:1;
+}
+.galaxy-map-crosshair{
+  fill:none;
+  stroke:#80b8c5;
+  stroke-opacity:.16;
+  stroke-width:1;
+  stroke-dasharray:4 8;
+}
+.galaxy-map-nebula ellipse{
+  fill:url(#galaxy-map-sweep);
+  filter:blur(15px);
+}
+.galaxy-map-node{cursor:default}
+.galaxy-map-dot{
+  fill:#647f98;
+  fill-opacity:.42;
+  stroke:#a8c9d8;
+  stroke-opacity:.26;
+  stroke-width:.8;
+  vector-effect:non-scaling-stroke;
+}
+.galaxy-map-halo{
+  fill:none;
+  stroke:var(--accent-primary);
+  stroke-opacity:.34;
+  stroke-width:1.4;
+  vector-effect:non-scaling-stroke;
+}
+.galaxy-map-node--empty .galaxy-map-dot{
+  fill:#71869b;
+  fill-opacity:.36;
+  stroke-opacity:.15;
+}
+.galaxy-map-node--occupied .galaxy-map-dot,
+.galaxy-map-node--unclaimed .galaxy-map-dot{
+  fill:var(--accent-economy);
+  fill-opacity:.9;
+  stroke:#ffe6b9;
+  stroke-opacity:.9;
+}
+.galaxy-map-node--player .galaxy-map-dot{
+  fill:var(--accent-primary);
+  fill-opacity:1;
+  stroke:#d9fff6;
+  stroke-opacity:1;
+}
+.galaxy-map-node--npc .galaxy-map-dot{
+  fill:var(--accent-violet);
+  fill-opacity:1;
+  stroke:#eee2ff;
+  stroke-opacity:.95;
+}
+.galaxy-map-node--shared .galaxy-map-dot{
+  fill:#e6b86f;
+  fill-opacity:1;
+  stroke:#f5e5bf;
+  stroke-opacity:1;
+}
+.galaxy-map-node--home .galaxy-map-dot{
+  fill:#eafffa;
+  fill-opacity:1;
+  stroke:var(--accent-primary);
+  stroke-width:2;
+}
+.galaxy-map-node--home .galaxy-map-halo{
+  stroke:var(--accent-primary);
+  stroke-opacity:.85;
+  stroke-width:1.8;
+}
+.galaxy-map-home-cross{
+  fill:none;
+  stroke:#b9fff2;
+  stroke-opacity:.8;
+  stroke-width:1;
+  stroke-linecap:round;
+  vector-effect:non-scaling-stroke;
+}
+.galaxy-map-axis-labels{
+  fill:#7190a8;
+  font-size:9px;
+  font-weight:700;
+  letter-spacing:.1em;
+  text-anchor:middle;
+  opacity:.7;
+}
+.galaxy-map-legend{
+  position:relative;
+  z-index:1;
+  display:flex;
+  align-items:center;
+  flex-wrap:wrap;
+  gap:9px 17px;
+  padding:8px 16px 14px;
+  border-top:1px solid #29445777;
+}
+.galaxy-map-legend-item{
+  display:inline-flex;
+  align-items:center;
+  gap:7px;
+  color:var(--text-secondary);
+  font-size:10px;
+  white-space:nowrap;
+}
+.galaxy-map-legend-dot{
+  display:inline-block;
+  width:7px;
+  height:7px;
+  flex:none;
+  border-radius:50%;
+  background:#71869b;
+  box-shadow:0 0 8px currentColor;
+}
+.galaxy-map-legend-dot--home{background:#eafffa;color:var(--accent-primary)}
+.galaxy-map-legend-dot--player{background:var(--accent-primary);color:var(--accent-primary)}
+.galaxy-map-legend-dot--npc{background:var(--accent-violet);color:var(--accent-violet)}
+.galaxy-map-legend-dot--unclaimed{background:var(--accent-economy);color:var(--accent-economy)}
+.galaxy-map-legend-dot--empty{background:#71869b;color:#71869b}
+@media(max-width:560px){
+  .galaxy-map-shell{border-radius:12px}
+  .galaxy-map-header{align-items:flex-start;padding:12px 12px 3px}
+  .galaxy-map-header b{font-size:10px;letter-spacing:.09em}
+  .galaxy-map-header span:not(.tag){font-size:10px}
+  .galaxy-map-svg{min-height:174px}
+  .galaxy-map-legend{gap:8px 12px;padding:8px 12px 12px}
+  .galaxy-map-legend-item{font-size:9px}
+}
+@media(prefers-reduced-motion:reduce){
+  .galaxy-map-node,.galaxy-map-node *{transition:none!important}
+}
