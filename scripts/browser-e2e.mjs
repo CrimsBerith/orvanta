@@ -255,6 +255,21 @@ try {
     await evaluate('window.scrollTo(0,0)');
     record(viewport + ': all three original NPC faction emblems load at the expected width', metrics);
   };
+  const captureTradeMarketScreenshot = async (viewport) => {
+    await waitFor(async () => evaluate('document.querySelectorAll("#tradeMarkets .trade-market-card").length === 4'), 'four NPC trade market cards');
+    const metrics = await evaluate('(() => { const markets=Array.from(document.querySelectorAll("#tradeMarkets .trade-market-card")); const svg=document.querySelector("#tradeRouteMap svg"); return { markets:markets.length, goods:document.querySelectorAll("#tradeMarkets .trade-market-good").length, supplyRows:document.querySelectorAll("#tradeMarkets .trade-market-good--supply").length, demandRows:document.querySelectorAll("#tradeMarkets .trade-market-good--demand").length, neutralRows:document.querySelectorAll("#tradeMarkets .trade-market-good--neutral").length, routeNodes:svg?.querySelectorAll(".trade-route-market").length||0, routeSpokes:svg?.querySelectorAll(".trade-route-spoke").length||0, mapWidth:svg?.getBoundingClientRect().width||0, width:document.querySelector("#tradeMarkets")?.getBoundingClientRect().width||0 }; })()');
+    if (metrics.markets !== 4 || metrics.goods !== 20 || metrics.supplyRows < 4 || metrics.demandRows < 4 || metrics.routeNodes !== 4 || metrics.routeSpokes !== 4 || metrics.mapWidth < 170 || metrics.width < 280) {
+      throw new Error('NPC trade market specialties or route network did not render correctly: ' + JSON.stringify(metrics));
+    }
+    await evaluate('document.querySelector("#tradeRouteMap")?.scrollIntoView({block:"center",inline:"nearest"})');
+    await sleep(120);
+    await capturePanelScreenshot(viewport, 'trade-route-map');
+    await evaluate('document.querySelector("#tradeMarkets")?.scrollIntoView({block:"center",inline:"nearest"})');
+    await sleep(120);
+    await capturePanelScreenshot(viewport, 'trade-markets');
+    await evaluate('window.scrollTo(0,0)');
+    record(viewport + ': four faction markets show supply/demand prices and their home-system route network', metrics);
+  };
 
   const pageLoaded = waitEvent('Page.loadEventFired');
   await command('Page.navigate', { url: base.origin + '/' });
@@ -574,6 +589,7 @@ try {
       if (tab === 'galaxy') await captureGalaxyMapScreenshot('desktop');
       if (tab === 'sectors') await captureSectorAtlasScreenshot('desktop');
       if (tab === 'galaxy') await captureNpcFactionScreenshot('desktop');
+      if (tab === 'trade') await captureTradeMarketScreenshot('desktop');
       await noOverflow('Desktop ' + tab + ' panel', 1440);
     }
     record('Desktop: theme audit screenshots captured for every primary panel', { count: panelScreenshots.length });
@@ -613,6 +629,7 @@ try {
     if (tab === 'galaxy') await captureGalaxyMapScreenshot('mobile');
     if (tab === 'sectors') await captureSectorAtlasScreenshot('mobile');
     if (tab === 'galaxy') await captureNpcFactionScreenshot('mobile');
+    if (tab === 'trade') await captureTradeMarketScreenshot('mobile');
   }
   record('Mobile: all primary panels fit 390px and theme audit screenshots were captured', { count: panelScreenshots.length, touchTargets: 'all visible controls >=44px' });
   await command('Emulation.setTouchEmulationEnabled', { enabled: false });
