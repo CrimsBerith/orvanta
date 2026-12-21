@@ -3072,3 +3072,93 @@ button:disabled:active{
   .sector-atlas-cell{transition:none}
   .sector-atlas-cell:hover{transform:none}
 }
+
+
+/* VO-018: scripted NPC faction emblems with a consistent, low-noise card identity. */
+.npc-card{
+  transition:border-color var(--motion-normal) ease,transform var(--motion-normal) ease,box-shadow var(--motion-normal) ease;
+}
+.npc-card-heading{
+  display:flex;
+  align-items:center;
+  gap:12px;
+  min-width:0;
+}
+.npc-art-frame{
+  --npc-accent:var(--accent-primary);
+  position:relative;
+  isolation:isolate;
+  display:grid;
+  place-items:center;
+  flex:none;
+  width:68px;
+  height:68px;
+  overflow:hidden;
+  border:1px solid color-mix(in srgb,var(--npc-accent) 42%,#1a3550);
+  border-radius:15px;
+  background:
+    radial-gradient(circle at 50% 8%,var(--npc-accent) 0,transparent 68%),
+    linear-gradient(145deg,#142536,#0a1420 76%);
+  box-shadow:inset 0 1px #ffffff10,0 8px 19px #0004;
+  transition:border-color var(--motion-normal) ease,box-shadow var(--motion-normal) ease,transform var(--motion-normal) ease;
+}
+.npc-art-frame::before{
+  content:"";
+  position:absolute;
+  inset:6px;
+  z-index:-1;
+  border:1px solid var(--npc-accent);
+  border-radius:11px;
+  opacity:.15;
+}
+.npc-art-image{
+  position:relative;
+  z-index:1;
+  display:block;
+  width:100%;
+  height:100%;
+  object-fit:contain;
+  filter:drop-shadow(0 7px 12px #0008);
+  transition:transform var(--motion-normal) ease,filter var(--motion-normal) ease;
+}
+.npc-art-fallback{
+  position:absolute;
+  z-index:0;
+  display:block;
+  width:31px;
+  height:31px;
+  color:var(--npc-accent);
+  opacity:.8;
+}
+.npc-art-frame.is-fallback .npc-art-image{display:none}
+.npc-art-frame.is-fallback .npc-art-fallback{position:relative;width:36px;height:36px;opacity:1}
+.npc-art-asterion_compact{--npc-accent:#dca96b}
+.npc-art-helion_exchange{--npc-accent:#70d4cb}
+.npc-art-veyra_survey_union{--npc-accent:#a9a2ff}
+.npc-card-heading-copy{flex:1;min-width:0}
+.npc-card-heading-copy h3{letter-spacing:-.015em}
+.npc-card-heading-copy .row{align-items:center;gap:7px}
+.npc-card:hover{
+  transform:translateY(-2px);
+  border-color:#456a7c;
+  box-shadow:inset 0 1px #ffffff0c,0 13px 26px #0004;
+}
+.npc-card:hover .npc-art-frame{
+  border-color:var(--npc-accent);
+  box-shadow:inset 0 1px #ffffff14,0 0 0 1px color-mix(in srgb,var(--npc-accent) 22%,transparent),0 10px 22px #0005;
+}
+.npc-card:hover .npc-art-image{
+  transform:scale(1.045) translateY(-1px);
+  filter:drop-shadow(0 9px 15px #0009) drop-shadow(0 0 9px var(--npc-accent));
+}
+@media(max-width:560px){
+  .npc-card-heading{gap:10px}
+  .npc-art-frame{width:60px;height:60px;border-radius:13px}
+  .npc-card-heading-copy .row{align-items:flex-start;flex-direction:column}
+  .npc-card-heading-copy .npc-badge{align-self:flex-start}
+}
+@media(prefers-reduced-motion:reduce){
+  .npc-card,.npc-art-frame,.npc-art-image{transition:none}
+  .npc-card:hover{transform:none}
+  .npc-card:hover .npc-art-image{transform:none}
+}
