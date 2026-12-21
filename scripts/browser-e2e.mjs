@@ -264,7 +264,7 @@ try {
     await evaluate('document.querySelector("#tradeRouteMap")?.scrollIntoView({block:"center",inline:"nearest"})');
     await sleep(120);
     await capturePanelScreenshot(viewport, 'trade-route-map');
-    await evaluate('document.querySelector("#tradeMarkets")?.scrollIntoView({block:"center",inline:"nearest"})');
+    await evaluate('document.querySelector("#tradeMarkets")?.previousElementSibling?.scrollIntoView({block:"start",inline:"nearest"})');
     await sleep(120);
     await capturePanelScreenshot(viewport, 'trade-markets');
     await evaluate('window.scrollTo(0,0)');
