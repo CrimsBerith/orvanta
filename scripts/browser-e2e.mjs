@@ -235,8 +235,9 @@ try {
     if (!navigation.available || !navigation.targetFound) {
       throw new Error('Sector atlas detail control is not connected to its matching sector card: ' + JSON.stringify(navigation));
     }
-    await waitFor(async () => evaluate('Boolean(document.querySelector("#sectorCards .sector-detail-card.is-atlas-target"))'), 'selected sector detail card highlight');
-    const targetVisible = await evaluate('(() => { const card=document.querySelector("#sectorCards .sector-detail-card.is-atlas-target"); const rect=card?.getBoundingClientRect(); return Boolean(rect&&rect.top<window.innerHeight&&rect.bottom>0); })()');
+    const sectorCardVisibleCheck='(() => { const card=document.querySelector("#sectorCards .sector-detail-card.is-atlas-target"); const rect=card?.getBoundingClientRect(); return Boolean(rect&&rect.top<window.innerHeight&&rect.bottom>0); })()';
+    await waitFor(async () => evaluate(sectorCardVisibleCheck), 'selected sector detail card to enter the viewport');
+    const targetVisible = await evaluate(sectorCardVisibleCheck);
     if (!targetVisible) throw new Error('Selecting a sector atlas cell did not bring its detail card into view.');
     record(viewport + ': sector atlas detail button navigates to the matching card', {...metrics,...navigation,targetVisible});
     await evaluate('window.scrollTo(0,0)');
