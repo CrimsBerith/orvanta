@@ -3128,7 +3128,7 @@ button:disabled:active{
   width:31px;
   height:31px;
   color:var(--npc-accent);
-  opacity:.8;
+  opacity:.12;
 }
 .npc-art-frame.is-fallback .npc-art-image{display:none}
 .npc-art-frame.is-fallback .npc-art-fallback{position:relative;width:36px;height:36px;opacity:1}
