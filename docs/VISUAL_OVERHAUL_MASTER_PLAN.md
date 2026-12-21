@@ -1,6 +1,6 @@
 # ORVANTA Visual Overhaul — Master Plan
 
-> Status: VO-001—VO-011 visual foundation, VO-012 PWA shell alignment, VO-013 fleet artwork, VO-014 building artwork and VO-015 research artwork and VO-016 galaxy atlas are implemented across stacked draft PRs #54, #76, #77, #78, #81 and #82; the local SVG registry contains 65 visual assets. PRs #77, #78 and #81 have full CI and desktop/mobile screenshot verification; PR #82 CI and Galaxy screenshots are pending. Manual QA and release gates remain open.  
+> Status: VO-001—VO-011 visual foundation, VO-012 PWA shell alignment, VO-013 fleet artwork, VO-014 building artwork and VO-015 research artwork and VO-016 galaxy atlas are implemented across stacked draft PRs #54, #76, #77, #78, #81 and #82; the local SVG registry contains 65 visual assets. PRs #77, #78 and #81 have full CI and desktop/mobile screenshot verification; PR #84 CI and Galaxy screenshots are pending. Manual QA and release gates remain open.  
 > Target release: v1.0.0-rc.5 visual polish track  
 > Base: `main` at `6c897d43110f4911dc6f2e2260abc20402baee3a`  
 > Working branch: `visual-overhaul/phase-1-design-system`  
@@ -247,7 +247,7 @@ Exit criteria:
 - [x] Add localized coordinate summaries, radius context, per-system SVG titles and an ownership legend in English and Turkish.
 - [x] Preserve the existing occupied-system cards, player directory, NPC interactions, market, feed and all gameplay handlers.
 - [x] Add automated checks for coordinate mapping, home/ownership markers, responsive styling, reduced motion and both locales.
-- [ ] Inspect desktop/mobile Galaxy screenshots and pass full CI on PR #82.
+- [ ] Inspect desktop/mobile Galaxy screenshots and pass full CI on PR #84.
 
 ### VO-012 — PWA shell and asset registry
 
