@@ -223,6 +223,19 @@ try {
     await evaluate('window.scrollTo(0,0)');
     record(viewport + ': Haven Reach atlas renders all nine sectors at the expected width', metrics);
   };
+  const captureNpcFactionScreenshot = async (viewport) => {
+    await waitFor(async () => evaluate('document.querySelectorAll("#npcDirectory .npc-art-frame").length === 3'), 'three scripted NPC faction emblems');
+    await evaluate('document.querySelector("#npcDirectory")?.scrollIntoView({block:"center",inline:"nearest"})');
+    await waitFor(async () => evaluate('Array.from(document.querySelectorAll("#npcDirectory .npc-art-image")).length === 3 && Array.from(document.querySelectorAll("#npcDirectory .npc-art-image")).every(image => image.complete && image.naturalWidth > 0)'), 'three original NPC faction emblems loaded');
+    const metrics = await evaluate('(() => { const directory=document.querySelector("#npcDirectory"); const images=Array.from(directory?.querySelectorAll(".npc-art-image")||[]); return { present:Boolean(directory), emblems:images.length, loaded:images.filter(image=>image.complete&&image.naturalWidth>0).length, width:directory?.getBoundingClientRect().width||0 }; })()');
+    if (!metrics.present || metrics.emblems !== 3 || metrics.loaded !== 3 || metrics.width < 280) {
+      throw new Error('Scripted NPC faction emblems did not render correctly: ' + JSON.stringify(metrics));
+    }
+    await sleep(120);
+    await capturePanelScreenshot(viewport, 'npc-factions');
+    await evaluate('window.scrollTo(0,0)');
+    record(viewport + ': all three original NPC faction emblems load at the expected width', metrics);
+  };
 
   const pageLoaded = waitEvent('Page.loadEventFired');
   await command('Page.navigate', { url: base.origin + '/' });
@@ -541,6 +554,7 @@ try {
       await capturePanelScreenshot('desktop', tab);
       if (tab === 'galaxy') await captureGalaxyMapScreenshot('desktop');
       if (tab === 'sectors') await captureSectorAtlasScreenshot('desktop');
+      if (tab === 'galaxy') await captureNpcFactionScreenshot('desktop');
       await noOverflow('Desktop ' + tab + ' panel', 1440);
     }
     record('Desktop: theme audit screenshots captured for every primary panel', { count: panelScreenshots.length });
@@ -579,6 +593,7 @@ try {
     await capturePanelScreenshot('mobile', tab);
     if (tab === 'galaxy') await captureGalaxyMapScreenshot('mobile');
     if (tab === 'sectors') await captureSectorAtlasScreenshot('mobile');
+    if (tab === 'galaxy') await captureNpcFactionScreenshot('mobile');
   }
   record('Mobile: all primary panels fit 390px and theme audit screenshots were captured', { count: panelScreenshots.length, touchTargets: 'all visible controls >=44px' });
   await command('Emulation.setTouchEmulationEnabled', { enabled: false });
