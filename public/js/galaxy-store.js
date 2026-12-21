@@ -38,16 +38,19 @@ function galaxyMapMarkup(systems,counts){
   const pointMarkup=points.map(system=>{
     const planets=Array.isArray(system.planets)?system.planets:[];
     const hasPlayer=planets.some(planet=>planet.empire?.ownerType==='player');
-    const hasNpc=planets.some(planet=>planet.empire?.isNpc);
+    const hasNpc=planets.some(planet=>planet.empire?.isNpc||planet.empire?.ownerType==='npc');
+    const hasUnclaimed=planets.some(planet=>!planet.empire);
     const isCurrent=Number(selected?.system_x)===system.x&&Number(selected?.system_y)===system.y;
     const coordinates=`${system.x}:${system.y}`;
     const canOpen=cardCoordinates.has(coordinates);
     const isTouchTarget=coarsePointer&&touchTargetCoordinates.has(coordinates);
     const isInteractive=canOpen&&(!coarsePointer||isTouchTarget);
-    const kind=isCurrent?'current':hasPlayer?'player':hasNpc?'npc':'quiet';
-    const radius=isCurrent?8:hasPlayer||hasNpc?5.5:2.15;
+    const kind=isCurrent?'current':hasPlayer&&hasNpc?'shared':hasPlayer?'player':hasNpc?'npc':hasUnclaimed?'unclaimed':'quiet';
+    const radius=isCurrent?8:planets.length?5.5:2.15;
     const x=450+(system.x-centerX)*scale,y=280-(system.y-centerY)*scale;
-    const title=t('galaxy.map.point','{name} · {x}:{y} · {planets} planets',{name:system.name||t('galaxy.unknownSystem','Unknown system'),x:String(system.x),y:String(system.y),planets:fmt(planets.length)});
+    const markerKey=kind==='quiet'?'empty':kind;
+    const markerLabel=t('galaxy.map.legend.'+markerKey,kind==='shared'?'Player + NPC system':kind==='unclaimed'?'Unclaimed colony':kind);
+    const title=t('galaxy.map.point','{name} · {x}:{y} · {planets} planets',{name:system.name||t('galaxy.unknownSystem','Unknown system'),x:String(system.x),y:String(system.y),planets:fmt(planets.length)})+' · '+markerLabel;
     const actionLabel=isInteractive?t('galaxy.map.openPoint','{name} · {coordinates} · {action}',{name:system.name||t('galaxy.unknownSystem','Unknown system'),coordinates,action:t('galaxy.map.openAction','Open system details')}):'';
     const markerClass=`galaxy-map-point galaxy-map-point--${kind}${isInteractive?' galaxy-map-point--interactive':''}`;
     const hitRadius=isTouchTarget?touchTargetRadius:radius;
@@ -84,6 +87,8 @@ function galaxyMapMarkup(systems,counts){
       <span class="galaxy-map-legend-item"><i class="galaxy-map-legend-dot is-current"></i>${esc(t('galaxy.map.legend.current','Selected system'))}</span>
       <span class="galaxy-map-legend-item"><i class="galaxy-map-legend-dot is-player"></i>${esc(t('galaxy.map.legend.player','Player empire'))}</span>
       <span class="galaxy-map-legend-item"><i class="galaxy-map-legend-dot is-npc"></i>${esc(t('galaxy.map.legend.npc','Scripted NPC'))}</span>
+      <span class="galaxy-map-legend-item"><i class="galaxy-map-legend-dot is-shared"></i>${esc(t('galaxy.map.legend.shared','Player + NPC system'))}</span>
+      <span class="galaxy-map-legend-item"><i class="galaxy-map-legend-dot is-unclaimed"></i>${esc(t('galaxy.map.legend.unclaimed','Unclaimed colony'))}</span>
       <span class="galaxy-map-legend-item"><i class="galaxy-map-legend-dot is-quiet"></i>${esc(t('galaxy.map.legend.empty','Unoccupied system'))}</span>
     </div>
     ${coarsePointer?`<p class="galaxy-map-touch-hint">${esc(t('galaxy.map.touchHint','Tap spaced markers to open their system cards. Dense clusters remain listed below.'))}</p>`:''}
