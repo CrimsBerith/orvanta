@@ -20,7 +20,7 @@ function galaxyMapMarkup(systems,counts){
     const candidates=[...occupiedForCards].sort((a,b)=>{
       const priority=system=>{
         const isCurrent=Number(selected?.system_x)===system.x&&Number(selected?.system_y)===system.y;
-        if(isCurrent)return 0;
+        if(isCurrent){return 0;}
         return system.planets.some(planet=>planet.empire?.ownerType==='player')?1:system.planets.some(planet=>planet.empire?.isNpc)?2:3;
       };
       return priority(a)-priority(b);
