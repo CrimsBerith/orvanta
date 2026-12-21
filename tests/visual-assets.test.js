@@ -10,6 +10,8 @@ const html=read('public/index.html');
 const empire=read('public/js/empire.js');
 const app=read('public/js/app.js');
 const css=read('public/css/app.css');
+const galaxy=read('public/js/galaxy-store.js');
+const i18n=read('public/js/i18n.js');
 const assetManifest=JSON.parse(read('public/icons/asset-manifest.json'));
 
 const requiredIcons=[
@@ -199,6 +201,20 @@ test('research cards use unique technology artwork with sprite fallback and redu
   const researchInfoSource=empire.split('const researchInfo=')[1]?.split(';')[0]||'';
   for(const type of researchTypes) assert.ok(researchInfoSource.includes(type+':'),'research type missing from renderer: '+type);
   for(const selector of ['.research-art-frame','.research-art-image','.research-card:hover .research-art-image','prefers-reduced-motion:reduce']) assert.ok(css.includes(selector),'missing research art interaction style: '+selector);
+});
+
+test('nearby galaxy renders a coordinate-based star map with bilingual legend',()=>{
+  assert.ok(galaxy.includes('function galaxyMapMarkup(systems,counts)'));
+  assert.ok(galaxy.includes('galaxyMapMarkup(galaxy.systems||[],galaxy.counts)'));
+  assert.ok(galaxy.includes('Number(system.x)')&&galaxy.includes('Number(system.y)'),'map points must use real system coordinates');
+  assert.ok(galaxy.includes("const kind=isCurrent?'current':hasPlayer?'player':hasNpc?'npc':'quiet'"));
+  for(const selector of ['.galaxy-map-card','.galaxy-map-svg','.galaxy-map-point--current','.galaxy-map-point--player','.galaxy-map-point--npc','.galaxy-map-point--quiet','.galaxy-map-legend']){
+    assert.ok(css.includes(selector),'missing galaxy map presentation style: '+selector);
+  }
+  for(const key of ['galaxy.map.aria','galaxy.map.kicker','galaxy.map.legend.current','galaxy.map.legend.empty','galaxy.map.legend.npc','galaxy.map.legend.player','galaxy.map.point','galaxy.map.summary','galaxy.map.title','galaxy.unknownSystem']){
+    const escaped=key.replaceAll('.','\\\\.');
+    assert.equal((i18n.match(new RegExp("'"+escaped+"':",'g'))||[]).length,2,'translation must exist in English and Turkish: '+key);
+  }
 });
 
 test('resource, building and ship cards render their contextual artwork',()=>{
