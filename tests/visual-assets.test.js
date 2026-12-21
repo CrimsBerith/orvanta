@@ -15,7 +15,7 @@ const i18n=read('public/js/i18n.js');
 const browserE2E=read('scripts/browser-e2e.mjs');
 const sectorsUi=read('public/js/sectors.js');
 const tradeUi=read('public/js/trade.js');
-const tradeUi=read('public/js/trade.js');
+
 const assetManifest=JSON.parse(read('public/icons/asset-manifest.json'));
 
 const requiredIcons=[
