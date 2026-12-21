@@ -212,8 +212,9 @@ try {
     if (!navigation.available || !navigation.targetFound) {
       throw new Error('Galaxy map point is not connected to a populated system card: ' + JSON.stringify(navigation));
     }
-    await waitFor(async () => evaluate('Boolean(document.querySelector("#galaxySystems .system-card.is-map-target"))'), 'map-selected system card highlight');
-    const targetVisible = await evaluate('(() => { const card=document.querySelector("#galaxySystems .system-card.is-map-target"); const rect=card?.getBoundingClientRect(); return Boolean(rect&&rect.top<window.innerHeight&&rect.bottom>0); })()');
+    const cardVisibleCheck='(() => { const card=document.querySelector("#galaxySystems .system-card.is-map-target"); const rect=card?.getBoundingClientRect(); return Boolean(rect&&rect.top<window.innerHeight&&rect.bottom>0); })()';
+    await waitFor(async () => evaluate(cardVisibleCheck), 'map-selected system card to enter the viewport');
+    const targetVisible = await evaluate(cardVisibleCheck);
     if (!targetVisible) throw new Error('Selecting a galaxy point did not bring its system card into view.');
     record(viewport + ': populated galaxy map point navigates to its corresponding system card', {...metrics,...navigation,targetVisible});
     await evaluate('window.scrollTo(0,0)');
