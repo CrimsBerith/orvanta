@@ -14,7 +14,7 @@ function galaxyMapMarkup(systems,counts){
   const coarsePointer=window.matchMedia?.('(pointer: coarse)').matches===true;
   const galaxyHostWidth=Math.max(280,document.querySelector('#galaxySystems')?.getBoundingClientRect().width||360);
   const mapPixelsPerUnit=galaxyHostWidth/900;
-  const touchTargetRadius=25/mapPixelsPerUnit;
+  const touchTargetRadius=27/mapPixelsPerUnit;
   const touchTargetCoordinates=new Set();
   if(coarsePointer){
     const candidates=[...occupiedForCards].sort((a,b)=>{
@@ -30,7 +30,7 @@ function galaxyMapMarkup(systems,counts){
       const spaced=[...touchTargetCoordinates].every(coordinates=>{
         const [targetX,targetY]=coordinates.split(':').map(Number);
         const otherX=450+(targetX-centerX)*scale,otherY=280-(targetY-centerY)*scale;
-        return Math.hypot(x-otherX,y-otherY)*mapPixelsPerUnit>=52;
+        return Math.max(Math.abs(x-otherX),Math.abs(y-otherY))*mapPixelsPerUnit>=56;
       });
       if(!touchTargetCoordinates.size||spaced){touchTargetCoordinates.add(`${system.x}:${system.y}`);}
     }
