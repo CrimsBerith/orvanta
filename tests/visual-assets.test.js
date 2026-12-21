@@ -234,6 +234,9 @@ test('browser E2E clicks a populated star-map point and verifies the matching sy
   assert.ok(browserE2E.includes('cardVisibleCheck'));
   assert.ok(browserE2E.includes('targetVisible'));
   assert.ok(browserE2E.includes('populated galaxy map point navigates to its corresponding system card'));
+  assert.ok(browserE2E.includes('metrics.touchTargets < 1'));
+  assert.ok(browserE2E.includes('metrics.minTouchWidth < 44'));
+  assert.ok(browserE2E.includes('metrics.minTouchHeight < 44'));
 });
 
 test('browser E2E captures the full 3x3 sector atlas on desktop and mobile',()=>{
@@ -282,6 +285,11 @@ test('nearby galaxy renders a coordinate-based star map with bilingual legend',(
 
 test('populated galaxy map points provide accessible navigation to their matching system cards',()=>{
   assert.ok(galaxy.includes('const cardCoordinates=new Set('));
+  assert.ok(galaxy.includes('const coarsePointer=window.matchMedia?.(\'(pointer: coarse)\').matches===true'));
+  assert.ok(galaxy.includes('const touchTargetCoordinates=new Set()'));
+  assert.ok(galaxy.includes('const touchTargetRadius=25/mapPixelsPerUnit'));
+  assert.ok(galaxy.includes('Math.hypot(x-otherX,y-otherY)*mapPixelsPerUnit>=52'),'mobile hit targets must keep physical spacing');
+  assert.ok(galaxy.includes('galaxy-map-touch-target'));
   assert.ok(galaxy.includes('data-galaxy-jump='));
   assert.ok(galaxy.includes('data-system-coordinates='));
   assert.ok(galaxy.includes('function bindGalaxyMapNavigation()'));
@@ -292,10 +300,10 @@ test('populated galaxy map points provide accessible navigation to their matchin
   assert.ok(galaxy.includes('bindGalaxyMapNavigation();'));
   assert.ok(galaxy.includes('role="button" tabindex="0" focusable="true"'));
   assert.ok(galaxy.includes('role="group" aria-label='));
-  for(const selector of ['.galaxy-map-point--interactive','.galaxy-map-point--interactive:focus-visible','.system-card.is-map-target','@keyframes galaxy-map-target-pulse','prefers-reduced-motion:reduce']){
+  for(const selector of ['.galaxy-map-point--interactive','.galaxy-map-touch-target','.galaxy-map-touch-target:focus-visible','.galaxy-map-touch-hint','.system-card.is-map-target','@keyframes galaxy-map-target-pulse','prefers-reduced-motion:reduce']){
     assert.ok(css.includes(selector),'missing interactive galaxy navigation style: '+selector);
   }
-  for(const key of ['galaxy.map.openAction','galaxy.map.openPoint']) assert.equal(i18n.split("'"+key+"':").length-1,2,'translation must exist in English and Turkish: '+key);
+  for(const key of ['galaxy.map.openAction','galaxy.map.openPoint','galaxy.map.touchHint']) assert.equal(i18n.split("'"+key+"':").length-1,2,'translation must exist in English and Turkish: '+key);
 });
 
 test('browser E2E validates and captures the scrolled galaxy map on desktop and mobile',()=>{
