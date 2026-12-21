@@ -2889,9 +2889,9 @@ button:disabled:active{
   stroke-opacity:.95;
 }
 .galaxy-map-node--shared .galaxy-map-dot{
-  fill:#e6b86f;
+  fill:#8fd4f4;
   fill-opacity:1;
-  stroke:#f5e5bf;
+  stroke:#e4f8ff;
   stroke-opacity:1;
 }
 .galaxy-map-node--home .galaxy-map-dot{
@@ -2951,6 +2951,7 @@ button:disabled:active{
 .galaxy-map-legend-dot--home{background:#eafffa;color:var(--accent-primary)}
 .galaxy-map-legend-dot--player{background:var(--accent-primary);color:var(--accent-primary)}
 .galaxy-map-legend-dot--npc{background:var(--accent-violet);color:var(--accent-violet)}
+.galaxy-map-legend-dot--shared{background:#8fd4f4;color:#8fd4f4}
 .galaxy-map-legend-dot--unclaimed{background:var(--accent-economy);color:var(--accent-economy)}
 .galaxy-map-legend-dot--empty{background:#71869b;color:#71869b}
 @media(max-width:560px){
