@@ -201,15 +201,26 @@ try {
   };
   const captureGalaxyMapScreenshot = async (viewport) => {
     await waitFor(async () => evaluate('Boolean(document.querySelector("#galaxySystems .galaxy-map-svg .galaxy-map-point"))'), 'nearby galaxy map points');
-    const metrics = await evaluate('(() => { const card=document.querySelector("#galaxySystems .galaxy-map-card"); const svg=card?.querySelector(".galaxy-map-svg"); return { present:Boolean(card&&svg), points:svg?.querySelectorAll(".galaxy-map-point").length||0, width:svg?.getBoundingClientRect().width||0 }; })()');
-    if (!metrics.present || metrics.points < 1 || metrics.width < 280) {
-      throw new Error('Nearby galaxy map did not render at a usable width: ' + JSON.stringify(metrics));
+    const metrics = await evaluate('(() => { const card=document.querySelector("#galaxySystems .galaxy-map-card"); const svg=card?.querySelector(".galaxy-map-svg"); const targets=Array.from(svg?.querySelectorAll(".galaxy-map-touch-target[role=button]")||[]).map(target=>target.getBoundingClientRect()); const overlappingTargets=targets.some((a,index)=>targets.slice(index+1).some(b=>a.left<b.right&&a.right>b.left&&a.top<b.bottom&&a.bottom>b.top)); return { present:Boolean(card&&svg), points:svg?.querySelectorAll(".galaxy-map-point").length||0, interactivePoints:svg?.querySelectorAll(".galaxy-map-point--interactive[data-galaxy-jump]").length||0, touchTargets:targets.length, minTouchWidth:targets.length?Math.min(...targets.map(rect=>rect.width)):0, minTouchHeight:targets.length?Math.min(...targets.map(rect=>rect.height)):0, overlappingTargets, coarsePointer:matchMedia("(pointer: coarse)").matches, width:svg?.getBoundingClientRect().width||0 }; })()');
+    if (!metrics.present || metrics.points < 1 || metrics.interactivePoints < 1 || metrics.width < 280) {
+      throw new Error('Nearby galaxy map did not render interactive coordinate points at a usable width: ' + JSON.stringify(metrics));
+    }
+    if (metrics.coarsePointer && (metrics.touchTargets < 1 || metrics.minTouchWidth < 44 || metrics.minTouchHeight < 44 || metrics.overlappingTargets)) {
+      throw new Error('Mobile galaxy map markers must provide >=44px non-overlapping touch targets: ' + JSON.stringify(metrics));
     }
     await evaluate('document.querySelector("#galaxySystems .galaxy-map-card")?.scrollIntoView({block:"center",inline:"nearest"})');
     await sleep(120);
     await capturePanelScreenshot(viewport, 'galaxy-map');
+    const navigation = await evaluate('(() => { const point=document.querySelector("#galaxySystems .galaxy-map-point--interactive[data-galaxy-jump]"); if(!point)return {available:false,targetFound:false}; const coordinates=point.getAttribute("data-galaxy-jump"); const target=Array.from(document.querySelectorAll("#galaxySystems .system-card")).find(card=>card.dataset.systemCoordinates===coordinates); point.dispatchEvent(new MouseEvent("click",{bubbles:true,cancelable:true,view:window})); return {available:true,coordinates,targetFound:Boolean(target)}; })()');
+    if (!navigation.available || !navigation.targetFound) {
+      throw new Error('Galaxy map point is not connected to a populated system card: ' + JSON.stringify(navigation));
+    }
+    const cardVisibleCheck='(() => { const card=document.querySelector("#galaxySystems .system-card.is-map-target"); const rect=card?.getBoundingClientRect(); return Boolean(rect&&rect.top<window.innerHeight&&rect.bottom>0); })()';
+    await waitFor(async () => evaluate(cardVisibleCheck), 'map-selected system card to enter the viewport');
+    const targetVisible = await evaluate(cardVisibleCheck);
+    if (!targetVisible) throw new Error('Selecting a galaxy point did not bring its system card into view.');
+    record(viewport + ': populated galaxy map point navigates to its corresponding system card', {...metrics,...navigation,targetVisible});
     await evaluate('window.scrollTo(0,0)');
-    record(viewport + ': nearby galaxy map renders coordinate points at the expected width', metrics);
   };
   const captureSectorAtlasScreenshot = async (viewport) => {
     await waitFor(async () => evaluate('document.querySelectorAll("#sectorCards .sector-atlas-grid .sector-atlas-cell").length === 9'), 'nine Haven Reach atlas sectors');
