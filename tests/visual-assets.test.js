@@ -240,10 +240,16 @@ test('browser E2E clicks a populated star-map point and verifies the matching sy
   assert.ok(browserE2E.includes('metrics.overlappingTargets'),'mobile galaxy hit regions must not overlap');
 });
 
-test('browser E2E captures the full 3x3 sector atlas on desktop and mobile',()=>{
+test('browser E2E verifies sector atlas detail buttons and destination-card navigation on desktop and mobile',()=>{
   assert.ok(browserE2E.includes('const captureSectorAtlasScreenshot = async (viewport)'));
   assert.ok(browserE2E.includes('nine Haven Reach atlas sectors'));
   assert.ok(browserE2E.includes('metrics.cells !== 9'));
+  assert.ok(browserE2E.includes('metrics.jumpButtons !== 9'));
+  assert.ok(browserE2E.includes('metrics.minButtonWidth < 44'));
+  assert.ok(browserE2E.includes('metrics.minButtonHeight < 44'));
+  assert.ok(browserE2E.includes('button.click()'));
+  assert.ok(browserE2E.includes('sector-detail-card.is-atlas-target'));
+  assert.ok(browserE2E.includes('targetVisible'));
   assert.ok(browserE2E.includes("captureSectorAtlasScreenshot('desktop')"));
   assert.ok(browserE2E.includes("captureSectorAtlasScreenshot('mobile')"));
   assert.ok(browserE2E.includes("capturePanelScreenshot(viewport, 'sector-atlas')"));
@@ -320,16 +326,23 @@ test('Haven Reach sector control atlas maps all nine sectors into a bilingual 3x
   assert.ok(sectorsUi.includes('const SECTOR_ATLAS_LAYOUT=['));
   assert.ok(sectorsUi.includes('function sectorAtlasMarkup(sectors)'));
   assert.ok(sectorsUi.includes('sectorAtlasMarkup(sectors)+sectors.map'));
+  assert.ok(sectorsUi.includes('function bindSectorAtlasNavigation()'));
+  assert.ok(sectorsUi.includes('data-sector-jump='));
+  assert.ok(sectorsUi.includes('class="card sector-detail-card" data-sector-detail='));
+  assert.ok(sectorsUi.includes("button.addEventListener('click',jumpToSector)"));
+  assert.ok(sectorsUi.includes('card.scrollIntoView({behavior:reduceMotion?\'auto\':\'smooth\''));
+  assert.ok(sectorsUi.includes("card.classList.add('is-atlas-target')"));
+  assert.ok(sectorsUi.includes('bindSectorAtlasNavigation();'));
   const sectorKeys=['haven-nw','haven-n','haven-ne','haven-w','haven-core','haven-e','haven-sw','haven-s','haven-se'];
   for(const key of sectorKeys) assert.ok(sectorsUi.includes("'"+key+"'"),'sector atlas is missing fixed sector: '+key);
   assert.ok(sectorsUi.includes("const status=sector.isControlledByMyAlliance?'mine':sector.controller_tag?'held':'open'"),'sector cells must reflect the current alliance controller');
   for(const marker of ['sector-atlas-cell--${status}','sector-atlas-position','sector-atlas-metrics','sector-atlas-legend']){
     assert.ok(sectorsUi.includes(marker),'missing sector atlas status/metadata markup: '+marker);
   }
-  for(const selector of ['#sectorCards .sector-atlas-card','.sector-atlas-grid','.sector-atlas-cell--mine','.sector-atlas-cell--held','.sector-atlas-cell--open','.sector-atlas-legend','prefers-reduced-motion:reduce']){
+  for(const selector of ['#sectorCards .sector-atlas-card','.sector-atlas-grid','.sector-atlas-cell--mine','.sector-atlas-cell--held','.sector-atlas-cell--open','.sector-atlas-legend','.sector-atlas-jump','.sector-detail-card.is-atlas-target','@keyframes sector-atlas-target-pulse','prefers-reduced-motion:reduce']){
     assert.ok(css.includes(selector),'missing sector atlas presentation style: '+selector);
   }
-  for(const key of ['sectors.map.aria','sectors.map.colonies','sectors.map.kicker','sectors.map.leading','sectors.map.legend.held','sectors.map.legend.mine','sectors.map.legend.open','sectors.map.position.core','sectors.map.status.held','sectors.map.status.mine','sectors.map.status.open','sectors.map.summary','sectors.map.title','sectors.map.unavailable','sectors.map.unclaimed']){
+  for(const key of ['sectors.map.aria','sectors.map.colonies','sectors.map.kicker','sectors.map.leading','sectors.map.legend.held','sectors.map.legend.mine','sectors.map.legend.open','sectors.map.position.core','sectors.map.status.held','sectors.map.status.mine','sectors.map.status.open','sectors.map.summary','sectors.map.title','sectors.map.openAction','sectors.map.openNamed','sectors.map.unavailable','sectors.map.unclaimed']){
     assert.equal(i18n.split("'"+key+"':").length-1,2,'translation must exist in English and Turkish: '+key);
   }
 });
