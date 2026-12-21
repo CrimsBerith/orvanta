@@ -1,10 +1,10 @@
 # ORVANTA Visual Overhaul — Master Plan
 
-> Status: VO-001—VO-011 visual foundation, VO-012 PWA shell alignment, VO-013 fleet artwork, VO-014 building artwork, VO-015 research artwork, VO-016 galaxy map, VO-017 sector atlas, VO-018 NPC faction emblems and VO-019 interactive galaxy navigation are implemented across stacked draft PRs #54, #76, #77, #78, #81, #82, #83, #85 and #86; the local SVG registry covers 68 logical assets. PR #86 code/test head `95cfe736f79f38b25780417725f625673468ba33` and documentation commit `613671626f514cfb1ce952173d040d0ca71dcfa5` passed the latest full CI suites. Follow-up push/PR load runs #1114/#1115 returned 11.5ms/19.3ms overall p95, so the earlier PR p95 spike did not recur. Manual QA, Sonar follow-up and release gates remain open.
+> Status: VO-001—VO-011 visual foundation, VO-012 PWA shell alignment, VO-013 fleet artwork, VO-014 building artwork, VO-015 research artwork, VO-016 galaxy map, VO-017 sector atlas, VO-018 NPC faction emblems and VO-019 interactive galaxy navigation are implemented across stacked draft PRs #54, #76, #77, #78, #81, #82, #83, #85 and #86; the local SVG registry covers 68 logical assets. PR #86 current head `85d21101027be9855d667d7c8a2f98a464a798f5` passed push run #50888744317 and PR run #50888752203 (31/31 each), including 49-step browser E2E, mobile/desktop layout checks, 200-player load and PostgreSQL restore. Manual QA, Sonar follow-up and release gates remain open.
 > Target release: v1.0.0-rc.5 visual polish track  
 > Base: `main` at `6c897d43110f4911dc6f2e2260abc20402baee3a`  
 > Working branch: `visual-overhaul/phase-1-design-system`  
-> Latest verified code/test HEAD: `95cfe736f79f38b25780417725f625673468ba33`
+> Latest verified code/test HEAD: `85d21101027be9855d667d7c8a2f98a464a798f5`
 
 > **Implementation note:** The existing-screen CSS styling pass VO-001—VO-008 is implemented. Browser E2E evidence now covers five overview viewport sizes, all 16 additional navigation panels at 360px, and separate desktop/mobile screenshots. This does **not** close the original asset-production scope, all-screen manual visual review, rendered accessibility checks, Lighthouse measurements, or release approval.
 
@@ -275,19 +275,20 @@ Exit criteria:
 ### VO-019 — Interactive galaxy map navigation
 
 - [x] Make only populated star-map points with an existing visible detail card interactive; empty stars and points without cards remain decorative.
+- [x] Place the map in its own section directly after galaxy counters and before the NPC notice and occupied-system directory; keep the “Nearby occupied systems” heading attached to the actual system-card list.
 - [x] Add accessible button semantics, bilingual action labels, pointer click and keyboard Enter/Space activation.
 - [x] On coarse-pointer devices, expose only spatially separated SVG hit targets above 44×44 CSS pixels; dense clusters remain available in the occupied-system list.
 - [x] Navigate to the exact matching system card by X/Y coordinates; preserve the active planet and do not trigger travel.
 - [x] Highlight the destination while respecting `prefers-reduced-motion`.
 - [x] Rebuild marker semantics on pointer-capability and viewport changes so desktop-only keyboard targets cannot remain on touch layouts.
 - [x] Distinguish player+NPC shared systems and unclaimed colonies with their own marker colors, EN/TR legends and localized point descriptions.
-- [x] Latest browser E2E passed 49/49 steps with no errors on code/test head `95cfe736f79f38b25780417725f625673468ba33`; desktop has 9 interactive points, mobile has one non-overlapping 49.8×49.8 CSS-pixel touch target, and Enter/Space both navigate correctly.
-- [x] Desktop/mobile E2E also confirms all three NPC faction symbols, all nine sector-atlas cells, responsive layouts and a visible 2px keyboard focus ring.
-- [x] Code/test runs #50849675241/#50849680634 and documentation runs #50886463979/#50886471914 all passed 31/31 workflow steps.
-- [x] Follow-up push/PR 200-player mixed loads (runs #50886463979/#50886471914) measured 8,085 requests at 134.75 req/s and 8,022 requests at 133.70 req/s, with 11.5ms/19.3ms overall p95, zero unexpected errors/5xx and no invariant failures.
-- [x] The building route measured 13.3ms p95 in push and 21.1ms in PR; due-job lag was 5.1s/6.0s and queue drain was 26.1s/34.7s. The prior 107.7ms PR sample did not recur in the repeat, indicating no sustained performance regression.
+- [x] Latest E2E passed 49/49 steps with no errors on head `85d21101027be9855d667d7c8a2f98a464a798f5`; desktop has 625 plotted points and 9 interactive points, mobile has 626 point/touch elements and one non-overlapping 49.8×49.8 CSS-pixel target. Enter/Space and exact system-card navigation both pass.
+- [x] Desktop/mobile E2E also confirms all three NPC faction symbols, all nine sector-atlas cells, 40 primary-panel theme screenshots, a visible 2px keyboard focus ring and no horizontal overflow at 360px, 390px, 768px, 1024px or 1440px.
+- [x] Push run #50888744317 and PR run #50888752203 both passed all 31 workflow steps.
+- [x] Push 200-player mixed load measured 8,044 requests at 134.07 req/s, 18.6ms overall p95, zero unexpected errors/5xx and no invariant failures; building route p95 was 23.0ms, due-job lag 5.3s and queue drain 32.3s.
+- [x] PR 200-player mixed load measured 8,040 requests at 134.00 req/s, 15.9ms overall p95, zero unexpected errors/5xx and no invariant failures; building route p95 was 18.2ms, due-job lag 5.7s and queue drain 33.7s.
 - [x] PostgreSQL restore passed on both latest runs with 37 migrations, 209 users, 221 empires and 222 planets; wallet and ledger counts matched.
-- [ ] Re-run SonarCloud analysis on the latest marker/keyboard-test commits and triage the 11 issues from the previous recorded scan.
+- [ ] Re-run SonarCloud analysis on the latest marker/layout commits and triage the 11 issues from the previous recorded scan.
 - [ ] Complete all-screen manual QA, rendered contrast, broader keyboard/touch review, Lighthouse and release sign-off.
 ### VO-012 — PWA shell and asset registry
 
