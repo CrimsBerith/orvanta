@@ -298,6 +298,11 @@ test('populated galaxy map points provide accessible navigation to their matchin
   assert.ok(galaxy.includes('data-galaxy-jump='));
   assert.ok(galaxy.includes('data-system-coordinates='));
   assert.ok(galaxy.includes('function bindGalaxyMapNavigation()'));
+  assert.ok(galaxy.includes('function refreshGalaxyMapInputMode()'));
+  assert.ok(galaxy.includes("coarsePointerMedia?.addEventListener?.('change',refreshGalaxyMapInputMode)"));
+  assert.ok(galaxy.includes("window.addEventListener('resize',refreshGalaxyMapInputMode)"));
+  assert.ok(galaxy.includes('lastGalaxyMapLayoutKey=galaxyMapLayoutKey()'));
+  assert.ok(galaxy.includes('current.outerHTML=galaxyMapMarkup(state.galaxy.systems||[],state.galaxy.counts)'),'changing pointer mode must rebuild marker semantics from current galaxy data');
   assert.ok(galaxy.includes("point.addEventListener('click',jumpToSystem)"));
   assert.ok(galaxy.includes("event.key==='Enter'||event.key===' '"));
   assert.ok(galaxy.includes("card.scrollIntoView({behavior:reduceMotion?'auto':'smooth'"));
