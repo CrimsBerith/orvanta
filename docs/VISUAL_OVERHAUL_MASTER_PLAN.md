@@ -1,6 +1,6 @@
 # ORVANTA Visual Overhaul — Master Plan
 
-> Status: VO-001—VO-011 visual foundation, VO-012 PWA shell alignment, VO-013 fleet artwork, VO-014 building artwork, VO-015 research artwork, VO-016 galaxy map, VO-017 sector atlas, VO-018 NPC faction emblems and VO-019 interactive galaxy navigation are implemented across stacked draft PRs #54, #76, #77, #78, #81, #82, #83, #85 and #86; the local SVG registry covers 68 assets. PRs #77, #78, #81, #82, #83, #85 and #86 have passed full CI and desktop/mobile visual verification. Manual QA and release gates remain open.
+> Status: VO-001—VO-011 visual foundation, VO-012 PWA shell alignment, VO-013 fleet artwork, VO-014 building artwork, VO-015 research artwork, VO-016 galaxy map, VO-017 sector atlas, VO-018 NPC faction emblems, VO-019 interactive galaxy navigation and VO-020 sector atlas navigation are implemented across stacked draft PRs #54, #76, #77, #78, #81, #82, #83, #85, #86 and #87; the local SVG registry covers 68 assets. PRs #77, #78, #81, #82, #83, #85 and #86 have passed full CI and desktop/mobile visual verification; PR #87 sector navigation verification is pending. Manual QA and release gates remain open.
 > Target release: v1.0.0-rc.5 visual polish track  
 > Base: `main` at `6c897d43110f4911dc6f2e2260abc20402baee3a`  
 > Working branch: `visual-overhaul/phase-1-design-system`  
@@ -278,6 +278,16 @@ Exit criteria:
 - [x] Preserve the existing coordinate map, player/NPC/empty markers, system cards and galaxy actions.
 - [x] Extend unit/source tests and desktop/mobile browser E2E to click a populated map point and verify its matching card enters the viewport.
 - [x] Verify desktop/mobile map navigation and pass push/PR CI runs #50827253785 and #50827261205 (31/31 steps each); inspect `desktop-galaxy-map.png` and `mobile-galaxy-map.png` from evidence artifact `orvanta-ci-evidence-1017`, including 46px+ touch hit-box measurements and non-overlap assertions.
+
+### VO-020 — Sector atlas navigation
+
+- [x] Add a clear, native button to each available Haven Reach atlas cell, keyed to its fixed sector key.
+- [x] Keep each button at least 44×44 CSS pixels on desktop and mobile.
+- [x] Navigate to the matching detailed sector card using the exact sector key; do not launch operations or change sector control.
+- [x] Briefly highlight the destination card and respect reduced-motion preferences.
+- [x] Add accessible English/Turkish labels and native keyboard activation.
+- [x] Extend source tests and desktop/mobile E2E to verify all nine buttons, target dimensions and matching-card navigation.
+- [ ] Verify sector-atlas navigation in the browser and pass full CI on PR #87.
 
 ### VO-012 — PWA shell and asset registry
 
