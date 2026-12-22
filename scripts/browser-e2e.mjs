@@ -99,6 +99,7 @@ let waitEvent;
 let captureScreenshot;
 let captureDesktopScreenshot;
 let browserCoverageStarted=false;
+const browserCoverageSnapshots=[];
 
 try {
   for (const stream of [browser.stdout, browser.stderr]) {
@@ -698,6 +699,10 @@ try {
   await dismissToastNotice();
   await captureScreenshot?.();
 
+  if(browserCoverageStarted){
+    const beforeReloadCoverage=await command('Profiler.takePreciseCoverage');
+    browserCoverageSnapshots.push(...(Array.isArray(beforeReloadCoverage.result)?beforeReloadCoverage.result:[]));
+  }
   const reloaded = waitEvent('Page.loadEventFired');
   await command('Page.reload', { ignoreCache: true });
   await reloaded;
@@ -722,8 +727,9 @@ try {
     try{
       const coverage=await command('Profiler.takePreciseCoverage');
       await command('Profiler.stopPreciseCoverage');
-      const records=Array.isArray(coverage.result)?coverage.result:[];
-      browserCoverageScripts=records.length;
+      browserCoverageSnapshots.push(...(Array.isArray(coverage.result)?coverage.result:[]));
+      const records=browserCoverageSnapshots;
+      browserCoverageScripts=new Set(records.map(script=>script.url).filter(Boolean)).size;
       if(!browserCoverageScripts)throw new Error('Chromium returned no precise coverage scripts.');
       const path=outputPath(process.env.BROWSER_COVERAGE_PATH,'BROWSER_COVERAGE_PATH');
       await mkdir(dirname(path),{recursive:true});
