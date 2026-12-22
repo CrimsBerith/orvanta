@@ -25,7 +25,12 @@ function tradeMarketCard(m){
   }).join('');
   const supplies=m.goods.filter(g=>m.produces.includes(g.key)).map(g=>tradeGoodName(g.key)).join(' · ')||'—';
   const demands=m.goods.filter(g=>m.demands.includes(g.key)).map(g=>tradeGoodName(g.key)).join(' · ')||'—';
-  const who=esc(m.npcHandle?t('trade.standing','Standing: {standing}',{standing:m.standing?srv(null,m.standing):t('trade.stranger','Stranger')}):t('trade.freePort','Free port · no standing'));
+  let standingLabel=t('trade.freePort','Free port · no standing');
+  if(m.npcHandle){
+    const standing=m.standing?srv(null,m.standing):t('trade.stranger','Stranger');
+    standingLabel=t('trade.standing','Standing: {standing}',{standing});
+  }
+  const who=esc(standingLabel);
   const distance=t('trade.distanceFromHome','{count} systems from home',{count:m.distance});
   const status=m.open?t('trade.marketOpen','MARKET OPEN'):t('trade.marketLocked','LOCKED · LEVEL {level}',{level:m.minEmpireLevel});
   return `<article class="card trade-market-card trade-market-card--${tone}${m.open?' trade-market-card--open':' trade-market-card--locked'}" data-trade-market="${esc(m.key)}">

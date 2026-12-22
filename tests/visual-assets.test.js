@@ -335,6 +335,10 @@ test('NPC trade market cards render supply, demand, neutral and lock states safe
   const locked=sandbox.tradeMarketCard({...market,open:false,minEmpireLevel:4});
   assert.match(locked,/trade-market-card--locked/);
   assert.match(locked,/LOCKED · LEVEL 4/);
+  const freePort=sandbox.tradeMarketCard({...market,key:'drift_free_port',name:'Drift Free Port',npcHandle:null,standing:null,open:false,minEmpireLevel:4});
+  assert.match(freePort,/trade-market-card--free-port/);
+  assert.match(freePort,/Free port · no standing/);
+  assert.match(freePort,/LOCKED · LEVEL 4/);
 });
 
 test('NPC trade route map uses API offsets and exposes an accessible market network',()=>{
