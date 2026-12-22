@@ -27,6 +27,7 @@ jobs:
           --health-timeout 3s
           --health-retries 20
     env:
+      NODE_V8_COVERAGE: coverage/v8-node
       NODE_ENV: test
       PORT: 3000
       APP_ORIGIN: http://127.0.0.1:3000
@@ -43,6 +44,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
+          fetch-depth: 0
           persist-credentials: false
 
       - name: Set up Node.js 22
@@ -143,6 +145,7 @@ jobs:
           ORVANTA_BROWSER_E2E_CONFIRM: YES
           E2E_DATABASE_URL: postgres://orvanta_test:orvanta_test_password@127.0.0.1:5432/orvanta_test
           REPORT_PATH: artifacts/browser-e2e.json
+          BROWSER_COVERAGE_PATH: artifacts/browser-v8-coverage.json
           DESKTOP_SCREENSHOT_PATH: artifacts/browser-e2e-desktop.png
           SCREENSHOT_PATH: artifacts/browser-e2e.png
           PANEL_SCREENSHOT_DIR: artifacts/panels
@@ -249,6 +252,21 @@ jobs:
           node scripts/restore-smoke.mjs verify
           npm run test:staging
 
+      - name: Generate combined Node and browser LCOV coverage
+        run: |
+          mkdir -p artifacts/coverage
+          node scripts/v8-coverage-to-lcov.mjs coverage/v8-node artifacts/browser-v8-coverage.json artifacts/coverage/lcov.info
+          npm run coverage:check
+      - name: SonarCloud CI-based scan (opt-in)
+        if: ${{ vars.SONAR_CI_ENABLED == 'true' && vars.SONAR_ORGANIZATION != '' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
+        uses: SonarSource/sonarqube-scan-action@df8fcbf68e4d0aa897a60b23717c13dec6bfe079 # v9.0.0
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+        with:
+          args: >
+            -Dsonar.organization=${{ vars.SONAR_ORGANIZATION }}
+            -Dsonar.projectKey=CrimsBerith_orvanta
+            -Dsonar.javascript.lcov.reportPaths=artifacts/coverage/lcov.info
       - name: Build immutable application image
         run: docker build --pull -t orvanta:${{ github.sha }} .
 

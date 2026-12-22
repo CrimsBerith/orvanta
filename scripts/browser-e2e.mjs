@@ -98,6 +98,8 @@ let command;
 let waitEvent;
 let captureScreenshot;
 let captureDesktopScreenshot;
+let browserCoverageStarted=false;
+const browserCoverageSnapshots=[];
 
 try {
   for (const stream of [browser.stdout, browser.stderr]) {
@@ -179,6 +181,11 @@ try {
   await command('Runtime.enable');
   await command('Network.enable');
   await command('Emulation.setDeviceMetricsOverride', { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false });
+  if(process.env.BROWSER_COVERAGE_PATH){
+    await command('Profiler.enable');
+    await command('Profiler.startPreciseCoverage',{callCount:true,detailed:true});
+    browserCoverageStarted=true;
+  }
   const saveScreenshot = async (rawPath, label) => {
     if (!rawPath) return false;
     const shot = await command('Page.captureScreenshot', { format: 'png', fromSurface: true });
@@ -255,6 +262,21 @@ try {
     await evaluate('window.scrollTo(0,0)');
     record(viewport + ': all three original NPC faction emblems load at the expected width', metrics);
   };
+  const captureTradeMarketScreenshot = async (viewport) => {
+    await waitFor(async () => evaluate('document.querySelectorAll("#tradeMarkets .trade-market-card").length === 4'), 'four NPC trade market cards');
+    const metrics = await evaluate('(() => { const markets=Array.from(document.querySelectorAll("#tradeMarkets .trade-market-card")); const svg=document.querySelector("#tradeRouteMap svg"); return { markets:markets.length, goods:document.querySelectorAll("#tradeMarkets .trade-market-good").length, supplyRows:document.querySelectorAll("#tradeMarkets .trade-market-good--supply").length, demandRows:document.querySelectorAll("#tradeMarkets .trade-market-good--demand").length, neutralRows:document.querySelectorAll("#tradeMarkets .trade-market-good--neutral").length, routeNodes:svg?.querySelectorAll(".trade-route-market").length||0, routeSpokes:svg?.querySelectorAll(".trade-route-spoke").length||0, mapWidth:svg?.getBoundingClientRect().width||0, width:document.querySelector("#tradeMarkets")?.getBoundingClientRect().width||0 }; })()');
+    if (metrics.markets !== 4 || metrics.goods !== 20 || metrics.supplyRows < 4 || metrics.demandRows < 4 || metrics.routeNodes !== 4 || metrics.routeSpokes !== 4 || metrics.mapWidth < 170 || metrics.width < 280) {
+      throw new Error('NPC trade market specialties or route network did not render correctly: ' + JSON.stringify(metrics));
+    }
+    await evaluate('document.querySelector("#tradeRouteMap")?.scrollIntoView({block:"center",inline:"nearest"})');
+    await sleep(120);
+    await capturePanelScreenshot(viewport, 'trade-route-map');
+    await evaluate('document.querySelector("#tradeMarkets")?.previousElementSibling?.scrollIntoView({block:"start",inline:"nearest"})');
+    await sleep(120);
+    await capturePanelScreenshot(viewport, 'trade-markets');
+    await evaluate('window.scrollTo(0,0)');
+    record(viewport + ': four faction markets show supply/demand prices and their home-system route network', metrics);
+  };
 
   const pageLoaded = waitEvent('Page.loadEventFired');
   await command('Page.navigate', { url: base.origin + '/' });
@@ -307,6 +329,9 @@ try {
   const openTab = async (tab) => {
     await click('[data-tab="' + tab + '"]');
     await waitFor(() => visible('[data-panel="' + tab + '"]'), tab + ' panel');
+    if(tab==='galaxy'){
+      await waitFor(async()=>evaluate('(() => { const svg=document.querySelector("#galaxySystems .galaxy-map-svg"); const mode=matchMedia("(pointer: coarse)").matches?"coarse":"fine"; return svg?.dataset.pointerMode===mode; })()'),'galaxy map rendered for the active pointer mode');
+    }
   };
   const auditTabs = ['overview','buildings','research','fleet','combat','explore','npc-contracts','pirates','trade','diplomacy','science','defense','wreckage','galaxy','sectors','community','store'];
   const dismissToastNotice = async () => {
@@ -574,6 +599,7 @@ try {
       if (tab === 'galaxy') await captureGalaxyMapScreenshot('desktop');
       if (tab === 'sectors') await captureSectorAtlasScreenshot('desktop');
       if (tab === 'galaxy') await captureNpcFactionScreenshot('desktop');
+      if (tab === 'trade') await captureTradeMarketScreenshot('desktop');
       await noOverflow('Desktop ' + tab + ' panel', 1440);
     }
     record('Desktop: theme audit screenshots captured for every primary panel', { count: panelScreenshots.length });
@@ -613,6 +639,7 @@ try {
     if (tab === 'galaxy') await captureGalaxyMapScreenshot('mobile');
     if (tab === 'sectors') await captureSectorAtlasScreenshot('mobile');
     if (tab === 'galaxy') await captureNpcFactionScreenshot('mobile');
+    if (tab === 'trade') await captureTradeMarketScreenshot('mobile');
   }
   record('Mobile: all primary panels fit 390px and theme audit screenshots were captured', { count: panelScreenshots.length, touchTargets: 'all visible controls >=44px' });
   await command('Emulation.setTouchEmulationEnabled', { enabled: false });
@@ -672,6 +699,10 @@ try {
   await dismissToastNotice();
   await captureScreenshot?.();
 
+  if(browserCoverageStarted){
+    const beforeReloadCoverage=await command('Profiler.takePreciseCoverage');
+    browserCoverageSnapshots.push(...(Array.isArray(beforeReloadCoverage.result)?beforeReloadCoverage.result:[]));
+  }
   const reloaded = waitEvent('Page.loadEventFired');
   await command('Page.reload', { ignoreCache: true });
   await reloaded;
@@ -691,6 +722,24 @@ try {
   if (process.env.SCREENSHOT_PATH && captureScreenshot && !screenshotSaved && socket?.readyState === WebSocket.OPEN) {
     try { await captureScreenshot(); } catch (error) { console.error('Optional screenshot could not be saved: ' + JSON.stringify(error.message)); }
   }
+  let browserCoverageScripts=0;
+  if(browserCoverageStarted&&socket?.readyState===WebSocket.OPEN){
+    try{
+      const coverage=await command('Profiler.takePreciseCoverage');
+      await command('Profiler.stopPreciseCoverage');
+      browserCoverageSnapshots.push(...(Array.isArray(coverage.result)?coverage.result:[]));
+      const records=browserCoverageSnapshots;
+      browserCoverageScripts=new Set(records.map(script=>script.url).filter(Boolean)).size;
+      if(!browserCoverageScripts)throw new Error('Chromium returned no precise coverage scripts.');
+      const path=outputPath(process.env.BROWSER_COVERAGE_PATH,'BROWSER_COVERAGE_PATH');
+      await mkdir(dirname(path),{recursive:true});
+      await writeFile(path,JSON.stringify({result:records})+'\n',{mode:0o600});
+      record('Coverage: captured V8 execution data for '+browserCoverageScripts+' browser scripts');
+    }catch(error){
+      failure=failure||error;
+      errors.push('Browser V8 coverage capture failed: '+(error.stack||error.message));
+    }
+  }
   const report = {
     status: failure ? 'FAIL' : 'PASS',
     baseUrl: base.origin,
@@ -700,6 +749,7 @@ try {
     durationMs: Date.now() - startedAt,
     steps,
     panelScreenshots,
+    browserCoverageScripts,
     errors,
     note: 'Creates one disposable browser-E2E account and empire. Use only an isolated test/staging database.'
   };

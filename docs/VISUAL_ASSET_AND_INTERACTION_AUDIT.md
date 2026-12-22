@@ -155,6 +155,32 @@ The stacked branch `chatgpt/orvanta-sector-atlas-navigation-pass` adds a direct 
 This is client-side navigation only. It does not change sector control, influence, operations, combat, resource funding, season scoring, API contracts or persistence. Push run #50831015510 and PR run #50831024599 both passed all 31 workflow steps on head `6c6029f15e9817c1b3469c2c8447d22ec1dc83a2`. The CI evidence artifact `orvanta-ci-evidence-1058` contains `panels/desktop-sector-atlas.png` and `panels/mobile-sector-atlas.png`; both were inspected. Browser E2E verified all nine detail buttons, each button's 44×44 CSS-pixel minimum hit area and navigation to its matching sector detail card in desktop and mobile viewports.
 
 
+## VO-021 — NPC trade-market visual identity
+
+The stacked branch \`chatgpt/orvanta-market-visuals-pass\` upgrades the Trade Routes market board using only market data already returned by the API.
+
+- Four NPC markets use distinct accents: Helion teal, Asterion gold, Veyra lavender and Free Port silver-blue. Locked text remains fully opaque.
+- Market specialization is derived directly from \`produces\` and \`demands\`. Each card shows supply/demand focus and every good is labelled SUPPLY, DEMAND or NEUTRAL.
+- Existing KE prices remain unchanged and are labelled per unit. Market distance and open/Empire-level lock state remain visible.
+- The route diagram uses API offsets with a home marker, orbit guides and spokes to all four markets. These are spatial guides, not a selected convoy route.
+- EN/TR labels, responsive cards and original NPC faction emblems are retained.
+- This is presentation-only; server-side trade prices, supply/demand multipliers, price bands, market depth, convoy durations, pirate risk, commissions, reputation, stock, cargo and economy calculations are unchanged.
+
+**Latest verified code/test HEAD** \`d1a606869e27506718c42fb1fa34cdc8b695246d\`:
+- Push [#51084220819](https://github.com/CrimsBerith/orvanta/actions/runs/51084220819) and PR [#51084243270](https://github.com/CrimsBerith/orvanta/actions/runs/51084243270) both passed all 33 workflow steps.
+- Evidence artifact [\`orvanta-ci-evidence-1186\`](https://github.com/CrimsBerith/orvanta/actions/runs/51084243270/artifacts/17557878990) includes E2E, V8 and LCOV reports, load/restore evidence and 22 desktop + 22 mobile screenshots.
+- Browser E2E passed 52 steps, captured 44 panel screenshots and 16 unique browser script URLs, and ended with no browser exceptions. It covered 17 primary panels, 360/390/768/1024/1440 responsive checks, mobile touch targets, market routes, sector atlas, galaxy navigation and login/refresh/logout.
+- Combined V8 line coverage: 111 JS files, 16,455 executable lines, 14,362 hit (87.28%). \`public/js/\` 4,936/5,302 (93.10%); \`src/\` 8,165/9,810 (83.23%); \`scripts/\` 1,261/1,343 (93.89%). Key UI modules: \`trade.js\` 124/132, \`galaxy-store.js\` 141/183, \`core.js\` 171/194 and \`app.js\` 55/55. This is aggregate V8 line coverage, not SonarCloud new-code coverage.
+- CI now enforces regression floors: overall ≥85%, \`public/js/\` ≥90%, \`src/\` ≥80% and \`scripts/\` ≥90%. All four budgets pass on this HEAD. The report parser rejects empty/duplicate/out-of-scope files, invalid line totals and missing source areas.
+- V8 URL mapping accepts only loopback-origin browser scripts inside \`public/js/\`; encoded path traversal cannot map browser URLs to server scripts. LCOV output is constrained to the repository root.
+- The 200-player mixed-load test measured 8,087 requests in 60 seconds (134.78 req/s), 0 server errors, p95 12.4 ms, p99 259.8 ms, max due-job lag 5.3 seconds, 20.5-second drain and no database invariant failures.
+- Backup/restore verified 37 migrations, 209 users, 221 empires, 222 planets, 209 wallets and 209 ledger rows; restored-database API/worker smoke passed.
+- SonarCloud's latest PR analysis (22 Dec 2026, 14:37 UTC) still reports **Quality Gate failed: D Reliability Rating on New Code (required ≥ A)**. The eight annotation details (rule/file/line) are not exposed by the current GitHub/Sonar integration; this is not claimed fixed.
+- The Sonar scanner remains pinned to the official SonarSource v9.0.0 action, opt-in, and restricted to same-repository PRs. Checkout now uses full Git history (\`fetch-depth: 0\`) as recommended by SonarSource for blame and new-code detection. To enable LCOV import, the project owner must disable Automatic Analysis under SonarCloud Administration → Analysis Method, add secret \`SONAR_TOKEN\`, set \`SONAR_ORGANIZATION\`, then set \`SONAR_CI_ENABLED=true\`. The scanner step has not yet been enabled.
+
+PR #88 remains open and draft, stacked on PR #87, and is not merged. Remaining release gates: retrieve/triage the Sonar reliability finding, enable CI-based Sonar analysis and confirm imported new-code coverage, complete manual all-screen QA, repository-wide rendered WCAG review, extended keyboard/touch review, Lighthouse measurements and final release sign-off.
+
+
 ## Release decision
 
-VO-009 is implemented on the existing draft PR branch. Fleet, building, research and galaxy visual follow-ups have passed their full CI suites and desktop/mobile screenshot verification. PR #83 Sector Atlas, PR #85 NPC faction emblems, PR #86 interactive galaxy navigation and PR #87 sector atlas navigation have full CI and desktop/mobile screenshot verification. None of these draft PRs is release-approved. Do not merge or deploy until all-screen manual QA, Sonar triage, rendered WCAG contrast, keyboard/touch review, Lighthouse measurements and final sign-off are closed.
+VO-009 is implemented on the existing draft PR branch. Fleet, building, research and galaxy visual follow-ups have passed their full CI suites and desktop/mobile screenshot verification. PR #83 Sector Atlas, PR #85 NPC faction emblems, PR #86 interactive galaxy navigation and PR #87 sector atlas navigation have full CI and desktop/mobile screenshot verification. None of these draft PRs is release-approved. Do not merge or deploy until all-screen manual QA, CI-based coverage import, repository-wide rendered WCAG contrast, keyboard/touch review, Lighthouse measurements and final sign-off are closed.

@@ -6,16 +6,68 @@ function tradeMarketName(key){return tradeState.board?.markets.find(m=>m.key===k
 function tradeGoodName(key){return srv('srv.good.'+key,tradeState.board?.markets[0]?.goods.find(g=>g.key===key)?.name||key)}
 function tradeRiskTag(risk){return risk?t('pirates.risk.'+risk,tradeRiskTags[risk]||String(risk).toUpperCase()):''}
 function tradeAmounts(values){return fmtAmounts(values,'')}
+function tradeMarketTone(market){
+  const tones={helion_exchange:'helion',asterion_compact:'asterion',veyra_survey_union:'veyra'};
+  return tones[market.npcHandle]||'free-port';
+}
 function tradeMarketCard(m){
-  const goods=m.goods.map(g=>{const tag=m.produces.includes(g.key)?` · ${t('trade.makes','makes')}`:m.demands.includes(g.key)?` · ${t('trade.wants','wants')}`:'';return `<div class="row small"><span>${esc(tradeGoodName(g.key))}<span class="muted">${esc(tag)}</span></span><b>${fmtDec(g.price)} KE</b></div>`}).join('');
-  const who=esc(m.npcHandle?t('trade.standing','Standing: {standing}',{standing:m.standing?srv(null,m.standing):t('trade.stranger','Stranger')}):t('trade.freePort','Free port · no standing'));
-  return `<article class="card" data-trade-market="${esc(m.key)}"><div class="row"><h3>${esc(m.name)}</h3><span class="tag">${esc(m.open?t('trade.systemsTag','{count} SYSTEMS',{count:m.distance}):t('trade.levelTag','LEVEL {level}',{level:m.minEmpireLevel}))}</span></div><div class="small muted">${who}</div><div class="divider"></div>${goods}</article>`;
+  const tone=tradeMarketTone(m);
+  const goods=m.goods.map(g=>{
+    const isSupply=m.produces.includes(g.key),isDemand=m.demands.includes(g.key);
+    let flow='neutral';
+    if(isSupply){flow='supply';}
+    else if(isDemand){flow='demand';}
+    let flowLabel=t('trade.marketNeutral','NEUTRAL');
+    if(isSupply){flowLabel=t('trade.marketSupply','SUPPLY');}
+    else if(isDemand){flowLabel=t('trade.marketDemand','DEMAND');}
+    return `<div class="trade-market-good trade-market-good--${flow}" data-trade-good="${esc(g.key)}">
+      <div class="trade-market-good-copy"><span class="trade-market-good-name">${esc(tradeGoodName(g.key))}</span><span class="trade-market-flow">${esc(flowLabel)}</span></div>
+      <div class="trade-market-price"><b>${fmtDec(g.price)} KE</b><span>${esc(t('trade.perUnit','PER UNIT'))}</span></div>
+    </div>`;
+  }).join('');
+  const supplies=m.goods.filter(g=>m.produces.includes(g.key)).map(g=>tradeGoodName(g.key)).join(' · ')||'—';
+  const demands=m.goods.filter(g=>m.demands.includes(g.key)).map(g=>tradeGoodName(g.key)).join(' · ')||'—';
+  let standingLabel=t('trade.freePort','Free port · no standing');
+  if(m.npcHandle){
+    const standing=m.standing?srv(null,m.standing):t('trade.stranger','Stranger');
+    standingLabel=t('trade.standing','Standing: {standing}',{standing});
+  }
+  const who=esc(standingLabel);
+  const distance=t('trade.distanceFromHome','{count} systems from home',{count:m.distance});
+  const status=m.open?t('trade.marketOpen','MARKET OPEN'):t('trade.marketLocked','LOCKED · LEVEL {level}',{level:m.minEmpireLevel});
+  return `<article class="card trade-market-card trade-market-card--${tone}${m.open?' trade-market-card--open':' trade-market-card--locked'}" data-trade-market="${esc(m.key)}">
+    <div class="trade-market-heading"><div class="trade-market-title"><h3>${esc(m.name)}</h3><span class="trade-market-standing">${who}</span></div><span class="trade-market-status">${esc(status)}</span></div>
+    <div class="trade-market-distance">${esc(distance)}</div>
+    <div class="trade-market-focus">
+      <div class="trade-market-focus-line trade-market-focus-line--supply"><span>${esc(t('trade.marketSupplies','SUPPLIES'))}</span><b>${esc(supplies)}</b></div>
+      <div class="trade-market-focus-line trade-market-focus-line--demand"><span>${esc(t('trade.marketWants','WANTS'))}</span><b>${esc(demands)}</b></div>
+    </div>
+    <div class="trade-market-goods">${goods}</div>
+  </article>`;
 }
 function tradeRouteMap(board){
   const size=180,scale=8,c=size/2;
-  const dots=board.markets.map(m=>`<circle cx="${c+m.offset.x*scale}" cy="${c-m.offset.y*scale}" r="5" fill="currentColor" opacity="${m.open?1:0.35}"><title>${esc(m.name)}</title></circle><text x="${c+m.offset.x*scale+7}" y="${c-m.offset.y*scale+4}" font-size="9" fill="currentColor">${esc(m.name.split(' ')[0])}</text>`).join('');
-  return `<svg viewBox="0 0 ${size} ${size}" width="${size}" height="${size}" role="img" aria-label="${esc(t('trade.mapLabel','Route map: your home system and the four markets'))}"><circle cx="${c}" cy="${c}" r="4" fill="currentColor"><title>${esc(t('trade.home','Home'))}</title></circle>${dots}</svg>`;
+  const points=board.markets.map(m=>{
+    const x=c+m.offset.x*scale,y=c-m.offset.y*scale;
+    const tone=tradeMarketTone(m);
+    const name=esc(m.name);
+    const label=esc(m.name.split(' ')[0]);
+    return {x,y,tone,name,label,open:m.open};
+  });
+  const rings=[28,56,84].map(radius=>`<circle class="trade-route-orbit" cx="${c}" cy="${c}" r="${radius}"/>`).join('');
+  const spokes=points.map(point=>`<line class="trade-route-spoke trade-route-spoke--${point.tone}${point.open?' is-open':' is-locked'}" x1="${c}" y1="${c}" x2="${point.x}" y2="${point.y}"/>`).join('');
+  const dots=points.map(point=>`<g class="trade-route-market trade-route-market--${point.tone}${point.open?' is-open':' is-locked'}"><circle cx="${point.x}" cy="${point.y}" r="7"><title>${point.name}</title></circle><circle class="trade-route-market-core" cx="${point.x}" cy="${point.y}" r="2.3"/><text x="${point.x+9}" y="${point.y+3.5}" font-size="9">${point.label}</text></g>`).join('');
+  return `<svg viewBox="0 0 ${size} ${size}" role="img" aria-label="${esc(t('trade.mapLabel','Route map: your home system and the four markets'))}">
+    <title>${esc(t('trade.mapTitle','Home system and market network'))}</title>
+    <desc>${esc(t('trade.mapDescription','Four markets are placed around your home system. Bright markers are available; dim markers are level-locked.'))}</desc>
+    <g class="trade-route-orbits">${rings}</g>
+    <g class="trade-route-spokes">${spokes}</g>
+    <circle class="trade-route-home-halo" cx="${c}" cy="${c}" r="10"/>
+    <circle class="trade-route-home" cx="${c}" cy="${c}" r="4.2"><title>${esc(t('trade.home','Home'))}</title></circle>
+    <g class="trade-route-markets">${dots}</g>
+  </svg>`;
 }
+
 function tradeContractCard(k){
   const status=esc(k.delivered?t('trade.delivered','DELIVERED'):k.inTransit?t('trade.inTransit','IN TRANSIT'):t('trade.openTag','OPEN'));
   const pick=!k.delivered&&!k.inTransit?`<button data-trade-contract="${esc(k.key)}" aria-label="${esc(t('trade.useContractNamed','Use the contract: {market} wants {quantity} {good}',{market:k.marketName,quantity:fmt(k.quantity),good:tradeGoodName(k.goodKey)}))}">${esc(t('trade.useContract','Use this contract'))}</button>`:'';

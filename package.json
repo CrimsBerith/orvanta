@@ -9,11 +9,11 @@
   "scripts": {
     "start": "node src/server.js",
     "dev": "node --watch src/server.js",
-    "test": "node --test",
+    "test": "node scripts/run-tests-with-coverage.mjs",
     "db:migrate": "node src/migrate.js",
     "worker": "node src/worker-runner.js",
     "start:api": "node src/server.js",
-    "check": "node --test",
+    "check": "npm test",
     "verify:static": "node scripts/verify-static.mjs",
     "verify": "npm run verify:static && npm test",
     "wait:ready": "node scripts/wait-for-ready.mjs",
@@ -24,7 +24,8 @@
     "sim:economy": "node scripts/economy-sim.mjs",
     "sim:combat": "node scripts/combat-sim.mjs",
     "sim:gate": "node scripts/sim-gate.mjs",
-    "metrics": "node scripts/metrics-report.mjs"
+    "metrics": "node scripts/metrics-report.mjs",
+    "coverage:check": "node scripts/check-coverage-budgets.mjs artifacts/coverage/lcov.info coverage-budgets.json"
   },
   "dependencies": {
     "pg": "^8.13.1"

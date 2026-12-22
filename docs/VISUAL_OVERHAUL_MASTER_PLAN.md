@@ -1,10 +1,10 @@
 # ORVANTA Visual Overhaul — Master Plan
 
-> Status: VO-001—VO-011 visual foundation, VO-012 PWA shell alignment, VO-013 fleet artwork, VO-014 building artwork, VO-015 research artwork, VO-016 galaxy map, VO-017 sector atlas, VO-018 NPC faction emblems, VO-019 interactive galaxy navigation and VO-020 sector atlas navigation are implemented across stacked draft PRs #54, #76, #77, #78, #81, #82, #83, #85, #86 and #87; the local SVG registry covers 68 assets. PRs #77, #78, #81, #82, #83, #85, #86 and #87 have passed full CI and desktop/mobile visual verification. Manual QA and release gates remain open.
+> Status: VO-001—VO-021 are implemented across stacked draft PRs #54, #76, #77, #78, #81, #82, #83, #85, #86, #87 and #88; the local SVG registry covers 68 assets. PR #88 verified code/test HEAD `d1a606869e27506718c42fb1fa34cdc8b695246d` passed push/PR CI 33/33, desktop/mobile E2E, 200-player load, backup/restore and restored-database smoke. Combined Node/browser V8 coverage is 87.28% across 111 JS files and CI enforces four passing source-area coverage floors (85/90/80/90%). SonarCloud still fails D Reliability Rating on New Code; issue triage, project-owner CI-based analysis setup, manual QA and release gates remain open.
 > Target release: v1.0.0-rc.5 visual polish track  
 > Base: `main` at `6c897d43110f4911dc6f2e2260abc20402baee3a`  
 > Working branch: `visual-overhaul/phase-1-design-system`  
-> Latest verified code/test HEAD: `5513c0e48ff0517ac39ba844208c9fc37645e536`
+> Latest fully verified code/test HEAD: `d1a606869e27506718c42fb1fa34cdc8b695246d` (push and PR CI both passed 33/33; combined Node/browser LCOV and coverage floors passed)
 
 > **Implementation note:** The existing-screen CSS styling pass VO-001—VO-008 is implemented. Browser E2E evidence now covers five overview viewport sizes, all 16 additional navigation panels at 360px, and separate desktop/mobile screenshots. This does **not** close the original asset-production scope, all-screen manual visual review, rendered accessibility checks, Lighthouse measurements, or release approval.
 
@@ -289,6 +289,21 @@ Exit criteria:
 - [x] Extend source tests and desktop/mobile E2E to verify all nine buttons, target dimensions and matching-card navigation.
 - [x] Verify desktop/mobile sector-atlas navigation and pass push/PR CI runs #50831015510 and #50831024599 (31/31 steps each); inspect `desktop-sector-atlas.png` and `mobile-sector-atlas.png` from evidence artifact `orvanta-ci-evidence-1058`.
 
+### VO-021 — NPC trade-market visual identity
+
+- [x] Give the four NPC markets distinct faction identity using their existing faction handles: Helion teal, Asterion gold, Veyra lavender and Free Port silver-blue.
+- [x] Show existing \`produces\` and \`demands\` as market focus plus per-good SUPPLY / DEMAND / NEUTRAL badges; preserve KE prices, per-unit labels, home distance and lock state.
+- [x] Build the market route map from API offsets with orbit guides, four spokes and a dimmed Free Port; retain EN/TR and responsive cards.
+- [x] Add runtime renderer, escaping, coordinate, lock-state, contrast, touch-target and path-traversal tests.
+- [x] Add Node V8 + Chromium precise coverage, preserving browser snapshots across page reload and merging them into \`artifacts/coverage/lcov.info\`.
+- [x] Enforce coverage regression floors: overall ≥85%, \`public/js/\` ≥90%, \`src/\` ≥80%, \`scripts/\` ≥90%; all pass on the latest verified HEAD.
+- [x] Limit browser V8 URL mapping to loopback \`public/js/\` files and constrain LCOV writes to the repository root.
+- [x] Full verification on HEAD \`d1a606869e27506718c42fb1fa34cdc8b695246d\`: push [#51084220819](https://github.com/CrimsBerith/orvanta/actions/runs/51084220819) and PR [#51084243270](https://github.com/CrimsBerith/orvanta/actions/runs/51084243270) both passed 33/33.
+- [x] Evidence [\`orvanta-ci-evidence-1186\`](https://github.com/CrimsBerith/orvanta/actions/runs/51084243270/artifacts/17557878990): 52 browser E2E steps, 44 panel screenshots, 16 browser scripts and combined LCOV report.
+- [x] Aggregate V8 coverage: 111 files, 16,455 executable lines, 14,362 hit (87.28%); client 93.10%, server 83.23%, scripts 93.89%.
+- [x] 200-player load: 8,087 requests / 60 sec, 134.78 req/s, 0 server errors, p95 12.4ms, no DB invariant failures; backup/restore parity 37 migrations, 209 users, 221 empires and 222 planets.
+- [ ] Triage SonarCloud D Reliability Rating on New Code (required A; annotation details need access). Enable CI-based scan and LCOV import only after the project owner disables Automatic Analysis and configures \`SONAR_TOKEN\`, \`SONAR_ORGANIZATION\` and \`SONAR_CI_ENABLED=true\`.
+- [ ] Complete manual all-screen QA, repository-wide rendered contrast, extended keyboard/touch review, Lighthouse and final release sign-off.
 ### VO-012 — PWA shell and asset registry
 
 - [x] Align browser theme-color, PWA theme_color and launch background_color with the effective `--surface-base` token.
@@ -313,7 +328,8 @@ Exit criteria:
 - [x] Footer text contrast issue found during static review was corrected.
 - [x] Latest push and PR staging CI passed (runs #325 and #326).
 - [x] Browser E2E and automated responsive matrix passed.
-- [ ] Triage the three SonarQube Cloud new issues.
+- [x] CI generates combined Node/browser LCOV and enforces overall/client/server/scripts coverage floors; current aggregate V8 coverage is 87.28%.
+- [ ] Resolve SonarCloud D Reliability Rating on New Code (required A) after identifying the exact issue; CI-based analysis remains opt-in until the project owner disables Automatic Analysis and configures SONAR_TOKEN/SONAR_ORGANIZATION/SONAR_CI_ENABLED.
 - [ ] Complete full manual all-screen screenshot review, rendered contrast, keyboard/touch and Lighthouse checks.
 - [x] Produce six original planet illustrations and one reusable SVG icon sprite; add automated asset-integrity tests.
 - [x] Publish a versioned asset manifest covering all registered SVG artwork and align the installed PWA/browser shell with the Obsidian Aurora base surface.

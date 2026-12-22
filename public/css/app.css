@@ -3274,3 +3274,213 @@ button:disabled:active{
   .sector-atlas-jump{transition:none}
   .sector-detail-card.is-atlas-target{animation:none;border-color:#70e7d4}
 }
+
+
+/* VO-021: distinctive NPC market identities and legible supply/demand signals. */
+#tradeMarkets>.trade-market-card{
+  --trade-market-accent:#9ab0c5;
+  gap:0;
+  padding:15px;
+  border-left:3px solid var(--trade-market-accent);
+  background:
+    radial-gradient(ellipse at 100% 0%,color-mix(in srgb,var(--trade-market-accent) 18%,transparent) 0,transparent 54%),
+    linear-gradient(150deg,#10263b,#091624 82%);
+}
+#tradeMarkets>.trade-market-card--helion{--trade-market-accent:#70d4cb}
+#tradeMarkets>.trade-market-card--asterion{--trade-market-accent:#dca96b}
+#tradeMarkets>.trade-market-card--veyra{--trade-market-accent:#a9a2ff}
+#tradeMarkets>.trade-market-card--free-port{--trade-market-accent:#a7bfd3}
+#tradeMarkets>.trade-market-card--locked{
+  --trade-market-accent:#64798d;
+  background:
+    radial-gradient(ellipse at 100% 0%,color-mix(in srgb,var(--trade-market-accent) 12%,transparent) 0,transparent 54%),
+    linear-gradient(150deg,#0e1b2a,#091624 82%);
+}
+.trade-market-heading{
+  display:flex;
+  align-items:flex-start;
+  justify-content:space-between;
+  gap:9px;
+  margin-bottom:10px;
+}
+.trade-market-title{min-width:0;display:grid;gap:3px}
+.trade-market-title h3{margin:0;color:#e6f4ff;font-size:14px;line-height:1.35}
+.trade-market-standing{color:#a2b8ca;font-size:9px;line-height:1.35}
+.trade-market-distance{margin:-3px 0 7px;color:#a2b8ca;font-size:8px;font-weight:750;letter-spacing:.04em}
+.trade-market-status{
+  flex:none;
+  padding:4px 7px;
+  border:1px solid color-mix(in srgb,var(--trade-market-accent) 44%,#29445b);
+  border-radius:99px;
+  background:color-mix(in srgb,var(--trade-market-accent) 12%,#0b1b2a);
+  color:var(--trade-market-accent);
+  font-size:8px;
+  font-weight:850;
+  letter-spacing:.055em;
+  white-space:nowrap;
+}
+.trade-market-card--locked .trade-market-status{
+  border-color:#455769;
+  color:#94a7b7;
+  background:#192a3a;
+}
+.trade-market-focus{
+  display:grid;
+  gap:5px;
+  margin:1px 0 9px;
+  padding:8px 9px;
+  border:1px solid #203e55;
+  border-radius:8px;
+  background:#081725a8;
+}
+.trade-market-focus-line{
+  display:grid;
+  grid-template-columns:62px minmax(0,1fr);
+  align-items:start;
+  gap:7px;
+  color:#b2c8d8;
+  font-size:9px;
+  line-height:1.4;
+}
+.trade-market-focus-line>span{
+  font-size:8px;
+  font-weight:850;
+  letter-spacing:.08em;
+}
+.trade-market-focus-line--supply>span{color:#73d8c3}
+.trade-market-focus-line--demand>span{color:#e0b77b}
+.trade-market-focus-line b{
+  min-width:0;
+  overflow-wrap:anywhere;
+  color:#cbdce8;
+  font-weight:650;
+}
+.trade-market-goods{display:grid;gap:2px}
+.trade-market-good{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:8px;
+  min-width:0;
+  padding:7px 0;
+  border-bottom:1px solid #1b3850;
+}
+.trade-market-good:last-child{border-bottom:0}
+.trade-market-good-copy{
+  display:flex;
+  align-items:center;
+  flex-wrap:wrap;
+  gap:5px 7px;
+  min-width:0;
+}
+.trade-market-good-name{
+  min-width:0;
+  color:#d9e9f3;
+  font-size:10px;
+  font-weight:700;
+  line-height:1.35;
+  overflow-wrap:anywhere;
+}
+.trade-market-flow{
+  flex:none;
+  padding:2px 5px;
+  border:1px solid #34536a;
+  border-radius:99px;
+  color:#8faabd;
+  background:#102235;
+  font-size:7px;
+  font-weight:850;
+  letter-spacing:.055em;
+}
+.trade-market-good--supply .trade-market-flow{
+  border-color:#326f68;
+  color:#83dfc8;
+  background:#123631;
+}
+.trade-market-good--demand .trade-market-flow{
+  border-color:#796144;
+  color:#edc68e;
+  background:#34291d;
+}
+.trade-market-price{
+  flex:none;
+  display:grid;
+  justify-items:end;
+  gap:1px;
+}
+.trade-market-price b{
+  color:#e4f3fc;
+  font-size:11px;
+  font-variant-numeric:tabular-nums;
+  white-space:nowrap;
+}
+.trade-market-price>span{
+  color:#a2b8ca;
+  font-size:7px;
+  font-weight:750;
+  letter-spacing:.07em;
+}
+#tradeRouteMap .trade-route-orbits circle{
+  fill:none;
+  stroke:#7198b1;
+  stroke-opacity:.19;
+  stroke-width:1;
+  stroke-dasharray:2 5;
+}
+#tradeRouteMap .trade-route-spokes .trade-route-spoke{
+  fill:none;
+  stroke:#668aa5;
+  stroke-opacity:.28;
+  stroke-width:1.35;
+  stroke-dasharray:3 4;
+}
+#tradeRouteMap .trade-route-spoke--helion.is-open{stroke:#70d4cb;stroke-opacity:.68}
+#tradeRouteMap .trade-route-spoke--asterion.is-open{stroke:#dca96b;stroke-opacity:.68}
+#tradeRouteMap .trade-route-spoke--veyra.is-open{stroke:#a9a2ff;stroke-opacity:.68}
+#tradeRouteMap .trade-route-spoke--free-port.is-open{stroke:#a7bfd3;stroke-opacity:.65}
+#tradeRouteMap .trade-route-spoke.is-locked{stroke-opacity:.14;stroke-dasharray:2 6}
+#tradeRouteMap .trade-route-market{color:#a7bfd3}
+#tradeRouteMap .trade-route-market--helion{color:#70d4cb}
+#tradeRouteMap .trade-route-market--asterion{color:#dca96b}
+#tradeRouteMap .trade-route-market--veyra{color:#a9a2ff}
+#tradeRouteMap .trade-route-market--free-port{color:#a7bfd3}
+#tradeRouteMap .trade-route-market circle:first-child{
+  fill:currentColor;
+  stroke:#eaf8ff;
+  stroke-opacity:.66;
+  stroke-width:1.15;
+}
+#tradeRouteMap .trade-route-market .trade-route-market-core{fill:#081725}
+#tradeRouteMap .trade-route-market text{
+  fill:currentColor;
+  font-size:8px;
+  font-weight:750;
+  paint-order:stroke;
+  stroke:#091624;
+  stroke-width:2.6px;
+  stroke-linejoin:round;
+}
+#tradeRouteMap .trade-route-market.is-locked{opacity:.36}
+#tradeRouteMap .trade-route-home-halo{
+  fill:#70d4cb;
+  fill-opacity:.14;
+  stroke:#70d4cb;
+  stroke-opacity:.8;
+  stroke-width:1;
+}
+#tradeRouteMap .trade-route-home{
+  fill:#eaffff;
+  stroke:#70d4cb;
+  stroke-width:1.5;
+  filter:drop-shadow(0 0 5px #70d4cb);
+}
+@media(max-width:560px){
+  #tradeMarkets>.trade-market-card{padding:13px}
+  .trade-market-heading{gap:6px}
+  .trade-market-title h3{font-size:13px}
+  .trade-market-focus{padding:7px}
+  .trade-market-good{gap:6px}
+  .trade-market-good-name{font-size:9px}
+  .trade-market-price b{font-size:10px}
+  #tradeRouteMap{min-height:205px}
+}

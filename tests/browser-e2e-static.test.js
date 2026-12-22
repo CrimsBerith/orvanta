@@ -12,6 +12,14 @@ test('browser E2E covers building, exploration, trade and attack on desktop and 
   assert.ok(ci.includes('PANEL_SCREENSHOT_DIR: artifacts/panels'), 'CI must upload desktop/mobile panel screenshots');
 });
 
+test('browser E2E merges precise Chromium coverage across the authenticated page reload',()=>{
+  const e2e=readFileSync(new URL('../scripts/browser-e2e.mjs',import.meta.url),'utf8');
+  assert.ok(e2e.includes("Profiler.startPreciseCoverage',{callCount:true,detailed:true}"));
+  assert.ok(e2e.includes("Profiler.takePreciseCoverage"));
+  assert.ok(e2e.includes("browserCoverageSnapshots.push"));
+  assert.ok(e2e.includes("BROWSER_COVERAGE_PATH"));
+});
+
 test('plan item F2: the journey covers the guide, the six paths, a colony and the return report', () => {
   const e2e = readFileSync(new URL('../scripts/browser-e2e.mjs', import.meta.url), 'utf8');
   for (const marker of [

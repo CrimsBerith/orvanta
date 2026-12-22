@@ -63,7 +63,7 @@ function galaxyMapMarkup(systems,counts){
   const summary=t('galaxy.map.summary','{total} systems · {occupied} occupied planets',{total:fmt(counts?.systems??points.length),occupied:fmt(counts?.occupiedPlanets??0)});
   return `<article class="galaxy-map-card">
     <div class="galaxy-map-heading"><div><span class="galaxy-map-kicker">${esc(t('galaxy.map.kicker','SECTOR SCAN'))}</span><h3>${esc(title)}</h3></div><span class="galaxy-map-summary">${esc(summary)}</span></div>
-    <svg class="galaxy-map-svg" viewBox="0 0 900 560" role="group" aria-label="${esc(t('galaxy.map.aria','Nearby galaxy star map'))}">
+    <svg class="galaxy-map-svg" data-pointer-mode="${coarsePointer?'coarse':'fine'}" viewBox="0 0 900 560" role="group" aria-label="${esc(t('galaxy.map.aria','Nearby galaxy star map'))}">
       <title>${esc(title)}</title>
       <desc>${esc(summary)}</desc>
       <defs>
