@@ -166,7 +166,15 @@ The stacked branch `chatgpt/orvanta-market-visuals-pass` upgrades the Trade Rout
 - EN/TR labels and responsive cards keep the distinction legible at desktop and mobile sizes.
 - Browser E2E verifies four market cards, 20 goods/price rows, supply and demand states, four map nodes and spokes, then captures the trade route map and market cards separately at desktop/mobile sizes.
 
-This is a presentation-only pass. It does not change market prices, supply/demand multipliers, floors/ceilings, market depth, price drift, convoy routes or duration, pirate risk, escort, contracts, commission, reputation, payments, stock, cargo or any server-side trade calculation. Full CI and desktop/mobile trade screenshots for PR #88 remain pending.
+This is a presentation-only pass. It does not change market prices, supply/demand multipliers, floors/ceilings, market depth, price drift, convoy routes or duration, pirate risk, escort, contracts, commission, reputation, payments, stock, cargo or any server-side trade calculation.
+
+**Verification on the visual implementation head** `1322ec4621315b6c6d0cb4f0434e6936235b709e`:
+- Push workflow run [#50836715166](https://github.com/CrimsBerith/orvanta/actions/runs/50836715166) and PR workflow run [#50836726514](https://github.com/CrimsBerith/orvanta/actions/runs/50836726514) both passed all 31 workflow steps.
+- Both runs included static checks/unit tests, simulation balance gate, migrations and PostgreSQL regression, API/worker staging smoke, desktop/mobile browser E2E, 200-player load invariants, backup/restore parity and restored-database smoke.
+- PR evidence artifact [orvanta-ci-evidence-1089](https://github.com/CrimsBerith/orvanta/actions/runs/50836726514/artifacts/17454095776) contains `panels/desktop-trade-route-map.png`, `panels/mobile-trade-route-map.png`, `panels/desktop-trade-markets.png` and `panels/mobile-trade-markets.png`. All four screenshots were inspected: the desktop cards form a consistent three-plus-one layout; mobile cards stack in one column; market status and supply/demand labels remain visible; the map keeps all four faction markers and the locked Free Port distinguishable.
+- SonarCloud Quality Gate passed on that visual head, but still reports 2 new issues, 0 accepted issues and 0 Security Hotspots. Rule-level issue triage remains open.
+
+A follow-up test-only commit `3642df0d936efb8e0277b085a8503dc3a8761e87` removes duplicate source-level checks and adds runtime rendering/escaping/coordinate assertions. A fresh CI run for that latest test head is pending; the successful runs above verify the immediately preceding visual implementation head. Manual all-screen QA, rendered contrast, broader keyboard/touch review, Lighthouse and release sign-off also remain open.
 
 
 ## Release decision
