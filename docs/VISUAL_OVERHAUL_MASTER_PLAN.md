@@ -1,10 +1,11 @@
 # ORVANTA Visual Overhaul — Master Plan
 
-> Status: VO-001—VO-011 visual foundation, VO-012 PWA shell alignment, VO-013 fleet artwork, VO-014 building artwork, VO-015 research artwork, VO-016 galaxy map, VO-017 sector atlas, VO-018 NPC faction emblems, VO-019 interactive galaxy navigation, VO-020 sector atlas navigation and VO-021 trade-market visual identity are implemented across stacked draft PRs #54, #76, #77, #78, #81, #82, #83, #85, #86, #87 and #88; the local SVG registry covers 68 assets. PRs #77, #78, #81, #82, #83, #85, #86 and #87 have passed full CI and desktop/mobile visual verification; PR #88 trade-market verification is pending. Manual QA and release gates remain open.
+> Status: VO-001—VO-021 are implemented across stacked draft PRs #54, #76, #77, #78, #81, #82, #83, #85, #86, #87 and #88; the local SVG registry covers 68 assets. PRs #77, #78, #81, #82, #83, #85, #86 and #87 have passed full CI and desktop/mobile visual verification. PR #88 visual head `1322ec4621315b6c6d0cb4f0434e6936235b709e` passed both 31/31-step CI runs and desktop/mobile trade-market/map screenshots were inspected; follow-up test-hardening head `3642df0d936efb8e0277b085a8503dc3a8761e87` is awaiting fresh CI. Manual QA and release gates remain open.
 > Target release: v1.0.0-rc.5 visual polish track  
 > Base: `main` at `6c897d43110f4911dc6f2e2260abc20402baee3a`  
 > Working branch: `visual-overhaul/phase-1-design-system`  
-> Latest verified code/test HEAD: `5513c0e48ff0517ac39ba844208c9fc37645e536`
+> Latest fully verified visual head: `1322ec4621315b6c6d0cb4f0434e6936235b709e`  
+> Current working head: `3642df0d936efb8e0277b085a8503dc3a8761e87` (test-only hardening; fresh CI pending)
 
 > **Implementation note:** The existing-screen CSS styling pass VO-001—VO-008 is implemented. Browser E2E evidence now covers five overview viewport sizes, all 16 additional navigation panels at 360px, and separate desktop/mobile screenshots. This does **not** close the original asset-production scope, all-screen manual visual review, rendered accessibility checks, Lighthouse measurements, or release approval.
 
@@ -297,7 +298,8 @@ Exit criteria:
 - [x] Improve the relative market map using the exact API-provided offsets, home-system marker, orbital guides and a spoke to each market; locked nodes remain dimmed.
 - [x] Add English/Turkish labels and responsive desktop/mobile market cards.
 - [x] Extend automated tests and browser E2E to verify four market cards, 20 good-price rows, supply/demand states, four map nodes/spokes and desktop/mobile screenshots.
-- [ ] Verify rendered trade-map/market screenshots at desktop/mobile sizes and pass full CI on PR #88.
+- [x] Inspect `desktop-trade-route-map.png`, `mobile-trade-route-map.png`, `desktop-trade-markets.png` and `mobile-trade-markets.png` from PR evidence artifact `orvanta-ci-evidence-1089`; PR #88 visual head push run #50836715166 and PR run #50836726514 both passed 31/31 workflow steps.
+- [ ] Re-run full CI on test-hardening head `3642df0d936efb8e0277b085a8503dc3a8761e87`; triage the 2 new SonarCloud issues and complete manual QA, contrast, keyboard/touch, Lighthouse and release sign-off.
 
 ### VO-012 — PWA shell and asset registry
 
