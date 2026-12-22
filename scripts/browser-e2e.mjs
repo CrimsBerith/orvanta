@@ -98,6 +98,7 @@ let command;
 let waitEvent;
 let captureScreenshot;
 let captureDesktopScreenshot;
+let browserCoverageStarted=false;
 
 try {
   for (const stream of [browser.stdout, browser.stderr]) {
@@ -179,6 +180,11 @@ try {
   await command('Runtime.enable');
   await command('Network.enable');
   await command('Emulation.setDeviceMetricsOverride', { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false });
+  if(process.env.BROWSER_COVERAGE_PATH){
+    await command('Profiler.enable');
+    await command('Profiler.startPreciseCoverage',{callCount:true,detailed:true});
+    browserCoverageStarted=true;
+  }
   const saveScreenshot = async (rawPath, label) => {
     if (!rawPath) return false;
     const shot = await command('Page.captureScreenshot', { format: 'png', fromSurface: true });
@@ -711,6 +717,23 @@ try {
   if (process.env.SCREENSHOT_PATH && captureScreenshot && !screenshotSaved && socket?.readyState === WebSocket.OPEN) {
     try { await captureScreenshot(); } catch (error) { console.error('Optional screenshot could not be saved: ' + JSON.stringify(error.message)); }
   }
+  let browserCoverageScripts=0;
+  if(browserCoverageStarted&&socket?.readyState===WebSocket.OPEN){
+    try{
+      const coverage=await command('Profiler.takePreciseCoverage');
+      await command('Profiler.stopPreciseCoverage');
+      const records=Array.isArray(coverage.result)?coverage.result:[];
+      browserCoverageScripts=records.length;
+      if(!browserCoverageScripts)throw new Error('Chromium returned no precise coverage scripts.');
+      const path=outputPath(process.env.BROWSER_COVERAGE_PATH,'BROWSER_COVERAGE_PATH');
+      await mkdir(dirname(path),{recursive:true});
+      await writeFile(path,JSON.stringify({result:records})+'\\n',{mode:0o600});
+      record('Coverage: captured V8 execution data for '+browserCoverageScripts+' browser scripts');
+    }catch(error){
+      failure=failure||error;
+      errors.push('Browser V8 coverage capture failed: '+(error.stack||error.message));
+    }
+  }
   const report = {
     status: failure ? 'FAIL' : 'PASS',
     baseUrl: base.origin,
@@ -720,6 +743,7 @@ try {
     durationMs: Date.now() - startedAt,
     steps,
     panelScreenshots,
+    browserCoverageScripts,
     errors,
     note: 'Creates one disposable browser-E2E account and empire. Use only an isolated test/staging database.'
   };
