@@ -321,9 +321,15 @@ test('NPC market secondary labels meet WCAG AA contrast over every faction tint'
     const values=[luminance(foreground),luminance(background)].sort((a,b)=>b-a);
     return (values[0]+0.05)/(values[1]+0.05);
   };
-  const standing=css.match(/\\.trade-market-standing\\{[^}]*color:(#[0-9a-f]{6})/i)?.[1];
-  const distance=css.match(/\\.trade-market-distance\\{[^}]*color:(#[0-9a-f]{6})/i)?.[1];
-  const unit=css.match(/\\.trade-market-price>span\\{[^}]*color:(#[0-9a-f]{6})/i)?.[1];
+  const ruleColor=selector=>{
+    const start=css.indexOf(selector+'{');
+    assert.notEqual(start,-1,'missing CSS rule: '+selector);
+    const end=css.indexOf('}',start);
+    return css.slice(start,end).match(/color:(#[0-9a-f]{6})/i)?.[1];
+  };
+  const standing=ruleColor('.trade-market-standing');
+  const distance=ruleColor('.trade-market-distance');
+  const unit=ruleColor('.trade-market-price>span');
   assert.ok(standing&&distance&&unit,'secondary market label colors must be explicit');
   const accents=['#70d4cb','#dca96b','#a9a2ff','#a7bfd3'];
   for(const accent of accents){
