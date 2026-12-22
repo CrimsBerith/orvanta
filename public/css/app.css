@@ -3290,7 +3290,12 @@ button:disabled:active{
 #tradeMarkets>.trade-market-card--asterion{--trade-market-accent:#dca96b}
 #tradeMarkets>.trade-market-card--veyra{--trade-market-accent:#a9a2ff}
 #tradeMarkets>.trade-market-card--free-port{--trade-market-accent:#a7bfd3}
-#tradeMarkets>.trade-market-card--locked{opacity:.76}
+#tradeMarkets>.trade-market-card--locked{
+  --trade-market-accent:#64798d;
+  background:
+    radial-gradient(ellipse at 100% 0%,color-mix(in srgb,var(--trade-market-accent) 12%,transparent) 0,transparent 54%),
+    linear-gradient(150deg,#0e1b2a,#091624 82%);
+}
 .trade-market-heading{
   display:flex;
   align-items:flex-start;

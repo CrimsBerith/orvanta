@@ -332,10 +332,17 @@ test('NPC market secondary labels meet WCAG AA contrast over every faction tint'
   const unit=ruleColor('.trade-market-price>span');
   assert.ok(standing&&distance&&unit,'secondary market label colors must be explicit');
   const accents=['#70d4cb','#dca96b','#a9a2ff','#a7bfd3'];
-  for(const accent of accents){
-    const tintedSurface=blend(accent,'#10263b',0.18);
+  const surfaces=accents.map(accent=>({name:accent,color:blend(accent,'#10263b',0.18)}));
+  const lockedRuleStart=css.indexOf('#tradeMarkets>.trade-market-card--locked{');
+  assert.notEqual(lockedRuleStart,-1,'locked market needs its own visual treatment');
+  const lockedRuleEnd=css.indexOf('}',lockedRuleStart);
+  const lockedRule=css.slice(lockedRuleStart,lockedRuleEnd);
+  assert.ok(!/\\bopacity\\s*:/.test(lockedRule),'locked market must not fade its text with group opacity');
+  assert.ok(lockedRule.includes('--trade-market-accent:#64798d'),'locked market accent must remain muted');
+  surfaces.push({name:'locked Free Port',color:blend('#64798d','#0e1b2a',0.12)});
+  for(const surface of surfaces){
     for(const [label,color] of [['standing',standing],['distance',distance],['unit',unit]]){
-      assert.ok(contrast(color,tintedSurface)>=4.5, label+' contrast falls below WCAG AA on '+accent);
+      assert.ok(contrast(color,surface.color)>=4.5, label+' contrast falls below WCAG AA on '+surface.name);
     }
   }
 });
