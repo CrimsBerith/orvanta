@@ -255,6 +255,16 @@ jobs:
         run: |
           mkdir -p artifacts/coverage
           node scripts/v8-coverage-to-lcov.mjs coverage/v8-node artifacts/browser-v8-coverage.json artifacts/coverage/lcov.info
+      - name: SonarCloud CI-based scan (opt-in)
+        if: \u0024{{ vars.SONAR_CI_ENABLED == 'true' && vars.SONAR_ORGANIZATION != '' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
+        uses: SonarSource/sonarqube-scan-action@df8fcbf68e4d0aa897a60b23717c13dec6bfe079 # v9.0.0
+        env:
+          SONAR_TOKEN: \u0024{{ secrets.SONAR_TOKEN }}
+        with:
+          args: >
+            -Dsonar.organization=\u0024{{ vars.SONAR_ORGANIZATION }}
+            -Dsonar.projectKey=CrimsBerith_orvanta
+            -Dsonar.javascript.lcov.reportPaths=artifacts/coverage/lcov.info
       - name: Build immutable application image
         run: docker build --pull -t orvanta:${{ github.sha }} .
 
