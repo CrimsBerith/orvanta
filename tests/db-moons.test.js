@@ -234,6 +234,60 @@ if (!database) {
     );
   });
 
+  test('Moon Destruction launch settles the origin planet before fuel check and fleet departure', async () => {
+    const attacker = await createPlayer(pool, { prefix: 'mls' });
+    const defender = await createPlayer(pool, { prefix: 'mld' });
+    const targetMoon = await createMoon(defender, defender.planetId, 'Settlement Test Moon');
+    const attackerHome = await planetRow(pool, attacker.planetId);
+    const freeSlot = await pool.query(
+      `SELECT s.slot FROM generate_series(1,15) AS s(slot)
+        WHERE NOT EXISTS (
+          SELECT 1 FROM planets p
+           WHERE p.system_x=$1 AND p.system_y=$2 AND p.planet_slot=s.slot
+        )
+        ORDER BY s.slot LIMIT 1`,
+      [attackerHome.system_x, attackerHome.system_y]
+    );
+    assert.ok(freeSlot.rowCount);
+    await pool.query(
+      'UPDATE planets SET system_x=$2,system_y=$3,planet_slot=$4 WHERE id=$1',
+      [defender.planetId, attackerHome.system_x, attackerHome.system_y, freeSlot.rows[0].slot]
+    );
+    const planetIds = [attacker.planetId, defender.planetId];
+    await pool.query(
+      `UPDATE planets
+          SET metal=2000,nanite=2000,plasma=1000000,data=100,
+              metal_capacity=1000000,nanite_capacity=1000000,plasma_capacity=1000000,data_capacity=1000000,
+              last_economy_at=now()
+        WHERE id=ANY($1::uuid[])`,
+      [planetIds]
+    );
+    // Make ten hours of production and docked-fleet upkeep pending at launch time.
+    await pool.query(
+      "UPDATE planets SET last_economy_at=now()-interval '10 hours' WHERE id=$1",
+      [attacker.planetId]
+    );
+    await pool.query(
+      "UPDATE empires SET pvp_protection_until=now()-interval '1 day',peace_since=NULL WHERE id=ANY($1::uuid[])",
+      [[attacker.empireId, defender.empireId]]
+    );
+    await setShips(pool, attacker, { singularity_engine: 1 });
+    await setShips(pool, defender, { singularity_engine: 1 });
+
+    const launched = await launchMoonDestruction(attacker.userId, {
+      originPlanetId: attacker.planetId,
+      moonId: targetMoon.id,
+      ships: { singularity_engine: 1 }
+    });
+    assert.ok(launched.mission.id);
+    const origin = await planetRow(pool, attacker.planetId);
+    assert.ok(
+      Date.now() - new Date(origin.last_economy_at).getTime() < 60_000,
+      'the origin economy must be settled before its fleet departs'
+    );
+    assert.ok(Number(origin.plasma) < 1000000, 'fuel is deducted after the origin economy is settled');
+  });
+
   test('destroying a moon safely completes transports between that moon and its parent planet', async () => {
     const attacker = await createPlayer(pool, { prefix: 'mra' });
     const defender = await createPlayer(pool, { prefix: 'mrd' });
