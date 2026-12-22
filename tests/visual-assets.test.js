@@ -444,7 +444,8 @@ test('nearby galaxy renders a coordinate-based star map with bilingual legend',(
 
 test('populated galaxy map points provide accessible navigation to their matching system cards',()=>{
   assert.ok(galaxy.includes('const cardCoordinates=new Set('));
-  assert.ok(galaxy.includes('const coarsePointer=window.matchMedia?.(\'(pointer: coarse)\').matches===true'));
+  assert.ok(galaxy.includes('const coarsePointer=window.matchMedia?.(
+  assert.ok(galaxy.includes('data-pointer-mode="${coarsePointer?\\'coarse\\':\\'fine\\'}"'),'rendered SVG must expose the pointer mode used to choose touch targets');\'(pointer: coarse)\').matches===true'));
   assert.ok(galaxy.includes('const touchTargetCoordinates=new Set()'));
   assert.ok(galaxy.includes('const touchTargetRadius=27/mapPixelsPerUnit'));
   assert.ok(galaxy.includes('Math.max(Math.abs(x-otherX),Math.abs(y-otherY))*mapPixelsPerUnit>=56'),'mobile hit-target bounding boxes must not overlap on either axis');
@@ -467,6 +468,7 @@ test('populated galaxy map points provide accessible navigation to their matchin
 
 test('browser E2E validates and captures the scrolled galaxy map on desktop and mobile',()=>{
   assert.ok(browserE2E.includes('const captureGalaxyMapScreenshot = async (viewport)'));
+  assert.ok(browserE2E.includes('svg?.dataset.pointerMode===mode'),'mobile map assertion must wait for a fresh pointer-mode render');
   assert.ok(browserE2E.includes('nearby galaxy map points'));
   assert.ok(browserE2E.includes('metrics.points < 1'));
   assert.ok(browserE2E.includes("captureGalaxyMapScreenshot('desktop')"));

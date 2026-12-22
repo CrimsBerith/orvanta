@@ -322,6 +322,9 @@ try {
   const openTab = async (tab) => {
     await click('[data-tab="' + tab + '"]');
     await waitFor(() => visible('[data-panel="' + tab + '"]'), tab + ' panel');
+    if(tab==='galaxy'){
+      await waitFor(async()=>evaluate('(() => { const svg=document.querySelector("#galaxySystems .galaxy-map-svg"); const mode=matchMedia("(pointer: coarse)").matches?"coarse":"fine"; return svg?.dataset.pointerMode===mode; })()'),'galaxy map rendered for the active pointer mode');
+    }
   };
   const auditTabs = ['overview','buildings','research','fleet','combat','explore','npc-contracts','pirates','trade','diplomacy','science','defense','wreckage','galaxy','sectors','community','store'];
   const dismissToastNotice = async () => {
