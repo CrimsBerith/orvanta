@@ -4,6 +4,8 @@ import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { buildLcovRecord, createLcovReport, scriptPathForUrl } from '../scripts/v8-coverage-to-lcov.mjs';
+import * as coverageBudgetModule from '../scripts/check-coverage-budgets.mjs';
+const {parseLcov,summarizeCoverage,evaluateCoverageBudgets}=coverageBudgetModule;
 
 test('V8 URL mapping accepts repository Node and loopback browser scripts only',()=>{
   const root='/workspace/orvanta';
@@ -70,4 +72,28 @@ test('LCOV merges Node and browser V8 records into stable repository-relative pa
   }finally{
     await rm(root,{recursive:true,force:true});
   }
+});
+
+
+test('coverage budgets aggregate LCOV by application area and enforce minimums',()=>{
+  const sample=[
+    'TN:','SF:public/js/trade.js','DA:1,1','DA:2,1','DA:3,0','LF:3','LH:2','end_of_record',
+    'TN:','SF:src/trade.js','DA:1,1','DA:2,0','LF:2','LH:1','end_of_record',
+    'TN:','SF:scripts/e2e.js','DA:1,1','DA:2,1','LF:2','LH:2','end_of_record'
+  ].join('\n');
+  const summary=summarizeCoverage(parseLcov(sample));
+  assert.deepEqual(summary.overall,{files:3,hit:5,total:7,percent:71.43});
+  assert.equal(summary.directories['public/js'].percent,66.67);
+  const budgets={overall:70,directories:{'public/js':65,src:50,scripts:100}};
+  const result=evaluateCoverageBudgets(summary,budgets);
+  assert.equal(result.passed,false);
+  assert.ok(result.failures.some(message=>message.includes('scripts coverage')));
+});
+
+test('coverage budget parser rejects empty, duplicate, out-of-scope and impossible LCOV records',()=>{
+  const {parseLcov}=coverageBudgetModule;
+  assert.throws(()=>parseLcov(''),/empty/);
+  assert.throws(()=>parseLcov('SF:tests/example.test.js\nLF:1\nLH:1\nend_of_record'),/outside approved/);
+  assert.throws(()=>parseLcov('SF:src/a.js\nLF:1\nLH:2\nend_of_record'),/invalid line totals/);
+  assert.throws(()=>parseLcov('SF:src/a.js\nLF:1\nLH:1\nend_of_record\nSF:src/a.js\nLF:1\nLH:1\nend_of_record'),/duplicate/);
 });

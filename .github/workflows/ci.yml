@@ -255,6 +255,7 @@ jobs:
         run: |
           mkdir -p artifacts/coverage
           node scripts/v8-coverage-to-lcov.mjs coverage/v8-node artifacts/browser-v8-coverage.json artifacts/coverage/lcov.info
+          npm run coverage:check
       - name: SonarCloud CI-based scan (opt-in)
         if: ${{ vars.SONAR_CI_ENABLED == 'true' && vars.SONAR_ORGANIZATION != '' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
         uses: SonarSource/sonarqube-scan-action@df8fcbf68e4d0aa897a60b23717c13dec6bfe079 # v9.0.0
