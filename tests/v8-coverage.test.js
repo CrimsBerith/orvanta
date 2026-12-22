@@ -79,12 +79,12 @@ test('coverage budgets aggregate LCOV by application area and enforce minimums',
   const sample=[
     'TN:','SF:public/js/trade.js','DA:1,1','DA:2,1','DA:3,0','LF:3','LH:2','end_of_record',
     'TN:','SF:src/trade.js','DA:1,1','DA:2,0','LF:2','LH:1','end_of_record',
-    'TN:','SF:scripts/e2e.js','DA:1,1','DA:2,1','LF:2','LH:2','end_of_record'
+    'TN:','SF:scripts/e2e.js','DA:1,1','DA:2,0','LF:2','LH:1','end_of_record'
   ].join('\n');
   const summary=summarizeCoverage(parseLcov(sample));
-  assert.deepEqual(summary.overall,{files:3,hit:5,total:7,percent:71.43});
+  assert.deepEqual(summary.overall,{files:3,hit:4,total:7,percent:57.14});
   assert.equal(summary.directories['public/js'].percent,66.67);
-  const budgets={overall:70,directories:{'public/js':65,src:50,scripts:100}};
+  const budgets={overall:50,directories:{'public/js':65,src:50,scripts:75}};
   const result=evaluateCoverageBudgets(summary,budgets);
   assert.equal(result.passed,false);
   assert.ok(result.failures.some(message=>message.includes('scripts coverage')));

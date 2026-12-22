@@ -60,7 +60,7 @@ export function evaluateCoverageBudgets(summary,budgets){
     else if(actual.files===0)failures.push('Coverage is missing for source area '+directory+'.');
     else checks.push({name:directory,actual:actual.percent,minimum});
   }
-  for(const [name,actual,minimum] of checks){
+  for(const {name,actual,minimum} of checks){
     if(!Number.isFinite(minimum)||minimum<0||minimum>100)failures.push('Invalid minimum coverage budget for '+name+'.');
     else if(actual<minimum)failures.push(name+' coverage '+actual.toFixed(2)+'% is below its '+minimum.toFixed(2)+'% budget.');
   }
