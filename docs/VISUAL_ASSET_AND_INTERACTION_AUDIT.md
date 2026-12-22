@@ -168,14 +168,14 @@ The stacked branch `chatgpt/orvanta-market-visuals-pass` upgrades the Trade Rout
 
 This is a presentation-only pass. It does not change market prices, supply/demand multipliers, floors/ceilings, market depth, price drift, convoy routes or duration, pirate risk, escort, contracts, commission, reputation, payments, stock, cargo or any server-side trade calculation.
 
-**Verification on the visual implementation head** `1322ec4621315b6c6d0cb4f0434e6936235b709e`:
-- Push workflow run [#50836715166](https://github.com/CrimsBerith/orvanta/actions/runs/50836715166) and PR workflow run [#50836726514](https://github.com/CrimsBerith/orvanta/actions/runs/50836726514) both passed all 31 workflow steps.
-- Both runs included static checks/unit tests, simulation balance gate, migrations and PostgreSQL regression, API/worker staging smoke, desktop/mobile browser E2E, 200-player load invariants, backup/restore parity and restored-database smoke.
-- PR evidence artifact [orvanta-ci-evidence-1089](https://github.com/CrimsBerith/orvanta/actions/runs/50836726514/artifacts/17454095776) contains `panels/desktop-trade-route-map.png`, `panels/mobile-trade-route-map.png`, `panels/desktop-trade-markets.png` and `panels/mobile-trade-markets.png`. All four screenshots were inspected: the desktop cards form a consistent three-plus-one layout; mobile cards stack in one column; market status and supply/demand labels remain visible; the map keeps all four faction markers and the locked Free Port distinguishable.
-- SonarCloud Quality Gate passed on that visual head, but still reports 2 new issues, 0 accepted issues and 0 Security Hotspots. Rule-level issue triage remains open.
+**Verification on current code/test HEAD** `820c5634d6fae62cc2da7eb33ccc002f399a4cde`:
+- Push workflow run [#50946599486](https://github.com/CrimsBerith/orvanta/actions/runs/50946599486) and PR workflow run [#50946605135](https://github.com/CrimsBerith/orvanta/actions/runs/50946605135) both passed all 31 workflow steps (31/31 each).
+- Both runs include static checks and unit tests, the economy balance simulation gate, PostgreSQL migrations/regression, API and worker smoke journeys, desktop/mobile browser E2E, 200-player load invariants, PostgreSQL backup/restore parity and smoke testing against the restored database.
+- The PR evidence artifact [`orvanta-ci-evidence-1134`](https://github.com/CrimsBerith/orvanta/actions/runs/50946605135/artifacts/17501545353) contains the full panel screenshot set plus `panels/desktop-trade-route-map.png`, `panels/mobile-trade-route-map.png`, `panels/desktop-trade-markets.png` and `panels/mobile-trade-markets.png`. The four trade screenshots were inspected: desktop market cards form a three-plus-one layout; mobile cards stack vertically; supply/demand/neutral labels and KE-per-unit prices remain legible; the route map shows the home marker and all four market markers, with the locked Free Port visually dimmed.
+- Test-hardening commit `3642df0d936efb8e0277b085a8503dc3a8761e87` removes duplicate static assertions and adds runtime market-card rendering/escaping/lock-state tests and route-map coordinate/accessibility tests. Follow-up commit `820c5634d6fae62cc2da7eb33ccc002f399a4cde` makes supply/demand/neutral label selection explicit without changing behavior.
+- SonarCloud reports Quality Gate passed, 2 new issues, 0 accepted issues and 0 Security Hotspots; its comment also reports 0.0% coverage on new code. The two issue locations/rules have not yet been confirmed, so they remain open for triage rather than being treated as fixed.
 
-A follow-up test-only commit `3642df0d936efb8e0277b085a8503dc3a8761e87` removes duplicate source-level checks and adds runtime rendering/escaping/coordinate assertions. A fresh CI run for that latest test head is pending; the successful runs above verify the immediately preceding visual implementation head. Manual all-screen QA, rendered contrast, broader keyboard/touch review, Lighthouse and release sign-off also remain open.
-
+This remains a presentation-only pass: no trade-engine, server-side calculation or economy rule was changed. PR #88 remains open and draft, stacked on PR #87, and is not merged. Manual all-screen QA, rendered WCAG contrast review, broader keyboard/touch review, Lighthouse measurements and final release sign-off remain open.
 
 ## Release decision
 
