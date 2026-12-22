@@ -337,7 +337,7 @@ test('NPC market secondary labels meet WCAG AA contrast over every faction tint'
   assert.notEqual(lockedRuleStart,-1,'locked market needs its own visual treatment');
   const lockedRuleEnd=css.indexOf('}',lockedRuleStart);
   const lockedRule=css.slice(lockedRuleStart,lockedRuleEnd);
-  assert.ok(!/\\bopacity\\s*:/.test(lockedRule),'locked market must not fade its text with group opacity');
+  assert.ok(!lockedRule.includes('opacity:'),'locked market must not fade its text with group opacity');
   assert.ok(lockedRule.includes('--trade-market-accent:#64798d'),'locked market accent must remain muted');
   surfaces.push({name:'locked Free Port',color:blend('#64798d','#0e1b2a',0.12)});
   for(const surface of surfaces){
