@@ -22,9 +22,19 @@ test('CI provisions PostgreSQL and runs migration, API, worker, smoke, load and 
   ]) assert.ok(workflow.includes(fragment), `CI workflow missing ${fragment}`);
   const actionRefs = [...workflow.matchAll(/^\s+uses:\s*([^\s#]+)/gm)].map((match) => match[1]);
   assert.ok(actionRefs.includes('actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02'));
+  assert.ok(workflow.includes('fetch-depth: 0'),'SonarCloud new-code analysis needs full Git history for blame and merge-base detection');
   for (const actionRef of actionRefs) {
     assert.match(actionRef, /^(?:actions\/[^@]+|SonarSource\/sonarqube-scan-action)@[a-f0-9]{40}$/i, `GitHub Action is not pinned to a commit: ${actionRef}`);
   }
+});
+
+test('SonarCloud analysis remains opt-in and same-repository only',()=>{
+  const workflow=read('.github/workflows/ci.yml');
+  assert.ok(workflow.includes("vars.SONAR_CI_ENABLED == 'true'"),'Sonar scan must require explicit opt-in');
+  assert.ok(workflow.includes('vars.SONAR_ORGANIZATION'));
+  assert.ok(workflow.includes('secrets.SONAR_TOKEN'));
+  assert.ok(workflow.includes('github.event.pull_request.head.repo.full_name == github.repository'),'fork PRs must not receive the Sonar token');
+  assert.ok(workflow.includes('sonar.javascript.lcov.reportPaths=artifacts/coverage/lcov.info'));
 });
 
 test('smoke harness has explicit consent, remote HTTPS guard and two-player idempotency/concurrency flows', () => {

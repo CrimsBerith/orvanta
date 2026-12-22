@@ -157,25 +157,28 @@ This is client-side navigation only. It does not change sector control, influenc
 
 ## VO-021 — NPC trade-market visual identity
 
-The stacked branch \`chatgpt/orvanta-market-visuals-pass\` upgrades the Trade Routes market board using only the market data already returned by the API.
+The stacked branch \`chatgpt/orvanta-market-visuals-pass\` upgrades the Trade Routes market board using only market data already returned by the API.
 
-- Four NPC markets use distinct accents: Helion teal, Asterion gold, Veyra lavender and Free Port silver-blue. The locked port remains visually distinct without fading its text.
+- Four NPC markets use distinct accents: Helion teal, Asterion gold, Veyra lavender and Free Port silver-blue. Locked text remains fully opaque.
 - Market specialization is derived directly from \`produces\` and \`demands\`. Each card shows supply/demand focus and every good is labelled SUPPLY, DEMAND or NEUTRAL.
 - Existing KE prices remain unchanged and are labelled per unit. Market distance and open/Empire-level lock state remain visible.
-- The route diagram uses the API's \`offset.x\` and \`offset.y\`, with a home marker, orbital guides and spokes to all four markets. These are spatial guides, not a selected convoy route.
-- EN/TR labels, responsive cards and the original faction emblems are retained.
-- This is a presentation-only pass. Trade prices, supply/demand multipliers, floors/ceilings, market depth, price drift, convoy duration, pirate risk, escort, contracts, commission, reputation, payments, stock, cargo and server-side trade calculations are unchanged.
+- The route diagram uses API offsets with a home marker, orbit guides and spokes to all four markets. These are spatial guides, not a selected convoy route.
+- EN/TR labels, responsive cards and original NPC faction emblems are retained.
+- This is presentation-only; server-side trade prices, supply/demand multipliers, price bands, market depth, convoy durations, pirate risk, commissions, reputation, stock, cargo and economy calculations are unchanged.
 
-**Latest verified code/test HEAD** \`9e4a1b687f558a2396f6e3ccc744777389d24724\`:
-- Push [#51021002208](https://github.com/CrimsBerith/orvanta/actions/runs/51021002208) and PR [#51021011090](https://github.com/CrimsBerith/orvanta/actions/runs/51021011090) both passed all 33 workflow steps.
-- Evidence artifact [\`orvanta-ci-evidence-1178\`](https://github.com/CrimsBerith/orvanta/actions/runs/51021011090/artifacts/17531786953) includes the E2E report, Node/browser raw V8 coverage and combined \`coverage/lcov.info\`, plus 22 desktop and 22 mobile panel screenshots.
-- Browser E2E passed 52 recorded steps, captured 44 panel screenshots and 16 unique browser script URLs. Desktop/mobile journeys, 17 major panels, 360/390/768/1024/1440 responsive checks, touch targets, navigation, login/refresh/logout and the five NPC-market/route assertions passed.
-- Combined V8 line-coverage report: 110 JavaScript files, 16,383 executable lines, 14,304 hit (87.31%). By source area: \`public/js/\` 4,936/5,302 (93.10%); \`src/\` 8,166/9,810 (83.24%); \`scripts/\` 1,202/1,271 (94.57%). Key client files: \`trade.js\` 124/132, \`galaxy-store.js\` 141/183, \`core.js\` 171/194 and \`app.js\` 55/55. This aggregate V8 line coverage is not the same as SonarCloud's new-code coverage metric.
-- The coverage pipeline runs Node tests with \`NODE_V8_COVERAGE\`, captures Chromium precise coverage before and after the authenticated page reload, merges the snapshots and emits stable repository-relative LCOV at \`artifacts/coverage/lcov.info\`. Unit tests cover URL filtering, nested branch handling and Node/browser merge.
-- The SonarCloud scanner step is pinned to \`SonarSource/sonarqube-scan-action@df8fcbf68e4d0aa897a60b23717c13dec6bfe079\` and is intentionally opt-in. To import LCOV, the project owner must disable Automatic Analysis under SonarCloud Administration → Analysis Method, add GitHub Actions secret \`SONAR_TOKEN\`, set repository variable \`SONAR_ORGANIZATION\`, then set \`SONAR_CI_ENABLED=true\`. Fork-originated PRs are skipped.
-- Latest SonarCloud PR comment (22 Dec 2026, 09:22 UTC) reports **Quality Gate failed: D Reliability Rating on New Code (required ≥ A)**. The issue's rule/file/line details are not exposed through the current connection, so it is not claimed fixed. The CI-based scanner has not been enabled yet; the 87.31% aggregate coverage must not be presented as SonarCloud-imported new-code coverage.
+**Latest verified code/test HEAD** \`d1a606869e27506718c42fb1fa34cdc8b695246d\`:
+- Push [#51084220819](https://github.com/CrimsBerith/orvanta/actions/runs/51084220819) and PR [#51084243270](https://github.com/CrimsBerith/orvanta/actions/runs/51084243270) both passed all 33 workflow steps.
+- Evidence artifact [\`orvanta-ci-evidence-1186\`](https://github.com/CrimsBerith/orvanta/actions/runs/51084243270/artifacts/17557878990) includes E2E, V8 and LCOV reports, load/restore evidence and 22 desktop + 22 mobile screenshots.
+- Browser E2E passed 52 steps, captured 44 panel screenshots and 16 unique browser script URLs, and ended with no browser exceptions. It covered 17 primary panels, 360/390/768/1024/1440 responsive checks, mobile touch targets, market routes, sector atlas, galaxy navigation and login/refresh/logout.
+- Combined V8 line coverage: 111 JS files, 16,455 executable lines, 14,362 hit (87.28%). \`public/js/\` 4,936/5,302 (93.10%); \`src/\` 8,165/9,810 (83.23%); \`scripts/\` 1,261/1,343 (93.89%). Key UI modules: \`trade.js\` 124/132, \`galaxy-store.js\` 141/183, \`core.js\` 171/194 and \`app.js\` 55/55. This is aggregate V8 line coverage, not SonarCloud new-code coverage.
+- CI now enforces regression floors: overall ≥85%, \`public/js/\` ≥90%, \`src/\` ≥80% and \`scripts/\` ≥90%. All four budgets pass on this HEAD. The report parser rejects empty/duplicate/out-of-scope files, invalid line totals and missing source areas.
+- V8 URL mapping accepts only loopback-origin browser scripts inside \`public/js/\`; encoded path traversal cannot map browser URLs to server scripts. LCOV output is constrained to the repository root.
+- The 200-player mixed-load test measured 8,087 requests in 60 seconds (134.78 req/s), 0 server errors, p95 12.4 ms, p99 259.8 ms, max due-job lag 5.3 seconds, 20.5-second drain and no database invariant failures.
+- Backup/restore verified 37 migrations, 209 users, 221 empires, 222 planets, 209 wallets and 209 ledger rows; restored-database API/worker smoke passed.
+- SonarCloud's latest PR analysis (22 Dec 2026, 14:37 UTC) still reports **Quality Gate failed: D Reliability Rating on New Code (required ≥ A)**. The eight annotation details (rule/file/line) are not exposed by the current GitHub/Sonar integration; this is not claimed fixed.
+- The Sonar scanner remains pinned to the official SonarSource v9.0.0 action, opt-in, and restricted to same-repository PRs. Checkout now uses full Git history (\`fetch-depth: 0\`) as recommended by SonarSource for blame and new-code detection. To enable LCOV import, the project owner must disable Automatic Analysis under SonarCloud Administration → Analysis Method, add secret \`SONAR_TOKEN\`, set \`SONAR_ORGANIZATION\`, then set \`SONAR_CI_ENABLED=true\`. The scanner step has not yet been enabled.
 
-PR #88 remains open and draft, stacked on PR #87, and is not merged. Remaining release gates: retrieve and triage the Sonar reliability finding, enable CI-based Sonar analysis/LCOV import, complete manual all-screen QA, repository-wide rendered WCAG review, extended keyboard/touch review, Lighthouse measurements and final release sign-off.
+PR #88 remains open and draft, stacked on PR #87, and is not merged. Remaining release gates: retrieve/triage the Sonar reliability finding, enable CI-based Sonar analysis and confirm imported new-code coverage, complete manual all-screen QA, repository-wide rendered WCAG review, extended keyboard/touch review, Lighthouse measurements and final release sign-off.
 
 
 ## Release decision
