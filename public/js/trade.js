@@ -15,7 +15,9 @@ function tradeMarketCard(m){
   const goods=m.goods.map(g=>{
     const isSupply=m.produces.includes(g.key),isDemand=m.demands.includes(g.key);
     const flow=isSupply?'supply':isDemand?'demand':'neutral';
-    const flowLabel=isSupply?t('trade.marketSupply','SUPPLY'):isDemand?t('trade.marketDemand','DEMAND'):t('trade.marketNeutral','NEUTRAL');
+    let flowLabel=t('trade.marketNeutral','NEUTRAL');
+    if(isSupply){flowLabel=t('trade.marketSupply','SUPPLY');}
+    else if(isDemand){flowLabel=t('trade.marketDemand','DEMAND');}
     return `<div class="trade-market-good trade-market-good--${flow}" data-trade-good="${esc(g.key)}">
       <div class="trade-market-good-copy"><span class="trade-market-good-name">${esc(tradeGoodName(g.key))}</span><span class="trade-market-flow">${esc(flowLabel)}</span></div>
       <div class="trade-market-price"><b>${fmtDec(g.price)} KE</b><span>${esc(t('trade.perUnit','PER UNIT'))}</span></div>
