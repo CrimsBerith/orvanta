@@ -27,7 +27,7 @@ export function scriptPathForUrl(rawUrl,root=process.cwd()){
   }
   if(!isInside(resolve(root),absolutePath))return null;
   const rel=relative(resolve(root),absolutePath).split(sep).join('/');
-  if(!/^(src|public\\/js|scripts)\\//.test(rel))return null;
+  if(!/^(src|public\/js|scripts)\//.test(rel))return null;
   if(!['.js','.mjs','.cjs'].includes(extname(rel)))return null;
   return rel;
 }
@@ -69,11 +69,11 @@ export function buildLcovRecord(filePath,source,functions){
     const lineEnd=lineStart+line.length;
     offset+=lines[index].length+1;
     if(!trimmed||trimmed.startsWith('//')||trimmed.startsWith('/*')||trimmed.startsWith('*')||trimmed.startsWith('*/')||trimmed.startsWith('#!'))continue;
-    if(/^[{}()[\\],;]+$/.test(trimmed))continue;
+    if(/^[{}()[\],;]+$/.test(trimmed))continue;
 
     let first=-1,last=-1;
     for(let pos=0;pos<line.length;pos++){
-      if(!/\\s/.test(line[pos])){if(first<0)first=pos;last=pos;}
+      if(!/\s/.test(line[pos])){if(first<0)first=pos;last=pos;}
     }
     if(first<0)continue;
     const firstCount=innermostCount(lineStart+first,ranges);
@@ -134,7 +134,7 @@ export async function createLcovReport({nodeCoverageDir,browserCoveragePath,outp
     const record=buildLcovRecord(filePath,source,script.functions);
     if(!record)continue;
     const lineMap=merged.get(filePath)||new Map();
-    for(const match of record.matchAll(/^DA:(\\d+),(\\d+)$/gm)){
+    for(const match of record.matchAll(/^DA:(\d+),(\d+)$/gm)){
       const line=Number(match[1]),count=Number(match[2]);
       lineMap.set(line,Math.max(lineMap.get(line)||0,count));
     }
@@ -157,7 +157,7 @@ export async function createLcovReport({nodeCoverageDir,browserCoveragePath,outp
   return {files:merged.size,lines:totalLines,coveredLines,coveragePercent:totalLines?Number((coveredLines/totalLines*100).toFixed(2)):0,path:relative(projectRoot,target).split(sep).join('/')};
 }
 
-if(import.meta.url===new URL(process.argv[1],'file:').href){
+if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
   const [nodeCoverageDir,browserCoveragePath,outputPath]=process.argv.slice(2);
   if(!nodeCoverageDir||!browserCoveragePath||!outputPath){
     throw new Error('Usage: node scripts/v8-coverage-to-lcov.mjs <node-v8-dir> <browser-v8.json> <output-lcov.info>');

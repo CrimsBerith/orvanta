@@ -727,7 +727,7 @@ try {
       if(!browserCoverageScripts)throw new Error('Chromium returned no precise coverage scripts.');
       const path=outputPath(process.env.BROWSER_COVERAGE_PATH,'BROWSER_COVERAGE_PATH');
       await mkdir(dirname(path),{recursive:true});
-      await writeFile(path,JSON.stringify({result:records})+'\\n',{mode:0o600});
+      await writeFile(path,JSON.stringify({result:records})+'\n',{mode:0o600});
       record('Coverage: captured V8 execution data for '+browserCoverageScripts+' browser scripts');
     }catch(error){
       failure=failure||error;

@@ -33,10 +33,10 @@ test('LCOV preserves an unexecuted nested branch instead of crediting the enclos
     {startOffset:noStart,endOffset:noStart+'return "no";'.length,count:0}
   ]}];
   const report=buildLcovRecord('src/choose.js',source,functions);
-  assert.match(report,/SF:src\\/choose\\.js/);
+  assert.match(report,/SF:src\/choose\.js/);
   assert.match(report,/DA:3,1/);
   assert.match(report,/DA:5,0/);
-  assert.match(report,/LF:\\d+/);
+  assert.match(report,/LF:\d+/);
 });
 
 test('LCOV merges Node and browser V8 records into stable repository-relative paths',async()=>{
@@ -48,8 +48,8 @@ test('LCOV merges Node and browser V8 records into stable repository-relative pa
     await mkdir(nodeDir,{recursive:true});
     await mkdir(sourceDir,{recursive:true});
     await mkdir(browserDir,{recursive:true});
-    const serverSource='export function serverAction(){\\n  return 42;\\n}\\nserverAction();\\n';
-    const browserSource='function draw(){\\n  return 7;\\n}\\ndraw();\\n';
+    const serverSource='export function serverAction(){\n  return 42;\n}\nserverAction();\n';
+    const browserSource='function draw(){\n  return 7;\n}\ndraw();\n';
     await writeFile(join(sourceDir,'server.js'),serverSource);
     await writeFile(join(browserDir,'app.js'),browserSource);
     const serverStart=serverSource.indexOf('export');
