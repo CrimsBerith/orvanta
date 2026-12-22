@@ -175,6 +175,10 @@ This is a presentation-only pass. It does not change market prices, supply/deman
 - Test-hardening commit `3642df0d936efb8e0277b085a8503dc3a8761e87` removes duplicate static assertions and adds runtime market-card rendering/escaping/lock-state tests and route-map coordinate/accessibility tests. Follow-up commit `820c5634d6fae62cc2da7eb33ccc002f399a4cde` makes supply/demand/neutral label selection explicit without changing behavior.
 - The latest SonarCloud bot report on the verified code/test head (22 Dec 2026, 01:56 UTC) reports Quality Gate passed, 1 new issue, 0 accepted issues and 0 Security Hotspots; new-code coverage remains 0.0%. The remaining issue's rule/file/line details have not yet been confirmed, so it remains open for triage rather than being treated as fixed.
 
+
+
+A further code-quality follow-up is now on candidate head `4f4a3cf6408a15f5eecdf725e4db80f98bce6133`: market-flow and NPC standing labels use explicit branches instead of nested conditional expressions, and the runtime test now asserts the locked Free Port / no-standing state. This is intended to eliminate ambiguous branching and broaden renderer coverage; full CI and a fresh SonarCloud analysis for this candidate are still pending.
+
 This remains a presentation-only pass: no trade-engine, server-side calculation or economy rule was changed. PR #88 remains open and draft, stacked on PR #87, and is not merged. Manual all-screen QA, rendered WCAG contrast review, broader keyboard/touch review, Lighthouse measurements and final release sign-off remain open.
 
 The follow-up documentation sync commit `4bd62398a28d625aba8a9f74780a68d175d38ba5` also passed both complete 31/31-step runs: push [#50948877231](https://github.com/CrimsBerith/orvanta/actions/runs/50948877231) and PR [#50948880679](https://github.com/CrimsBerith/orvanta/actions/runs/50948880679).
