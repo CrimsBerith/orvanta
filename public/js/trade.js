@@ -14,7 +14,9 @@ function tradeMarketCard(m){
   const tone=tradeMarketTone(m);
   const goods=m.goods.map(g=>{
     const isSupply=m.produces.includes(g.key),isDemand=m.demands.includes(g.key);
-    const flow=isSupply?'supply':isDemand?'demand':'neutral';
+    let flow='neutral';
+    if(isSupply){flow='supply';}
+    else if(isDemand){flow='demand';}
     let flowLabel=t('trade.marketNeutral','NEUTRAL');
     if(isSupply){flowLabel=t('trade.marketSupply','SUPPLY');}
     else if(isDemand){flowLabel=t('trade.marketDemand','DEMAND');}
