@@ -177,7 +177,7 @@ This is a presentation-only pass. It does not change market prices, supply/deman
 
 
 
-A further code-quality follow-up is now on candidate head `4f4a3cf6408a15f5eecdf725e4db80f98bce6133`: market-flow and NPC standing labels use explicit branches instead of nested conditional expressions, and the runtime test now asserts the locked Free Port / no-standing state. This is intended to eliminate ambiguous branching and broaden renderer coverage; full CI and a fresh SonarCloud analysis for this candidate are still pending.
+A further code-quality and visual-readability follow-up is on candidate head `78962ec9d91cea928bab22097426af6de694b608`: market-flow and NPC standing labels use explicit branches instead of nested conditional expressions, and runtime tests assert the locked Free Port / no-standing state. The three small secondary market labels (standing, distance and per-unit price) now use a brighter muted foreground; a regression test computes WCAG contrast against each of the four faction-tinted surfaces and enforces at least 4.5:1. Full CI and fresh SonarCloud analysis for this candidate are pending.
 
 This remains a presentation-only pass: no trade-engine, server-side calculation or economy rule was changed. PR #88 remains open and draft, stacked on PR #87, and is not merged. Manual all-screen QA, rendered WCAG contrast review, broader keyboard/touch review, Lighthouse measurements and final release sign-off remain open.
 
