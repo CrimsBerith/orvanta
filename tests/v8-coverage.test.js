@@ -15,6 +15,8 @@ test('V8 URL mapping accepts repository Node and loopback browser scripts only',
   assert.equal(scriptPathForUrl('https://attacker.example/js/core.js',root),null);
   assert.equal(scriptPathForUrl('file:///workspace/orvanta/tests/game.test.js',root),null);
   assert.equal(scriptPathForUrl('file:///workspace/orvanta/node_modules/pkg/index.js',root),null);
+  assert.equal(scriptPathForUrl('http://127.0.0.1:3000/js/%2e%2e%2F..%2Fsrc/game.js',root),null,'encoded slash traversal must not escape public/js');
+  assert.equal(scriptPathForUrl('http://127.0.0.1:3000/js/%2e%2e%2F..%2Fscripts/check.mjs',root),null,'browser URLs cannot resolve server-side scripts');
 });
 
 test('LCOV preserves an unexecuted nested branch instead of crediting the enclosing function',()=>{
@@ -69,6 +71,7 @@ test('LCOV merges Node and browser V8 records into stable repository-relative pa
     assert.ok(lcov.includes('SF:src/server.js'));
     assert.ok(lcov.includes('SF:public/js/app.js'));
     assert.ok(lcov.includes('LH:'));
+    await assert.rejects(()=>createLcovReport({nodeCoverageDir:nodeDir,browserCoveragePath:browserPath,outputPath:'../../escape.lcov',root}),/inside the project root/);
   }finally{
     await rm(root,{recursive:true,force:true});
   }

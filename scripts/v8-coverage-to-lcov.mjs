@@ -9,6 +9,7 @@ function isInside(root,path){
 
 export function scriptPathForUrl(rawUrl,root=process.cwd()){
   if(typeof rawUrl!=='string'||!rawUrl)return null;
+  const projectRoot=resolve(root);
   let absolutePath;
   try{
     if(rawUrl.startsWith('file:')){
@@ -18,15 +19,17 @@ export function scriptPathForUrl(rawUrl,root=process.cwd()){
       if(!['127.0.0.1','localhost','::1'].includes(url.hostname))return null;
       const pathname=decodeURIComponent(url.pathname);
       if(!pathname.startsWith('/js/'))return null;
-      absolutePath=resolve(root,'public',pathname.slice(1));
+      const publicJsRoot=resolve(projectRoot,'public','js');
+      absolutePath=resolve(publicJsRoot,pathname.slice('/js/'.length));
+      if(!isInside(publicJsRoot,absolutePath))return null;
     }else{
       return null;
     }
   }catch{
     return null;
   }
-  if(!isInside(resolve(root),absolutePath))return null;
-  const rel=relative(resolve(root),absolutePath).split(sep).join('/');
+  if(!isInside(projectRoot,absolutePath))return null;
+  const rel=relative(projectRoot,absolutePath).split(sep).join('/');
   if(!/^(src|public\/js|scripts)\//.test(rel))return null;
   if(!['.js','.mjs','.cjs'].includes(extname(rel)))return null;
   return rel;
@@ -152,6 +155,7 @@ export async function createLcovReport({nodeCoverageDir,browserCoveragePath,outp
     output.push(['TN:','SF:'+filePath,...entries.map(([line,count])=>'DA:'+line+','+count),'LF:'+entries.length,'LH:'+hit,'end_of_record',''].join('\n'));
   }
   const target=resolve(projectRoot,outputPath);
+  if(!isInside(projectRoot,target))throw new Error('LCOV output path must stay inside the project root.');
   await mkdir(dirname(target),{recursive:true});
   await writeFile(target,output.join(''),'utf8');
   return {files:merged.size,lines:totalLines,coveredLines,coveragePercent:totalLines?Number((coveredLines/totalLines*100).toFixed(2)):0,path:relative(projectRoot,target).split(sep).join('/')};
