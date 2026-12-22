@@ -303,6 +303,37 @@ test('NPC trade markets show faction identity, supply-demand roles and home-syst
 });
 
 
+test('NPC market secondary labels meet WCAG AA contrast over every faction tint',()=>{
+  const hexToRgb=hex=>[0,2,4].map(offset=>parseInt(hex.slice(1+offset,3+offset),16));
+  const rgbToHex=rgb=>'#'+rgb.map(channel=>Math.round(channel).toString(16).padStart(2,'0')).join('');
+  const blend=(foreground,background,opacity)=>{
+    const a=hexToRgb(foreground),b=hexToRgb(background);
+    return rgbToHex(a.map((channel,index)=>channel*opacity+b[index]*(1-opacity)));
+  };
+  const luminance=hex=>{
+    const channels=hexToRgb(hex).map(channel=>{
+      const value=channel/255;
+      return value<=0.04045?value/12.92:((value+0.055)/1.055)**2.4;
+    });
+    return 0.2126*channels[0]+0.7152*channels[1]+0.0722*channels[2];
+  };
+  const contrast=(foreground,background)=>{
+    const values=[luminance(foreground),luminance(background)].sort((a,b)=>b-a);
+    return (values[0]+0.05)/(values[1]+0.05);
+  };
+  const standing=css.match(/\\.trade-market-standing\\{[^}]*color:(#[0-9a-f]{6})/i)?.[1];
+  const distance=css.match(/\\.trade-market-distance\\{[^}]*color:(#[0-9a-f]{6})/i)?.[1];
+  const unit=css.match(/\\.trade-market-price>span\\{[^}]*color:(#[0-9a-f]{6})/i)?.[1];
+  assert.ok(standing&&distance&&unit,'secondary market label colors must be explicit');
+  const accents=['#70d4cb','#dca96b','#a9a2ff','#a7bfd3'];
+  for(const accent of accents){
+    const tintedSurface=blend(accent,'#10263b',0.18);
+    for(const [label,color] of [['standing',standing],['distance',distance],['unit',unit]]){
+      assert.ok(contrast(color,tintedSurface)>=4.5, label+' contrast falls below WCAG AA on '+accent);
+    }
+  }
+});
+
 test('NPC trade market cards render supply, demand, neutral and lock states safely',()=>{
   const sandbox={
     t:(key,fallback,params={})=>Object.entries(params).reduce((value,[name,replacement])=>value.replaceAll('{'+name+'}',String(replacement)),fallback),

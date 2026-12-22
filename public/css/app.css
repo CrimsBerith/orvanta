@@ -3300,8 +3300,8 @@ button:disabled:active{
 }
 .trade-market-title{min-width:0;display:grid;gap:3px}
 .trade-market-title h3{margin:0;color:#e6f4ff;font-size:14px;line-height:1.35}
-.trade-market-standing{color:#8ca9bd;font-size:9px;line-height:1.35}
-.trade-market-distance{margin:-3px 0 7px;color:#7995ac;font-size:8px;font-weight:750;letter-spacing:.04em}
+.trade-market-standing{color:#a2b8ca;font-size:9px;line-height:1.35}
+.trade-market-distance{margin:-3px 0 7px;color:#a2b8ca;font-size:8px;font-weight:750;letter-spacing:.04em}
 .trade-market-status{
   flex:none;
   padding:4px 7px;
@@ -3410,7 +3410,7 @@ button:disabled:active{
   white-space:nowrap;
 }
 .trade-market-price>span{
-  color:#708ba2;
+  color:#a2b8ca;
   font-size:7px;
   font-weight:750;
   letter-spacing:.07em;
