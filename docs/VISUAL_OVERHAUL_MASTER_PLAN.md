@@ -1,11 +1,11 @@
 # ORVANTA Visual Overhaul — Master Plan
 
-> Status: VO-001—VO-021 are implemented across stacked draft PRs #54, #76, #77, #78, #81, #82, #83, #85, #86, #87 and #88; the local SVG registry covers 68 assets. PRs #77, #78, #81, #82, #83, #85, #86, #87 and #88 have passed full CI and desktop/mobile visual evidence checks. PR #88 current code/test head `820c5634d6fae62cc2da7eb33ccc002f399a4cde` passed both 31/31-step CI runs; its four trade-market/map screenshots were inspected. SonarCloud's latest bot report lists 1 new issue and 0.0% new-code coverage; manual QA and release gates remain open.
+> Status: VO-001—VO-021 are implemented across stacked draft PRs #54, #76, #77, #78, #81, #82, #83, #85, #86, #87 and #88; the local SVG registry covers 68 assets. PR #88 code/test HEAD `8715f1dd6db0bb248844f13e0f4dfbc7d6cd7135` passed both full 31/31-step CI runs, desktop/mobile E2E, 200-player load, backup/restore and restored-database smoke. SonarCloud Quality Gate passed with 0 new issues and 0 Security Hotspots; new-code coverage remains 0.0% pending CI-based LCOV import. Manual QA and release gates remain open.
 > Target release: v1.0.0-rc.5 visual polish track  
 > Base: `main` at `6c897d43110f4911dc6f2e2260abc20402baee3a`  
 > Working branch: `visual-overhaul/phase-1-design-system`  
-> Latest fully verified code/test HEAD: `820c5634d6fae62cc2da7eb33ccc002f399a4cde`  
-> Current working HEAD: `820c5634d6fae62cc2da7eb33ccc002f399a4cde` (both push and PR CI passed 31/31)
+> Latest fully verified code/test HEAD: `8715f1dd6db0bb248844f13e0f4dfbc7d6cd7135`  
+> Current working HEAD: `8715f1dd6db0bb248844f13e0f4dfbc7d6cd7135` (push and PR CI both passed 31/31)
 
 > **Implementation note:** The existing-screen CSS styling pass VO-001—VO-008 is implemented. Browser E2E evidence now covers five overview viewport sizes, all 16 additional navigation panels at 360px, and separate desktop/mobile screenshots. This does **not** close the original asset-production scope, all-screen manual visual review, rendered accessibility checks, Lighthouse measurements, or release approval.
 
@@ -292,15 +292,20 @@ Exit criteria:
 
 ### VO-021 — NPC trade-market visual identity
 
-- [x] Give the four NPC markets distinct visual identity using their existing faction handles: Helion teal, Asterion gold, Veyra lavender and Free Port silver-blue.
-- [x] Turn the existing `produces` and `demands` data into clear market focus labels and per-good SUPPLY / DEMAND / NEUTRAL badges.
-- [x] Keep existing live KE unit prices visible with an explicit per-unit label; preserve each market's distance from the home system and open/level-locked state.
-- [x] Improve the relative market map using the exact API-provided offsets, home-system marker, orbital guides and a spoke to each market; locked nodes remain dimmed.
+- [x] Give the four NPC markets distinct faction identity using their existing faction handles: Helion teal, Asterion gold, Veyra lavender and Free Port silver-blue.
+- [x] Show the existing \`produces\` and \`demands\` as market focus plus per-good SUPPLY / DEMAND / NEUTRAL badges.
+- [x] Preserve existing KE prices, explicitly label per-unit cost, and retain market distance and open/Empire-level lock state.
+- [x] Build the home-system market map from the API offsets with orbit guides, four spokes and a dimmed locked Free Port.
 - [x] Add English/Turkish labels and responsive desktop/mobile market cards.
-- [x] Remove duplicate source assertions and add runtime market-card rendering, escaping, lock-state, route-coordinate and accessibility tests; make the market-flow label selection explicit without changing behavior.
-- [x] Run full CI on current HEAD `820c5634d6fae62cc2da7eb33ccc002f399a4cde`: push run [#50946599486](https://github.com/CrimsBerith/orvanta/actions/runs/50946599486) and PR run [#50946605135](https://github.com/CrimsBerith/orvanta/actions/runs/50946605135) both passed 31/31 steps.
-- [x] Inspect all four trade screenshots from [evidence artifact `orvanta-ci-evidence-1134`](https://github.com/CrimsBerith/orvanta/actions/runs/50946605135/artifacts/17501545353) for desktop/mobile market cards and route map.
-- [ ] Triage the 1 remaining SonarCloud new issue (rule/file/line details still need confirmation), add or import accurate new-code coverage, and complete manual all-screen QA, rendered contrast, keyboard/touch, Lighthouse and release sign-off.
+- [x] Remove duplicate static tests; add runtime renderer, escaping, lock-state, coordinate, accessibility and WCAG AA contrast tests.
+- [x] Make market-flow and standing-label state selection explicit and remove group opacity from locked-card text.
+- [x] Fix mobile galaxy E2E race by exposing the rendered SVG pointer mode and waiting for the coarse-pointer redraw before the 44px target audit.
+- [x] Full verification on HEAD \`8715f1dd6db0bb248844f13e0f4dfbc7d6cd7135\`: push [#50963677605](https://github.com/CrimsBerith/orvanta/actions/runs/50963677605) and PR [#50963686991](https://github.com/CrimsBerith/orvanta/actions/runs/50963686991) both passed 31/31 steps.
+- [x] Inspect desktop/mobile market cards, trade route map and mobile galaxy map from [evidence artifact \`orvanta-ci-evidence-1163\`](https://github.com/CrimsBerith/orvanta/actions/runs/50963686991/artifacts/17507743283). E2E recorded 22 desktop and 22 mobile panel screenshots.
+- [x] Confirm four market cards, 20 live price rows, 5 supply / 7 demand / 8 neutral rows, four route nodes/spokes and mobile 49.8×49.8px non-overlapping galaxy hit target.
+- [x] Confirm 200-player mixed load: 8,063 requests / 60 sec, 134.38 req/s, 0 server errors, p95 20.9ms, no DB invariant failures; backup/restore parity 37 migrations, 209 users, 221 empires and 222 planets.
+- [x] SonarCloud Quality Gate passed with 0 new issues, 0 accepted issues and 0 Security Hotspots.
+- [ ] Configure SonarCloud CI-based analysis and LCOV import (new-code coverage currently reports 0.0%); complete full manual all-screen QA, repository-wide contrast, extended keyboard/touch review, Lighthouse and final release sign-off.
 ### VO-012 — PWA shell and asset registry
 
 - [x] Align browser theme-color, PWA theme_color and launch background_color with the effective `--surface-base` token.
@@ -325,7 +330,8 @@ Exit criteria:
 - [x] Footer text contrast issue found during static review was corrected.
 - [x] Latest push and PR staging CI passed (runs #325 and #326).
 - [x] Browser E2E and automated responsive matrix passed.
-- [ ] Triage the three SonarQube Cloud new issues.
+- [x] PR #88 latest SonarCloud analysis reports 0 new issues and 0 Security Hotspots.
+- [ ] Switch the SonarCloud project to CI-based analysis and import JavaScript/TypeScript LCOV coverage.
 - [ ] Complete full manual all-screen screenshot review, rendered contrast, keyboard/touch and Lighthouse checks.
 - [x] Produce six original planet illustrations and one reusable SVG icon sprite; add automated asset-integrity tests.
 - [x] Publish a versioned asset manifest covering all registered SVG artwork and align the installed PWA/browser shell with the Obsidian Aurora base surface.
