@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
+import { runInNewContext } from 'node:vm';
 import { resolve } from 'node:path';
 
 const root=process.cwd();
@@ -281,41 +282,6 @@ test('browser E2E verifies and captures all three NPC faction emblems on desktop
   assert.ok(browserE2E.includes("capturePanelScreenshot(viewport, 'npc-factions')"));
 });
 
-test('NPC trade markets show faction-specific supply/demand and a coordinate route network',()=>{
-  assert.ok(tradeUi.includes('function tradeMarketTone(market)'));
-  assert.ok(tradeUi.includes("const isSupply=m.produces.includes(g.key),isDemand=m.demands.includes(g.key)"));
-  assert.ok(tradeUi.includes("class=\"trade-market-good trade-market-good--${flow}\""));
-  assert.ok(tradeUi.includes('data-trade-good='));
-  assert.ok(tradeUi.includes('trade-market-focus-line--supply'));
-  assert.ok(tradeUi.includes('trade-market-focus-line--demand'));
-  assert.ok(tradeUi.includes('m.offset.x*scale'));
-  assert.ok(tradeUi.includes('m.offset.y*scale'));
-  assert.ok(tradeUi.includes('trade-route-spoke--'));
-  assert.ok(tradeUi.includes('trade-route-market--'));
-  assert.ok(tradeUi.includes('trade-route-home-halo'));
-  for(const selector of ['#tradeMarkets>.trade-market-card--helion','.trade-market-card--asterion','.trade-market-card--veyra','.trade-market-card--free-port','.trade-market-good--supply .trade-market-flow','.trade-market-good--demand .trade-market-flow','#tradeRouteMap .trade-route-orbits circle','#tradeRouteMap .trade-route-spokes .trade-route-spoke','#tradeRouteMap .trade-route-home']){
-    assert.ok(css.includes(selector),'missing trade market identity/route styling: '+selector);
-  }
-  for(const key of ['trade.mapTitle','trade.mapDescription','trade.marketSupply','trade.marketDemand','trade.marketNeutral','trade.marketSupplies','trade.marketWants','trade.marketOpen','trade.marketLocked','trade.perUnit','trade.distanceFromHome']){
-    assert.equal(i18n.split("'"+key+"':").length-1,2,'trade translation must exist in English and Turkish: '+key);
-  }
-});
-
-test('browser E2E captures all four trade markets, their 20 good rows and home-system route map',()=>{
-  assert.ok(browserE2E.includes('const captureTradeMarketScreenshot = async (viewport)'));
-  assert.ok(browserE2E.includes('document.querySelectorAll("#tradeMarkets .trade-market-card").length === 4'));
-  assert.ok(browserE2E.includes('metrics.goods !== 20'));
-  assert.ok(browserE2E.includes('metrics.supplyRows < 4'));
-  assert.ok(browserE2E.includes('metrics.demandRows < 4'));
-  assert.ok(browserE2E.includes('metrics.routeNodes !== 4'));
-  assert.ok(browserE2E.includes('metrics.routeSpokes !== 4'));
-  assert.ok(browserE2E.includes("captureTradeMarketScreenshot('desktop')"));
-  assert.ok(browserE2E.includes("captureTradeMarketScreenshot('mobile')"));
-  assert.ok(browserE2E.includes("capturePanelScreenshot(viewport, 'trade-route-map')"));
-  assert.ok(browserE2E.includes("capturePanelScreenshot(viewport, 'trade-markets')"));
-  assert.ok(browserE2E.includes('previousElementSibling?.scrollIntoView({block:"start"'),'trade screenshot must begin at the market section heading');
-});
-
 test('NPC trade markets show faction identity, supply-demand roles and home-system routes',()=>{
   assert.ok(tradeUi.includes('function tradeMarketTone(market)'));
   assert.ok(tradeUi.includes("const isSupply=m.produces.includes(g.key),isDemand=m.demands.includes(g.key)"));
@@ -336,6 +302,70 @@ test('NPC trade markets show faction identity, supply-demand roles and home-syst
   }
 });
 
+
+test('NPC trade market cards render supply, demand, neutral and lock states safely',()=>{
+  const sandbox={
+    t:(key,fallback,params={})=>Object.entries(params).reduce((value,[name,replacement])=>value.replaceAll('{'+name+'}',String(replacement)),fallback),
+    srv:(_key,fallback)=>fallback,
+    esc:value=>String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'","&#39;"),
+    fmtDec:value=>Number(value).toFixed(2)
+  };
+  runInNewContext(tradeUi,sandbox);
+  const market={
+    key:'helion_bazaar',name:'Helion <script>',npcHandle:'helion_exchange',distance:3,
+    open:true,minEmpireLevel:1,standing:'Stranger',
+    produces:['nanite_gel'],demands:['data_cores'],
+    goods:[
+      {key:'ore_concentrate',name:'Ore Concentrate',price:4.05},
+      {key:'nanite_gel',name:'Nanite Gel',price:5.56},
+      {key:'data_cores',name:'Data Cores',price:18.66},
+      {key:'plasma_cells',name:'Plasma Cells',price:10.17}
+    ]
+  };
+  const markup=sandbox.tradeMarketCard(market);
+  assert.match(markup,/trade-market-card--helion/);
+  assert.match(markup,/MARKET OPEN/);
+  assert.match(markup,/SUPPLIES[\s\S]*nanite_gel/);
+  assert.match(markup,/WANTS[\s\S]*data_cores/);
+  assert.match(markup,/trade-market-good--supply/);
+  assert.match(markup,/trade-market-good--demand/);
+  assert.match(markup,/trade-market-good--neutral/);
+  assert.match(markup,/4\.05 KE[\s\S]*PER UNIT/);
+  assert.ok(!markup.includes('<script>'),'market names must be escaped before entering HTML');
+  const locked=sandbox.tradeMarketCard({...market,open:false,minEmpireLevel:4});
+  assert.match(locked,/trade-market-card--locked/);
+  assert.match(locked,/LOCKED · LEVEL 4/);
+});
+
+test('NPC trade route map uses API offsets and exposes an accessible market network',()=>{
+  const sandbox={
+    t:(_key,fallback)=>fallback,
+    srv:(_key,fallback)=>fallback,
+    esc:value=>String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'","&#39;"),
+    fmtDec:value=>Number(value).toFixed(2)
+  };
+  runInNewContext(tradeUi,sandbox);
+  const markets=[
+    {key:'helion_bazaar',name:'Helion Bazaar',npcHandle:'helion_exchange',open:true,offset:{x:3,y:0}},
+    {key:'asterion_foundry',name:'Asterion Ring',npcHandle:'asterion_compact',open:true,offset:{x:-1,y:4}},
+    {key:'veyra_outpost',name:'Veyra <Outpost>',npcHandle:'veyra_survey_union',open:true,offset:{x:-5,y:-4}},
+    {key:'drift_free_port',name:'Drift Free Port',npcHandle:null,open:false,offset:{x:8,y:-5}}
+  ];
+  const markup=sandbox.tradeRouteMap({markets});
+  assert.match(markup,/<svg[^>]+role="img"[^>]+aria-label=/);
+  assert.equal((markup.match(/class="trade-route-orbit"/g)||[]).length,3);
+  assert.equal((markup.match(/class="trade-route-spoke /g)||[]).length,4);
+  assert.equal((markup.match(/class="trade-route-market /g)||[]).length,4);
+  assert.match(markup,/trade-route-market--helion/);
+  assert.match(markup,/trade-route-market--asterion/);
+  assert.match(markup,/trade-route-market--veyra/);
+  assert.match(markup,/trade-route-market--free-port is-locked/);
+  assert.match(markup,/&lt;Outpost&gt;/);
+  assert.match(markup,/x2="114" y2="90"/);
+  assert.match(markup,/x2="82" y2="58"/);
+  assert.match(markup,/trade-route-home-halo/);
+});
+
 test('browser E2E captures four trade markets, their 20 prices and the home route network on desktop and mobile',()=>{
   assert.ok(browserE2E.includes('const captureTradeMarketScreenshot = async (viewport)'));
   assert.ok(browserE2E.includes('document.querySelectorAll("#tradeMarkets .trade-market-card").length === 4'));
@@ -348,6 +378,7 @@ test('browser E2E captures four trade markets, their 20 prices and the home rout
   assert.ok(browserE2E.includes("captureTradeMarketScreenshot('mobile')"));
   assert.ok(browserE2E.includes("capturePanelScreenshot(viewport, 'trade-route-map')"));
   assert.ok(browserE2E.includes("capturePanelScreenshot(viewport, 'trade-markets')"));
+  assert.ok(browserE2E.includes('previousElementSibling?.scrollIntoView({block:"start"'),'trade screenshot must include the market section heading');
 });
 
 test('nearby galaxy renders a coordinate-based star map with bilingual legend',()=>{
