@@ -23,7 +23,7 @@ test('CI provisions PostgreSQL and runs migration, API, worker, smoke, load and 
   const actionRefs = [...workflow.matchAll(/^\s+uses:\s*([^\s#]+)/gm)].map((match) => match[1]);
   assert.ok(actionRefs.includes('actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02'));
   for (const actionRef of actionRefs) {
-    assert.match(actionRef, /^actions\/[^@]+@[a-f0-9]{40}$/i, `GitHub Action is not pinned to a commit: ${actionRef}`);
+    assert.match(actionRef, /^(?:actions\/[^@]+|SonarSource\/sonarqube-scan-action)@[a-f0-9]{40}$/i, `GitHub Action is not pinned to a commit: ${actionRef}`);
   }
 });
 
