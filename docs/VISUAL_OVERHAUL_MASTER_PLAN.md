@@ -1,11 +1,11 @@
 # ORVANTA Visual Overhaul — Master Plan
 
-> Status: VO-001—VO-021 are implemented across stacked draft PRs #54, #76, #77, #78, #81, #82, #83, #85, #86, #87 and #88; the local SVG registry covers 68 assets. PRs #77, #78, #81, #82, #83, #85, #86 and #87 have passed full CI and desktop/mobile visual verification. PR #88 visual head `1322ec4621315b6c6d0cb4f0434e6936235b709e` passed both 31/31-step CI runs and desktop/mobile trade-market/map screenshots were inspected; follow-up test-hardening head `3642df0d936efb8e0277b085a8503dc3a8761e87` is awaiting fresh CI. Manual QA and release gates remain open.
+> Status: VO-001—VO-021 are implemented across stacked draft PRs #54, #76, #77, #78, #81, #82, #83, #85, #86, #87 and #88; the local SVG registry covers 68 assets. PRs #77, #78, #81, #82, #83, #85, #86, #87 and #88 have passed full CI and desktop/mobile visual evidence checks. PR #88 current code/test head `820c5634d6fae62cc2da7eb33ccc002f399a4cde` passed both 31/31-step CI runs; its four trade-market/map screenshots were inspected. SonarCloud still lists 2 new issues; manual QA and release gates remain open.
 > Target release: v1.0.0-rc.5 visual polish track  
 > Base: `main` at `6c897d43110f4911dc6f2e2260abc20402baee3a`  
 > Working branch: `visual-overhaul/phase-1-design-system`  
-> Latest fully verified visual head: `1322ec4621315b6c6d0cb4f0434e6936235b709e`  
-> Current working head: `3642df0d936efb8e0277b085a8503dc3a8761e87` (test-only hardening; fresh CI pending)
+> Latest fully verified code/test HEAD: `820c5634d6fae62cc2da7eb33ccc002f399a4cde`  
+> Current working HEAD: `820c5634d6fae62cc2da7eb33ccc002f399a4cde` (both push and PR CI passed 31/31)
 
 > **Implementation note:** The existing-screen CSS styling pass VO-001—VO-008 is implemented. Browser E2E evidence now covers five overview viewport sizes, all 16 additional navigation panels at 360px, and separate desktop/mobile screenshots. This does **not** close the original asset-production scope, all-screen manual visual review, rendered accessibility checks, Lighthouse measurements, or release approval.
 
@@ -297,10 +297,10 @@ Exit criteria:
 - [x] Keep existing live KE unit prices visible with an explicit per-unit label; preserve each market's distance from the home system and open/level-locked state.
 - [x] Improve the relative market map using the exact API-provided offsets, home-system marker, orbital guides and a spoke to each market; locked nodes remain dimmed.
 - [x] Add English/Turkish labels and responsive desktop/mobile market cards.
-- [x] Extend automated tests and browser E2E to verify four market cards, 20 good-price rows, supply/demand states, four map nodes/spokes and desktop/mobile screenshots.
-- [x] Inspect `desktop-trade-route-map.png`, `mobile-trade-route-map.png`, `desktop-trade-markets.png` and `mobile-trade-markets.png` from PR evidence artifact `orvanta-ci-evidence-1089`; PR #88 visual head push run #50836715166 and PR run #50836726514 both passed 31/31 workflow steps.
-- [ ] Re-run full CI on test-hardening head `3642df0d936efb8e0277b085a8503dc3a8761e87`; triage the 2 new SonarCloud issues and complete manual QA, contrast, keyboard/touch, Lighthouse and release sign-off.
-
+- [x] Remove duplicate source assertions and add runtime market-card rendering, escaping, lock-state, route-coordinate and accessibility tests; make the market-flow label selection explicit without changing behavior.
+- [x] Run full CI on current HEAD `820c5634d6fae62cc2da7eb33ccc002f399a4cde`: push run [#50946599486](https://github.com/CrimsBerith/orvanta/actions/runs/50946599486) and PR run [#50946605135](https://github.com/CrimsBerith/orvanta/actions/runs/50946605135) both passed 31/31 steps.
+- [x] Inspect all four trade screenshots from [evidence artifact `orvanta-ci-evidence-1134`](https://github.com/CrimsBerith/orvanta/actions/runs/50946605135/artifacts/17501545353) for desktop/mobile market cards and route map.
+- [ ] Triage the 2 SonarCloud new issues (rule/file/line details still need confirmation), add or import accurate new-code coverage, and complete manual all-screen QA, rendered contrast, keyboard/touch, Lighthouse and release sign-off.
 ### VO-012 — PWA shell and asset registry
 
 - [x] Align browser theme-color, PWA theme_color and launch background_color with the effective `--surface-base` token.
