@@ -198,7 +198,7 @@ if (!database) {
     const planetIds = [attacker.planetId, defender.planetId];
     await pool.query(
       `UPDATE planets
-          SET metal=2000,nanite=2000,plasma=1000000,data=100,
+          SET metal=2000,nanite=2000,plasma=0,data=100,
               metal_capacity=1000000,nanite_capacity=1000000,plasma_capacity=1000000,data_capacity=1000000,
               last_economy_at=now()
         WHERE id=ANY($1::uuid[])`,
@@ -285,7 +285,7 @@ if (!database) {
       Date.now() - new Date(origin.last_economy_at).getTime() < 60_000,
       'the origin economy must be settled before its fleet departs'
     );
-    assert.ok(Number(origin.plasma) < 1000000, 'fuel is deducted after the origin economy is settled');
+    assert.ok(Number(origin.plasma) > 0, 'ten hours of Star Siphon production pays the fuel and leaves a surplus');
   });
 
   test('destroying a moon safely completes transports between that moon and its parent planet', async () => {
