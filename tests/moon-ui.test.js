@@ -29,3 +29,11 @@ test('Moon Destruction reports are available in English and Turkish', () => {
     assert.equal((i18n.match(new RegExp(key.replaceAll('.', '\\.'), 'g')) || []).length, 2, `${key} must have both locales`);
   }
 });
+
+
+test('moon transport UI allows ship-only missions with zero resource cargo', () => {
+  assert.match(empire, /const cargo=Object\.fromEntries/);
+  assert.match(empire, /Object\.values\(cargo\)\.some\(value=>!Number\.isSafeInteger\(value\)\|\|value<0\)/);
+  assert.doesNotMatch(empire, /Object\.values\(cargo\)\.every\(value=>value===0\)/);
+  assert.match(empire, /api\('\/api\/moon-transports',\{method:'POST',idempotent:true/);
+});
