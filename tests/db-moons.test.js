@@ -13,6 +13,7 @@ if (!database) {
   const {
     startMoonTransport,
     startMoonBuilding,
+    startMoonShipJob,
     processDueMoonTransportMissions,
     scanMoonPhalanx,
     transferShipsThroughJumpGate,
@@ -393,6 +394,31 @@ if (!database) {
       "SELECT quantity FROM ship_inventory WHERE empire_id=$1 AND planet_id=$2 AND ship_key='spark'",
       [defender.empireId, defender.planetId]
     )).rows[0]?.quantity || 0), 2, 'both transport carriers return to the parent planet');
+  });
+
+  test('moon shipyard applies the configured 10x universe speed and replays safely', async () => {
+    const player = await createPlayer(pool, { prefix: 'mss' });
+    const moon = await createMoon(player, player.planetId, 'Shipyard Test Moon');
+    await pool.query(
+      `INSERT INTO moon_buildings(moon_id,building_key,level)
+       VALUES($1,'lunar_base',1),($1,'slipway',1)`,
+      [moon.id]
+    );
+    await pool.query(
+      'UPDATE moons SET metal=5000,nanite=5000,plasma=5000 WHERE id=$1',
+      [moon.id]
+    );
+    const key = idemKey('moon-ship-speed');
+    const first = await startMoonShipJob(player.userId, moon.id, 'bastion', 1, key);
+    const replay = await startMoonShipJob(player.userId, moon.id, 'bastion', 1, key);
+    assert.equal(first.durationSeconds, 18, '180-second catalog build time is divided by 10x universe speed');
+    assert.equal(replay.replayed, true);
+    assert.equal(replay.job.id, first.job.id);
+    assert.equal(
+      Number((await pool.query("SELECT quantity FROM moons WHERE id=$1", [moon.id])).rows[0].metal),
+      3800,
+      'replaying a shipyard request must not charge the moon twice'
+    );
   });
 
   test('Jump Gate transfers stationed ships instantly and puts both gates on cooldown', async () => {
