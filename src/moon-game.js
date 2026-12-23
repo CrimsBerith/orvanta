@@ -286,8 +286,8 @@ export async function startMoonShipJob(userId, moonIdInput, shipKey, quantity, i
     );
     const job = await client.query(
       `INSERT INTO moon_ship_jobs(moon_id,ship_key,quantity,costs,duration_seconds,completes_at)
-       VALUES($1,$2,$3,$4::jsonb,$5,now()+($5::double precision * interval '1 second')) RETURNING *`,
-      [moonId, shipKey, quantity, JSON.stringify(costs), durationSeconds]
+       VALUES($1,$2,$3,$4::jsonb,$5::integer,now()+($6::double precision * interval '1 second')) RETURNING *`,
+      [moonId, shipKey, quantity, JSON.stringify(costs), durationSeconds, durationSeconds]
     );
     return { job: job.rows[0], costs, durationSeconds, lanes: shipyard };
   }));
