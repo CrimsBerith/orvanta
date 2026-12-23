@@ -98,9 +98,13 @@ if (!database) {
 
     const transportKey = idemKey('moon-transport-first');
     const transportInput = { originPlanetId: player.planetId, targetMoonId: moon.id, ships: { spark: 1 }, cargo: {} };
-    const launched = await startMoonTransport(player.userId, transportInput, transportKey);
-    const replayedTransport = await startMoonTransport(player.userId, transportInput, transportKey);
-    assert.equal(replayedTransport.replayed, true);
+    const [firstAttempt, secondAttempt] = await Promise.all([
+      startMoonTransport(player.userId, transportInput, transportKey),
+      startMoonTransport(player.userId, transportInput, transportKey)
+    ]);
+    const launched = firstAttempt.replayed ? secondAttempt : firstAttempt;
+    const replayedTransport = firstAttempt.replayed ? firstAttempt : secondAttempt;
+    assert.equal(replayedTransport.replayed, true, 'concurrent retries produce one launch and one replay');
     assert.equal(replayedTransport.mission.id, launched.mission.id);
     await assert.rejects(
       () => startMoonTransport(player.userId, { ...transportInput, cargo: { metal: 1 } }, transportKey),
