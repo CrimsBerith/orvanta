@@ -102,6 +102,10 @@ if (!database) {
     const replayedTransport = await startMoonTransport(player.userId, transportInput, transportKey);
     assert.equal(replayedTransport.replayed, true);
     assert.equal(replayedTransport.mission.id, launched.mission.id);
+    await assert.rejects(
+      () => startMoonTransport(player.userId, { ...transportInput, cargo: { metal: 1 } }, transportKey),
+      (error) => error.code === 'IDEMPOTENCY_CONFLICT'
+    );
     assert.deepEqual(launched.mission.cargo, { metal: 0, nanite: 0, plasma: 0, data: 0 });
     assert.equal(Number((await pool.query(
       'SELECT quantity FROM ship_inventory WHERE empire_id=$1 AND planet_id=$2 AND ship_key=\'spark\'',
