@@ -415,7 +415,7 @@ if (!database) {
     assert.equal(replay.replayed, true);
     assert.equal(replay.job.id, first.job.id);
     assert.equal(
-      Number((await pool.query("SELECT quantity FROM moons WHERE id=$1", [moon.id])).rows[0].metal),
+      Number((await pool.query("SELECT metal FROM moons WHERE id=$1", [moon.id])).rows[0].metal),
       3800,
       'replaying a shipyard request must not charge the moon twice'
     );
