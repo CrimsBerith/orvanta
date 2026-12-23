@@ -91,7 +91,7 @@ function guideCard(g){
   return`<div class="panel" id="guideCard" style="margin:8px 0"><div class="row"><b>${esc(t('guide.title','First steps · {step} / {total}',{step:g.step+1,total:g.total}))}</b><button id="guideSkipBtn">${esc(t('guide.skip','Skip guide'))}</button></div><div>${esc(srv(`srv.guide.${c.key}.title`,c.title))}</div><div class="small muted">${esc(srv(`srv.guide.${c.key}.hint`,c.hint))}</div><div class="row"><span class="small">${fmt(c.progress)} / ${fmt(c.target)} · ${esc(reward)}</span><button id="guideClaimBtn" ${c.ready?'':'disabled'}>${c.ready?esc(t('common.claim','Claim')):esc(t('common.inProgress','In progress'))}</button></div></div>`;
 }
 function rewardText(reward){return t('reward.basic','{metal} metal, {nanite} nanites, {plasma} plasma',{metal:fmt(reward?.metal),nanite:fmt(reward?.nanite),plasma:fmt(reward?.plasma)})}
-async function claimGuideStep(planetId){try{const r=await api('/api/guide/claim',{method:'POST',body:JSON.stringify({planetId})});toast(t('guide.reward','Guide reward: {reward}',{reward:rewardText(r.reward)}));await refresh()}catch(e){toast(e.message,true)}}
+async function claimGuideStep(planetId){try{const r=await api('/api/guide/claim',{method:'POST',idempotent:true,body:JSON.stringify({planetId})});toast(t('guide.reward','Guide reward: {reward}',{reward:rewardText(r.reward)}));await refresh()}catch(e){toast(e.message,true)}}
 async function skipGuide(){try{await api('/api/guide/skip',{method:'POST',body:'{}'});toast(t('guide.skipped','Guide skipped'));await refresh()}catch(e){toast(e.message,true)}}
 async function claimTask(taskId,planetId){try{const r=await api(`/api/tasks/${taskId}/claim`,{method:'POST',body:JSON.stringify({planetId})});toast(t('tasks.rewardToast','Task reward: {reward}',{reward:rewardText(r.reward)}));await refresh()}catch(e){toast(e.message,true)}}
 function upkeepText(u){
@@ -105,7 +105,7 @@ function upkeepText(u){
 async function doMoonBuild(moonId){
   try{
     const buildingKey=$('moonBuildingKey').value;
-    const result=await api(`/api/moons/${moonId}/buildings`,{method:'POST',body:JSON.stringify({buildingKey})});
+    const result=await api(`/api/moons/${moonId}/buildings`,{method:'POST',idempotent:true,body:JSON.stringify({buildingKey})});
     toast(t('moon.buildStarted','{name} construction started · {duration}',{name:moonBuildingInfo[buildingKey]||buildingKey,duration:fmtDuration(result.durationSeconds)}));
     await refresh();
   }catch(e){toast(e.message,true)}
@@ -115,7 +115,7 @@ async function doMoonShip(moonId){
     const shipKey=$('moonShipKey').value;
     const quantity=Number($('moonShipQuantity').value||1);
     if(!Number.isInteger(quantity)||quantity<1||quantity>100){throw new Error(t('fleet.quantityRange','Choose between 1 and 100 ships.'));}
-    const result=await api(`/api/moons/${moonId}/ships`,{method:'POST',body:JSON.stringify({shipKey,quantity})});
+    const result=await api(`/api/moons/${moonId}/ships`,{method:'POST',idempotent:true,body:JSON.stringify({shipKey,quantity})});
     toast(t('moon.shipStarted','{count} {name} queued · {duration}',{count:fmt(quantity),name:shipInfo[shipKey]||shipKey,duration:fmtDuration(result.durationSeconds)}));
     await refresh();
   }catch(e){toast(e.message,true)}
@@ -125,7 +125,7 @@ async function doMoonDefense(moonId){
     const defenseKey=$('moonDefenseKey').value;
     const quantity=Number($('moonDefenseQuantity').value||1);
     if(!Number.isInteger(quantity)||quantity<1||quantity>100){throw new Error(t('fleet.quantityRange','Choose between 1 and 100.'));}
-    const result=await api(`/api/moons/${moonId}/defenses`,{method:'POST',body:JSON.stringify({defenseKey,quantity})});
+    const result=await api(`/api/moons/${moonId}/defenses`,{method:'POST',idempotent:true,body:JSON.stringify({defenseKey,quantity})});
     toast(t('moon.defenseStarted','{count} {name} defense queued · {duration}',{count:fmt(quantity),name:result.job?.defense_key||defenseKey,duration:fmtDuration(result.durationSeconds)}));
     await refresh();
   }catch(e){toast(e.message,true)}
@@ -137,7 +137,7 @@ async function doMoonJump(moonId){
     const quantity=Number($('moonGateQuantity').value||1);
     if(!destinationMoonId){throw new Error(t('moon.noDestinations','No other owned moons are available.'));}
     if(!Number.isInteger(quantity)||quantity<1||quantity>500){throw new Error(t('moon.gateQuantityRange','Choose between 1 and 500 ships.'));}
-    const result=await api(`/api/moons/${moonId}/jump-gate`,{method:'POST',body:JSON.stringify({destinationMoonId,ships:{[shipKey]:quantity}})});
+    const result=await api(`/api/moons/${moonId}/jump-gate`,{method:'POST',idempotent:true,body:JSON.stringify({destinationMoonId,ships:{[shipKey]:quantity}})});
     toast(t('moon.jumpComplete','{count} {name} transferred instantly · cooldown {duration}',{count:fmt(quantity),name:shipInfo[shipKey]||shipKey,duration:fmtDuration(result.cooldownSeconds?.origin||0)}));
     await refresh();
   }catch(e){toast(e.message,true)}
@@ -146,7 +146,7 @@ async function doMoonPhalanx(moonId){
   try{
     const targetPlanetId=$('moonPhalanxTarget').value;
     if(!targetPlanetId){throw new Error(t('moon.choosePhalanxTarget','Choose a planet to scan.'));}
-    const result=await api(`/api/moons/${moonId}/phalanx-scans`,{method:'POST',body:JSON.stringify({targetPlanetId})});
+    const result=await api(`/api/moons/${moonId}/phalanx-scans`,{method:'POST',idempotent:true,body:JSON.stringify({targetPlanetId})});
     const rows=(result.movements||[]).map(m=>{
       const ships=Object.entries(m.ships||{}).filter(([,count])=>Number(count)>0).map(([key,count])=>esc((shipInfo[key]||key)+' ×'+fmt(count))).join(' · ');
       const type=String(m.type||'fleet').replaceAll('_',' ');
@@ -168,7 +168,7 @@ async function doMoonTransport(moonId){
     if(Object.values(cargo).some(value=>!Number.isSafeInteger(value)||value<0)||Object.values(cargo).every(value=>value===0)){throw new Error(t('moon.cargoRequired','Enter at least one whole, non-negative cargo amount.'));}
     const body={originMoonId:moonId,ships:{[shipKey]:quantity},cargo};
     if(kind==='planet'){body.targetPlanetId=destinationId;}else{body.targetMoonId=destinationId;}
-    const result=await api('/api/moon-transports',{method:'POST',body:JSON.stringify(body)});
+    const result=await api('/api/moon-transports',{method:'POST',idempotent:true,body:JSON.stringify(body)});
     toast(t('moon.transportStarted','Transport launched · {duration} · fuel {fuel}',{duration:fmtDuration(result.flightSeconds),fuel:fmt(result.fuelCost)}));
     await refresh();
   }catch(e){toast(e.message,true)}
@@ -338,7 +338,7 @@ async function doMoonDestruction(originPlanetId){
     const max=Number($('moonDestructionQuantity').max||0);
     if(!moonId){throw new Error(t('moon.destructionChooseTarget','Choose a public player moon to target.'));}
     if(!Number.isInteger(quantity)||quantity<1||quantity>500||quantity>max){throw new Error(t('moon.destructionQuantityRange','Choose a whole number up to your available Singularity Engines (maximum 500).'));}
-    const result=await api('/api/moon-destruction',{method:'POST',body:JSON.stringify({originPlanetId,moonId,ships:{singularity_engine:quantity}})});
+    const result=await api('/api/moon-destruction',{method:'POST',idempotent:true,body:JSON.stringify({originPlanetId,moonId,ships:{singularity_engine:quantity}})});
     toast(t('moon.destructionStarted','Moon Destruction fleet launched · {distance} steps · arrives in {duration} · fuel {fuel}',{distance:result.distance,duration:fmtDuration(result.flightSeconds),fuel:fmt(result.fuelCost)}));
     await refresh();
   }catch(e){toast(e.message,true)}
