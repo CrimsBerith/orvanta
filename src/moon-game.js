@@ -279,7 +279,7 @@ export async function startMoonShipJob(userId, moonIdInput, shipKey, quantity, i
     const costs = Object.fromEntries(RESOURCE_KEYS.map((key) => [key, Number(definition.costs[key] || 0) * quantity]));
     if (RESOURCE_KEYS.some((key) => Number(moon[key]) < costs[key])) throw new HttpError(409, 'INSUFFICIENT_RESOURCES', 'Not enough moon resources.', { costs });
     const robotics = Math.max(0, levels.robotics_factory || 0);
-    const durationSeconds = Math.max(15, Math.ceil(Number(definition.buildSeconds) * quantity / (1 + robotics)));
+    const durationSeconds = Math.max(15, Math.ceil(Number(definition.buildSeconds) * quantity / (UNIVERSE_SPEED * (1 + robotics))));
     await client.query(
       'UPDATE moons SET metal=metal-$2,nanite=nanite-$3,plasma=plasma-$4,data=data-$5,updated_at=now() WHERE id=$1',
       [moonId, costs.metal, costs.nanite, costs.plasma, costs.data]
