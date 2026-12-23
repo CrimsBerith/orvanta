@@ -114,6 +114,7 @@ const SESSION_ENDED=new Set(['AUTH_REQUIRED','SESSION_INVALID']);
 // so a request that timed out but went through is not carried out twice.
 const pendingIdempotency=new Map();
 function newIdempotencyKey(){return `web-${Date.now()}-${Math.random().toString(36).slice(2,12)}`}
+function clearPendingIdempotency(){pendingIdempotency.clear()}
 async function api(path,options={}){
   const {idempotent,...init}=options;
   const headers={'Content-Type':'application/json',...(init.headers||{})};
@@ -142,7 +143,7 @@ async function api(path,options={}){
 function sessionEnded(){
   const wasSignedIn=Boolean(state.user);
   state.user=null;state.empire=null;state.wallet=null;state.planetId=null;
-  pendingIdempotency.clear();
+  clearPendingIdempotency();
   showAuth();
   if(wasSignedIn){toast(t('auth.sessionEnded','Your session has ended. Please sign in again.'),true);}
 }
