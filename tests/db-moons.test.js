@@ -12,6 +12,7 @@ if (!database) {
   const { pool } = await import('../src/db.js');
   const {
     startMoonTransport,
+    startMoonBuilding,
     processDueMoonTransportMissions,
     scanMoonPhalanx,
     transferShipsThroughJumpGate,
@@ -424,6 +425,10 @@ if (!database) {
     const replayedJump = await transferShipsThroughJumpGate(player.userId, origin.id, destination.id, { spark: 2 }, jumpKey);
     assert.equal(replayedJump.replayed, true);
     assert.deepEqual(replayedJump.transferred, jumped.transferred);
+    await assert.rejects(
+      () => startMoonBuilding(player.userId, origin.id, 'lunar_base', jumpKey),
+      (error) => error.code === 'IDEMPOTENCY_CONFLICT'
+    );
     assert.equal(jumped.instantaneous, true);
     assert.equal(jumped.fuelCost, 0);
     assert.deepEqual(jumped.transferred, { spark: 2 });
