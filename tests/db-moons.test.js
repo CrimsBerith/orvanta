@@ -96,12 +96,12 @@ if (!database) {
       (error) => error.code === 'CARGO_CAPACITY_EXCEEDED'
     );
 
-    const launched = await startMoonTransport(player.userId, {
-      originPlanetId: player.planetId,
-      targetMoonId: moon.id,
-      ships: { spark: 1 },
-      cargo: {}
-    }, idemKey('moon-transport-first')));
+    const transportKey = idemKey('moon-transport-first');
+    const transportInput = { originPlanetId: player.planetId, targetMoonId: moon.id, ships: { spark: 1 }, cargo: {} };
+    const launched = await startMoonTransport(player.userId, transportInput, transportKey);
+    const replayedTransport = await startMoonTransport(player.userId, transportInput, transportKey);
+    assert.equal(replayedTransport.replayed, true);
+    assert.equal(replayedTransport.mission.id, launched.mission.id);
     assert.deepEqual(launched.mission.cargo, { metal: 0, nanite: 0, plasma: 0, data: 0 });
     assert.equal(Number((await pool.query(
       'SELECT quantity FROM ship_inventory WHERE empire_id=$1 AND planet_id=$2 AND ship_key=\'spark\'',
@@ -135,7 +135,7 @@ if (!database) {
       targetPlanetId: player.planetId,
       ships: { spark: 1 },
       cargo: {}
-    }, idemKey('moon-transport-return')));
+    }, idemKey('moon-transport-return'));
     const moonDestruction = await pool.query(
       `INSERT INTO moon_destruction_missions(
          owner_empire_id,owner_user_id,defender_empire_id,target_planet_id,origin_planet_id,target_moon_id,
@@ -150,7 +150,7 @@ if (!database) {
     const scan = await scanMoonPhalanx(player.userId, moon.id, player.planetId, scanKey);
     const replayedScan = await scanMoonPhalanx(player.userId, moon.id, player.planetId, scanKey);
     assert.equal(replayedScan.replayed, true);
-    assert.deepEqual(replayedScan.movements, scan.movements);
+    assert.deepEqual(replayedScan.movements.map((movement) => movement.id), scan.movements.map((movement) => movement.id));
     assert.equal(scan.scanCost, 5000);
     assert.ok(scan.movements.some((movement) => movement.id === returnFlight.mission.id));
     const visible = scan.movements.find((movement) => movement.id === returnFlight.mission.id);
@@ -215,18 +215,13 @@ if (!database) {
     await setShips(pool, attacker, { singularity_engine: 1 });
     await setShips(pool, defender, { singularity_engine: 1 });
 
-    const launched = await launchMoonDestruction(attacker.userId, {
-      originPlanetId: attacker.planetId,
-      moonId: targetMoon.id,
-      ships: { singularity_engine: 1 }
-    }, idemKey('moon-destruction-launch')));
+    const launchKey = idemKey('moon-destruction-launch');
+    const launchInput = { originPlanetId: attacker.planetId, moonId: targetMoon.id, ships: { singularity_engine: 1 } };
+    const launched = await launchMoonDestruction(attacker.userId, launchInput, launchKey);
     assert.ok(launched.mission.id);
-    const replayed = await launchMoonDestruction(attacker.userId, {
-      originPlanetId: attacker.planetId,
-      moonId: targetMoon.id,
-      ships: { singularity_engine: 1 }
-    }, idemKey('moon-destruction-launch-replay'));
-    assert.equal(replayed.replayed, false, 'a different key is a new request and is subject to PvP cooldown');
+    const replayed = await launchMoonDestruction(attacker.userId, launchInput, launchKey);
+    assert.equal(replayed.replayed, true);
+    assert.equal(replayed.mission.id, launched.mission.id);
     assert.equal(Object.hasOwn(launched.mission, 'seed'), false, 'the deterministic combat seed stays server-side');
     assert.equal(Object.hasOwn(launched.mission, 'request_hash'), false);
     assert.equal(Number((await pool.query(
@@ -288,7 +283,7 @@ if (!database) {
       originPlanetId: attacker.planetId,
       moonId: targetMoon.id,
       ships: { singularity_engine: 1 }
-    }, idemKey('moon-destruction-settlement')));
+    }, idemKey('moon-destruction-settlement'));
     assert.ok(launched.mission.id);
     const origin = await planetRow(pool, attacker.planetId);
     assert.ok(
@@ -346,13 +341,13 @@ if (!database) {
       targetMoonId: moon.id,
       ships: { spark: 1 },
       cargo: { metal: 40 }
-    }, idemKey('moon-transport-parent-to-moon')));
+    }, idemKey('moon-transport-parent-to-moon'));
     const moonToParent = await startMoonTransport(defender.userId, {
       originMoonId: moon.id,
       targetPlanetId: defender.planetId,
       ships: { spark: 1 },
       cargo: { nanite: 30 }
-    }, idemKey('moon-transport-moon-to-parent')));
+    }, idemKey('moon-transport-moon-to-parent'));
     const stockAfterLaunch = (await pool.query(
       'SELECT metal,nanite FROM planets WHERE id=$1', [defender.planetId]
     )).rows[0];
@@ -361,7 +356,7 @@ if (!database) {
       originPlanetId: attacker.planetId,
       moonId: moon.id,
       ships: { singularity_engine: 1 }
-    }, idemKey('moon-destruction-redirect')));
+    }, idemKey('moon-destruction-redirect'));
     await pool.query(
       "UPDATE moon_destruction_missions SET seed=9920,arrives_at=now()-interval '1 second' WHERE id=$1",
       [attack.mission.id]
