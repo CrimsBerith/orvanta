@@ -165,7 +165,7 @@ async function doMoonTransport(moonId){
     const quantity=Number($('moonTransportQuantity').value||1);
     if(!Number.isInteger(quantity)||quantity<1||quantity>500){throw new Error(t('moon.gateQuantityRange','Choose between 1 and 500 ships.'));}
     const cargo=Object.fromEntries(['metal','nanite','plasma','data'].map(key=>[key,Number($('moonCargo_'+key).value||0)]));
-    if(Object.values(cargo).some(value=>!Number.isSafeInteger(value)||value<0)||Object.values(cargo).every(value=>value===0)){throw new Error(t('moon.cargoRequired','Enter at least one whole, non-negative cargo amount.'));}
+    if(Object.values(cargo).some(value=>!Number.isSafeInteger(value)||value<0)){throw new Error(t('moon.cargoRequired','Cargo amounts must be whole, non-negative numbers.'));}
     const body={originMoonId:moonId,ships:{[shipKey]:quantity},cargo};
     if(kind==='planet'){body.targetPlanetId=destinationId;}else{body.targetMoonId=destinationId;}
     const result=await api('/api/moon-transports',{method:'POST',idempotent:true,body:JSON.stringify(body)});
