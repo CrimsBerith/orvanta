@@ -198,7 +198,7 @@ if (!database) {
     const planetIds = [attacker.planetId, defender.planetId];
     await pool.query(
       `UPDATE planets
-          SET metal=2000,nanite=2000,plasma=0,data=100,
+          SET metal=2000,nanite=2000,plasma=1000000,data=100,
               metal_capacity=1000000,nanite_capacity=1000000,plasma_capacity=1000000,data_capacity=1000000,
               last_economy_at=now()
         WHERE id=ANY($1::uuid[])`,
@@ -256,7 +256,7 @@ if (!database) {
     const planetIds = [attacker.planetId, defender.planetId];
     await pool.query(
       `UPDATE planets
-          SET metal=2000,nanite=2000,plasma=1000000,data=100,
+          SET metal=2000,nanite=2000,plasma=0,data=100,
               metal_capacity=1000000,nanite_capacity=1000000,plasma_capacity=1000000,data_capacity=1000000,
               last_economy_at=now()
         WHERE id=ANY($1::uuid[])`,
