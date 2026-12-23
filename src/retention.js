@@ -17,6 +17,7 @@ export const RETENTION_RULES = Object.freeze([
   { table: 'npc_activity_events', key: 'id', where: "created_at < now() - interval '90 days'" },
   { table: 'player_notifications', key: 'id', where: "created_at < now() - interval '90 days'" },
   { table: 'moon_action_idempotency', key: 'id', where: "created_at < now() - interval '90 days'" },
+  { table: 'moon_phalanx_scans', key: 'id', where: "created_at < now() - interval '90 days'" },
   // Every worker start writes a heartbeat row of its own; rows from processes gone a week are only clutter.
   { table: 'service_heartbeats', key: 'ctid', where: "updated_at < now() - interval '7 days'" }
 ]);
