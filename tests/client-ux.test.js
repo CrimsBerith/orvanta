@@ -6,6 +6,7 @@ import vm from 'node:vm';
 
 const i18n = await readFile(new URL('../public/js/i18n.js', import.meta.url), 'utf8');
 const core = await readFile(new URL('../public/js/core.js', import.meta.url), 'utf8');
+const app = await readFile(new URL('../public/js/app.js', import.meta.url), 'utf8');
 const html = await readFile(new URL('../public/index.html', import.meta.url), 'utf8');
 const css = await readFile(new URL('../public/css/app.css', import.meta.url), 'utf8');
 const empire = await readFile(new URL('../public/js/empire.js', import.meta.url), 'utf8');
@@ -44,7 +45,7 @@ function load({ responses = [], language = 'en-US' } = {}) {
     }
   };
   vm.createContext(context);
-  vm.runInContext(`${i18n}\n${core}\nconst shipInfo={spark:'Spark',falcon:'Falcon'};\nfunction renderEmpire(){}\nglobalThis.__c={state,api,fmt,fmtDuration,fmtWhenText,fmtAmounts,currentPlanet,home,selectPlanet,claimLabel,setLanguage,pendingIdempotency};`, context);
+  vm.runInContext(`${i18n}\n${core}\nconst shipInfo={spark:'Spark',falcon:'Falcon'};\nfunction renderEmpire(){}\nglobalThis.__c={state,api,fmt,fmtDuration,fmtWhenText,fmtAmounts,currentPlanet,home,selectPlanet,claimLabel,setLanguage,pendingIdempotency,clearPendingIdempotency};`, context);
   return { ...context.__c, requests, elements, listeners };
 }
 
@@ -96,6 +97,15 @@ test('a resubmitted form reuses its idempotency key until the server accepts it'
   assert.notEqual(keys[1], keys[2], 'a new submission after success gets a new key');
   assert.equal(c.requests[0].init.headers['Content-Type'], 'application/json');
   assert.equal(c.pendingIdempotency.size, 0);
+});
+
+
+test('logout clears pending idempotency keys before another session starts', () => {
+  const c = load();
+  c.pendingIdempotency.set('POST /api/moons/1/ships {}', 'web-stale-key');
+  c.clearPendingIdempotency();
+  assert.equal(c.pendingIdempotency.size, 0);
+  assert.match(app, /finally\\{clearPendingIdempotency\\(\\);state\\.user=null/);
 });
 
 test('the selected planet drives actions and claim labels; it falls back to the homeworld', () => {
