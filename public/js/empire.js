@@ -91,7 +91,7 @@ function guideCard(g){
   return`<div class="panel" id="guideCard" style="margin:8px 0"><div class="row"><b>${esc(t('guide.title','First steps · {step} / {total}',{step:g.step+1,total:g.total}))}</b><button id="guideSkipBtn">${esc(t('guide.skip','Skip guide'))}</button></div><div>${esc(srv(`srv.guide.${c.key}.title`,c.title))}</div><div class="small muted">${esc(srv(`srv.guide.${c.key}.hint`,c.hint))}</div><div class="row"><span class="small">${fmt(c.progress)} / ${fmt(c.target)} · ${esc(reward)}</span><button id="guideClaimBtn" ${c.ready?'':'disabled'}>${c.ready?esc(t('common.claim','Claim')):esc(t('common.inProgress','In progress'))}</button></div></div>`;
 }
 function rewardText(reward){return t('reward.basic','{metal} metal, {nanite} nanites, {plasma} plasma',{metal:fmt(reward?.metal),nanite:fmt(reward?.nanite),plasma:fmt(reward?.plasma)})}
-async function claimGuideStep(planetId){try{const r=await api('/api/guide/claim',{method:'POST',idempotent:true,body:JSON.stringify({planetId})});toast(t('guide.reward','Guide reward: {reward}',{reward:rewardText(r.reward)}));await refresh()}catch(e){toast(e.message,true)}}
+async function claimGuideStep(planetId){try{const r=await api('/api/guide/claim',{method:'POST',body:JSON.stringify({planetId})});toast(t('guide.reward','Guide reward: {reward}',{reward:rewardText(r.reward)}));await refresh()}catch(e){toast(e.message,true)}}
 async function skipGuide(){try{await api('/api/guide/skip',{method:'POST',body:'{}'});toast(t('guide.skipped','Guide skipped'));await refresh()}catch(e){toast(e.message,true)}}
 async function claimTask(taskId,planetId){try{const r=await api(`/api/tasks/${taskId}/claim`,{method:'POST',body:JSON.stringify({planetId})});toast(t('tasks.rewardToast','Task reward: {reward}',{reward:rewardText(r.reward)}));await refresh()}catch(e){toast(e.message,true)}}
 function upkeepText(u){
@@ -177,7 +177,7 @@ async function claimMoonOverflow(claimId){
   try{
     const planetId=$('moonClaimPlanet_'+claimId).value;
     if(!planetId){throw new Error(t('moon.chooseClaimPlanet','Choose a planet for the overflow cargo.'));}
-    const result=await api(`/api/moon-transport-claims/${claimId}/claim`,{method:'POST',body:JSON.stringify({planetId})});
+    const result=await api(`/api/moon-transport-claims/${claimId}/claim`,{method:'POST',idempotent:true,body:JSON.stringify({planetId})});
     toast(t('moon.claimed','Overflow cargo claimed to {planet}.',{planet:state.empire?.planets?.find(p=>p.id===planetId)?.name||planetId}));
     await refresh();
   }catch(e){toast(e.message,true)}
