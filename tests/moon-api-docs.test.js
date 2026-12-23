@@ -55,4 +55,5 @@ test('mutating moon routes require durable idempotency and the UI retries with t
   assert.match(migration, /UNIQUE \(user_id, idempotency_key\)/);
   assert.match(empireUi, /idempotent:true/);
   assert.match(retention, /table: 'moon_action_idempotency'.*90 days/);
+  assert.match(retention, /table: 'moon_phalanx_scans'.*90 days/);
 });
