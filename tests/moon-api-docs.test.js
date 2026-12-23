@@ -7,6 +7,7 @@ const server = await readFile(new URL('../src/server.js', import.meta.url), 'utf
 const moonGame = await readFile(new URL('../src/moon-game.js', import.meta.url), 'utf8');
 const migration = await readFile(new URL('../migrations/047_moon_action_idempotency.sql', import.meta.url), 'utf8');
 const empireUi = await readFile(new URL('../public/js/empire.js', import.meta.url), 'utf8');
+const retention = await readFile(new URL('../src/retention.js', import.meta.url), 'utf8');
 
 test('API reference documents every Moon, transport and Moon Destruction route', () => {
   for (const route of [
@@ -53,4 +54,5 @@ test('mutating moon routes require durable idempotency and the UI retries with t
   assert.match(moonGame, /IDEMPOTENCY_CONFLICT/);
   assert.match(migration, /UNIQUE \(user_id, idempotency_key\)/);
   assert.match(empireUi, /idempotent:true/);
+  assert.match(retention, /table: 'moon_action_idempotency'.*90 days/);
 });
