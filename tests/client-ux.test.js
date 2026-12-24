@@ -105,7 +105,7 @@ test('logout clears pending idempotency keys before another session starts', () 
   c.pendingIdempotency.set('POST /api/moons/1/ships {}', 'web-stale-key');
   c.clearPendingIdempotency();
   assert.equal(c.pendingIdempotency.size, 0);
-  assert.match(app, /finally\\{clearPendingIdempotency\\(\\);state\\.user=null/);
+  assert.ok(app.includes('finally{clearPendingIdempotency();state.user=null'), 'explicit logout clears the pending retry-key cache');
 });
 
 test('the selected planet drives actions and claim labels; it falls back to the homeworld', () => {
