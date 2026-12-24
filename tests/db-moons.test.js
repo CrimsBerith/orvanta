@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createThrowawayDatabase } from './helpers/throwaway-db.js';
-import { createPlayer, setResources, setShips, planetRow } from './helpers/fixtures.js';
+import { createPlayer, setResources, setShips, planetRow, idemKey } from './helpers/fixtures.js';
 
 const database = await createThrowawayDatabase('orvanta_moons');
 
@@ -10,8 +10,12 @@ if (!database) {
   test('PostgreSQL moon suite (set ORVANTA_TEST_DATABASE_URL to run)', { skip: true }, () => {});
 } else {
   const { pool } = await import('../src/db.js');
+  const { startDefenseBuild } = await import('../src/defense.js');
   const {
     startMoonTransport,
+    startMoonBuilding,
+    startMoonShipJob,
+    startMoonDefenseJob,
     processDueMoonTransportMissions,
     scanMoonPhalanx,
     transferShipsThroughJumpGate,
@@ -92,16 +96,24 @@ if (!database) {
         targetMoonId: moon.id,
         ships: { spark: 1 },
         cargo: { metal: 51 }
-      }),
+      }, idemKey('moon-transport-invalid')),
       (error) => error.code === 'CARGO_CAPACITY_EXCEEDED'
     );
 
-    const launched = await startMoonTransport(player.userId, {
-      originPlanetId: player.planetId,
-      targetMoonId: moon.id,
-      ships: { spark: 1 },
-      cargo: {}
-    });
+    const transportKey = idemKey('moon-transport-first');
+    const transportInput = { originPlanetId: player.planetId, targetMoonId: moon.id, ships: { spark: 1 }, cargo: {} };
+    const [firstAttempt, secondAttempt] = await Promise.all([
+      startMoonTransport(player.userId, transportInput, transportKey),
+      startMoonTransport(player.userId, transportInput, transportKey)
+    ]);
+    const launched = firstAttempt.replayed ? secondAttempt : firstAttempt;
+    const replayedTransport = firstAttempt.replayed ? firstAttempt : secondAttempt;
+    assert.equal(replayedTransport.replayed, true, 'concurrent retries produce one launch and one replay');
+    assert.equal(replayedTransport.mission.id, launched.mission.id);
+    await assert.rejects(
+      () => startMoonTransport(player.userId, { ...transportInput, cargo: { metal: 1 } }, transportKey),
+      (error) => error.code === 'IDEMPOTENCY_CONFLICT'
+    );
     assert.deepEqual(launched.mission.cargo, { metal: 0, nanite: 0, plasma: 0, data: 0 });
     assert.equal(Number((await pool.query(
       'SELECT quantity FROM ship_inventory WHERE empire_id=$1 AND planet_id=$2 AND ship_key=\'spark\'',
@@ -135,7 +147,7 @@ if (!database) {
       targetPlanetId: player.planetId,
       ships: { spark: 1 },
       cargo: {}
-    });
+    }, idemKey('moon-transport-return'));
     const moonDestruction = await pool.query(
       `INSERT INTO moon_destruction_missions(
          owner_empire_id,owner_user_id,defender_empire_id,target_planet_id,origin_planet_id,target_moon_id,
@@ -146,7 +158,11 @@ if (!database) {
         moonAttackOwner.planetId, moon.id, JSON.stringify({ singularity_engine: 1, lance: 2 })]
     );
     const plasmaBeforeScan = Number((await pool.query('SELECT plasma FROM moons WHERE id=$1', [moon.id])).rows[0].plasma);
-    const scan = await scanMoonPhalanx(player.userId, moon.id, player.planetId);
+    const scanKey = idemKey('moon-phalanx-scan');
+    const scan = await scanMoonPhalanx(player.userId, moon.id, player.planetId, scanKey);
+    const replayedScan = await scanMoonPhalanx(player.userId, moon.id, player.planetId, scanKey);
+    assert.equal(replayedScan.replayed, true);
+    assert.deepEqual(replayedScan.movements.map((movement) => movement.id), scan.movements.map((movement) => movement.id));
     assert.equal(scan.scanCost, 5000);
     assert.ok(scan.movements.some((movement) => movement.id === returnFlight.mission.id));
     const visible = scan.movements.find((movement) => movement.id === returnFlight.mission.id);
@@ -167,7 +183,7 @@ if (!database) {
         WHERE id=$1`,
       [moonDestruction.rows[0].id, JSON.stringify({ returningShips: { singularity_engine: 1, lance: 2 } })]
     );
-    const returnScan = await scanMoonPhalanx(moonAttackOwner.userId, originObserverMoon.id, moonAttackOwner.planetId);
+    const returnScan = await scanMoonPhalanx(moonAttackOwner.userId, originObserverMoon.id, moonAttackOwner.planetId, idemKey('moon-phalanx-return'));
     const visibleReturningAttack = returnScan.movements.find((movement) => movement.id === moonDestruction.rows[0].id);
     assert.ok(visibleReturningAttack, 'the returning Moon Destruction fleet is visible from its origin planet');
     assert.equal(visibleReturningAttack.type, 'moon_destruction');
@@ -211,12 +227,13 @@ if (!database) {
     await setShips(pool, attacker, { singularity_engine: 1 });
     await setShips(pool, defender, { singularity_engine: 1 });
 
-    const launched = await launchMoonDestruction(attacker.userId, {
-      originPlanetId: attacker.planetId,
-      moonId: targetMoon.id,
-      ships: { singularity_engine: 1 }
-    });
+    const launchKey = idemKey('moon-destruction-launch');
+    const launchInput = { originPlanetId: attacker.planetId, moonId: targetMoon.id, ships: { singularity_engine: 1 } };
+    const launched = await launchMoonDestruction(attacker.userId, launchInput, launchKey);
     assert.ok(launched.mission.id);
+    const replayed = await launchMoonDestruction(attacker.userId, launchInput, launchKey);
+    assert.equal(replayed.replayed, true);
+    assert.equal(replayed.mission.id, launched.mission.id);
     assert.equal(Object.hasOwn(launched.mission, 'seed'), false, 'the deterministic combat seed stays server-side');
     assert.equal(Object.hasOwn(launched.mission, 'request_hash'), false);
     assert.equal(Number((await pool.query(
@@ -229,7 +246,7 @@ if (!database) {
         originPlanetId: attacker.planetId,
         moonId: targetMoon.id,
         ships: { singularity_engine: 1 }
-      }),
+      }, idemKey('moon-destruction-cooldown')),
       (error) => error.code === 'TARGET_COOLDOWN'
     );
   });
@@ -278,7 +295,7 @@ if (!database) {
       originPlanetId: attacker.planetId,
       moonId: targetMoon.id,
       ships: { singularity_engine: 1 }
-    });
+    }, idemKey('moon-destruction-settlement'));
     assert.ok(launched.mission.id);
     const origin = await planetRow(pool, attacker.planetId);
     assert.ok(
@@ -336,13 +353,13 @@ if (!database) {
       targetMoonId: moon.id,
       ships: { spark: 1 },
       cargo: { metal: 40 }
-    });
+    }, idemKey('moon-transport-parent-to-moon'));
     const moonToParent = await startMoonTransport(defender.userId, {
       originMoonId: moon.id,
       targetPlanetId: defender.planetId,
       ships: { spark: 1 },
       cargo: { nanite: 30 }
-    });
+    }, idemKey('moon-transport-moon-to-parent'));
     const stockAfterLaunch = (await pool.query(
       'SELECT metal,nanite FROM planets WHERE id=$1', [defender.planetId]
     )).rows[0];
@@ -351,7 +368,7 @@ if (!database) {
       originPlanetId: attacker.planetId,
       moonId: moon.id,
       ships: { singularity_engine: 1 }
-    });
+    }, idemKey('moon-destruction-redirect'));
     await pool.query(
       "UPDATE moon_destruction_missions SET seed=9920,arrives_at=now()-interval '1 second' WHERE id=$1",
       [attack.mission.id]
@@ -381,6 +398,67 @@ if (!database) {
     )).rows[0]?.quantity || 0), 2, 'both transport carriers return to the parent planet');
   });
 
+  test('moon shipyard applies the configured 10x universe speed and replays safely', async () => {
+    const player = await createPlayer(pool, { prefix: 'mss' });
+    const moon = await createMoon(player, player.planetId, 'Shipyard Test Moon');
+    await pool.query(
+      `INSERT INTO moon_buildings(moon_id,building_key,level)
+       VALUES($1,'lunar_base',1),($1,'slipway',1)`,
+      [moon.id]
+    );
+    await pool.query(
+      'UPDATE moons SET metal=5000,nanite=5000,plasma=5000 WHERE id=$1',
+      [moon.id]
+    );
+    const key = idemKey('moon-ship-speed');
+    const first = await startMoonShipJob(player.userId, moon.id, 'bastion', 1, key);
+    const replay = await startMoonShipJob(player.userId, moon.id, 'bastion', 1, key);
+    assert.equal(first.durationSeconds, 18, '180-second catalog build time is divided by 10x universe speed');
+    assert.equal(replay.replayed, true);
+    assert.equal(replay.job.id, first.job.id);
+    assert.equal(
+      Number((await pool.query("SELECT metal FROM moons WHERE id=$1", [moon.id])).rows[0].metal),
+      3800,
+      'replaying a shipyard request must not charge the moon twice'
+    );
+  });
+
+  test('moon defense production applies 10x universe speed and replays safely', async () => {
+    const player = await createPlayer(pool, { prefix: 'mds' });
+    const moon = await createMoon(player, player.planetId, 'Defense Speed Moon');
+    await pool.query(
+      `INSERT INTO moon_buildings(moon_id,building_key,level)
+       VALUES($1,'lunar_base',1),($1,'slipway',1)`,
+      [moon.id]
+    );
+    await pool.query(
+      'UPDATE moons SET metal=5000,nanite=5000,plasma=5000 WHERE id=$1',
+      [moon.id]
+    );
+    const key = idemKey('moon-defense-speed');
+    const first = await startMoonDefenseJob(player.userId, moon.id, 'thorn_battery', 1, key);
+    const replay = await startMoonDefenseJob(player.userId, moon.id, 'thorn_battery', 1, key);
+    assert.equal(first.durationSeconds, 18, '180-second defense build time is divided by 10x universe speed');
+    assert.equal(replay.replayed, true);
+    assert.equal(replay.job.id, first.job.id);
+    assert.equal(
+      Number((await pool.query('SELECT metal FROM moons WHERE id=$1', [moon.id])).rows[0].metal),
+      4280,
+      'replaying a defense request must not charge the moon twice'
+    );
+  });
+
+  test('planetary defense production applies 10x universe speed', async () => {
+    const player = await createPlayer(pool, { prefix: 'pds' });
+    await setResources(pool, player.planetId, { metal: 5000, nanite: 5000, plasma: 5000 });
+    const result = await startDefenseBuild(player.userId, {
+      planetId: player.planetId,
+      defenseKey: 'thorn_battery',
+      quantity: 1
+    });
+    assert.equal(result.durationSeconds, 18, '180-second defense build time is divided by 10x universe speed');
+  });
+
   test('Jump Gate transfers stationed ships instantly and puts both gates on cooldown', async () => {
     const player = await createPlayer(pool, { prefix: 'jg' });
     const secondPlanetId = await createSecondPlanet(player);
@@ -406,7 +484,15 @@ if (!database) {
       [origin.id]
     );
 
-    const jumped = await transferShipsThroughJumpGate(player.userId, origin.id, destination.id, { spark: 2 });
+    const jumpKey = idemKey('moon-jump-gate');
+    const jumped = await transferShipsThroughJumpGate(player.userId, origin.id, destination.id, { spark: 2 }, jumpKey);
+    const replayedJump = await transferShipsThroughJumpGate(player.userId, origin.id, destination.id, { spark: 2 }, jumpKey);
+    assert.equal(replayedJump.replayed, true);
+    assert.deepEqual(replayedJump.transferred, jumped.transferred);
+    await assert.rejects(
+      () => startMoonBuilding(player.userId, origin.id, 'lunar_base', jumpKey),
+      (error) => error.code === 'IDEMPOTENCY_CONFLICT'
+    );
     assert.equal(jumped.instantaneous, true);
     assert.equal(jumped.fuelCost, 0);
     assert.deepEqual(jumped.transferred, { spark: 2 });
@@ -417,7 +503,7 @@ if (!database) {
       "SELECT quantity FROM moon_ship_inventory WHERE moon_id=$1 AND ship_key='spark'", [destination.id]
     )).rows[0].quantity), 2);
     await assert.rejects(
-      () => transferShipsThroughJumpGate(player.userId, origin.id, destination.id, { spark: 1 }),
+      () => transferShipsThroughJumpGate(player.userId, origin.id, destination.id, { spark: 1 }, idemKey('moon-jump-cooldown')),
       (error) => error.code === 'JUMP_GATE_COOLDOWN'
     );
   });

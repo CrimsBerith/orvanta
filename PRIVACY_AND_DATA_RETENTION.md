@@ -34,6 +34,7 @@ Aşağıdaki süreler ürün varsayımıdır; hukuk ve operasyon incelemesiyle o
 | Aktif session | 14 gün varsayılan; kullanıcı çıkışında silinir |
 | Rate-limit geçici kayıtları | Kısa ömür; süreç/Redis TTL ile temizlenir |
 | Güvenlik erişim logları | 30–90 gün |
+| Sensor Phalanx tarama görüntüleri ve moon işlem tekrar kayıtları | 90 gün; worker retention job ile silinir |
 | Oyun audit/ekonomi ledger | Hesap ve işlem itirazları için gerekli süre; erişim kısıtlı |
 | Özel mesajlar | Ürün ayarı ve hukuki gerekliliğe göre; alfa süresince sınırlı test verisi |
 | Destek talepleri | Talep kapandıktan sonra belirlenmiş destek saklama süresi |
