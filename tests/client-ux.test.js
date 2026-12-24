@@ -6,6 +6,7 @@ import vm from 'node:vm';
 
 const i18n = await readFile(new URL('../public/js/i18n.js', import.meta.url), 'utf8');
 const core = await readFile(new URL('../public/js/core.js', import.meta.url), 'utf8');
+const app = await readFile(new URL('../public/js/app.js', import.meta.url), 'utf8');
 const html = await readFile(new URL('../public/index.html', import.meta.url), 'utf8');
 const css = await readFile(new URL('../public/css/app.css', import.meta.url), 'utf8');
 const empire = await readFile(new URL('../public/js/empire.js', import.meta.url), 'utf8');
@@ -18,7 +19,7 @@ function element(id) {
   };
 }
 
-function load({ responses = [], language = 'en-US' } = {}) {
+function load({ responses = [], language = 'en-US', sessionValues = new Map() } = {}) {
   const elements = new Map();
   const listeners = {};
   const requests = [];
@@ -26,6 +27,11 @@ function load({ responses = [], language = 'en-US' } = {}) {
   const context = {
     navigator: { language },
     localStorage: { getItem: () => null, setItem() {} },
+    sessionStorage: {
+      getItem: (key) => sessionValues.get(key) ?? null,
+      setItem: (key, value) => sessionValues.set(key, String(value)),
+      removeItem: (key) => sessionValues.delete(key)
+    },
     console,
     setTimeout: () => 0, clearTimeout() {}, setInterval: () => 0,
     confirm: () => true,
@@ -44,8 +50,8 @@ function load({ responses = [], language = 'en-US' } = {}) {
     }
   };
   vm.createContext(context);
-  vm.runInContext(`${i18n}\n${core}\nconst shipInfo={spark:'Spark',falcon:'Falcon'};\nfunction renderEmpire(){}\nglobalThis.__c={state,api,fmt,fmtDuration,fmtWhenText,fmtAmounts,currentPlanet,home,selectPlanet,claimLabel,setLanguage,pendingIdempotency};`, context);
-  return { ...context.__c, requests, elements, listeners };
+  vm.runInContext(`${i18n}\n${core}\nconst shipInfo={spark:'Spark',falcon:'Falcon'};\nfunction renderEmpire(){}\nglobalThis.__c={state,api,fmt,fmtDuration,fmtWhenText,fmtAmounts,currentPlanet,home,selectPlanet,claimLabel,setLanguage,pendingIdempotency,clearPendingIdempotency};`, context);
+  return { ...context.__c, requests, elements, listeners, sessionValues };
 }
 
 test('durations and relative times read as hours and minutes, with the date when not today', () => {
@@ -96,6 +102,36 @@ test('a resubmitted form reuses its idempotency key until the server accepts it'
   assert.notEqual(keys[1], keys[2], 'a new submission after success gets a new key');
   assert.equal(c.requests[0].init.headers['Content-Type'], 'application/json');
   assert.equal(c.pendingIdempotency.size, 0);
+});
+
+
+test('a pending retry key survives a page reload in the same tab', async () => {
+  const sessionValues = new Map();
+  const firstPage = load({ responses: [{ networkError: true }], sessionValues });
+  const send = (page) => page.api('/api/moons/moon-1/ships', {
+    method: 'POST', idempotent: true, body: JSON.stringify({ shipKey: 'spark', quantity: 2 })
+  });
+  await assert.rejects(send(firstPage), (error) => error.code === 'NETWORK_ERROR');
+  const originalKey = firstPage.requests[0].init.headers['Idempotency-Key'];
+  assert.ok(sessionValues.has('orvanta.pending-idempotency.v1'), 'the unknown request outcome is persisted for a reload');
+
+  const refreshedPage = load({ responses: [{ status: 201, body: { ok: true } }], sessionValues });
+  await send(refreshedPage);
+  assert.equal(refreshedPage.requests[0].init.headers['Idempotency-Key'], originalKey, 'the reload retries with the original key');
+  assert.equal(sessionValues.size, 0, 'a successful response removes the persisted key');
+});
+
+test('logout clears pending idempotency keys before another session starts', async () => {
+  const sessionValues = new Map();
+  const c = load({ responses: [{ networkError: true }], sessionValues });
+  await assert.rejects(c.api('/api/moons/1/ships', {
+    method: 'POST', idempotent: true, body: '{}'
+  }), (error) => error.code === 'NETWORK_ERROR');
+  assert.ok(sessionValues.has('orvanta.pending-idempotency.v1'), 'a failed request leaves its retry key in the tab session');
+  c.clearPendingIdempotency();
+  assert.equal(c.pendingIdempotency.size, 0);
+  assert.equal(sessionValues.size, 0, 'logout removes persisted retry keys as well');
+  assert.ok(app.includes('finally{clearPendingIdempotency();state.user=null'), 'explicit logout clears the pending retry-key cache');
 });
 
 test('the selected planet drives actions and claim labels; it falls back to the homeworld', () => {

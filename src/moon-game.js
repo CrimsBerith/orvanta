@@ -1,5 +1,5 @@
 import { pool, withTransaction } from './db.js';
-import { randomInt } from 'node:crypto';
+import { createHash, randomInt } from 'node:crypto';
 import { HttpError } from './errors.js';
 import { SHIPS } from './catalog.js';
 import { calculateFleetTravel, calculatePvpEligibility, simulateBattle } from './combat-engine.js';
@@ -18,14 +18,65 @@ import {
 } from './planet-fields.js';
 import { calculateFleetCargoCapacity, isPhalanxMovementVisible, resolveMoonDestructionAttempt } from './moon-engine.js';
 import { uuidField } from './validation.js';
+import { UNIVERSE_SPEED } from './game-speed.js';
 
 const MOON_BUILD_RATE_KE_PER_HOUR = 2500;
-const UNIVERSE_SPEED = 10;
 const MOON_SCAN_COST = 5000;
 const MOON_DESTRUCTION_MAX_DISTANCE = 40;
 const MOON_BREAKER_KEY = 'singularity_engine';
 const MAX_MOON_SHIP_COUNT = 500;
 const MAX_MOON_FLEET = 1000;
+
+const MOON_IDEMPOTENCY_RE = /^[a-zA-Z0-9._:-]{8,120}$/;
+
+function validateMoonIdempotencyKey(value) {
+  const key = String(value || '').trim();
+  if (!MOON_IDEMPOTENCY_RE.test(key)) {
+    throw new HttpError(400, 'IDEMPOTENCY_KEY_REQUIRED', 'Provide a valid Idempotency-Key header (8–120 characters).');
+  }
+  return key;
+}
+
+function canonicalJson(value) {
+  if (Array.isArray(value)) return '[' + value.map(canonicalJson).join(',') + ']';
+  if (value && typeof value === 'object') {
+    return '{' + Object.keys(value).sort().map((key) => JSON.stringify(key) + ':' + canonicalJson(value[key])).join(',') + '}';
+  }
+  return JSON.stringify(value);
+}
+
+async function runIdempotentMoonAction(client, userId, actionType, idempotencyHeader, request, operation) {
+  const idempotencyKey = validateMoonIdempotencyKey(idempotencyHeader);
+  const requestHash = createHash('sha256').update(canonicalJson(request)).digest('hex');
+  const inserted = await client.query(
+    `INSERT INTO moon_action_idempotency(user_id,idempotency_key,action_type,request_hash)
+     VALUES($1,$2,$3,$4)
+     ON CONFLICT(user_id,idempotency_key) DO NOTHING
+     RETURNING id`,
+    [userId, idempotencyKey, actionType, requestHash]
+  );
+  if (!inserted.rowCount) {
+    const previous = await client.query(
+      'SELECT action_type,request_hash,response FROM moon_action_idempotency WHERE user_id=$1 AND idempotency_key=$2 FOR UPDATE',
+      [userId, idempotencyKey]
+    );
+    if (!previous.rowCount) throw new HttpError(409, 'IDEMPOTENCY_RETRY', 'The previous action is still being committed. Retry with the same key.');
+    const row = previous.rows[0];
+    if (row.action_type !== actionType || row.request_hash !== requestHash) {
+      throw new HttpError(409, 'IDEMPOTENCY_CONFLICT', 'This Idempotency-Key was already used for a different moon action.');
+    }
+    if (!row.response) throw new HttpError(409, 'IDEMPOTENCY_RETRY', 'The previous action has no committed result. Retry with the same key.');
+    return { ...row.response, replayed: true };
+  }
+
+  const response = await operation();
+  const result = { ...response, replayed: false };
+  await client.query(
+    'UPDATE moon_action_idempotency SET response=$2::jsonb,completed_at=now() WHERE id=$1',
+    [inserted.rows[0].id, JSON.stringify(result)]
+  );
+  return result;
+}
 
 export const MOON_BUILDINGS = Object.freeze({
   lunar_base: Object.freeze({ label: 'Lunar Base', base: { metal: 20000, nanite: 40000, plasma: 20000, data: 0 }, requirements: {} }),
@@ -170,11 +221,11 @@ export async function getMoonSnapshot(userId, moonIdInput) {
   };
 }
 
-export async function startMoonBuilding(userId, moonIdInput, buildingKey) {
+export async function startMoonBuilding(userId, moonIdInput, buildingKey, idempotencyHeader) {
   const moonId = uuidField(moonIdInput, 'moonId');
   const definition = MOON_BUILDINGS[String(buildingKey)];
   if (!definition) throw new HttpError(400, 'MOON_BUILDING_FORBIDDEN', 'This structure cannot be built on a moon.');
-  return withTransaction(async (client) => {
+  return withTransaction(async (client) => runIdempotentMoonAction(client, userId, 'moon-building', idempotencyHeader, { moonId, buildingKey }, async () => {
     const moon = await ownedMoon(client, userId, moonId);
     const levels = await moonLevels(client, moonId);
     const techs = await empireTechs(client, moon.empire_id);
@@ -207,15 +258,15 @@ export async function startMoonBuilding(userId, moonIdInput, buildingKey) {
       [moonId, buildingKey, targetLevel, JSON.stringify(costs), durationSeconds]
     );
     return { job: job.rows[0], costs, durationSeconds, fields: { used: used + 1, capacity, available: Math.max(0, capacity - used - 1) } };
-  });
+  }));
 }
 
-export async function startMoonShipJob(userId, moonIdInput, shipKey, quantity) {
+export async function startMoonShipJob(userId, moonIdInput, shipKey, quantity, idempotencyHeader) {
   const moonId = uuidField(moonIdInput, 'moonId');
   const definition = SHIPS[String(shipKey)];
   if (!definition) throw new HttpError(404, 'SHIP_NOT_FOUND', 'Unknown ship type.');
   if (!Number.isInteger(quantity) || quantity < 1 || quantity > 100) throw new HttpError(400, 'INVALID_QUANTITY', 'Quantity must be 1–100.');
-  return withTransaction(async (client) => {
+  return withTransaction(async (client) => runIdempotentMoonAction(client, userId, 'moon-shipyard', idempotencyHeader, { moonId, shipKey, quantity }, async () => {
     const moon = await ownedMoon(client, userId, moonId);
     const levels = await moonLevels(client, moonId);
     const techs = await empireTechs(client, moon.empire_id);
@@ -228,28 +279,28 @@ export async function startMoonShipJob(userId, moonIdInput, shipKey, quantity) {
     const costs = Object.fromEntries(RESOURCE_KEYS.map((key) => [key, Number(definition.costs[key] || 0) * quantity]));
     if (RESOURCE_KEYS.some((key) => Number(moon[key]) < costs[key])) throw new HttpError(409, 'INSUFFICIENT_RESOURCES', 'Not enough moon resources.', { costs });
     const robotics = Math.max(0, levels.robotics_factory || 0);
-    const durationSeconds = Math.max(15, Math.ceil(Number(definition.buildSeconds) * quantity / (1 + robotics)));
+    const durationSeconds = Math.max(15, Math.ceil(Number(definition.buildSeconds) * quantity / (UNIVERSE_SPEED * (1 + robotics))));
     await client.query(
       'UPDATE moons SET metal=metal-$2,nanite=nanite-$3,plasma=plasma-$4,data=data-$5,updated_at=now() WHERE id=$1',
       [moonId, costs.metal, costs.nanite, costs.plasma, costs.data]
     );
     const job = await client.query(
       `INSERT INTO moon_ship_jobs(moon_id,ship_key,quantity,costs,duration_seconds,completes_at)
-       VALUES($1,$2,$3,$4::jsonb,$5,now()+($5 * interval '1 second')) RETURNING *`,
-      [moonId, shipKey, quantity, JSON.stringify(costs), durationSeconds]
+       VALUES($1,$2,$3,$4::jsonb,$5::integer,now()+($6::double precision * interval '1 second')) RETURNING *`,
+      [moonId, shipKey, quantity, JSON.stringify(costs), durationSeconds, durationSeconds]
     );
     return { job: job.rows[0], costs, durationSeconds, lanes: shipyard };
-  });
+  }));
 }
 
-export async function startMoonDefenseJob(userId, moonIdInput, defenseKey, quantity) {
+export async function startMoonDefenseJob(userId, moonIdInput, defenseKey, quantity, idempotencyHeader) {
   const moonId = uuidField(moonIdInput, 'moonId');
   const definition = DEFENSE_STRUCTURES[String(defenseKey)];
   if (!definition) throw new HttpError(404, 'DEFENSE_NOT_FOUND', 'Unknown defense structure.');
   if (!Number.isInteger(quantity) || quantity < 1 || quantity > Math.min(100, definition.maxPerPlanet)) {
     throw new HttpError(400, 'INVALID_QUANTITY', `Quantity must be between 1 and ${Math.min(100, definition.maxPerPlanet)}.`);
   }
-  return withTransaction(async (client) => {
+  return withTransaction(async (client) => runIdempotentMoonAction(client, userId, 'moon-defense', idempotencyHeader, { moonId, defenseKey, quantity }, async () => {
     const moon = await ownedMoon(client, userId, moonId);
     const levels = await moonLevels(client, moonId);
     if (Number(levels.lunar_base || 0) < 1 || Number(levels.slipway || 0) < 1) {
@@ -270,18 +321,18 @@ export async function startMoonDefenseJob(userId, moonIdInput, defenseKey, quant
       throw new HttpError(409, 'INSUFFICIENT_RESOURCES', 'Not enough moon resources for this defense.', { costs });
     }
     const robotics = Number(levels.robotics_factory || 0);
-    const durationSeconds = Math.max(15, Math.ceil(defenseBuildDuration(defenseKey, quantity) / (1 + robotics)));
+    const durationSeconds = Math.max(15, Math.ceil(defenseBuildDuration(defenseKey, quantity) / (UNIVERSE_SPEED * (1 + robotics))));
     await client.query(
       'UPDATE moons SET metal=metal-$2,nanite=nanite-$3,plasma=plasma-$4,data=data-$5,updated_at=now() WHERE id=$1',
       [moonId, costs.metal || 0, costs.nanite || 0, costs.plasma || 0, costs.data || 0]
     );
     const job = await client.query(
       `INSERT INTO moon_defense_jobs(moon_id,defense_key,quantity,costs,duration_seconds,completes_at)
-       VALUES($1,$2,$3,$4::jsonb,$5,now()+($5 * interval '1 second')) RETURNING *`,
-      [moonId, defenseKey, quantity, JSON.stringify(costs), durationSeconds]
+       VALUES($1,$2,$3,$4::jsonb,$5::integer,now()+($6::double precision * interval '1 second')) RETURNING *`,
+      [moonId, defenseKey, quantity, JSON.stringify(costs), durationSeconds, durationSeconds]
     );
     return { job: job.rows[0], costs, durationSeconds };
-  });
+  }));
 }
 
 export async function processDueMoonDefenseJobs(client, guard) {
@@ -332,10 +383,10 @@ export async function processDueMoonShipJobs(client, guard) {
   }
 }
 
-export async function scanMoonPhalanx(userId, moonIdInput, targetPlanetIdInput) {
+export async function scanMoonPhalanx(userId, moonIdInput, targetPlanetIdInput, idempotencyHeader) {
   const moonId = uuidField(moonIdInput, 'moonId');
   const targetPlanetId = uuidField(targetPlanetIdInput, 'targetPlanetId');
-  return withTransaction(async (client) => {
+  return withTransaction(async (client) => runIdempotentMoonAction(client, userId, 'moon-phalanx', idempotencyHeader, { moonId, targetPlanetId }, async () => {
     const moon = await ownedMoon(client, userId, moonId);
     const levels = await moonLevels(client, moonId);
     const level = Number(levels.sensor_phalanx || 0);
@@ -419,15 +470,15 @@ export async function scanMoonPhalanx(userId, moonIdInput, targetPlanetIdInput) 
       [moonId, targetPlanetId, MOON_SCAN_COST, JSON.stringify(result)]
     );
     return result;
-  });
+  }));
 }
 
-export async function transferShipsThroughJumpGate(userId, originMoonIdInput, destinationMoonIdInput, shipInput) {
+export async function transferShipsThroughJumpGate(userId, originMoonIdInput, destinationMoonIdInput, shipInput, idempotencyHeader) {
   const originMoonId = uuidField(originMoonIdInput, 'originMoonId');
   const destinationMoonId = uuidField(destinationMoonIdInput, 'destinationMoonId');
   if (originMoonId === destinationMoonId) throw new HttpError(400, 'SAME_MOON', 'Choose a different destination moon.');
   const ships = normalizeMoonManifest(shipInput, { allowCivilian: true });
-  return withTransaction(async (client) => {
+  return withTransaction(async (client) => runIdempotentMoonAction(client, userId, 'moon-jump-gate', idempotencyHeader, { originMoonId, destinationMoonId, ships }, async () => {
     const pair = await client.query(
       `SELECT m.* FROM moons m JOIN empires e ON e.id=m.empire_id
         WHERE m.id=ANY($1::uuid[]) AND e.user_id=$2 ORDER BY m.id FOR UPDATE OF m`,
@@ -468,7 +519,7 @@ export async function transferShipsThroughJumpGate(userId, originMoonIdInput, de
     await client.query('UPDATE moons SET jump_gate_ready_at=now()+($2 * interval \'1 second\'),updated_at=now() WHERE id=$1', [originMoonId, originCooldown]);
     await client.query('UPDATE moons SET jump_gate_ready_at=now()+($2 * interval \'1 second\'),updated_at=now() WHERE id=$1', [destinationMoonId, destinationCooldown]);
     return { transferred: ships, instantaneous: true, fuelCost: 0, resourceCargo: false, cooldownSeconds: { origin: originCooldown, destination: destinationCooldown } };
-  });
+  }));
 }
 
 async function loadEndpoint(client, userId, planetId, moonId, lock = true) {
@@ -523,7 +574,7 @@ async function updateEndpointResources(client, endpoint, values) {
   );
 }
 
-export async function startMoonTransport(userId, input = {}) {
+export async function startMoonTransport(userId, input = {}, idempotencyHeader) {
   const ships = normalizeMoonManifest(input.ships, { allowCivilian: true });
   const cargo = normalizeMoonCargo(input.cargo);
   // A transport may move ships without resource cargo; fuel is charged separately below.
@@ -535,7 +586,7 @@ export async function startMoonTransport(userId, input = {}) {
       cargoCapacity
     });
   }
-  return withTransaction(async (client) => {
+  return withTransaction(async (client) => runIdempotentMoonAction(client, userId, 'moon-transport', idempotencyHeader, { originPlanetId: input.originPlanetId || null, originMoonId: input.originMoonId || null, targetPlanetId: input.targetPlanetId || null, targetMoonId: input.targetMoonId || null, ships, cargo }, async () => {
     // Lock both endpoints in a stable order so simultaneous A→B and B→A transports cannot deadlock.
     const endpointRequests = [
       { name: 'origin', planetId: input.originPlanetId || null, moonId: input.originMoonId || null },
@@ -582,7 +633,7 @@ export async function startMoonTransport(userId, input = {}) {
         JSON.stringify(ships), JSON.stringify(cargo), distance, travel.flightSeconds]
     );
     return { mission: mission.rows[0], distance, flightSeconds: travel.flightSeconds, fuelCost: travel.fuelCost };
-  });
+  }));
 }
 
 async function endpointByMission(client, planetId, moonId) {
@@ -642,10 +693,10 @@ export async function processDueMoonTransportMissions(client, guard) {
   }
 }
 
-export async function claimMoonTransportOverflow(userId, claimIdInput, destinationPlanetIdInput) {
+export async function claimMoonTransportOverflow(userId, claimIdInput, destinationPlanetIdInput, idempotencyHeader) {
   const claimId = uuidField(claimIdInput, 'claimId');
   const planetId = uuidField(destinationPlanetIdInput, 'planetId');
-  return withTransaction(async (client) => {
+  return withTransaction(async (client) => runIdempotentMoonAction(client, userId, 'moon-transport-claim', idempotencyHeader, { claimId, planetId }, async () => {
     const planet = await ownedPlanet(client, userId, planetId);
     const settled = await settlePlanetEconomy(client, planet);
     const claim = await client.query(
@@ -664,7 +715,7 @@ export async function claimMoonTransportOverflow(userId, claimIdInput, destinati
     );
     await client.query('UPDATE moon_transport_claims SET claimed_at=now() WHERE id=$1', [claimId]);
     return { claimed: resources, planetId };
-  });
+  }));
 }
 
 export async function listMoonDestructionTargets(userId, originPlanetIdInput) {
@@ -726,12 +777,12 @@ export async function listMyMoonDestructionMissions(userId, limit = 10) {
     };
   }) };
 }
-export async function launchMoonDestruction(userId, input = {}) {
+export async function launchMoonDestruction(userId, input = {}, idempotencyHeader) {
   const originPlanetId = uuidField(input.originPlanetId, 'originPlanetId');
   const moonId = uuidField(input.moonId, 'moonId');
   const ships = normalizeMoonManifest(input.ships, { allowCivilian: false });
   if (!(Number(ships[MOON_BREAKER_KEY]) > 0)) throw new HttpError(400, 'MOON_BREAKER_REQUIRED', 'A Singularity Engine is required for a Moon Destruction mission.');
-  return withTransaction(async (client) => {
+  return withTransaction(async (client) => runIdempotentMoonAction(client, userId, 'moon-destruction', idempotencyHeader, { originPlanetId, moonId, ships }, async () => {
     // Match ordinary PvP lock order: empire first, then the origin planet.
     const attackerResult = await client.query("SELECT * FROM empires WHERE user_id=$1 AND owner_type='player' FOR NO KEY UPDATE", [userId]);
     if (!attackerResult.rowCount) throw new HttpError(409, 'EMPIRE_REQUIRED', 'Create your empire before launching a Moon Destruction mission.');
@@ -846,7 +897,7 @@ export async function launchMoonDestruction(userId, input = {}) {
       [userId, mission.rows[0].id, JSON.stringify({ targetEmpireId: target.target_empire_id, moonId, distance, ships, seed })]
     );
     return { mission: withoutSecretFields(mission.rows[0]), distance, flightSeconds: travel.flightSeconds, fuelCost: travel.fuelCost, dailyIncomingLimit: limit };
-  });
+  }));
 }
 
 async function redirectMoonTraffic(client, moon) {
