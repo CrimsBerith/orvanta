@@ -10,10 +10,12 @@ if (!database) {
   test('PostgreSQL moon suite (set ORVANTA_TEST_DATABASE_URL to run)', { skip: true }, () => {});
 } else {
   const { pool } = await import('../src/db.js');
+  const { startDefenseBuild } = await import('../src/defense.js');
   const {
     startMoonTransport,
     startMoonBuilding,
     startMoonShipJob,
+    startMoonDefenseJob,
     processDueMoonTransportMissions,
     scanMoonPhalanx,
     transferShipsThroughJumpGate,
@@ -419,6 +421,42 @@ if (!database) {
       3800,
       'replaying a shipyard request must not charge the moon twice'
     );
+  });
+
+  test('moon defense production applies 10x universe speed and replays safely', async () => {
+    const player = await createPlayer(pool, { prefix: 'mds' });
+    const moon = await createMoon(player, player.planetId, 'Defense Speed Moon');
+    await pool.query(
+      `INSERT INTO moon_buildings(moon_id,building_key,level)
+       VALUES($1,'lunar_base',1),($1,'slipway',1)`,
+      [moon.id]
+    );
+    await pool.query(
+      'UPDATE moons SET metal=5000,nanite=5000,plasma=5000 WHERE id=$1',
+      [moon.id]
+    );
+    const key = idemKey('moon-defense-speed');
+    const first = await startMoonDefenseJob(player.userId, moon.id, 'thorn_battery', 1, key);
+    const replay = await startMoonDefenseJob(player.userId, moon.id, 'thorn_battery', 1, key);
+    assert.equal(first.durationSeconds, 18, '180-second defense build time is divided by 10x universe speed');
+    assert.equal(replay.replayed, true);
+    assert.equal(replay.job.id, first.job.id);
+    assert.equal(
+      Number((await pool.query('SELECT metal FROM moons WHERE id=$1', [moon.id])).rows[0].metal),
+      4280,
+      'replaying a defense request must not charge the moon twice'
+    );
+  });
+
+  test('planetary defense production applies 10x universe speed', async () => {
+    const player = await createPlayer(pool, { prefix: 'pds' });
+    await setResources(pool, player.planetId, { metal: 5000, nanite: 5000, plasma: 5000 });
+    const result = await startDefenseBuild(player.userId, {
+      planetId: player.planetId,
+      defenseKey: 'thorn_battery',
+      quantity: 1
+    });
+    assert.equal(result.durationSeconds, 18, '180-second defense build time is divided by 10x universe speed');
   });
 
   test('Jump Gate transfers stationed ships instantly and puts both gates on cooldown', async () => {
