@@ -6,8 +6,8 @@ import { EMPIRE_UNLOCKS, EVENT_HOURS, buildLines, contractPath, empireLevelForXp
 import { BUILDINGS, EXPEDITION_TYPES, SHIPS, STARTING_BUILDINGS, STARTING_PLANET, STARTING_SHIPS, TECHNOLOGIES } from './catalog.js';
 import {
   RESOURCE_CAPACITY_KEYS, RESOURCE_KEYS, STARTING_POPULATION, accrueResources, applyResourceGrant, buildingCost, buildingDurationFromCost, buildingTimeReduction, researchDurationFromCost, shipProductionDuration,
-  calcProductionRates, canAfford, chooseWeightedOutcome, expeditionDuration, expeditionFuel, integrateNaniteStock, missingRequirement, populationCap, researchCost,
-  researchDuration, STORAGE_TARGET_HOURS, storageCapacity, storageHours, workforceMultiplier
+  calcProductionRates, canAfford, chooseWeightedOutcome, expeditionDuration, expeditionFuel, integrateNaniteStock, missingRequirement, researchCost,
+  researchDuration, STORAGE_TARGET_HOURS, storageCapacity, storageHours
 } from './economy.js';
 import { MAX_PVE_FLEET, NPC_CONTRACTS, contractSeconds, evaluateNpcContract } from './npc-contract-catalog.js';
 import { productionReward } from './production-rewards.js';
@@ -103,13 +103,10 @@ function createState(profile, seed, cacheProduction = true) {
 export const SIM_LOCATION = Object.freeze({ planetSlot: 4, starClass: 'G', temperatureC: 30 });
 
 function production(state, levels = state.levels) {
-  // Production only changes when a building/research level or the effective (4 dp) workforce changes.
+  // Production only changes when a building/research level or the exact population input changes.
   // Reuse the exact formula result between those events; the per-minute economy settlement remains unchanged.
   const canCache = state.cacheProduction && levels === state.levels;
-  const workforce = canCache
-    ? Number(workforceMultiplier(state.planet.population, populationCap(state.levels, state.planet.planet_type)).toFixed(4))
-    : null;
-  const cacheKey = canCache ? `${state.productionRevision}:${workforce}` : null;
+  const cacheKey = canCache ? `${state.productionRevision}:${state.planet.population}` : null;
   if (canCache && state.productionCache?.key === cacheKey) return state.productionCache.value;
 
   const buildings = Object.entries(levels).map(([building_key, level]) => ({ building_key, level }));
