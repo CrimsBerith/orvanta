@@ -736,7 +736,8 @@ export async function launchMoonDestruction(userId, input = {}) {
     const attackerResult = await client.query("SELECT * FROM empires WHERE user_id=$1 AND owner_type='player' FOR NO KEY UPDATE", [userId]);
     if (!attackerResult.rowCount) throw new HttpError(409, 'EMPIRE_REQUIRED', 'Create your empire before launching a Moon Destruction mission.');
     const attacker = attackerResult.rows[0];
-    const attackerPlanet = await ownedPlanet(client, userId, originPlanetId);
+    // Settle production and upkeep before the fleet leaves, matching the other PvP launch paths.
+    const attackerPlanet = (await settlePlanetEconomy(client, await ownedPlanet(client, userId, originPlanetId))).planet;
     const moon = await client.query(
       `SELECT m.*,p.id AS target_planet_id,p.system_x,p.system_y,p.name AS target_planet_name,
               e.id AS target_empire_id,e.user_id AS target_user_id,e.owner_type,
