@@ -124,10 +124,10 @@ function persistPendingIdempotency(){
 function restorePendingIdempotency(){
   try{
     const saved=JSON.parse(sessionStorage.getItem(PENDING_IDEMPOTENCY_STORAGE_KEY)||'[]');
-    if(!Array.isArray(saved))return;
+    if(!Array.isArray(saved)){return;}
     for(const entry of saved.slice(0,100)){
       if(Array.isArray(entry)&&entry.length===2&&typeof entry[0]==='string'&&entry[0].length<=4096
-        &&typeof entry[1]==='string'&&/^[a-zA-Z0-9._:-]{8,120}$/.test(entry[1]))pendingIdempotency.set(entry[0],entry[1]);
+        &&typeof entry[1]==='string'&&/^[a-zA-Z0-9._:-]{8,120}$/.test(entry[1])){pendingIdempotency.set(entry[0],entry[1]);}
     }
   }catch{}
 }
