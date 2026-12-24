@@ -12,6 +12,7 @@ UPDATE planets
    SET metal_capacity = CEIL(metal_capacity::numeric * 1.20)::bigint,
        nanite_capacity = CEIL(nanite_capacity::numeric * 1.20)::bigint,
        plasma_capacity = CEIL(plasma_capacity::numeric * 1.20)::bigint,
-       data_capacity = CEIL(data_capacity::numeric * 1.20)::bigint;
+       data_capacity = CEIL(data_capacity::numeric * 1.20)::bigint
+ WHERE metal_capacity > 0 AND nanite_capacity > 0 AND plasma_capacity > 0 AND data_capacity > 0;
 
 COMMIT;

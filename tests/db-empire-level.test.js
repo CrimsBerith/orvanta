@@ -21,6 +21,11 @@ if (!database) {
 
   const funded = async (prefix) => {
     const player = await createPlayer(pool, { prefix });
+    await pool.query(
+      `INSERT INTO technologies(empire_id,technology_key,level) VALUES($1,'astrophysics',1)
+       ON CONFLICT(empire_id,technology_key) DO UPDATE SET level=EXCLUDED.level`,
+      [player.empireId]
+    );
     // Room for the stock, so the world stays valid: the empire snapshot reads planets and no longer clamps them.
     await pool.query('UPDATE planets SET metal_capacity=40000,nanite_capacity=30000,plasma_capacity=15000 WHERE id=$1', [player.planetId]);
     await setResources(pool, player.planetId, { metal: 40000, nanite: 30000, plasma: 15000, data: 500 });

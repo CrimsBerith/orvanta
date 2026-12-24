@@ -20,30 +20,33 @@ if (!database) {
       ON CONFLICT(planet_id,building_key) DO UPDATE SET level=EXCLUDED.level`, [planetId, key, level]
   );
 
-  test('a short grid stops only the lowest building, and the player order decides which', async () => {
+  test('a short grid partially powers the lowest-priority building, and priority changes who gets full output', async () => {
     const player = await createPlayer(pool, { prefix: 'grid' });
-    // Energy core 2 gives 44; with the starting Star Siphon removed, deep bore 5 and nanite hive 5 draw 20 + 25 = 45.
+    // Energy core 2 gives 44; level-5 Deep Bore and Nanite Hive together draw 65.8845, so the last in priority gets partial power.
     await pool.query("DELETE FROM buildings WHERE planet_id=$1 AND building_key='star_siphon'", [player.planetId]);
     await setLevel(player.planetId, 'deep_bore', 5);
     await setLevel(player.planetId, 'nanite_hive', 5);
 
     let planet = (await getEmpireSnapshot(player.userId)).planets[0];
     assert.equal(planet.production.energyProduction, 44);
-    assert.equal(planet.production.energyDemand, 45);
-    assert.deepEqual(planet.production.stoppedBuildings, ['nanite_hive']);
-    assert.equal(planet.production.ratesPerHour.nanite, 0);
+    assert.equal(planet.production.energyDemand, 65.8845);
+    assert.deepEqual(planet.production.stoppedBuildings, []);
+    assert.deepEqual(planet.production.partialBuildings, ['nanite_hive']);
+    assert.ok(planet.production.ratesPerHour.nanite > 0);
     assert.ok(planet.production.ratesPerHour.metal > 0);
-    assert.equal(Number(planet.energy_balance), -1);
+    assert.ok(Math.abs(Number(planet.energy_balance) - (-21.8845)) < 1e-9);
 
     const result = await setEnergyPriority(player.userId, player.planetId, ['nanite_hive']);
     assert.deepEqual(result.production.energyPriority, ['nanite_hive', 'deep_bore', 'star_siphon', 'memory_core']);
-    assert.deepEqual(result.production.stoppedBuildings, ['deep_bore']);
+    assert.deepEqual(result.production.stoppedBuildings, []);
+    assert.deepEqual(result.production.partialBuildings, ['deep_bore']);
     const stored = await pool.query('SELECT energy_priority FROM planets WHERE id=$1', [player.planetId]);
     assert.deepEqual(stored.rows[0].energy_priority, ['nanite_hive', 'deep_bore', 'star_siphon', 'memory_core']);
 
     planet = (await getEmpireSnapshot(player.userId)).planets[0];
-    assert.deepEqual(planet.production.stoppedBuildings, ['deep_bore']);
-    assert.equal(planet.production.ratesPerHour.metal, 0);
+    assert.deepEqual(planet.production.stoppedBuildings, []);
+    assert.deepEqual(planet.production.partialBuildings, ['deep_bore']);
+    assert.ok(planet.production.ratesPerHour.metal > 0);
     assert.ok(planet.production.ratesPerHour.nanite > 0);
   });
 
@@ -59,10 +62,10 @@ if (!database) {
   test('plasma yield follows the planet slot and the star class of its system', async () => {
     const player = await createPlayer(pool, { prefix: 'plas' });
     const row = (await pool.query(
-      `SELECT p.planet_slot, COALESCE(g.star_class, 'G') AS star_class FROM planets p
+      `SELECT p.temperature_c, COALESCE(g.star_class, 'G') AS star_class FROM planets p
         LEFT JOIN galaxy_systems g ON g.system_x=p.system_x AND g.system_y=p.system_y WHERE p.id=$1`, [player.planetId]
     )).rows[0];
     const planet = (await getEmpireSnapshot(player.userId)).planets[0];
-    assert.equal(planet.production.plasmaMultiplier, plasmaLocationMultiplier(row.planet_slot, row.star_class));
+    assert.equal(planet.production.plasmaMultiplier, plasmaLocationMultiplier(row.temperature_c, row.star_class));
   });
 }

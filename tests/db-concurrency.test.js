@@ -193,6 +193,6 @@ if (!database) {
     assert.equal(rows.rowCount, 30);
     const places = new Set(rows.rows.map((row) => `${row.system_x}:${row.system_y}:${row.planet_slot}`));
     assert.equal(places.size, 30);
-    for (const row of rows.rows) assert.ok(row.planet_slot >= 1 && row.planet_slot <= 8);
+    for (const row of rows.rows) assert.ok(row.planet_slot >= 1 && row.planet_slot <= 15);
   });
 }

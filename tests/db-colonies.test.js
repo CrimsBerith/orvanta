@@ -35,8 +35,14 @@ if (!database) {
       if (inserted.rowCount && !occupied.rowCount) return { x, y };
     }
   };
+  const addAstrophysics = async (player, level = 1) => pool.query(
+    `INSERT INTO technologies(empire_id,technology_key,level) VALUES($1,'astrophysics',$2)
+     ON CONFLICT(empire_id,technology_key) DO UPDATE SET level=EXCLUDED.level`,
+    [player.empireId, level]
+  );
   const playerWithArk = async (prefix) => {
     const player = await createPlayer(pool, { prefix });
+    await addAstrophysics(player, 1);
     await setResources(pool, player.planetId, { metal: 5000, nanite: 5000, plasma: 3000, data: 100 });
     await setShips(pool, player, { seed_ark: 1 });
     return player;
@@ -50,7 +56,7 @@ if (!database) {
     const player = await playerWithArk('cf');
     const target = await emptySystemNear(player.planetId);
     const plasmaBefore = Number((await planetRow(pool, player.planetId)).plasma);
-    const launched = await launchColony(player.userId, { originPlanetId: player.planetId, systemX: target.x, systemY: target.y, slot: 3, name: 'Second Dawn', role: 'research' });
+    const launched = await launchColony(player.userId, { originPlanetId: player.planetId, systemX: target.x, systemY: target.y, slot: 4, name: 'Second Dawn', role: 'research' });
     assert.ok(launched.flightSeconds <= FIRST_WEEK_FLIGHT_CAP_SECONDS, 'first-week flights take at most 30 minutes');
     assert.equal(await arks(player), 0);
     assert.equal(Number((await planetRow(pool, player.planetId)).plasma), plasmaBefore - launched.fuelCost);
@@ -68,8 +74,8 @@ if (!database) {
     assert.equal(mission.status, 'founded');
     const colony = await planetRow(pool, mission.planet_id);
     assert.equal(colony.colony_role, 'research');
-    assert.equal(colony.planet_type, colonyPlanetType(target.x, target.y, 3));
-    assert.equal(Number(colony.planet_slot), 3);
+    assert.equal(colony.planet_type, colonyPlanetType(target.x, target.y, 4));
+    assert.equal(Number(colony.planet_slot), 4);
     const buildings = await pool.query('SELECT count(*)::int AS count FROM buildings WHERE planet_id=$1', [colony.id]);
     assert.ok(buildings.rows[0].count > 0, 'the colony starts with the starting buildings');
 
@@ -77,20 +83,22 @@ if (!database) {
     assert.equal(snapshot.planets.length, 2);
     assert.equal(snapshot.planets.find((p) => p.id === colony.id).isHome, false);
     assert.equal(snapshot.planets.find((p) => p.id === player.planetId).isHome, true);
-    assert.deepEqual(snapshot.colonyRights, { used: 1, total: 1 });
+    assert.deepEqual(snapshot.colonyRights, { used: 1, total: 1, astrophysicsLevel: 1, astrophysicsRights: 1, empireBonusRights: 0 });
     await assertWorldInvariants(pool);
   });
 
   test('a launch needs a Seed Ark, a known system and a free slot', async () => {
     const player = await createPlayer(pool, { prefix: 'cn' });
+    await addAstrophysics(player, 1);
     await setResources(pool, player.planetId, { metal: 5000, nanite: 5000, plasma: 3000, data: 100 });
     const target = await emptySystemNear(player.planetId);
-    const input = { originPlanetId: player.planetId, systemX: target.x, systemY: target.y, slot: 2, name: 'Nowhere', role: 'trade' };
+    const input = { originPlanetId: player.planetId, systemX: target.x, systemY: target.y, slot: 4, name: 'Nowhere', role: 'trade' };
     await assert.rejects(() => launchColony(player.userId, input), (error) => error.code === 'SEED_ARK_REQUIRED');
     await setShips(pool, player, { seed_ark: 1 });
     await assert.rejects(() => launchColony(player.userId, { ...input, systemX: 999_999 }), (error) => error.code === 'SYSTEM_NOT_FOUND');
     await assert.rejects(() => launchColony(player.userId, { ...input, role: 'pirate' }), (error) => error.code === 'INVALID_COLONY_ROLE');
     const home = await planetRow(pool, player.planetId);
+    await addAstrophysics(player, 8);
     await assert.rejects(
       () => launchColony(player.userId, { ...input, systemX: Number(home.system_x), systemY: Number(home.system_y), slot: Number(home.planet_slot) }),
       (error) => error.code === 'SLOT_TAKEN'
@@ -119,7 +127,7 @@ if (!database) {
   test('a role change waits 30 minutes in the first week, then lands; the home planet has no role', async () => {
     const player = await playerWithArk('cr');
     const target = await emptySystemNear(player.planetId);
-    const launched = await launchColony(player.userId, { originPlanetId: player.planetId, systemX: target.x, systemY: target.y, slot: 1, name: 'Forge', role: 'mining' });
+    const launched = await launchColony(player.userId, { originPlanetId: player.planetId, systemX: target.x, systemY: target.y, slot: 4, name: 'Forge', role: 'mining' });
     await arrive(launched.mission.id);
     await runWorkerCycle('colonies', { logger: quietLogger });
     const colonyId = (await pool.query('SELECT planet_id FROM colony_missions WHERE id=$1', [launched.mission.id])).rows[0].planet_id;

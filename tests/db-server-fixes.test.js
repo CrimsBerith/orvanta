@@ -102,6 +102,12 @@ if (!database) {
     const first = await startResearch(player.userId, player.planetId, 'alloy_science');
     assert.ok(first.durationSeconds <= 110, `the guided research takes ${first.durationSeconds} s`);
     await pool.query("UPDATE research_jobs SET status='completed',completes_at=now() WHERE id=$1", [first.job.id]);
+    // Completing the first research also advances its technology level before the second one is queued.
+    await pool.query(
+      `INSERT INTO technologies(empire_id,technology_key,level) VALUES($1,'alloy_science',1)
+       ON CONFLICT(empire_id,technology_key) DO UPDATE SET level=EXCLUDED.level`,
+      [player.empireId]
+    );
     const second = await startResearch(player.userId, player.planetId, 'alloy_science');
     assert.ok(second.durationSeconds > 110, `a second research is not capped (${second.durationSeconds} s)`);
   });

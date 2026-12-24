@@ -1,11 +1,13 @@
 // ORVANTA client · Overview, buildings, research, fleet and colonies: the empire screens and their actions.
 // Every screen here shows the selected planet (core.js currentPlanet()) and every action is sent from it.
 // Classic script: shares globals with the other client scripts, loaded in index.html order (plan item C5).
-const buildingInfo={deep_bore:['Deep Bore','Metal output'],nanite_hive:['Nanite Hive','Nanite output'],star_siphon:['Star Siphon','Plasma output'],energy_core:['Energy Core','Energy production'],codex:['Codex','Unlocks research'],slipway:['Slipway','Ship production'],memory_core:['Memory Core','Data production'],storage_sphere:['Storage Sphere','Storage for every resource'],orbital_ring:['Orbital Ring','Orbital operations'],robotics_bay:['Robotics Bay','Faster building construction'],nanite_foundry:['Nanite Foundry','Halves building and ship time per level']};
-const researchInfo={alloy_science:'Alloy Science',plasma_containment:'Plasma Containment',quantum_mind:'Quantum Mind',drydock_doctrine:'Drydock Doctrine',star_atlas:'Star Atlas',far_listening:'Far Listening',overseer_ai:'Overseer AI'};
-const researchBranches=[['Industry','builders',{alloy_science:'+2% metal and 1% faster building per level',plasma_containment:'+2% plasma per level, 4% less expedition fuel'}],['Quantum','researchers',{quantum_mind:'5% faster research and +2% data per level'}],['Military','raiders',{drydock_doctrine:'Ships build 3% faster per level'}],['Exploration','explorers',{star_atlas:'Expeditions return 3% sooner per level',far_listening:'Expeditions bring back 4% more per level'}],['Artificial Intelligence','idle players',{overseer_ai:'+1% to every resource per level'}]];
-const shipInfo={spark:'Spark',falcon:'Falcon',lance:'Lance',bastion:'Bastion',wayfarer:'Wayfarer',seed_ark:'Seed Ark'};
-const shipRoles={spark:'Scout · light and cheap',falcon:'Skirmisher · hits Lances 50% harder',lance:'Breaker · hits Bastions 50% harder',bastion:'Line ship · hits Falcons 50% harder',wayfarer:'Hauler · salvages wreckage',seed_ark:'Founds a colony'};
+const buildingInfo={deep_bore:['Deep Bore','Metal output'],nanite_hive:['Nanite Hive','Nanite output'],star_siphon:['Star Siphon','Plasma output'],energy_core:['Energy Core','Energy production'],codex:['Codex','Unlocks research'],slipway:['Slipway','Ship production'],memory_core:['Memory Core','Data production'],storage_sphere:['Storage Sphere','Storage for every resource'],orbital_ring:['Orbital Ring','Orbital operations'],robotics_bay:['Robotics Bay','Faster building construction'],nanite_foundry:['Nanite Foundry','Halves building and ship time per level'],terraformer:['Terraformer','Adds planet building fields']};
+const researchInfo={alloy_science:'Alloy Science',plasma_containment:'Plasma Containment',quantum_mind:'Quantum Mind',drydock_doctrine:'Drydock Doctrine',star_atlas:'Star Atlas',far_listening:'Far Listening',overseer_ai:'Overseer AI',energy_technology:'Energy Technology',astrophysics:'Astrophysics',hyperspace_technology:'Hyperspace Technology'};
+const researchBranches=[['Industry','builders',{alloy_science:'+2% metal and 1% faster building per level',plasma_containment:'+2% plasma per level, 4% less expedition fuel',energy_technology:'Unlocks the Terraformer at level 12'}],['Quantum','researchers',{quantum_mind:'5% faster research and +2% data per level'}],['Military','raiders',{drydock_doctrine:'Ships build 3% faster per level',hyperspace_technology:'Unlocks the Jump Gate at level 7'}],['Exploration','explorers',{star_atlas:'Expeditions return 3% sooner per level',far_listening:'Expeditions bring back 4% more per level',astrophysics:'Unlocks colonies and progressively opens orbital positions'}],['Artificial Intelligence','idle players',{overseer_ai:'+1% to every resource per level'}]];
+const shipInfo={spark:'Spark',falcon:'Falcon',lance:'Lance',bastion:'Bastion',wayfarer:'Wayfarer',seed_ark:'Seed Ark',singularity_engine:'Singularity Engine'};
+const shipRoles={spark:'Scout · light and cheap',falcon:'Skirmisher · hits Lances 50% harder',lance:'Breaker · hits Bastions 50% harder',bastion:'Line ship · hits Falcons 50% harder',wayfarer:'Hauler · salvages wreckage',seed_ark:'Founds a colony',singularity_engine:'Moon breaker · starts Moon Destruction missions'};
+const moonBuildingInfo={lunar_base:'Lunar Base',robotics_factory:'Robotics Factory',slipway:'Shipyard',sensor_phalanx:'Sensor Phalanx',jump_gate:'Jump Gate'};
+const moonBuildingRequirements={lunar_base:{},robotics_factory:{lunar_base:1},slipway:{lunar_base:1},sensor_phalanx:{lunar_base:1,codex:3},jump_gate:{lunar_base:1,hyperspace_technology:7}};
 const colonyRoles={mining:'Mining · more metal and nanites',research:'Research · much more data',shipyard:'Shipyard · ships build 25% faster',trade:'Trade · a little more of everything'};
 // Building, ship and technology names are proper nouns and stay as they are; their descriptions are translated.
 function buildingName(key){return buildingInfo[key]?.[0]||String(key).replaceAll('_',' ')}
@@ -21,7 +23,7 @@ function planetTypeName(key){return t('planetType.'+key,String(key||''))}
 function renderColonies(){
   const e=state.empire,p=currentPlanet();
   if(!e||!p||!$('colonyPanel')){return;}
-  const r=e.colonyRights||{used:0,total:1};
+  const r=e.colonyRights||{used:0,total:1,astrophysicsRights:0,empireBonusRights:0};
   const colonies=planetList().filter(x=>!isHomePlanet(x));
   const roleOptions=(sel)=>Object.keys(colonyRoles).map(k=>`<option value="${k}" ${k===sel?'selected':''}>${esc(colonyRoleName(k))}</option>`).join('');
   const list=colonies.map(c=>{
@@ -33,7 +35,7 @@ function renderColonies(){
   }).join('');
   const flights=(e.colonyMissions||[]).filter(m=>m.status==='outbound').map(m=>`<div class="row"><span>${esc(t('colony.arkTo','Seed Ark → {coords} · {name}',{coords:`${m.system_x}:${m.system_y}:${m.planet_slot}`,name:m.name}))}</span><span class="small muted">${esc(t('colony.arrives','Arrives'))} ${whenHtml(m.arrives_at)}</span></div>`).join('');
   const arks=Number((p.ships||[]).find(s=>s.ship_key==='seed_ark')?.quantity||0);
-  setHtmlKeepingInputs($('colonyPanel'),`<div class="small muted">${esc(t('colony.rights','{used} / {total} colony rights used · {arks} Seed Ark at {planet}',{used:fmt(r.used),total:fmt(r.total),arks:fmt(arks),planet:p.name}))}</div>${list}${flights}<div class="grid2"><div><label for="colonyX">${esc(t('colony.systemX','System X'))}</label><input id="colonyX" type="number" value="${p.system_x}"></div><div><label for="colonyY">${esc(t('colony.systemY','System Y'))}</label><input id="colonyY" type="number" value="${p.system_y}"></div><div><label for="colonySlot">${esc(t('colony.slot','Slot (1–8)'))}</label><input id="colonySlot" type="number" min="1" max="8" value="1"></div><div><label for="colonyName">${esc(t('colony.name','Colony name'))}</label><input id="colonyName" maxlength="32" value="${esc(home()?.name.replace(/ Prime$/,'')||p.name)} ${esc(romanColony(colonies.length+2))}"></div><div><label for="colonyRole">${esc(t('colony.role','Role'))}</label><select id="colonyRole">${roleOptions('mining')}</select></div></div><button id="launchColonyBtn" ${arks<1||r.used>=r.total?'disabled':''}>${esc(t('colony.launch','Launch Seed Ark from {planet}',{planet:p.name}))}</button>`);
+  setHtmlKeepingInputs($('colonyPanel'),`<div class="small muted">${esc(t('colony.rights','{used} / {total} colony rights used · Astrophysics {astro} · Empire Level bonus {empire} · {arks} Seed Ark at {planet}',{used:fmt(r.used),total:fmt(r.total),astro:fmt(r.astrophysicsRights||0),empire:fmt(r.empireBonusRights||0),arks:fmt(arks),planet:p.name}))}</div>${list}${flights}<div class="grid2"><div><label for="colonyX">${esc(t('colony.systemX','System X'))}</label><input id="colonyX" type="number" value="${p.system_x}"></div><div><label for="colonyY">${esc(t('colony.systemY','System Y'))}</label><input id="colonyY" type="number" value="${p.system_y}"></div><div><label for="colonySlot">${esc(t('colony.slot','Slot (1–15)'))}</label><input id="colonySlot" type="number" min="1" max="15" value="1"></div><div><label for="colonyName">${esc(t('colony.name','Colony name'))}</label><input id="colonyName" maxlength="32" value="${esc(home()?.name.replace(/ Prime$/,'')||p.name)} ${esc(romanColony(colonies.length+2))}"></div><div><label for="colonyRole">${esc(t('colony.role','Role'))}</label><select id="colonyRole">${roleOptions('mining')}</select></div></div><button id="launchColonyBtn" ${arks<1||r.used>=r.total?'disabled':''}>${esc(t('colony.launch','Launch Seed Ark from {planet}',{planet:p.name}))}</button>`);
   $('launchColonyBtn').onclick=launchColony;
   document.querySelectorAll('[data-role-set]').forEach(b=>{b.onclick=()=>changeRole(b.dataset.roleSet,document.querySelector(`[data-role-select="${CSS.escape(b.dataset.roleSet)}"]`).value);});
   document.querySelectorAll('#colonyPanel [data-select-planet]').forEach(b=>{b.onclick=()=>selectPlanet(b.dataset.selectPlanet);});
@@ -100,6 +102,164 @@ function upkeepText(u){
   return parts.length?` · ${t('upkeep.label','Upkeep: {parts}',{parts:parts.join(', ')})}`:'';
 }
 
+async function doMoonBuild(moonId){
+  try{
+    const buildingKey=$('moonBuildingKey').value;
+    const result=await api(`/api/moons/${moonId}/buildings`,{method:'POST',body:JSON.stringify({buildingKey})});
+    toast(t('moon.buildStarted','{name} construction started · {duration}',{name:moonBuildingInfo[buildingKey]||buildingKey,duration:fmtDuration(result.durationSeconds)}));
+    await refresh();
+  }catch(e){toast(e.message,true)}
+}
+async function doMoonShip(moonId){
+  try{
+    const shipKey=$('moonShipKey').value;
+    const quantity=Number($('moonShipQuantity').value||1);
+    if(!Number.isInteger(quantity)||quantity<1||quantity>100){throw new Error(t('fleet.quantityRange','Choose between 1 and 100 ships.'));}
+    const result=await api(`/api/moons/${moonId}/ships`,{method:'POST',body:JSON.stringify({shipKey,quantity})});
+    toast(t('moon.shipStarted','{count} {name} queued · {duration}',{count:fmt(quantity),name:shipInfo[shipKey]||shipKey,duration:fmtDuration(result.durationSeconds)}));
+    await refresh();
+  }catch(e){toast(e.message,true)}
+}
+async function doMoonDefense(moonId){
+  try{
+    const defenseKey=$('moonDefenseKey').value;
+    const quantity=Number($('moonDefenseQuantity').value||1);
+    if(!Number.isInteger(quantity)||quantity<1||quantity>100){throw new Error(t('fleet.quantityRange','Choose between 1 and 100.'));}
+    const result=await api(`/api/moons/${moonId}/defenses`,{method:'POST',body:JSON.stringify({defenseKey,quantity})});
+    toast(t('moon.defenseStarted','{count} {name} defense queued · {duration}',{count:fmt(quantity),name:result.job?.defense_key||defenseKey,duration:fmtDuration(result.durationSeconds)}));
+    await refresh();
+  }catch(e){toast(e.message,true)}
+}
+async function doMoonJump(moonId){
+  try{
+    const destinationMoonId=$('moonGateDestination').value;
+    const shipKey=$('moonGateShip').value;
+    const quantity=Number($('moonGateQuantity').value||1);
+    if(!destinationMoonId){throw new Error(t('moon.noDestinations','No other owned moons are available.'));}
+    if(!Number.isInteger(quantity)||quantity<1||quantity>500){throw new Error(t('moon.gateQuantityRange','Choose between 1 and 500 ships.'));}
+    const result=await api(`/api/moons/${moonId}/jump-gate`,{method:'POST',body:JSON.stringify({destinationMoonId,ships:{[shipKey]:quantity}})});
+    toast(t('moon.jumpComplete','{count} {name} transferred instantly · cooldown {duration}',{count:fmt(quantity),name:shipInfo[shipKey]||shipKey,duration:fmtDuration(result.cooldownSeconds?.origin||0)}));
+    await refresh();
+  }catch(e){toast(e.message,true)}
+}
+async function doMoonPhalanx(moonId){
+  try{
+    const targetPlanetId=$('moonPhalanxTarget').value;
+    if(!targetPlanetId){throw new Error(t('moon.choosePhalanxTarget','Choose a planet to scan.'));}
+    const result=await api(`/api/moons/${moonId}/phalanx-scans`,{method:'POST',body:JSON.stringify({targetPlanetId})});
+    const rows=(result.movements||[]).map(m=>{
+      const ships=Object.entries(m.ships||{}).filter(([,count])=>Number(count)>0).map(([key,count])=>esc((shipInfo[key]||key)+' ×'+fmt(count))).join(' · ');
+      const type=String(m.type||'fleet').replaceAll('_',' ');
+      return '<div class="row small"><span>'+esc(type)+' · '+esc(m.status)+'</span><span>'+ships+'</span><span class="muted">'+whenHtml(m.nextEventAt)+'</span></div>';
+    }).join('');
+    $('moonPhalanxResult').innerHTML='<div class="small muted">'+esc(t('moon.scanComplete','Scanned {planet} at {coords} · range {distance}/{range} · cost {cost} Plasma',{planet:result.target.name,coords:result.target.systemX+':'+result.target.systemY,distance:result.distance,range:result.range,cost:fmt(result.scanCost)}))+'</div>'+(rows||'<div class="small muted">'+esc(t('moon.noMovements','No visible fleet movements.'))+'</div>');
+    toast(t('moon.scanDone','Sensor Phalanx scan complete.'));
+  }catch(e){toast(e.message,true)}
+}
+async function doMoonTransport(moonId){
+  try{
+    const destination=$('moonTransportDestination').value;
+    const [kind,destinationId]=String(destination).split(':');
+    if(!destinationId||!['planet','moon'].includes(kind)){throw new Error(t('moon.chooseDestination','Choose a destination planet or moon.'));}
+    const shipKey=$('moonTransportShip').value;
+    const quantity=Number($('moonTransportQuantity').value||1);
+    if(!Number.isInteger(quantity)||quantity<1||quantity>500){throw new Error(t('moon.gateQuantityRange','Choose between 1 and 500 ships.'));}
+    const cargo=Object.fromEntries(['metal','nanite','plasma','data'].map(key=>[key,Number($('moonCargo_'+key).value||0)]));
+    if(Object.values(cargo).some(value=>!Number.isSafeInteger(value)||value<0)||Object.values(cargo).every(value=>value===0)){throw new Error(t('moon.cargoRequired','Enter at least one whole, non-negative cargo amount.'));}
+    const body={originMoonId:moonId,ships:{[shipKey]:quantity},cargo};
+    if(kind==='planet'){body.targetPlanetId=destinationId;}else{body.targetMoonId=destinationId;}
+    const result=await api('/api/moon-transports',{method:'POST',body:JSON.stringify(body)});
+    toast(t('moon.transportStarted','Transport launched · {duration} · fuel {fuel}',{duration:fmtDuration(result.flightSeconds),fuel:fmt(result.fuelCost)}));
+    await refresh();
+  }catch(e){toast(e.message,true)}
+}
+async function claimMoonOverflow(claimId){
+  try{
+    const planetId=$('moonClaimPlanet_'+claimId).value;
+    if(!planetId){throw new Error(t('moon.chooseClaimPlanet','Choose a planet for the overflow cargo.'));}
+    const result=await api(`/api/moon-transport-claims/${claimId}/claim`,{method:'POST',body:JSON.stringify({planetId})});
+    toast(t('moon.claimed','Overflow cargo claimed to {planet}.',{planet:state.empire?.planets?.find(p=>p.id===planetId)?.name||planetId}));
+    await refresh();
+  }catch(e){toast(e.message,true)}
+}
+async function renderMoonPanel(planet){
+  const panel=$('moonPanel');
+  if(!panel){return;}
+  if(!planet?.moon){panel.style.display='none';panel.innerHTML='';return;}
+  const planetId=planet.id;
+  panel.style.display='';
+  try{
+    const [data,defenseCatalog]=await Promise.all([api(`/api/moons/${planet.moon.id}`),api('/api/defense/catalog')]);
+    if(currentPlanet()?.id!==planetId){return;}
+    const moon=data.moon||{};
+    const levels=Object.fromEntries((data.buildings||[]).map(x=>[x.building_key,Number(x.level)]));
+    const techs=data.technologies||{};
+    const buildingOptions=Object.entries(moonBuildingInfo).map(([key,name])=>{
+      const missing=Object.entries(moonBuildingRequirements[key]||{}).find(([required,level])=>Number(levels[required]??techs[required]??0)<level);
+      const reason=missing?t('moon.requires','Requires {name} level {level}',{name:moonBuildingInfo[missing[0]]||missing[0].replaceAll('_',' '),level:missing[1]}):'';
+      const disabled=Boolean(data.activeBuildingJob)||Number(data.fields?.available||0)<1||Boolean(missing);
+      return `<option value="${key}" ${disabled?'disabled':''}>${esc(name)} · L${levels[key]||0}${reason?' · '+esc(reason):''}</option>`;
+    }).join('');
+    const resources=['metal','nanite','plasma','data'].map(key=>`<div class="resource"><span>${esc(t('resource.label.'+key,key))}</span><b>${fmt(moon.resources?.[key]||0)}</b><div class="muted small">${esc(t('moon.capacity','Capacity {amount}',{amount:fmt(moon.capacities?.[key]||0)}))}</div></div>`).join('');
+    const facilities=Object.entries(moonBuildingInfo).map(([key,name])=>`<div class="row"><span>${esc(name)}</span><b>${esc(t('common.levelTag','LV {level}',{level:levels[key]||0}))}</b></div>`).join('');
+    const ships=(data.ships||[]).map(x=>`<div class="row"><span>${esc(shipInfo[x.ship_key]||x.ship_key)}</span><b>${fmt(x.quantity)}</b></div>`).join('')||`<div class="small muted">${esc(t('moon.noShips','No ships stationed on this moon yet.'))}</div>`;
+    const defenses=(data.defenses||[]).map(x=>`<div class="row"><span>${esc(x.defense_key.replaceAll('_',' '))}</span><b>${fmt(x.quantity)}</b></div>`).join('')||`<div class="small muted">${esc(t('moon.noDefenses','No defences stationed on this moon yet.'))}</div>`;
+    const activeJobs=(data.activeShipJobs||[]).map(x=>`<div class="row small"><span>${esc(shipInfo[x.ship_key]||x.ship_key)} ×${fmt(x.quantity)}</span><span class="muted">${whenHtml(x.completes_at)}</span></div>`).join('');
+    const busy=Boolean(data.activeBuildingJob);
+    const shipyard=Number(levels.slipway||0);
+    const shipOptions=Object.entries(shipInfo).map(([key,name])=>`<option value="${key}">${esc(name)}</option>`).join('');
+    const defenseOptions=(defenseCatalog.defenses||[]).map(d=>`<option value="${esc(d.key)}">${esc(d.name)}</option>`).join('');
+    const destinationMoons=(state.empire?.planets||[]).filter(x=>x.moon&&x.moon.id!==moon.id);
+    const gateShips=(data.ships||[]).filter(x=>Number(x.quantity)>0);
+    const gateReadyAt=Date.parse(moon.jumpGateReadyAt||'')||0;
+    const gateWait=Math.max(0,gateReadyAt-Date.now());
+    const gateStatus=Number(levels.jump_gate||0)<1?t('moon.notReady','Not built'):gateWait>0?t('moon.recharging','Ready in {duration}',{duration:fmtDuration(gateWait/1000)}):t('moon.ready','Ready');
+    const gateEnabled=Number(levels.jump_gate||0)>0&&Number(techs.hyperspace_technology||0)>=7&&destinationMoons.length>0&&gateShips.length>0&&!gateWait;
+    const phalanxTargets=(data.phalanxTargets||[]).map(x=>({value:x.id,label:t('moon.phalanxTargetOption','{name} · {coords} · {empire}',{name:x.name,coords:x.systemX+':'+x.systemY+':'+x.slot,empire:x.empireName||''})}));
+    const transportShips=(data.ships||[]).filter(x=>Number(x.quantity)>0);
+    const transportDestinations=(state.empire?.planets||[]).flatMap(x=>[
+      {value:'planet:'+x.id,label:t('moon.planetDestination','Planet · {name}',{name:x.name})},
+      ...(x.moon?[{value:'moon:'+x.moon.id,label:t('moon.moonDestination','Moon · {name}',{name:x.moon.name})}]:[])
+    ]).filter(x=>x.value!=='moon:'+moon.id);
+    const transportMissionRows=(data.activeTransports||[]).map(x=>{
+      const status=x.status==='returning'?t('moon.transportReturning','Returning'):t('moon.transportOutbound','Outbound');
+      const next=x.status==='returning'?x.returns_at:x.arrives_at;
+      return '<div class="row small"><span>'+esc(status)+'</span><span class="muted">'+whenHtml(next)+'</span></div>';
+    }).join('')||'<div class="small muted">'+esc(t('moon.noTransports','No active transports.'))+'</div>';
+    const claimRows=(data.transportClaims||[]).map(x=>{
+      const cargo=Object.entries(x.resources||{}).filter(([,v])=>Number(v)>0).map(([k,v])=>t('moon.cargoLine','{amount} {resource}',{amount:fmt(v),resource:t('resource.label.'+k,k)})).join(' · ');
+      const planetOptions=(state.empire?.planets||[]).map(p=>'<option value="'+esc(p.id)+'">'+esc(p.name)+'</option>').join('');
+      return '<div class="card"><div class="small">'+esc(cargo)+'</div><div class="row" style="margin-top:8px"><select id="moonClaimPlanet_'+esc(x.id)+'">'+planetOptions+'</select><button data-moon-claim="'+esc(x.id)+'">'+esc(t('moon.claimOverflow','Claim overflow'))+'</button></div></div>';
+    }).join('')||'<div class="small muted">'+esc(t('moon.noClaims','No overflow cargo waiting to be claimed.'))+'</div>';
+
+    panel.innerHTML=`<div class="row"><div><h2>${esc(t('moon.title','Lunar outpost · {name}',{name:moon.name||planet.moon.name}))}</h2><div class="muted small">${esc(t('moon.coordinates','Parent {planet} · {coords}',{planet:moon.parentPlanetName||planet.name,coords:`${moon.systemX}:${moon.systemY}:${moon.slot}`}))} · ${esc(t('moon.diameter','{km} km diameter',{km:fmt(moon.diameterKm)}))}</div></div><span class="tag">${esc(t('moon.fields','Fields {used}/{capacity} · {available} free',{used:fmt(data.fields?.used||0),capacity:fmt(data.fields?.capacity||0),available:fmt(data.fields?.available||0)}))}</span></div>
+      <div class="resources" style="margin-top:10px">${resources}</div>
+      <div class="grid2" style="margin-top:12px">
+        <div class="card"><h3>${esc(t('moon.facilities','Moon facilities'))}</h3>${facilities}<div class="small muted">${busy?esc(t('moon.constructionBusy','Construction in progress')):esc(t('moon.constructionReady','Construction queue available'))}</div><label for="moonBuildingKey" class="small">${esc(t('moon.buildStructure','Build structure'))}</label><select id="moonBuildingKey">${buildingOptions}</select><button id="moonBuildBtn" ${busy||Number(data.fields?.available||0)<1?'disabled':''}>${esc(t('moon.startConstruction','Start construction'))}</button></div>
+        <div class="card"><h3>${esc(t('moon.shipyard','Moon shipyard'))}</h3>${ships}${activeJobs}<div class="small muted">${esc(t('moon.shipyardLanes','{lanes} shipyard lane(s)',{lanes:fmt(shipyard)}))}</div><label for="moonShipKey" class="small">${esc(t('moon.shipType','Ship type'))}</label><select id="moonShipKey">${shipOptions}</select><label for="moonShipQuantity" class="small">${esc(t('moon.quantity','Quantity'))}</label><input id="moonShipQuantity" type="number" min="1" max="100" value="1"><button id="moonShipBtn" ${shipyard<1?'disabled':''}>${esc(t('moon.buildShips','Queue ships'))}</button></div>
+      </div>
+      <div class="grid2" style="margin-top:10px">
+        <div class="card"><h3>${esc(t('moon.defenses','Moon defenses'))}</h3>${defenses}${data.activeDefenseJob?`<div class="small muted">${esc(t('moon.defenseInProgress','Defense construction is in progress'))}</div>`:''}<label for="moonDefenseKey" class="small">${esc(t('moon.defenseType','Defense structure'))}</label><select id="moonDefenseKey">${defenseOptions}</select><label for="moonDefenseQuantity" class="small">${esc(t('moon.defenseQuantity','Quantity'))}</label><input id="moonDefenseQuantity" type="number" min="1" max="100" value="1"><button id="moonDefenseBtn" ${Number(levels.slipway||0)<1||Boolean(data.activeDefenseJob)?'disabled':''}>${esc(t('moon.buildDefense','Build defenses'))}</button></div>
+        <div class="card"><h3>${esc(t('moon.jumpGate','Jump Gate'))}</h3><div class="small muted">${esc(t('moon.jumpGateStatus','Jump Gate status: {status}',{status:gateStatus}))}</div><label for="moonGateDestination" class="small">${esc(t('moon.gateDestination','Destination moon'))}</label><select id="moonGateDestination">${destinationMoons.map(x=>`<option value="${esc(x.moon.id)}">${esc(x.moon.name)} · ${esc(x.name)}</option>`).join('')}</select><label for="moonGateShip" class="small">${esc(t('moon.gateShip','Ships to transfer'))}</label><select id="moonGateShip">${gateShips.map(x=>`<option value="${esc(x.ship_key)}">${esc(shipInfo[x.ship_key]||x.ship_key)} · ${fmt(x.quantity)} available</option>`).join('')}</select><label for="moonGateQuantity" class="small">${esc(t('moon.gateQuantity','Quantity'))}</label><input id="moonGateQuantity" type="number" min="1" max="500" value="1"><button id="moonGateBtn" ${gateEnabled?'':'disabled'}>${esc(t('moon.transferShips','Transfer ships instantly'))}</button>${!destinationMoons.length?`<div class="small muted">${esc(t('moon.noDestinations','No other owned moons are available.'))}</div>`:''}</div>
+      </div>
+      <div class="grid2" style="margin-top:10px">
+        <div class="card"><h3>${esc(t('moon.transport','Moon cargo transport'))}</h3><div class="small muted">${esc(t('moon.transportHint','Send stationed ships and cargo from this moon to one of your planets or moons. Plasma fuel is charged separately.'))}</div><label for="moonTransportDestination" class="small">${esc(t('moon.transportDestination','Destination'))}</label><select id="moonTransportDestination">${transportDestinations.map(x=>'<option value="'+esc(x.value)+'">'+esc(x.label)+'</option>').join('')}</select><label for="moonTransportShip" class="small">${esc(t('moon.transportShip','Transport ship'))}</label><select id="moonTransportShip">${transportShips.map(x=>'<option value="'+esc(x.ship_key)+'">'+esc(shipInfo[x.ship_key]||x.ship_key)+' · '+fmt(x.quantity)+' available</option>').join('')}</select><label for="moonTransportQuantity" class="small">${esc(t('moon.quantity','Quantity'))}</label><input id="moonTransportQuantity" type="number" min="1" max="500" value="1">${['metal','nanite','plasma','data'].map(k=>'<label for="moonCargo_'+k+'" class="small">'+esc(t('resource.label.'+k,k))+'</label><input id="moonCargo_'+k+'" type="number" min="0" step="1" value="0">').join('')}<button id="moonTransportBtn" ${transportShips.length&&transportDestinations.length?'':'disabled'}>${esc(t('moon.launchTransport','Launch transport'))}</button><div class="divider"></div><h3>${esc(t('moon.activeTransports','Active transports'))}</h3>${transportMissionRows}</div>
+        <div class="card"><h3>${esc(t('moon.overflowClaims','Overflow cargo claims'))}</h3><div class="small muted">${esc(t('moon.overflowHint','Cargo that did not fit at arrival can be claimed to any of your planets.'))}</div>${claimRows}</div>
+      </div>
+      <div class="card" style="margin-top:10px"><h3>${esc(t('moon.phalanxTitle','Sensor Phalanx'))}</h3><div class="small muted">${esc(t('moon.phalanxHint','Scan visible fleet movements around this moon. The scan costs 5,000 Plasma and never reveals cargo.'))}</div><div class="small muted">${esc(t('moon.phalanxRange','Level {level} · range {range} systems',{level:levels.sensor_phalanx||0,range:fmt(data.phalanxRange||0)}))}</div><label for="moonPhalanxTarget" class="small">${esc(t('moon.phalanxTarget','Planet to scan'))}</label><select id="moonPhalanxTarget">${phalanxTargets.map(x=>'<option value="'+esc(x.value)+'">'+esc(x.label)+'</option>').join('')}</select><button id="moonPhalanxScanBtn" ${Number(levels.sensor_phalanx||0)>0&&phalanxTargets.length?'':'disabled'}>${esc(t('moon.scan','Scan planet'))}</button><div id="moonPhalanxResult" class="stack" style="margin-top:8px">${Number(levels.sensor_phalanx||0)<1?esc(t('moon.phalanxRequired','Build a Sensor Phalanx to scan planets.')):(!phalanxTargets.length?esc(t('moon.noPhalanxTargets','No public planets are in range.')):'')}</div></div>`;
+    
+    $('moonBuildBtn').onclick=()=>doMoonBuild(moon.id);
+    $('moonShipBtn').onclick=()=>doMoonShip(moon.id);
+    $('moonDefenseBtn').onclick=()=>doMoonDefense(moon.id);
+    $('moonGateBtn').onclick=()=>doMoonJump(moon.id);
+    $('moonTransportBtn').onclick=()=>doMoonTransport(moon.id);
+    $('moonPhalanxScanBtn').onclick=()=>doMoonPhalanx(moon.id);
+    document.querySelectorAll('[data-moon-claim]').forEach(btn=>{btn.onclick=()=>claimMoonOverflow(btn.dataset.moonClaim);});
+  }catch(e){
+    if(currentPlanet()?.id!==planetId){return;}
+    panel.innerHTML=`<div class="row"><h2>${esc(t('moon.title','Lunar outpost · {name}',{name:planet.moon.name}))}</h2><span class="tag">${esc(t('common.unavailable','Unavailable'))}</span></div><p class="small muted">${esc(e.message||t('moon.loadFailed','Moon data could not be loaded.'))}</p>`;
+  }
+}
 function renderEmpire(){
   const e=state.empire,p=currentPlanet();
   if(!e||!p){return;}
@@ -108,7 +268,12 @@ function renderEmpire(){
   $('planetName').innerHTML='<span class="planet-dot"></span>'+esc(p.name);
   const pop=p.production?.population;
   const workforce=pop?` / ${fmt(pop.cap)} · ${t('planet.workforce','workforce +{share}% output',{share:fmtDec((pop.workforce-1)*100,1)})}`:'';
-  $('planetMeta').textContent=`${t('planet.coordinates','Coordinates')} ${p.system_x}:${p.system_y}:${p.planet_slot} · ${t('planet.population','Population')} ${fmt(p.population)}${workforce}${upkeepText(p.production?.upkeep)}`;
+  const field=p.fields||null;
+  const fieldPercent=field&&field.capacity>0?Math.max(0,Math.min(100,field.reserved/field.capacity*100)):0;
+  const planetFacts=[p.diameter_km? t('planet.diameter','Diameter {km} km',{km:fmt(p.diameter_km)}):'',Number.isFinite(Number(p.temperature_c))?t('planet.temperature','Maximum temperature {c} °C',{c:fmt(p.temperature_c)}):''].filter(Boolean).join(' · ');
+  const fieldFacts=field?'<div class="small muted">'+esc(t('planet.fields','Building fields {reserved}/{capacity} · {available} available',{reserved:fmt(field.reserved),capacity:fmt(field.capacity),available:fmt(field.available)}))+'</div><div role="meter" aria-label="'+esc(t('planet.fields','Building fields {reserved}/{capacity} · {available} available',{reserved:fmt(field.reserved),capacity:fmt(field.capacity),available:fmt(field.available)}))+'" aria-valuemin="0" aria-valuemax="'+Number(field.capacity)+'" aria-valuenow="'+Number(field.reserved)+'" style="height:5px;background:var(--line);border-radius:8px;overflow:hidden;margin-top:4px"><span style="display:block;height:100%;width:'+fieldPercent+'%;background:var(--accent)"></span></div>':'';
+  const moonFacts=p.moon?t('planet.moon','Moon: {name} · {km} km diameter',{name:p.moon.name,km:fmt(p.moon.diameterKm)}):t('planet.noMoon','No moon formed');
+  $('planetMeta').innerHTML='<div>'+esc(t('planet.coordinates','Coordinates')+' '+p.system_x+':'+p.system_y+':'+p.planet_slot+' · '+t('planet.population','Population')+' '+fmt(p.population)+workforce+upkeepText(p.production?.upkeep))+'</div>'+(planetFacts?'<div class="small muted">'+esc(planetFacts)+'</div>':'')+fieldFacts+'<div class="small muted">'+esc(moonFacts)+'</div>';
   $('planetTypeBadge').textContent=planetTypeName(p.planet_type).toLocaleUpperCase(locale());
   $('orbits').textContent=fmt(e.wallet?.balance);
   const resources=[['metal','Metal'],['nanite','Nanites'],['plasma','Plasma'],['data','Data'],['energy_balance','Energy balance']];
@@ -118,7 +283,7 @@ function renderEmpire(){
   $('researchStatus').innerHTML=rj?`${esc(researchInfo[rj.technology_key]||rj.technology_key)} → ${esc(t('common.levelShort','L{level}',{level:rj.target_level}))}<div class="small muted">${esc(t('common.completes','Completes'))} ${whenHtml(rj.completes_at)}</div>`:esc(t('research.none','No active research.'));
   const ex=e.expeditions||[];
   $('expeditionList').innerHTML=ex.slice(0,4).map(x=>`<div class="row" data-expedition-type="${esc(x.mission_type)}"><span>${esc(t('srv.expedition.'+x.mission_type,x.mission_type.replaceAll('_',' ')))} · ${esc(x.destination_code)}${x.status==='active'&&x.completes_at?` <span class="small muted">· ${esc(t('expedition.returns','returns'))} ${whenHtml(x.completes_at)}</span>`:''}</span><span class="tag">${esc(statusText(x.status))}</span></div>${x.outcome?`<div class="muted small">${esc(srv(null,x.outcome.narrative||''))}</div>`:''}`).join('')||esc(t('expedition.none','No expeditions yet.'));
-  renderStorageHint();renderEnergyGrid();renderBuildingCards();renderResearchCards();renderFleet();renderColonies();renderPlanetNames();
+  renderStorageHint();renderEnergyGrid();renderBuildingCards();renderResearchCards();renderFleet();renderColonies();renderPlanetNames();void renderMoonPanel(p);void renderMoonDestructionPanel(p);
   void renderNpcInbox();
 }
 // Static labels that name the planet actions are sent from.
@@ -165,6 +330,51 @@ function renderResearchCards(){
   const levels=Object.fromEntries(e.technologies.map(x=>[x.technology_key,Number(x.level)]));
   $('researchCards').innerHTML=researchBranches.map(([branch,path,techs])=>Object.entries(techs).map(([key,effect])=>{const level=levels[key]||0;return `<article class="card"><div class="row"><h3>${esc(researchInfo[key])}</h3><span class="tag">${esc(t('common.levelTag','LV {level}',{level}))}</span></div><p class="small"><b>${esc(branchName(branch))}</b> · ${esc(t('research.helps','helps {path}',{path:branchPath(path)}))}</p><p class="muted small">${esc(techEffectText(key,effect))}</p><button data-research="${key}" aria-label="${esc(t('research.startNamed','Research {name} level {level}',{name:researchInfo[key],level:level+1}))}" ${e.activeResearchJob?'disabled':''}>${esc(t('research.level','Research level {level}',{level:level+1}))}</button></article>`}).join('')).join('');
   document.querySelectorAll('[data-research]').forEach(b=>{b.onclick=()=>doResearch(b.dataset.research);});
+}
+async function doMoonDestruction(originPlanetId){
+  try{
+    const moonId=$('moonDestructionTarget').value;
+    const quantity=Number($('moonDestructionQuantity').value||1);
+    const max=Number($('moonDestructionQuantity').max||0);
+    if(!moonId){throw new Error(t('moon.destructionChooseTarget','Choose a public player moon to target.'));}
+    if(!Number.isInteger(quantity)||quantity<1||quantity>500||quantity>max){throw new Error(t('moon.destructionQuantityRange','Choose a whole number up to your available Singularity Engines (maximum 500).'));}
+    const result=await api('/api/moon-destruction',{method:'POST',body:JSON.stringify({originPlanetId,moonId,ships:{singularity_engine:quantity}})});
+    toast(t('moon.destructionStarted','Moon Destruction fleet launched · {distance} steps · arrives in {duration} · fuel {fuel}',{distance:result.distance,duration:fmtDuration(result.flightSeconds),fuel:fmt(result.fuelCost)}));
+    await refresh();
+  }catch(e){toast(e.message,true)}
+}
+async function renderMoonDestructionPanel(planet){
+  const panel=$('moonDestructionPanel');
+  if(!panel){return;}
+  if(!planet){panel.style.display='none';panel.innerHTML='';return;}
+  panel.style.display='';
+  const planetId=planet.id;
+  const available=Number((planet.ships||[]).find(x=>x.ship_key==='singularity_engine')?.quantity||0);
+  try{
+    const [targetResult,historyResult]=await Promise.all([
+      available>0?api('/api/moon-destruction/targets?originPlanetId='+encodeURIComponent(planetId)):Promise.resolve({targets:[]}),
+      api('/api/moon-destruction/missions?limit=10')
+    ]);
+    if(currentPlanet()?.id!==planetId){return;}
+    const targets=targetResult.targets||[];
+    const missions=historyResult.missions||[];
+    const options=targets.map(x=>'<option value="'+esc(x.moonId)+'">'+esc(x.moonName)+' · '+esc(x.planetName)+' · '+esc(x.systemX+':'+x.systemY+':'+x.slot)+' · '+esc(x.empireName)+' · '+fmt(x.diameterKm)+' km · '+fmt(x.distance)+' '+esc(t('moon.destructionSteps','steps'))+'</option>').join('');
+    const missionRows=missions.map(m=>{
+      const status=m.status==='outbound'?t('moon.destructionOutbound','Outbound'):m.status==='returning'?t('moon.destructionReturning','Returning'):t('moon.destructionCompleted','Completed');
+      const eventAt=m.status==='outbound'?m.arrivesAt:m.status==='returning'?m.returnsAt:m.resolvedAt;
+      const result=m.reason?t('moon.destructionResultStopped','Mission stopped: {reason}',{reason:m.reason}):m.attackerFleetDestroyed&&m.targetMoonDestroyed?t('moon.destructionResultBothLost','Moon destroyed; the attacking fleet was also destroyed'):m.attackerFleetDestroyed?t('moon.destructionResultFleetLost','Moon survived; the attacking fleet was destroyed'):m.targetMoonDestroyed?t('moon.destructionResultDestroyed','Moon destroyed'):m.battleOutcome==='defender_won'?t('moon.destructionBattleLost','Defending ships destroyed the attacking fleet; the moon survived'):m.battleOutcome?t('moon.destructionResultSurvived','Moon survived this attempt'):'';
+      return '<article class="card"><div class="row"><b>'+esc(m.targetMoonName||t('moon.destructionUnknownMoon','Moon no longer exists'))+' · '+esc(m.targetPlanetName||'')+'</b><span class="tag">'+esc(status)+'</span></div><div class="small muted">'+esc(m.originPlanetName||'')+' → '+esc(m.targetPlanetName||'')+' · '+fmtDuration(m.flightSeconds)+' · '+fmt(m.fuelCost)+' Plasma</div>'+(result?'<div class="small">'+esc(result)+'</div>':'')+(m.status==='returning'?'<div class="small muted">'+esc(t('moon.destructionReturningShips','Returning ships: {count}',{count:fmt(m.returningShipCount)}))+'</div>':'')+(eventAt?'<div class="small muted">'+esc(t('moon.destructionNextEvent','Next event'))+' '+whenHtml(eventAt)+'</div>':'')+'</article>';
+    }).join('')||'<div class="small muted">'+esc(t('moon.noDestructionMissions','No Moon Destruction missions yet.'))+'</div>';
+    const launchForm=available>0
+      ?'<p class="muted small">'+esc(t('moon.destructionHint','Send Singularity Engines from this planet to attempt to destroy a visible enemy player moon. Normal PvP eligibility, peace, protection, alliance, fleet-slot and daily incoming limits apply. Ships and Plasma fuel are reserved at launch.'))+'</p><label for="moonDestructionTarget" class="small">'+esc(t('moon.destructionTarget','Enemy moon'))+'</label><select id="moonDestructionTarget">'+options+'</select><label for="moonDestructionQuantity" class="small">'+esc(t('moon.destructionQuantity','Singularity Engines'))+'</label><input id="moonDestructionQuantity" type="number" min="1" max="'+Math.min(500,available)+'" value="1"><div class="small muted">'+esc(t('moon.destructionRisk','The defender receives an incoming-mission warning. Moon survival and attacker ship loss are resolved by the server on arrival.'))+'</div><button id="moonDestructionLaunchBtn" style="margin-top:10px" '+(targets.length?'':'disabled')+'>'+esc(t('moon.launchDestruction','Launch Moon Destruction'))+'</button>'+(targets.length?'':'<p class="small muted">'+esc(t('moon.noDestructionTargets','No public player moons are within 40 coordinate steps of this planet.'))+'</p>')
+      :'<p class="small muted">'+esc(t('moon.destructionNeedShip','Build a Singularity Engine at a Slipway to launch Moon Destruction missions.'))+'</p>';
+    panel.innerHTML='<div class="row"><h3>'+esc(t('moon.destructionTitle','Moon Destruction mission'))+'</h3><span class="tag">'+esc(t('moon.destructionAvailable','{count} Singularity Engines available',{count:fmt(available)}))+'</span></div>'+launchForm+'<div class="divider"></div><div class="row"><h3>'+esc(t('moon.destructionHistory','Moon Destruction history'))+'</h3><span class="tag">'+fmt(missions.length)+'</span></div><div class="stack">'+missionRows+'</div>';
+    const launchButton=$('moonDestructionLaunchBtn');
+    if(launchButton){launchButton.onclick=()=>doMoonDestruction(planet.id);}
+  }catch(e){
+    if(currentPlanet()?.id!==planetId){return;}
+    panel.innerHTML='<div class="row"><h3>'+esc(t('moon.destructionTitle','Moon Destruction mission'))+'</h3><span class="tag">'+esc(t('common.unavailable','Unavailable'))+'</span></div><p class="small muted">'+esc(e.message||t('moon.destructionLoadFailed','Moon targets could not be loaded.'))+'</p>';
+  }
 }
 function renderFleet(){
   const p=currentPlanet();

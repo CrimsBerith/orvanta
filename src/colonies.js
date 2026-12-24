@@ -3,6 +3,7 @@
 import { withTransaction } from './db.js';
 import { HttpError } from './errors.js';
 import { STARTING_BUILDINGS } from './catalog.js';
+import { astrophysicsColonyRights, canColonizeSlot, generatePlanetProfile, SYSTEM_SLOTS } from './planet-fields.js';
 import { calculateFleetTravel } from './combat-engine.js';
 import { settlePlanetEconomy } from './game.js';
 import { EVENT_HOURS, colonyRightsForLevel, empireXpForHours } from './empire-level.js';
@@ -12,7 +13,7 @@ import {
   COLONY_ROLES, FIRST_WEEK_FLIGHT_CAP_SECONDS, colonyPlanetType, isFirstWeek, roleChangeSeconds
 } from './colony-rules.js';
 
-export const MAX_COLONY_SLOT = 8;
+export const MAX_COLONY_SLOT = SYSTEM_SLOTS;
 const SEED_ARK = 'seed_ark';
 
 function roleField(value) {
@@ -28,7 +29,19 @@ export async function colonyRightsUsage(client, empire) {
     'SELECT count(*)::int AS count FROM planets WHERE empire_id=$1 AND id IS DISTINCT FROM $2', [empire.id, empire.home_planet_id]
   );
   const flying = await client.query("SELECT count(*)::int AS count FROM colony_missions WHERE empire_id=$1 AND status='outbound'", [empire.id]);
-  return { used: held.rows[0].count + flying.rows[0].count, total: colonyRightsForLevel(Number(empire.empire_level || 1)) };
+  const astronomy = await client.query(
+    "SELECT level FROM technologies WHERE empire_id=$1 AND technology_key='astrophysics'", [empire.id]
+  );
+  const astrophysicsLevel = Number(astronomy.rows[0]?.level || 0);
+  const astrophysicsRights = astrophysicsColonyRights(astrophysicsLevel);
+  const empireBonusRights = Math.max(0, colonyRightsForLevel(Number(empire.empire_level || 1)) - 1);
+  return {
+    used: held.rows[0].count + flying.rows[0].count,
+    total: astrophysicsRights + empireBonusRights,
+    astrophysicsLevel,
+    astrophysicsRights,
+    empireBonusRights
+  };
 }
 
 /** The flight a Seed Ark makes over a distance. In an account's first week it takes at most 30 minutes. */
@@ -50,8 +63,15 @@ export async function launchColony(userId, input = {}) {
     if (!empireResult.rowCount) throw new HttpError(409, 'EMPIRE_REQUIRED', 'Create your empire first.');
     const empire = empireResult.rows[0];
     const usage = await colonyRightsUsage(client, empire);
-    if (usage.used >= usage.total) {
-      throw new HttpError(409, 'COLONY_LIMIT_REACHED', `All ${usage.total} of your colony rights are in use.${usage.total < 2 ? ' Empire Level 7 opens a second.' : ''}`, usage);
+    if (usage.total < 1 || usage.used >= usage.total) {
+      throw new HttpError(409, 'COLONY_LIMIT_REACHED', `You have ${usage.used} of ${usage.total} colony rights in use. Astrophysics unlocks colonisation.`, usage);
+    }
+    if (!canColonizeSlot(slot, usage.astrophysicsLevel)) {
+      throw new HttpError(409, 'ASTROPHYSICS_SLOT_LOCKED', 'Astrophysics does not yet permit colonising this orbital position.', {
+        slot,
+        astrophysicsLevel: usage.astrophysicsLevel,
+        requiredLevel: slot >= 4 && slot <= 12 ? 1 : (slot === 3 || slot === 13 ? 4 : (slot === 2 || slot === 14 ? 6 : 8))
+      });
     }
     const originResult = await client.query('SELECT * FROM planets WHERE id=$1 AND empire_id=$2 FOR UPDATE', [originPlanetId, empire.id]);
     if (!originResult.rowCount) throw new HttpError(404, 'ORIGIN_PLANET_NOT_FOUND', 'Origin planet does not belong to your empire.');
@@ -131,26 +151,31 @@ async function returnArk(client, mission, reason) {
 }
 
 async function resolveColonyMission(client, mission) {
-  await client.query('SELECT 1 FROM galaxy_systems WHERE system_x=$1 AND system_y=$2 FOR UPDATE', [mission.system_x, mission.system_y]);
-  const taken = await client.query(
-    'SELECT 1 FROM planets WHERE system_x=$1 AND system_y=$2 AND planet_slot=$3', [mission.system_x, mission.system_y, mission.planet_slot]
-  );
-  if (taken.rowCount) return returnArk(client, mission, 'SLOT_TAKEN');
-  const empire = (await client.query('SELECT * FROM empires WHERE id=$1 FOR NO KEY UPDATE', [mission.empire_id])).rows[0];
+  // Match launchColony lock order: empire first, then the destination system.
+  const empireResult = await client.query('SELECT * FROM empires WHERE id=$1 FOR NO KEY UPDATE', [mission.empire_id]);
+  const empire = empireResult.rows[0];
   if (!empire) {
     // Finding D5: a mission whose empire is gone is closed, so it does not stay outbound and come up every cycle.
     await client.query("UPDATE colony_missions SET status='returned',outcome=$2 WHERE id=$1", [mission.id, JSON.stringify({ reason: 'EMPIRE_MISSING', arkReturned: false })]);
     return null;
   }
-  // This flight already counts as one right in use, so the colonies held must stay below the total.
-  const held = await client.query('SELECT count(*)::int AS count FROM planets WHERE empire_id=$1 AND id IS DISTINCT FROM $2', [empire.id, empire.home_planet_id]);
-  if (held.rows[0].count >= colonyRightsForLevel(Number(empire.empire_level || 1))) return returnArk(client, mission, 'COLONY_LIMIT_REACHED');
+  await client.query('SELECT 1 FROM galaxy_systems WHERE system_x=$1 AND system_y=$2 FOR UPDATE', [mission.system_x, mission.system_y]);
+  const taken = await client.query(
+    'SELECT 1 FROM planets WHERE system_x=$1 AND system_y=$2 AND planet_slot=$3', [mission.system_x, mission.system_y, mission.planet_slot]
+  );
+  if (taken.rowCount) return returnArk(client, mission, 'SLOT_TAKEN');
+  // This outbound mission is still included in colonyRightsUsage; it owns one reserved right until arrival.
+  const usage = await colonyRightsUsage(client, empire);
+  if (usage.used > usage.total || !canColonizeSlot(mission.planet_slot, usage.astrophysicsLevel)) {
+    return returnArk(client, mission, 'COLONY_LIMIT_OR_ASTROPHYSICS_CHANGED');
+  }
 
+  const profile = generatePlanetProfile(mission.system_x, mission.system_y, mission.planet_slot);
   const planet = await client.query(
-    `INSERT INTO planets(empire_id,name,planet_type,system_x,system_y,planet_slot,colony_role,last_economy_at)
-     VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id`,
+    `INSERT INTO planets(empire_id,name,planet_type,system_x,system_y,planet_slot,colony_role,diameter_km,temperature_c,last_economy_at)
+     VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id`,
     [empire.id, mission.name, colonyPlanetType(mission.system_x, mission.system_y, mission.planet_slot),
-      mission.system_x, mission.system_y, mission.planet_slot, mission.role, mission.arrives_at]
+      mission.system_x, mission.system_y, mission.planet_slot, mission.role, profile.diameterKm, profile.temperature, mission.arrives_at]
   );
   const planetId = planet.rows[0].id;
   for (const [key, level] of Object.entries(STARTING_BUILDINGS)) {

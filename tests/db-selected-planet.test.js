@@ -39,6 +39,12 @@ if (!database) {
   /** A player with a homeworld and one founded colony. */
   const playerWithColony = async (prefix) => {
     const player = await createPlayer(pool, { prefix });
+    // This helper colonises orbital slot 2, which requires Astrophysics level 6 (positions 2–14).
+    await pool.query(
+      `INSERT INTO technologies(empire_id,technology_key,level) VALUES($1,'astrophysics',6)
+       ON CONFLICT(empire_id,technology_key) DO UPDATE SET level=EXCLUDED.level`,
+      [player.empireId]
+    );
     await setResources(pool, player.planetId, { metal: 5000, nanite: 5000, plasma: 3000, data: 100 });
     await setShips(pool, player, { seed_ark: 1 });
     const target = await emptySystemNear(player.planetId);
