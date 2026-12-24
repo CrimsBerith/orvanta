@@ -39,6 +39,12 @@ test('smoke harness has explicit consent, remote HTTPS guard and two-player idem
   assert.ok(smoke.includes('idempotent replay'));
 });
 
+test('read-load baseline uses the current universe route rather than the removed seasons route', () => {
+  const load = read('scripts/staging-load.mjs');
+  assert.ok(load.includes("'/api/universe/current'"), 'read baseline uses the supported universe endpoint');
+  assert.ok(!load.includes("'/api/seasons/current'"), 'read baseline must not call the removed seasons endpoint');
+});
+
 test('load harness caps concurrency and duration and records useful latency/error metrics', () => {
   const load = read('scripts/staging-load.mjs');
   assert.ok(load.includes('Math.min(250'));

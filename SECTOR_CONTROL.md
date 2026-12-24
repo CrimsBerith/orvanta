@@ -26,13 +26,25 @@ Patrol: `min(240, 45 + floor(totalAttack / 12) + shipCount × 2)`.
 
 Survey: `min(180, 55 + explorers × 24 + scouts × 8 + floor(shipCount / 2))`.
 
-Influence is granted only to the alliance saved at launch if the player is still a member of that exact alliance at completion. If not, the operation still resolves and gives personal season points, but no alliance influence.
+Influence is granted only to the alliance saved at launch if the player is still a member of that exact alliance at completion. If not, the operation still resolves and may add personal lifetime universe points, but no alliance influence.
 
 ## Control
 
 - Required influence: 1,000.
 - Required lead: at least 20% over the runner-up.
 - Capture lock: 12 hours.
-- Control is persistent between seasons.
+- Control is persistent for the lifetime of the universe; there is no season-end reset.
 
 Sector control is not a personal ownership mechanic. It is a shared alliance objective.
+
+
+## Persistent universe and all-time rankings
+
+Each ORVANTA server database is one persistent universe. Its age is measured from the oldest existing empire when the universe metadata is first created, so upgrading an established server does not reset its age.
+
+- The worker never closes or rotates a universe.
+- Player and alliance scores are lifetime totals; there is no 90-day score reset.
+- Historical scores from the legacy season tables are summed into the permanent universe leaderboards by migration 038. The old tables remain as archival data.
+- Megaproject contribution points use lifetime contribution totals, not a seasonal window.
+- Weekly operations, monthly story chapters or temporary galactic events may add content, but none resets empires, rankings, sector influence, alliances, research, discoveries or the universe clock.
+- An 800-day-old universe remains the same universe on day 801. Long-running worlds should be validated with 90-, 180-, 365- and 800-day simulations.
