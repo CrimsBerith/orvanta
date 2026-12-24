@@ -18,9 +18,9 @@ import {
 } from './planet-fields.js';
 import { calculateFleetCargoCapacity, isPhalanxMovementVisible, resolveMoonDestructionAttempt } from './moon-engine.js';
 import { uuidField } from './validation.js';
+import { UNIVERSE_SPEED } from './game-speed.js';
 
 const MOON_BUILD_RATE_KE_PER_HOUR = 2500;
-const UNIVERSE_SPEED = 10;
 const MOON_SCAN_COST = 5000;
 const MOON_DESTRUCTION_MAX_DISTANCE = 40;
 const MOON_BREAKER_KEY = 'singularity_engine';
@@ -321,15 +321,15 @@ export async function startMoonDefenseJob(userId, moonIdInput, defenseKey, quant
       throw new HttpError(409, 'INSUFFICIENT_RESOURCES', 'Not enough moon resources for this defense.', { costs });
     }
     const robotics = Number(levels.robotics_factory || 0);
-    const durationSeconds = Math.max(15, Math.ceil(defenseBuildDuration(defenseKey, quantity) / (1 + robotics)));
+    const durationSeconds = Math.max(15, Math.ceil(defenseBuildDuration(defenseKey, quantity) / (UNIVERSE_SPEED * (1 + robotics))));
     await client.query(
       'UPDATE moons SET metal=metal-$2,nanite=nanite-$3,plasma=plasma-$4,data=data-$5,updated_at=now() WHERE id=$1',
       [moonId, costs.metal || 0, costs.nanite || 0, costs.plasma || 0, costs.data || 0]
     );
     const job = await client.query(
       `INSERT INTO moon_defense_jobs(moon_id,defense_key,quantity,costs,duration_seconds,completes_at)
-       VALUES($1,$2,$3,$4::jsonb,$5,now()+($5 * interval '1 second')) RETURNING *`,
-      [moonId, defenseKey, quantity, JSON.stringify(costs), durationSeconds]
+       VALUES($1,$2,$3,$4::jsonb,$5::integer,now()+($6::double precision * interval '1 second')) RETURNING *`,
+      [moonId, defenseKey, quantity, JSON.stringify(costs), durationSeconds, durationSeconds]
     );
     return { job: job.rows[0], costs, durationSeconds };
   }));
