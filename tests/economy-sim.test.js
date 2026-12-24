@@ -38,6 +38,12 @@ test('LT-001: all seven current play styles survive a 90-day simulation without 
   assert.equal(report.checks.find((check) => check.key === 'invariants').pass, true);
 });
 
+test('cached production preserves the full minute-by-minute simulation result', () => {
+  const cached = simulateProfile('explorer', { days: 14, seed: 731 });
+  const uncached = simulateProfile('explorer', { days: 14, seed: 731, cacheProduction: false });
+  assert.deepEqual(cached, uncached, 'memoization must not change economy, missions, timers or checkpoints');
+});
+
 test('the same seed gives the same game, so a balance change shows up as a diff', () => {
   assert.deepEqual(simulateProfile('explorer', { days: 2, seed: 42 }), simulateProfile('explorer', { days: 2, seed: 42 }));
   assert.deepEqual(simulateProfile('warrior', { days: 2, seed: 42 }).days, simulateProfile('warrior', { days: 2, seed: 42 }).days);
