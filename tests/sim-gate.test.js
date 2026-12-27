@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
-import { gateFailures, runEconomySimulation, TRACKED_ONLY } from '../src/economy-sim.js';
+import { gateFailures, runEconomySimulation, TRACKED_ONLY, simulateProfile } from '../src/economy-sim.js';
 import { combatGateFailures, runCombatMatrix } from '../src/combat-sim.js';
 
 test('plan item F1: every gated economy target passes, and each tracked target still misses', () => {
@@ -16,6 +16,13 @@ test('plan item F1: every gated economy target passes, and each tracked target s
     assert.equal(check.pass, false, `${key} passes now, so move it back to the gate`);
   }
   assert.ok(report.checks.filter((check) => check.gate).length >= 7, 'most targets are gated');
+});
+
+test('cached production matches uncached output after build and research completions', () => {
+  const options = { days: 30, seed: 19 };
+  const cached = simulateProfile('scientist', options);
+  const uncached = simulateProfile('scientist', { ...options, cacheProduction: false });
+  assert.deepEqual(cached, uncached);
 });
 
 test('gateFailures lists only gated misses', () => {
