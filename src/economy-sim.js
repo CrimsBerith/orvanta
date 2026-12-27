@@ -78,7 +78,7 @@ function isOnline(schedule, t) {
   return schedule.some(([from, to]) => minute >= from && minute < to);
 }
 
-function createState(profile, seed, cacheProduction = true, verifyProductionCache = false) {
+function createState(profile, seed, cacheProduction = true) {
   const planet = {
     planet_type: profile.planetType || 'terran',
     ...STARTING_PLANET.resources,
@@ -88,7 +88,7 @@ function createState(profile, seed, cacheProduction = true, verifyProductionCach
     last_economy_at: new Date(START_MS).toISOString()
   };
   return {
-    profile, planet, random: mulberry32(seed), t: 0, cacheProduction, verifyProductionCache, productionCache: null, productionRevision: 0,
+    profile, planet, random: mulberry32(seed), t: 0, cacheProduction, productionCache: null,
     levels: { ...STARTING_BUILDINGS }, techs: {}, ships: { ...STARTING_SHIPS },
     buildQueue: [], research: null, shipJobs: [], missions: [], contractStarts: {}, claims: [],
     waiting: null,
@@ -105,31 +105,18 @@ export const SIM_LOCATION = Object.freeze({ planetSlot: 4, starClass: 'G', tempe
 function production(state, levels = state.levels) {
   // Key every dynamic input consumed by calcProductionRates, not just rounded display workforce.
   // This makes memoization exact even when a new building or technology is completed.
-  // Planet type and population are fixed during a profile. Completed builds and research
-  // advance the revision, avoiding a full JSON serialization of both maps every simulated minute.
   const canCache = state.cacheProduction && levels === state.levels;
-  const population = state.planet.population;
-  if (canCache && state.productionCache?.revision === state.productionRevision
-    && state.productionCache?.population === population) {
-    if (state.verifyProductionCache) {
-      const fresh = calcProductionRates({
-        buildings: Object.entries(levels).map(([building_key, level]) => ({ building_key, level })),
-        planetType: state.planet.planet_type, techLevels: state.techs,
-        population, ...SIM_LOCATION
-      });
-      if (JSON.stringify(fresh) !== JSON.stringify(state.productionCache.value)) {
-        throw new Error(`Stale production cache: revision=${state.productionRevision}, population=${population}, levels=${JSON.stringify(levels)}, techs=${JSON.stringify(state.techs)}, cached=${JSON.stringify(state.productionCache.value)}, fresh=${JSON.stringify(fresh)}`);
-      }
-    }
-    return state.productionCache.value;
-  }
+  const cacheKey = canCache
+    ? JSON.stringify([state.planet.planet_type, state.planet.population, levels, state.techs])
+    : null;
+  if (canCache && state.productionCache?.key === cacheKey) return state.productionCache.value;
 
   const buildings = Object.entries(levels).map(([building_key, level]) => ({ building_key, level }));
   const result = calcProductionRates({
     buildings, planetType: state.planet.planet_type, techLevels: state.techs,
     population: state.planet.population, ...SIM_LOCATION
   });
-  if (canCache) state.productionCache = { revision: state.productionRevision, population, value: result };
+  if (canCache) state.productionCache = { key: cacheKey, value: result };
   return result;
 }
 
@@ -347,13 +334,11 @@ function completeJobs(state) {
     const previousLevel = state.levels[job.key] || 0;
     const nextLevel = Math.max(previousLevel, job.target);
     state.levels[job.key] = nextLevel;
-    if (nextLevel !== previousLevel) state.productionRevision += 1;
     addXp(state, 'build', job.costs);
     if (job.key === 'storage_sphere') Object.assign(state.planet, storageCapacity(job.target));
   }
   if (state.research && state.research.completesAt <= state.t) {
     state.techs[state.research.key] = state.research.target;
-    state.productionRevision += 1;
     // Plan item Y3: research is the science path.
     addXp(state, 'science', state.research.costs);
     state.totals.research += 1;
@@ -694,11 +679,11 @@ function closeDay(state) {
 }
 
 /** Plays one profile for the given number of days and returns its day-by-day record. */
-export function simulateProfile(profileKey, { days = 14, seed = 1, cacheProduction = true, verifyProductionCache = false } = {}) {
+export function simulateProfile(profileKey, { days = 14, seed = 1, cacheProduction = true } = {}) {
   const profile = PROFILES[profileKey];
   if (!profile) throw new Error(`Unknown bot profile: ${profileKey}`);
   const schedule = SCHEDULES[profile.schedule];
-  const state = createState(profile, seed, cacheProduction, verifyProductionCache);
+  const state = createState(profile, seed, cacheProduction);
   const invariantErrors = [];
   openDay(state, 0);
   for (let t = STEP_SECONDS; t <= days * DAY_SECONDS; t += STEP_SECONDS) {
