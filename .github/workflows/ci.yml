@@ -279,7 +279,8 @@ jobs:
   long-horizon-economy:
     name: Long-horizon economy survival
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    # The 800-day minute-step run covers every play style; 45 minutes was truncating it.
+    timeout-minutes: 120
     steps:
       - name: Checkout
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
