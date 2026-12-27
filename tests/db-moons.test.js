@@ -284,7 +284,6 @@ if (!database) {
       moonName: 'Endpoint Moon',
       defenderShips: { singularity_engine: 1, spark: 1 }
     });
-    await setShips(pool, defender, { singularity_engine: 1, spark: 1 });
     await pool.query(
       "UPDATE moons SET metal=1000,nanite=1000,plasma=12000 WHERE id=$1",
       [moon.id]
