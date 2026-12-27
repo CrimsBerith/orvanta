@@ -1,20 +1,22 @@
 #!/usr/bin/env node
 // Long-horizon economy diagnostics (plan item LT-001).
 // Usage: npm run sim:long -- [--horizons 90,180,365,800] [--seeds 1,2,3] [--json]
-import { runEconomySimulation } from '../src/economy-sim.js';
+import { PROFILES, simulateProfile } from '../src/economy-sim.js';
 
 const ALLOWED_HORIZONS = Object.freeze([90, 180, 365, 800]);
+const ALLOWED_PROFILES = Object.freeze(Object.keys(PROFILES));
 const CHECKPOINT_DAYS = Object.freeze([30, 60, 90, 180, 365, 800]);
 
 function usage() {
   return [
     'ORVANTA long-horizon economy diagnostics',
     '',
-    'Usage: npm run sim:long -- [--horizons 90,180,365,800] [--seeds 1,2,3] [--json]',
+    'Usage: npm run sim:long -- [--horizons 90,180,365,800] [--seeds 1,2,3] [--profiles warrior,architect,explorer,trader,diplomat,scientist,passive] [--json]',
     '',
     'The simulator uses the current authoritative economy, expedition, contract and combat formulas.',
     'It reports existing-game economy survival only; it does not yet simulate the planned Frontier v2 content.',
-    'Allowed horizons: 90, 180, 365, 800 days. Seeds: integers from 1 to 20.'
+    'Allowed horizons: 90, 180, 365, 800 days. Seeds: integers from 1 to 20.',
+    `Allowed profiles: ${ALLOWED_PROFILES.join(', ')}.`
   ].join('\n');
 }
 
@@ -37,6 +39,20 @@ function listOption(name, fallback, allowed, { min = 1, max = 20 } = {}) {
   return values;
 }
 
+function stringListOption(name, fallback, allowed) {
+  const index = process.argv.indexOf(`--${name}`);
+  if (index === -1) return [...fallback];
+  const raw = process.argv[index + 1];
+  if (!raw || raw.startsWith('--')) throw new Error(`--${name} requires a comma-separated list.`);
+  const values = raw.split(',').map((part) => part.trim());
+  if (!values.length || values.some((value) => !value)) throw new Error(`--${name} values cannot be empty.`);
+  if (values.some((value) => !allowed.includes(value))) {
+    throw new Error(`--${name} supports only: ${allowed.join(', ')}.`);
+  }
+  if (new Set(values).size !== values.length) throw new Error(`--${name} cannot contain duplicates.`);
+  return values;
+}
+
 function checkpoint(day) {
   if (!day) return null;
   return {
@@ -53,27 +69,21 @@ function checkpoint(day) {
   };
 }
 
-function summarize(report) {
-  const checkpoints = CHECKPOINT_DAYS.filter((day) => day <= report.days);
-  const invariantErrors = report.results.reduce((sum, result) => sum + result.invariantErrors.length, 0);
-  const profiles = report.results.map((result) => ({
+function summarize(result, days, seed) {
+  const checkpoints = CHECKPOINT_DAYS.filter((day) => day <= days);
+  const profile = {
     profile: result.profile,
     schedule: result.schedule,
     totals: result.totals,
     invariantErrors: result.invariantErrors.length,
     checkpoints: Object.fromEntries(checkpoints.map((day) => [day, checkpoint(result.days[day - 1])]))
-  }));
-  const misses = report.checks.filter((check) => !check.pass).map((check) => ({
-    key: check.key,
-    gate: check.gate,
-    label: check.label
-  }));
+  };
   return {
-    days: report.days,
-    seed: report.seed,
-    invariantErrors,
-    balanceCheckMisses: misses,
-    profiles
+    days,
+    seed,
+    invariantErrors: result.invariantErrors.length,
+    balanceCheckMisses: null,
+    profiles: [profile]
   };
 }
 
@@ -82,18 +92,21 @@ if (process.argv.includes('--help')) {
   process.exit(0);
 }
 
-const allowedFlags = new Set(['--horizons', '--seeds', '--json']);
+const allowedFlags = new Set(['--horizons', '--seeds', '--profiles', '--json']);
 for (const arg of process.argv.slice(2)) {
   if (arg.startsWith('--') && !allowedFlags.has(arg)) throw new Error(`Unknown option: ${arg}`);
 }
 const horizons = listOption('horizons', ALLOWED_HORIZONS, ALLOWED_HORIZONS);
 const seeds = listOption('seeds', [1], null, { min: 1, max: 20 });
+const profiles = stringListOption('profiles', ALLOWED_PROFILES, ALLOWED_PROFILES);
 const reports = [];
 
 for (const days of horizons) {
   for (const seed of seeds) {
-    const report = runEconomySimulation({ days, seed });
-    reports.push(summarize(report));
+    for (const profile of profiles) {
+      const result = simulateProfile(profile, { days, seed });
+      reports.push(summarize(result, days, seed));
+    }
   }
 }
 
@@ -104,7 +117,11 @@ if (process.argv.includes('--json')) {
     process.stdout.write(
       `\n${report.days}-day horizon · seed ${report.seed} · invariant errors: ${report.invariantErrors}\n`
     );
-    process.stdout.write(`Balance-check misses: ${report.balanceCheckMisses.map((item) => item.key).join(', ') || 'none'}\n`);
+    if (report.balanceCheckMisses) {
+      process.stdout.write(`Balance-check misses: ${report.balanceCheckMisses.map((item) => item.key).join(', ') || 'none'}\n`);
+    } else {
+      process.stdout.write('Balance gate: covered by the aggregate 14-day simulation.\n');
+    }
     for (const profile of report.profiles) {
       const checkpoints = Object.entries(profile.checkpoints).map(([day, value]) =>
         `D${day}: L${value.empireLevel}, research ${value.researchLevels}, ships ${value.ships}, score ${Math.round(value.score)}`
