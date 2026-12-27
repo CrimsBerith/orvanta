@@ -74,6 +74,56 @@ if (!database) {
     return result.rows[0].id;
   }
 
+  async function prepareMoonDestructionScenario({
+    attackerPrefix,
+    defenderPrefix,
+    moonName,
+    plasma = 1_000_000,
+    pendingProductionHours = 0,
+    defenderShips = { singularity_engine: 1 }
+  }) {
+    const attacker = await createPlayer(pool, { prefix: attackerPrefix });
+    const defender = await createPlayer(pool, { prefix: defenderPrefix });
+    const targetMoon = await createMoon(defender, defender.planetId, moonName);
+    const attackerHome = await planetRow(pool, attacker.planetId);
+    const freeSlot = await pool.query(
+      `SELECT s.slot FROM generate_series(1,15) AS s(slot)
+        WHERE NOT EXISTS (
+          SELECT 1 FROM planets p
+           WHERE p.system_x=$1 AND p.system_y=$2 AND p.planet_slot=s.slot
+        )
+        ORDER BY s.slot LIMIT 1`,
+      [attackerHome.system_x, attackerHome.system_y]
+    );
+    assert.ok(freeSlot.rowCount, 'the attacker's home system should have a free orbital slot');
+    await pool.query(
+      'UPDATE planets SET system_x=$2,system_y=$3,planet_slot=$4 WHERE id=$1',
+      [defender.planetId, attackerHome.system_x, attackerHome.system_y, freeSlot.rows[0].slot]
+    );
+    const planetIds = [attacker.planetId, defender.planetId];
+    await pool.query(
+      `UPDATE planets
+          SET metal=2000,nanite=2000,plasma=$2,data=100,
+              metal_capacity=1000000,nanite_capacity=1000000,plasma_capacity=1000000,data_capacity=1000000,
+              last_economy_at=now()
+        WHERE id=ANY($1::uuid[])`,
+      [planetIds, plasma]
+    );
+    if (pendingProductionHours > 0) {
+      await pool.query(
+        'UPDATE planets SET last_economy_at=now()-make_interval(hours => $2::int) WHERE id=$1',
+        [attacker.planetId, pendingProductionHours]
+      );
+    }
+    await pool.query(
+      "UPDATE empires SET public_visibility=TRUE,pvp_protection_until=now()-interval '1 day',peace_since=NULL WHERE id=ANY($1::uuid[])",
+      [[attacker.empireId, defender.empireId]]
+    );
+    await setShips(pool, attacker, { singularity_engine: 1 });
+    await setShips(pool, defender, defenderShips);
+    return { attacker, defender, targetMoon };
+  }
+
   test('ship-only moon transport returns its carrier and Phalanx shows movements without cargo', async () => {
     const player = await createPlayer(pool, { prefix: 'mt' });
     const moonAttackOwner = await createPlayer(pool, { prefix: 'mdscan' });
@@ -193,39 +243,11 @@ if (!database) {
   });
 
   test('Moon Destruction launch hides its seed and shares PvP cooldowns', async () => {
-    const attacker = await createPlayer(pool, { prefix: 'ma' });
-    const defender = await createPlayer(pool, { prefix: 'md' });
-    const targetMoon = await createMoon(defender, defender.planetId, 'Defender Moon');
-    const attackerHome = await planetRow(pool, attacker.planetId);
-    const freeSlot = await pool.query(
-      `SELECT s.slot FROM generate_series(1,15) AS s(slot)
-        WHERE NOT EXISTS (
-          SELECT 1 FROM planets p
-           WHERE p.system_x=$1 AND p.system_y=$2 AND p.planet_slot=s.slot
-        )
-        ORDER BY s.slot LIMIT 1`,
-      [attackerHome.system_x, attackerHome.system_y]
-    );
-    assert.ok(freeSlot.rowCount);
-    await pool.query(
-      'UPDATE planets SET system_x=$2,system_y=$3,planet_slot=$4 WHERE id=$1',
-      [defender.planetId, attackerHome.system_x, attackerHome.system_y, freeSlot.rows[0].slot]
-    );
-    const planetIds = [attacker.planetId, defender.planetId];
-    await pool.query(
-      `UPDATE planets
-          SET metal=2000,nanite=2000,plasma=1000000,data=100,
-              metal_capacity=1000000,nanite_capacity=1000000,plasma_capacity=1000000,data_capacity=1000000,
-              last_economy_at=now()
-        WHERE id=ANY($1::uuid[])`,
-      [planetIds]
-    );
-    await pool.query(
-      "UPDATE empires SET pvp_protection_until=now()-interval '1 day',peace_since=NULL WHERE id=ANY($1::uuid[])",
-      [[attacker.empireId, defender.empireId]]
-    );
-    await setShips(pool, attacker, { singularity_engine: 1 });
-    await setShips(pool, defender, { singularity_engine: 1 });
+    const { attacker, targetMoon } = await prepareMoonDestructionScenario({
+      attackerPrefix: 'ma',
+      defenderPrefix: 'md',
+      moonName: 'Defender Moon'
+    });
 
     const launchKey = idemKey('moon-destruction-launch');
     const launchInput = { originPlanetId: attacker.planetId, moonId: targetMoon.id, ships: { singularity_engine: 1 } };
@@ -252,45 +274,13 @@ if (!database) {
   });
 
   test('Moon Destruction launch settles the origin planet before fuel check and fleet departure', async () => {
-    const attacker = await createPlayer(pool, { prefix: 'mls' });
-    const defender = await createPlayer(pool, { prefix: 'mld' });
-    const targetMoon = await createMoon(defender, defender.planetId, 'Settlement Test Moon');
-    const attackerHome = await planetRow(pool, attacker.planetId);
-    const freeSlot = await pool.query(
-      `SELECT s.slot FROM generate_series(1,15) AS s(slot)
-        WHERE NOT EXISTS (
-          SELECT 1 FROM planets p
-           WHERE p.system_x=$1 AND p.system_y=$2 AND p.planet_slot=s.slot
-        )
-        ORDER BY s.slot LIMIT 1`,
-      [attackerHome.system_x, attackerHome.system_y]
-    );
-    assert.ok(freeSlot.rowCount);
-    await pool.query(
-      'UPDATE planets SET system_x=$2,system_y=$3,planet_slot=$4 WHERE id=$1',
-      [defender.planetId, attackerHome.system_x, attackerHome.system_y, freeSlot.rows[0].slot]
-    );
-    const planetIds = [attacker.planetId, defender.planetId];
-    await pool.query(
-      `UPDATE planets
-          SET metal=2000,nanite=2000,plasma=0,data=100,
-              metal_capacity=1000000,nanite_capacity=1000000,plasma_capacity=1000000,data_capacity=1000000,
-              last_economy_at=now()
-        WHERE id=ANY($1::uuid[])`,
-      [planetIds]
-    );
-    // Make ten hours of production and docked-fleet upkeep pending at launch time.
-    await pool.query(
-      "UPDATE planets SET last_economy_at=now()-interval '10 hours' WHERE id=$1",
-      [attacker.planetId]
-    );
-    await pool.query(
-      "UPDATE empires SET pvp_protection_until=now()-interval '1 day',peace_since=NULL WHERE id=ANY($1::uuid[])",
-      [[attacker.empireId, defender.empireId]]
-    );
-    await setShips(pool, attacker, { singularity_engine: 1 });
-    await setShips(pool, defender, { singularity_engine: 1 });
-
+    const { attacker, targetMoon } = await prepareMoonDestructionScenario({
+      attackerPrefix: 'mls',
+      defenderPrefix: 'mld',
+      moonName: 'Settlement Test Moon',
+      plasma: 0,
+      pendingProductionHours: 10
+    });
     const launched = await launchMoonDestruction(attacker.userId, {
       originPlanetId: attacker.planetId,
       moonId: targetMoon.id,
@@ -306,39 +296,12 @@ if (!database) {
   });
 
   test('destroying a moon safely completes transports between that moon and its parent planet', async () => {
-    const attacker = await createPlayer(pool, { prefix: 'mra' });
-    const defender = await createPlayer(pool, { prefix: 'mrd' });
-    const moon = await createMoon(defender, defender.planetId, 'Endpoint Moon');
-    const attackerHome = await planetRow(pool, attacker.planetId);
-    const freeSlot = await pool.query(
-      `SELECT s.slot FROM generate_series(1,15) AS s(slot)
-        WHERE NOT EXISTS (
-          SELECT 1 FROM planets p
-           WHERE p.system_x=$1 AND p.system_y=$2 AND p.planet_slot=s.slot
-        )
-        ORDER BY s.slot LIMIT 1`,
-      [attackerHome.system_x, attackerHome.system_y]
-    );
-    assert.ok(freeSlot.rowCount);
-    await pool.query(
-      'UPDATE planets SET system_x=$2,system_y=$3,planet_slot=$4 WHERE id=$1',
-      [defender.planetId, attackerHome.system_x, attackerHome.system_y, freeSlot.rows[0].slot]
-    );
-    const planetIds = [attacker.planetId, defender.planetId];
-    await pool.query(
-      `UPDATE planets
-          SET metal=2000,nanite=2000,plasma=1000000,data=100,
-              metal_capacity=1000000,nanite_capacity=1000000,plasma_capacity=1000000,data_capacity=1000000,
-              last_economy_at=now()
-        WHERE id=ANY($1::uuid[])`,
-      [planetIds]
-    );
-    await pool.query(
-      "UPDATE empires SET public_visibility=TRUE,pvp_protection_until=now()-interval '1 day',peace_since=NULL WHERE id=ANY($1::uuid[])",
-      [[attacker.empireId, defender.empireId]]
-    );
-    await setShips(pool, attacker, { singularity_engine: 1 });
-    await setShips(pool, defender, { singularity_engine: 1, spark: 1 });
+    const { attacker, defender, targetMoon: moon } = await prepareMoonDestructionScenario({
+      attackerPrefix: 'mra',
+      defenderPrefix: 'mrd',
+      moonName: 'Endpoint Moon',
+      defenderShips: { singularity_engine: 1, spark: 1 }
+    });
     await pool.query(
       "UPDATE moons SET metal=1000,nanite=1000,plasma=12000 WHERE id=$1",
       [moon.id]
