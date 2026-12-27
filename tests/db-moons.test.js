@@ -91,7 +91,7 @@ if (!database) {
         ORDER BY s.slot LIMIT 1`,
       [attackerHome.system_x, attackerHome.system_y]
     );
-    assert.ok(freeSlot.rowCount, 'the attacker's home system should have a free orbital slot');
+    assert.ok(freeSlot.rowCount, "the attacker's home system should have a free orbital slot");
     await pool.query(
       'UPDATE planets SET system_x=$2,system_y=$3,planet_slot=$4 WHERE id=$1',
       [defender.planetId, attackerHome.system_x, attackerHome.system_y, freeSlot.rows[0].slot]
