@@ -54,8 +54,7 @@ if (!database) {
     return result.rows[0];
   }
 
-  async function createSecondPlanet(player) {
-    const home = await planetRow(pool, player.planetId);
+  async function unusedPlanetSlot(systemX, systemY) {
     const free = await pool.query(
       `SELECT s.slot FROM generate_series(1,15) AS s(slot)
         WHERE NOT EXISTS (
@@ -63,13 +62,19 @@ if (!database) {
            WHERE p.system_x=$1 AND p.system_y=$2 AND p.planet_slot=s.slot
         )
         ORDER BY s.slot LIMIT 1`,
-      [home.system_x, home.system_y]
+      [systemX, systemY]
     );
-    assert.ok(free.rowCount, 'the home system should have an unused orbital position');
+    assert.ok(free.rowCount, 'the system should have an unused orbital position');
+    return free.rows[0].slot;
+  }
+
+  async function createSecondPlanet(player) {
+    const home = await planetRow(pool, player.planetId);
+    const slot = await unusedPlanetSlot(home.system_x, home.system_y);
     const result = await pool.query(
       `INSERT INTO planets(empire_id,name,planet_type,system_x,system_y,planet_slot)
        VALUES($1,$2,'terran',$3,$4,$5) RETURNING id`,
-      [player.empireId, 'Moon Gate Colony', home.system_x, home.system_y, free.rows[0].slot]
+      [player.empireId, 'Moon Gate Colony', home.system_x, home.system_y, slot]
     );
     return result.rows[0].id;
   }
@@ -86,19 +91,10 @@ if (!database) {
     const defender = await createPlayer(pool, { prefix: defenderPrefix });
     const targetMoon = await createMoon(defender, defender.planetId, moonName);
     const attackerHome = await planetRow(pool, attacker.planetId);
-    const freeSlot = await pool.query(
-      `SELECT s.slot FROM generate_series(1,15) AS s(slot)
-        WHERE NOT EXISTS (
-          SELECT 1 FROM planets p
-           WHERE p.system_x=$1 AND p.system_y=$2 AND p.planet_slot=s.slot
-        )
-        ORDER BY s.slot LIMIT 1`,
-      [attackerHome.system_x, attackerHome.system_y]
-    );
-    assert.ok(freeSlot.rowCount, "the attacker's home system should have a free orbital slot");
+    const slot = await unusedPlanetSlot(attackerHome.system_x, attackerHome.system_y);
     await pool.query(
       'UPDATE planets SET system_x=$2,system_y=$3,planet_slot=$4 WHERE id=$1',
-      [defender.planetId, attackerHome.system_x, attackerHome.system_y, freeSlot.rows[0].slot]
+      [defender.planetId, attackerHome.system_x, attackerHome.system_y, slot]
     );
     const planetIds = [attacker.planetId, defender.planetId];
     await pool.query(
