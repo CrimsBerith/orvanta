@@ -49,17 +49,23 @@ test('CI checks pull requests and main pushes without duplicating feature-branch
   assert.match(workflow, /workflow_dispatch:/);
 });
 
-test('CI runs one 800-day simulation with all long-horizon checkpoints', () => {
+test('CI runs all 800-day profiles in parallel and aggregates their survival results', () => {
   const workflow = readFileSync('.github/workflows/ci.yml', 'utf8');
   const longScript = readFileSync('scripts/long-horizon-sim.mjs', 'utf8');
-  const longJobStart = workflow.indexOf('\n  long-horizon-economy:');
-  assert.notEqual(longJobStart, -1, 'long-horizon simulation has its own CI job');
-  const mainJob = workflow.slice(workflow.indexOf('  verify-postgres-staging:'), longJobStart);
-  const longJob = workflow.slice(longJobStart);
+  const profileJobStart = workflow.indexOf('\n  long-horizon-profile:');
+  const aggregateJobStart = workflow.indexOf('\n  long-horizon-economy:');
+  assert.notEqual(profileJobStart, -1, 'each long-horizon profile has its own CI job');
+  assert.notEqual(aggregateJobStart, -1, 'the aggregate survival check keeps its stable job name');
+  const mainJob = workflow.slice(workflow.indexOf('  verify-postgres-staging:'), profileJobStart);
+  const profileJob = workflow.slice(profileJobStart, aggregateJobStart);
+  const aggregateJob = workflow.slice(aggregateJobStart);
   assert.doesNotMatch(mainJob, /sim:long/, 'the 25-minute staging job is not blocked by the long simulation');
-  assert.match(longJob, /timeout-minutes: 120/);
-  assert.match(longJob, /run: npm run sim:long -- --horizons 800 --seeds 1/);
-  assert.match(longScript, /if \(!allowed && values\.some/ , 'explicit allowed horizons must not be rejected by the generic 1–20 seed bounds');
+  assert.match(profileJob, /timeout-minutes: 120/);
+  assert.match(profileJob, /profile: \[warrior, architect, explorer, trader, diplomat, scientist, passive\]/);
+  assert.match(profileJob, /run: npm run sim:long -- --horizons 800 --seeds 1 --profiles \$\{\{ matrix\.profile \}\}/);
+  assert.match(aggregateJob, /needs: long-horizon-profile/);
+  assert.match(aggregateJob, /needs\.long-horizon-profile\.result/);
+  assert.match(longScript, /simulateProfile\(profile, \{ days, seed \}\)/);
   assert.match(longScript, /CHECKPOINT_DAYS = Object\.freeze\(\[30, 60, 90, 180, 365, 800\]\)/);
   assert.match(longScript, /checkpoints: Object\.fromEntries\(checkpoints\.map/);
 });
