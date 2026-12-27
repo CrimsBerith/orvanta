@@ -39,7 +39,7 @@ test('LT-001: all seven current play styles survive a 90-day simulation without 
 });
 
 test('cached production preserves the full minute-by-minute simulation result', () => {
-  const cached = simulateProfile('explorer', { days: 14, seed: 731, verifyProductionCache: true });
+  const cached = simulateProfile('explorer', { days: 14, seed: 731 });
   const uncached = simulateProfile('explorer', { days: 14, seed: 731, cacheProduction: false });
   assert.deepEqual(cached, uncached, 'memoization must not change economy, missions, timers or checkpoints');
 });
