@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
-import { gateFailures, runEconomySimulation, TRACKED_ONLY } from '../src/economy-sim.js';
+import { gateFailures, runEconomySimulation, TRACKED_ONLY, simulateProfile } from '../src/economy-sim.js';
 import { combatGateFailures, runCombatMatrix } from '../src/combat-sim.js';
 
 test('plan item F1: every gated economy target passes, and each tracked target still misses', () => {
@@ -16,6 +16,13 @@ test('plan item F1: every gated economy target passes, and each tracked target s
     assert.equal(check.pass, false, `${key} passes now, so move it back to the gate`);
   }
   assert.ok(report.checks.filter((check) => check.gate).length >= 7, 'most targets are gated');
+});
+
+test('cached production matches uncached output after build and research completions', () => {
+  const options = { days: 30, seed: 19 };
+  const cached = simulateProfile('scientist', options);
+  const uncached = simulateProfile('scientist', { ...options, cacheProduction: false });
+  assert.deepEqual(cached, uncached);
 });
 
 test('gateFailures lists only gated misses', () => {
@@ -50,7 +57,7 @@ test('CI runs one 800-day simulation with all long-horizon checkpoints', () => {
   const mainJob = workflow.slice(workflow.indexOf('  verify-postgres-staging:'), longJobStart);
   const longJob = workflow.slice(longJobStart);
   assert.doesNotMatch(mainJob, /sim:long/, 'the 25-minute staging job is not blocked by the long simulation');
-  assert.match(longJob, /timeout-minutes: 45/);
+  assert.match(longJob, /timeout-minutes: 120/);
   assert.match(longJob, /run: npm run sim:long -- --horizons 800 --seeds 1/);
   assert.match(longScript, /if \(!allowed && values\.some/ , 'explicit allowed horizons must not be rejected by the generic 1–20 seed bounds');
   assert.match(longScript, /CHECKPOINT_DAYS = Object\.freeze\(\[30, 60, 90, 180, 365, 800\]\)/);
