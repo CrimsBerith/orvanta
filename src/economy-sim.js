@@ -78,7 +78,7 @@ function isOnline(schedule, t) {
   return schedule.some(([from, to]) => minute >= from && minute < to);
 }
 
-function createState(profile, seed, cacheProduction = true) {
+function createState(profile, seed, cacheProduction = true, verifyProductionCache = false) {
   const planet = {
     planet_type: profile.planetType || 'terran',
     ...STARTING_PLANET.resources,
@@ -88,7 +88,7 @@ function createState(profile, seed, cacheProduction = true) {
     last_economy_at: new Date(START_MS).toISOString()
   };
   return {
-    profile, planet, random: mulberry32(seed), t: 0, cacheProduction, productionCache: null, productionRevision: 0,
+    profile, planet, random: mulberry32(seed), t: 0, cacheProduction, verifyProductionCache, productionCache: null, productionRevision: 0,
     levels: { ...STARTING_BUILDINGS }, techs: {}, ships: { ...STARTING_SHIPS },
     buildQueue: [], research: null, shipJobs: [], missions: [], contractStarts: {}, claims: [],
     waiting: null,
@@ -110,7 +110,19 @@ function production(state, levels = state.levels) {
   const canCache = state.cacheProduction && levels === state.levels;
   const population = state.planet.population;
   if (canCache && state.productionCache?.revision === state.productionRevision
-    && state.productionCache?.population === population) return state.productionCache.value;
+    && state.productionCache?.population === population) {
+    if (state.verifyProductionCache) {
+      const fresh = calcProductionRates({
+        buildings: Object.entries(levels).map(([building_key, level]) => ({ building_key, level })),
+        planetType: state.planet.planet_type, techLevels: state.techs,
+        population, ...SIM_LOCATION
+      });
+      if (JSON.stringify(fresh) !== JSON.stringify(state.productionCache.value)) {
+        throw new Error(`Stale production cache: revision=${state.productionRevision}, population=${population}, levels=${JSON.stringify(levels)}, techs=${JSON.stringify(state.techs)}, cached=${JSON.stringify(state.productionCache.value)}, fresh=${JSON.stringify(fresh)}`);
+      }
+    }
+    return state.productionCache.value;
+  }
 
   const buildings = Object.entries(levels).map(([building_key, level]) => ({ building_key, level }));
   const result = calcProductionRates({
@@ -682,11 +694,11 @@ function closeDay(state) {
 }
 
 /** Plays one profile for the given number of days and returns its day-by-day record. */
-export function simulateProfile(profileKey, { days = 14, seed = 1, cacheProduction = true } = {}) {
+export function simulateProfile(profileKey, { days = 14, seed = 1, cacheProduction = true, verifyProductionCache = false } = {}) {
   const profile = PROFILES[profileKey];
   if (!profile) throw new Error(`Unknown bot profile: ${profileKey}`);
   const schedule = SCHEDULES[profile.schedule];
-  const state = createState(profile, seed, cacheProduction);
+  const state = createState(profile, seed, cacheProduction, verifyProductionCache);
   const invariantErrors = [];
   openDay(state, 0);
   for (let t = STEP_SECONDS; t <= days * DAY_SECONDS; t += STEP_SECONDS) {
