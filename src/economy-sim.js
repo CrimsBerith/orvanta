@@ -88,7 +88,7 @@ function createState(profile, seed, cacheProduction = true) {
     last_economy_at: new Date(START_MS).toISOString()
   };
   return {
-    profile, planet, random: mulberry32(seed), t: 0, cacheProduction, productionCache: null,
+    profile, planet, random: mulberry32(seed), t: 0, cacheProduction, productionCache: null, productionRevision: 0,
     levels: { ...STARTING_BUILDINGS }, techs: {}, ships: { ...STARTING_SHIPS },
     buildQueue: [], research: null, shipJobs: [], missions: [], contractStarts: {}, claims: [],
     waiting: null,
@@ -103,20 +103,22 @@ function createState(profile, seed, cacheProduction = true) {
 export const SIM_LOCATION = Object.freeze({ planetSlot: 4, starClass: 'G', temperatureC: 30 });
 
 function production(state, levels = state.levels) {
-  // Key every dynamic input consumed by calcProductionRates, not just rounded display workforce.
-  // This makes memoization exact even when a new building or technology is completed.
+  // Production depends on planet type, population, buildings and technologies.
+  // Include the live levels object identity: planView() clones state and shares its cache reference.
   const canCache = state.cacheProduction && levels === state.levels;
-  const cacheKey = canCache
-    ? JSON.stringify([state.planet.planet_type, state.planet.population, levels, state.techs])
-    : null;
-  if (canCache && state.productionCache?.key === cacheKey) return state.productionCache.value;
+  const population = state.planet.population;
+  const planetType = state.planet.planet_type;
+  if (canCache && state.productionCache?.revision === state.productionRevision
+    && state.productionCache?.population === population
+    && state.productionCache?.planetType === planetType
+    && state.productionCache?.levelsRef === levels) return state.productionCache.value;
 
   const buildings = Object.entries(levels).map(([building_key, level]) => ({ building_key, level }));
   const result = calcProductionRates({
     buildings, planetType: state.planet.planet_type, techLevels: state.techs,
     population: state.planet.population, ...SIM_LOCATION
   });
-  if (canCache) state.productionCache = { key: cacheKey, value: result };
+  if (canCache) state.productionCache = { revision: state.productionRevision, population, planetType, levelsRef: levels, value: result };
   return result;
 }
 
@@ -334,11 +336,13 @@ function completeJobs(state) {
     const previousLevel = state.levels[job.key] || 0;
     const nextLevel = Math.max(previousLevel, job.target);
     state.levels[job.key] = nextLevel;
+    if (nextLevel !== previousLevel) state.productionRevision += 1;
     addXp(state, 'build', job.costs);
     if (job.key === 'storage_sphere') Object.assign(state.planet, storageCapacity(job.target));
   }
   if (state.research && state.research.completesAt <= state.t) {
     state.techs[state.research.key] = state.research.target;
+    state.productionRevision += 1;
     // Plan item Y3: research is the science path.
     addXp(state, 'science', state.research.costs);
     state.totals.research += 1;
@@ -395,7 +399,7 @@ function planView(state) {
   const levels = { ...state.levels };
   for (const job of state.buildQueue) levels[job.key] = Math.max(levels[job.key] || 0, job.target);
   const planet = levels.storage_sphere > (state.levels.storage_sphere || 0) ? { ...state.planet, ...storageCapacity(levels.storage_sphere) } : state.planet;
-  return { ...state, levels, planet };
+  return { ...state, levels, planet, cacheProduction: false, productionCache: null };
 }
 
 /** Fills the construction queue (three jobs, five from Empire Level 10) while the bot can pay. */
