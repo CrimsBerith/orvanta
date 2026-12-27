@@ -108,14 +108,16 @@ function production(state, levels = state.levels) {
   // Planet type and population are fixed during a profile. Completed builds and research
   // advance the revision, avoiding a full JSON serialization of both maps every simulated minute.
   const canCache = state.cacheProduction && levels === state.levels;
-  if (canCache && state.productionCache?.revision === state.productionRevision) return state.productionCache.value;
+  const population = state.planet.population;
+  if (canCache && state.productionCache?.revision === state.productionRevision
+    && state.productionCache?.population === population) return state.productionCache.value;
 
   const buildings = Object.entries(levels).map(([building_key, level]) => ({ building_key, level }));
   const result = calcProductionRates({
     buildings, planetType: state.planet.planet_type, techLevels: state.techs,
     population: state.planet.population, ...SIM_LOCATION
   });
-  if (canCache) state.productionCache = { revision: state.productionRevision, value: result };
+  if (canCache) state.productionCache = { revision: state.productionRevision, population, value: result };
   return result;
 }
 
