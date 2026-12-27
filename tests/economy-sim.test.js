@@ -58,9 +58,13 @@ test('the long-horizon CLI documents its diagnostic scope and rejects unapproved
   const help = execFileSync(process.execPath, ['scripts/long-horizon-sim.mjs', '--help'], { encoding: 'utf8' });
   assert.match(help, /90, 180, 365, 800 days/);
   assert.match(help, /does not yet simulate the planned Frontier v2 content/);
+  assert.match(help, /--profiles warrior,architect,explorer,trader,diplomat,scientist,passive/);
   const invalid = spawnSync(process.execPath, ['scripts/long-horizon-sim.mjs', '--horizons', '30'], { encoding: 'utf8' });
   assert.notEqual(invalid.status, 0);
   assert.match(invalid.stderr, /supports only: 90, 180, 365, 800/);
+  const invalidProfile = spawnSync(process.execPath, ['scripts/long-horizon-sim.mjs', '--profiles', 'tourist'], { encoding: 'utf8' });
+  assert.notEqual(invalidProfile.status, 0);
+  assert.match(invalidProfile.stderr, /supports only: warrior, architect, explorer, trader, diplomat, scientist, passive/);
 });
 
 test('a Storage Sphere priority is eligible only when its next level is affordable', () => {
