@@ -272,10 +272,14 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
 
-  long-horizon-economy:
-    name: Long-horizon economy survival
+  long-horizon-profile:
+    name: Long-horizon profile — ${{ matrix.profile }}
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        profile: [warrior, architect, explorer, trader, diplomat, scientist, passive]
     steps:
       - name: Checkout
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -290,5 +294,22 @@ jobs:
       - name: Install locked dependencies
         run: npm ci --ignore-scripts --no-audit --no-fund
 
-      - name: Run 800-day survival simulation with 30/60/90/180/365/800-day checkpoints
-        run: npm run sim:long -- --horizons 800 --seeds 1
+      - name: Run 800-day survival simulation for this profile
+        run: npm run sim:long -- --horizons 800 --seeds 1 --profiles ${{ matrix.profile }}
+
+  # Keep the stable required-check name while requiring every matrix entry to pass.
+  long-horizon-economy:
+    name: Long-horizon economy survival
+    runs-on: ubuntu-latest
+    needs: long-horizon-profile
+    if: always()
+    steps:
+      - name: Require all 800-day profiles to pass
+        env:
+          PROFILE_RESULT: ${{ needs.long-horizon-profile.result }}
+        run: |
+          if [ "$PROFILE_RESULT" != "success" ]; then
+            echo "One or more 800-day profile simulations failed."
+            exit 1
+          fi
+          echo "All seven 800-day profile simulations passed."

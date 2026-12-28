@@ -203,7 +203,7 @@ export async function startMoonBuilding(userId, moonIdInput, buildingKey) {
     );
     const job = await client.query(
       `INSERT INTO moon_building_jobs(moon_id,building_key,target_level,costs,duration_seconds,completes_at)
-       VALUES($1,$2,$3,$4::jsonb,$5,now()+($5 * interval '1 second')) RETURNING *`,
+       VALUES($1,$2,$3,$4::jsonb,$5::integer,now()+($5::double precision * interval '1 second')) RETURNING *`,
       [moonId, buildingKey, targetLevel, JSON.stringify(costs), durationSeconds]
     );
     return { job: job.rows[0], costs, durationSeconds, fields: { used: used + 1, capacity, available: Math.max(0, capacity - used - 1) } };
@@ -736,7 +736,8 @@ export async function launchMoonDestruction(userId, input = {}) {
     const attackerResult = await client.query("SELECT * FROM empires WHERE user_id=$1 AND owner_type='player' FOR NO KEY UPDATE", [userId]);
     if (!attackerResult.rowCount) throw new HttpError(409, 'EMPIRE_REQUIRED', 'Create your empire before launching a Moon Destruction mission.');
     const attacker = attackerResult.rows[0];
-    const attackerPlanet = await ownedPlanet(client, userId, originPlanetId);
+    // Settle production and upkeep before the fleet leaves, matching the other PvP launch paths.
+    const attackerPlanet = (await settlePlanetEconomy(client, await ownedPlanet(client, userId, originPlanetId))).planet;
     const moon = await client.query(
       `SELECT m.*,p.id AS target_planet_id,p.system_x,p.system_y,p.name AS target_planet_name,
               e.id AS target_empire_id,e.user_id AS target_user_id,e.owner_type,

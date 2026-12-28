@@ -30,6 +30,7 @@ test('LT-001: all seven current play styles survive a 90-day simulation without 
   for (const result of report.results) {
     assert.equal(result.days.length, 90, `${result.profile} has a full 90-day record`);
     assert.deepEqual(result.invariantErrors, [], `${result.profile} keeps resources non-negative and within storage`);
+    assert.ok(result.totals.maxPendingClaimRecords <= 1, `${result.profile} keeps pending overflow claims aggregated`);
     for (const day of [30, 60, 90]) {
       assert.ok(result.days[day - 1].score > 0, `${result.profile} retains measurable progress at day ${day}`);
       assert.ok(result.days[day - 1].empireLevel >= 1, `${result.profile} has a valid Empire Level at day ${day}`);
@@ -58,9 +59,13 @@ test('the long-horizon CLI documents its diagnostic scope and rejects unapproved
   const help = execFileSync(process.execPath, ['scripts/long-horizon-sim.mjs', '--help'], { encoding: 'utf8' });
   assert.match(help, /90, 180, 365, 800 days/);
   assert.match(help, /does not yet simulate the planned Frontier v2 content/);
+  assert.match(help, /--profiles warrior,architect,explorer,trader,diplomat,scientist,passive/);
   const invalid = spawnSync(process.execPath, ['scripts/long-horizon-sim.mjs', '--horizons', '30'], { encoding: 'utf8' });
   assert.notEqual(invalid.status, 0);
   assert.match(invalid.stderr, /supports only: 90, 180, 365, 800/);
+  const invalidProfile = spawnSync(process.execPath, ['scripts/long-horizon-sim.mjs', '--profiles', 'tourist'], { encoding: 'utf8' });
+  assert.notEqual(invalidProfile.status, 0);
+  assert.match(invalidProfile.stderr, /supports only: warrior, architect, explorer, trader, diplomat, scientist, passive/);
 });
 
 test('a Storage Sphere priority is eligible only when its next level is affordable', () => {

@@ -88,13 +88,13 @@ function createState(profile, seed, cacheProduction = true) {
     last_economy_at: new Date(START_MS).toISOString()
   };
   return {
-    profile, planet, random: mulberry32(seed), t: 0, cacheProduction, productionCache: null,
+    profile, planet, random: mulberry32(seed), t: 0, cacheProduction, productionCache: null, productionRevision: 0,
     levels: { ...STARTING_BUILDINGS }, techs: {}, ships: { ...STARTING_SHIPS },
     buildQueue: [], research: null, shipJobs: [], missions: [], contractStarts: {}, claims: [],
     waiting: null,
     xp: { combat: 0, build: 0, quest: 0, trade: 0, diplomacy: 0, science: 0 }, deliveredContracts: new Set(),
     diplomacy: { scores: Object.fromEntries(Object.keys(ENVOY_TARGETS).map((handle) => [handle, 0])), treaties: [], signed: 0 },
-    totals: { buildingValue: 0, researchValue: 0, expeditions: 0, contracts: 0, contractWins: 0, convoys: 0, tradeContracts: 0, envoys: 0, treaties: 0, research: 0, shipsLost: 0, rewardValue: 0, overflowValue: 0 },
+    totals: { buildingValue: 0, researchValue: 0, expeditions: 0, contracts: 0, contractWins: 0, convoys: 0, tradeContracts: 0, envoys: 0, treaties: 0, research: 0, shipsLost: 0, rewardValue: 0, overflowValue: 0, maxPendingClaimRecords: 0 },
     day: null, days: []
   };
 }
@@ -103,20 +103,22 @@ function createState(profile, seed, cacheProduction = true) {
 export const SIM_LOCATION = Object.freeze({ planetSlot: 4, starClass: 'G', temperatureC: 30 });
 
 function production(state, levels = state.levels) {
-  // Key every dynamic input consumed by calcProductionRates, not just rounded display workforce.
-  // This makes memoization exact even when a new building or technology is completed.
+  // Production depends on planet type, population, buildings and technologies.
+  // Include the live levels object identity: planView() clones state and shares its cache reference.
   const canCache = state.cacheProduction && levels === state.levels;
-  const cacheKey = canCache
-    ? JSON.stringify([state.planet.planet_type, state.planet.population, levels, state.techs])
-    : null;
-  if (canCache && state.productionCache?.key === cacheKey) return state.productionCache.value;
+  const population = state.planet.population;
+  const planetType = state.planet.planet_type;
+  if (canCache && state.productionCache?.revision === state.productionRevision
+    && state.productionCache?.population === population
+    && state.productionCache?.planetType === planetType
+    && state.productionCache?.levelsRef === levels) return state.productionCache.value;
 
   const buildings = Object.entries(levels).map(([building_key, level]) => ({ building_key, level }));
   const result = calcProductionRates({
     buildings, planetType: state.planet.planet_type, techLevels: state.techs,
     population: state.planet.population, ...SIM_LOCATION
   });
-  if (canCache) state.productionCache = { key: cacheKey, value: result };
+  if (canCache) state.productionCache = { revision: state.productionRevision, population, planetType, levelsRef: levels, value: result };
   return result;
 }
 
@@ -143,7 +145,14 @@ function grant(state, reward) {
   const applied = applyResourceGrant(state.planet, reward);
   for (const key of RESOURCE_KEYS) state.planet[key] = applied.resources[key];
   const overflow = Object.fromEntries(RESOURCE_KEYS.map((key) => [key, applied.overflow[key] || 0]));
-  if (resourceValue(overflow) > 0) state.claims.push(overflow);
+  if (resourceValue(overflow) > 0) {
+    // A player has one overflow claim balance, not one uncollectable row per expedition.
+    // Aggregation keeps repeated full-storage rewards O(1) instead of retrying a growing queue every minute.
+    const pending = state.claims[0] || Object.fromEntries(RESOURCE_KEYS.map((key) => [key, 0]));
+    for (const key of RESOURCE_KEYS) pending[key] += overflow[key];
+    if (!state.claims.length) state.claims.push(pending);
+    state.totals.maxPendingClaimRecords = Math.max(state.totals.maxPendingClaimRecords, state.claims.length);
+  }
   state.totals.rewardValue += resourceValue(reward);
 }
 
@@ -331,13 +340,16 @@ function completeJobs(state) {
   const due = state.buildQueue.filter((job) => job.completesAt <= state.t).sort((a, b) => a.completesAt - b.completesAt);
   state.buildQueue = state.buildQueue.filter((job) => job.completesAt > state.t);
   for (const job of due) {
-    const nextLevel = Math.max(state.levels[job.key] || 0, job.target);
+    const previousLevel = state.levels[job.key] || 0;
+    const nextLevel = Math.max(previousLevel, job.target);
     state.levels[job.key] = nextLevel;
+    if (nextLevel !== previousLevel) state.productionRevision += 1;
     addXp(state, 'build', job.costs);
     if (job.key === 'storage_sphere') Object.assign(state.planet, storageCapacity(job.target));
   }
   if (state.research && state.research.completesAt <= state.t) {
     state.techs[state.research.key] = state.research.target;
+    state.productionRevision += 1;
     // Plan item Y3: research is the science path.
     addXp(state, 'science', state.research.costs);
     state.totals.research += 1;
@@ -394,7 +406,7 @@ function planView(state) {
   const levels = { ...state.levels };
   for (const job of state.buildQueue) levels[job.key] = Math.max(levels[job.key] || 0, job.target);
   const planet = levels.storage_sphere > (state.levels.storage_sphere || 0) ? { ...state.planet, ...storageCapacity(levels.storage_sphere) } : state.planet;
-  return { ...state, levels, planet };
+  return { ...state, levels, planet, cacheProduction: false, productionCache: null };
 }
 
 /** Fills the construction queue (three jobs, five from Empire Level 10) while the bot can pay. */

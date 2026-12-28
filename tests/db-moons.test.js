@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createThrowawayDatabase } from './helpers/throwaway-db.js';
-import { createPlayer, setResources, setShips, planetRow } from './helpers/fixtures.js';
+import { createPlayer, setResources, setShips, planetRow, idemKey } from './helpers/fixtures.js';
 
 const database = await createThrowawayDatabase('orvanta_moons');
 
@@ -50,8 +50,7 @@ if (!database) {
     return result.rows[0];
   }
 
-  async function createSecondPlanet(player) {
-    const home = await planetRow(pool, player.planetId);
+  async function unusedPlanetSlot(systemX, systemY) {
     const free = await pool.query(
       `SELECT s.slot FROM generate_series(1,15) AS s(slot)
         WHERE NOT EXISTS (
@@ -59,15 +58,62 @@ if (!database) {
            WHERE p.system_x=$1 AND p.system_y=$2 AND p.planet_slot=s.slot
         )
         ORDER BY s.slot LIMIT 1`,
-      [home.system_x, home.system_y]
+      [systemX, systemY]
     );
-    assert.ok(free.rowCount, 'the home system should have an unused orbital position');
+    assert.ok(free.rowCount, 'the system should have an unused orbital position');
+    return free.rows[0].slot;
+  }
+
+  async function createSecondPlanet(player) {
+    const home = await planetRow(pool, player.planetId);
+    const slot = await unusedPlanetSlot(home.system_x, home.system_y);
     const result = await pool.query(
       `INSERT INTO planets(empire_id,name,planet_type,system_x,system_y,planet_slot)
        VALUES($1,$2,'terran',$3,$4,$5) RETURNING id`,
-      [player.empireId, 'Moon Gate Colony', home.system_x, home.system_y, free.rows[0].slot]
+      [player.empireId, 'Moon Gate Colony', home.system_x, home.system_y, slot]
     );
     return result.rows[0].id;
+  }
+
+  async function prepareMoonDestructionScenario({
+    attackerPrefix,
+    defenderPrefix,
+    moonName,
+    plasma = 1_000_000,
+    pendingProductionHours = 0,
+    defenderShips = { singularity_engine: 1 }
+  }) {
+    const attacker = await createPlayer(pool, { prefix: attackerPrefix });
+    const defender = await createPlayer(pool, { prefix: defenderPrefix });
+    const targetMoon = await createMoon(defender, defender.planetId, moonName);
+    const attackerHome = await planetRow(pool, attacker.planetId);
+    const slot = await unusedPlanetSlot(attackerHome.system_x, attackerHome.system_y);
+    await pool.query(
+      'UPDATE planets SET system_x=$2,system_y=$3,planet_slot=$4 WHERE id=$1',
+      [defender.planetId, attackerHome.system_x, attackerHome.system_y, slot]
+    );
+    const planetIds = [attacker.planetId, defender.planetId];
+    await pool.query(
+      `UPDATE planets
+          SET metal=2000,nanite=2000,plasma=$2,data=100,
+              metal_capacity=1000000,nanite_capacity=1000000,plasma_capacity=1000000,data_capacity=1000000,
+              last_economy_at=now()
+        WHERE id=ANY($1::uuid[])`,
+      [planetIds, plasma]
+    );
+    if (pendingProductionHours > 0) {
+      await pool.query(
+        'UPDATE planets SET last_economy_at=now()-make_interval(hours => $2::int) WHERE id=$1',
+        [attacker.planetId, pendingProductionHours]
+      );
+    }
+    await pool.query(
+      "UPDATE empires SET public_visibility=TRUE,pvp_protection_until=now()-interval '1 day',peace_since=NULL WHERE id=ANY($1::uuid[])",
+      [[attacker.empireId, defender.empireId]]
+    );
+    await setShips(pool, attacker, { singularity_engine: 1 });
+    await setShips(pool, defender, defenderShips);
+    return { attacker, defender, targetMoon };
   }
 
   test('ship-only moon transport returns its carrier and Phalanx shows movements without cargo', async () => {
@@ -92,7 +138,7 @@ if (!database) {
         targetMoonId: moon.id,
         ships: { spark: 1 },
         cargo: { metal: 51 }
-      }),
+      }, idemKey('moon-transport-invalid')),
       (error) => error.code === 'CARGO_CAPACITY_EXCEEDED'
     );
 
@@ -101,7 +147,7 @@ if (!database) {
       targetMoonId: moon.id,
       ships: { spark: 1 },
       cargo: {}
-    });
+    }, idemKey('moon-transport-first'));
     assert.deepEqual(launched.mission.cargo, { metal: 0, nanite: 0, plasma: 0, data: 0 });
     assert.equal(Number((await pool.query(
       'SELECT quantity FROM ship_inventory WHERE empire_id=$1 AND planet_id=$2 AND ship_key=\'spark\'',
@@ -135,7 +181,7 @@ if (!database) {
       targetPlanetId: player.planetId,
       ships: { spark: 1 },
       cargo: {}
-    });
+    }, idemKey('moon-transport-return'));
     const moonDestruction = await pool.query(
       `INSERT INTO moon_destruction_missions(
          owner_empire_id,owner_user_id,defender_empire_id,target_planet_id,origin_planet_id,target_moon_id,
@@ -146,7 +192,7 @@ if (!database) {
         moonAttackOwner.planetId, moon.id, JSON.stringify({ singularity_engine: 1, lance: 2 })]
     );
     const plasmaBeforeScan = Number((await pool.query('SELECT plasma FROM moons WHERE id=$1', [moon.id])).rows[0].plasma);
-    const scan = await scanMoonPhalanx(player.userId, moon.id, player.planetId);
+    const scan = await scanMoonPhalanx(player.userId, moon.id, player.planetId, idemKey('moon-phalanx-scan'));
     assert.equal(scan.scanCost, 5000);
     assert.ok(scan.movements.some((movement) => movement.id === returnFlight.mission.id));
     const visible = scan.movements.find((movement) => movement.id === returnFlight.mission.id);
@@ -167,7 +213,7 @@ if (!database) {
         WHERE id=$1`,
       [moonDestruction.rows[0].id, JSON.stringify({ returningShips: { singularity_engine: 1, lance: 2 } })]
     );
-    const returnScan = await scanMoonPhalanx(moonAttackOwner.userId, originObserverMoon.id, moonAttackOwner.planetId);
+    const returnScan = await scanMoonPhalanx(moonAttackOwner.userId, originObserverMoon.id, moonAttackOwner.planetId, idemKey('moon-phalanx-return'));
     const visibleReturningAttack = returnScan.movements.find((movement) => movement.id === moonDestruction.rows[0].id);
     assert.ok(visibleReturningAttack, 'the returning Moon Destruction fleet is visible from its origin planet');
     assert.equal(visibleReturningAttack.type, 'moon_destruction');
@@ -177,45 +223,16 @@ if (!database) {
   });
 
   test('Moon Destruction launch hides its seed and shares PvP cooldowns', async () => {
-    const attacker = await createPlayer(pool, { prefix: 'ma' });
-    const defender = await createPlayer(pool, { prefix: 'md' });
-    const targetMoon = await createMoon(defender, defender.planetId, 'Defender Moon');
-    const attackerHome = await planetRow(pool, attacker.planetId);
-    const freeSlot = await pool.query(
-      `SELECT s.slot FROM generate_series(1,15) AS s(slot)
-        WHERE NOT EXISTS (
-          SELECT 1 FROM planets p
-           WHERE p.system_x=$1 AND p.system_y=$2 AND p.planet_slot=s.slot
-        )
-        ORDER BY s.slot LIMIT 1`,
-      [attackerHome.system_x, attackerHome.system_y]
-    );
-    assert.ok(freeSlot.rowCount);
-    await pool.query(
-      'UPDATE planets SET system_x=$2,system_y=$3,planet_slot=$4 WHERE id=$1',
-      [defender.planetId, attackerHome.system_x, attackerHome.system_y, freeSlot.rows[0].slot]
-    );
-    const planetIds = [attacker.planetId, defender.planetId];
-    await pool.query(
-      `UPDATE planets
-          SET metal=2000,nanite=2000,plasma=1000000,data=100,
-              metal_capacity=1000000,nanite_capacity=1000000,plasma_capacity=1000000,data_capacity=1000000,
-              last_economy_at=now()
-        WHERE id=ANY($1::uuid[])`,
-      [planetIds]
-    );
-    await pool.query(
-      "UPDATE empires SET pvp_protection_until=now()-interval '1 day',peace_since=NULL WHERE id=ANY($1::uuid[])",
-      [[attacker.empireId, defender.empireId]]
-    );
-    await setShips(pool, attacker, { singularity_engine: 1 });
-    await setShips(pool, defender, { singularity_engine: 1 });
-
+    const { attacker, targetMoon } = await prepareMoonDestructionScenario({
+      attackerPrefix: 'ma',
+      defenderPrefix: 'md',
+      moonName: 'Defender Moon'
+    });
     const launched = await launchMoonDestruction(attacker.userId, {
       originPlanetId: attacker.planetId,
       moonId: targetMoon.id,
       ships: { singularity_engine: 1 }
-    });
+    }, idemKey('moon-destruction-first'));
     assert.ok(launched.mission.id);
     assert.equal(Object.hasOwn(launched.mission, 'seed'), false, 'the deterministic combat seed stays server-side');
     assert.equal(Object.hasOwn(launched.mission, 'request_hash'), false);
@@ -229,45 +246,40 @@ if (!database) {
         originPlanetId: attacker.planetId,
         moonId: targetMoon.id,
         ships: { singularity_engine: 1 }
-      }),
+      }, idemKey('moon-destruction-cooldown')),
       (error) => error.code === 'TARGET_COOLDOWN'
     );
   });
 
+  test('Moon Destruction launch settles the origin planet before fuel check and fleet departure', async () => {
+    const { attacker, targetMoon } = await prepareMoonDestructionScenario({
+      attackerPrefix: 'mls',
+      defenderPrefix: 'mld',
+      moonName: 'Settlement Test Moon',
+      plasma: 0,
+      pendingProductionHours: 24
+    });
+    const launched = await launchMoonDestruction(attacker.userId, {
+      originPlanetId: attacker.planetId,
+      moonId: targetMoon.id,
+      ships: { singularity_engine: 1 }
+    }, idemKey('moon-settlement-launch'));
+    assert.ok(launched.mission.id);
+    const origin = await planetRow(pool, attacker.planetId);
+    assert.ok(
+      Date.now() - new Date(origin.last_economy_at).getTime() < 60_000,
+      'the origin economy must be settled before its fleet departs'
+    );
+    assert.ok(Number(origin.plasma) > 0, '24 hours of Star Siphon production pays the fuel and leaves a surplus');
+  });
+
   test('destroying a moon safely completes transports between that moon and its parent planet', async () => {
-    const attacker = await createPlayer(pool, { prefix: 'mra' });
-    const defender = await createPlayer(pool, { prefix: 'mrd' });
-    const moon = await createMoon(defender, defender.planetId, 'Endpoint Moon');
-    const attackerHome = await planetRow(pool, attacker.planetId);
-    const freeSlot = await pool.query(
-      `SELECT s.slot FROM generate_series(1,15) AS s(slot)
-        WHERE NOT EXISTS (
-          SELECT 1 FROM planets p
-           WHERE p.system_x=$1 AND p.system_y=$2 AND p.planet_slot=s.slot
-        )
-        ORDER BY s.slot LIMIT 1`,
-      [attackerHome.system_x, attackerHome.system_y]
-    );
-    assert.ok(freeSlot.rowCount);
-    await pool.query(
-      'UPDATE planets SET system_x=$2,system_y=$3,planet_slot=$4 WHERE id=$1',
-      [defender.planetId, attackerHome.system_x, attackerHome.system_y, freeSlot.rows[0].slot]
-    );
-    const planetIds = [attacker.planetId, defender.planetId];
-    await pool.query(
-      `UPDATE planets
-          SET metal=2000,nanite=2000,plasma=1000000,data=100,
-              metal_capacity=1000000,nanite_capacity=1000000,plasma_capacity=1000000,data_capacity=1000000,
-              last_economy_at=now()
-        WHERE id=ANY($1::uuid[])`,
-      [planetIds]
-    );
-    await pool.query(
-      "UPDATE empires SET public_visibility=TRUE,pvp_protection_until=now()-interval '1 day',peace_since=NULL WHERE id=ANY($1::uuid[])",
-      [[attacker.empireId, defender.empireId]]
-    );
-    await setShips(pool, attacker, { singularity_engine: 1 });
-    await setShips(pool, defender, { singularity_engine: 1, spark: 1 });
+    const { attacker, defender, targetMoon: moon } = await prepareMoonDestructionScenario({
+      attackerPrefix: 'mra',
+      defenderPrefix: 'mrd',
+      moonName: 'Endpoint Moon',
+      defenderShips: { singularity_engine: 1, spark: 1 }
+    });
     await pool.query(
       "UPDATE moons SET metal=1000,nanite=1000,plasma=12000 WHERE id=$1",
       [moon.id]
@@ -282,13 +294,13 @@ if (!database) {
       targetMoonId: moon.id,
       ships: { spark: 1 },
       cargo: { metal: 40 }
-    });
+    }, idemKey('moon-parent-to-moon'));
     const moonToParent = await startMoonTransport(defender.userId, {
       originMoonId: moon.id,
       targetPlanetId: defender.planetId,
       ships: { spark: 1 },
       cargo: { nanite: 30 }
-    });
+    }, idemKey('moon-to-parent'));
     const stockAfterLaunch = (await pool.query(
       'SELECT metal,nanite FROM planets WHERE id=$1', [defender.planetId]
     )).rows[0];
@@ -297,7 +309,7 @@ if (!database) {
       originPlanetId: attacker.planetId,
       moonId: moon.id,
       ships: { singularity_engine: 1 }
-    });
+    }, idemKey('moon-destruction-transport-test'));
     await pool.query(
       "UPDATE moon_destruction_missions SET seed=9920,arrives_at=now()-interval '1 second' WHERE id=$1",
       [attack.mission.id]
@@ -352,7 +364,7 @@ if (!database) {
       [origin.id]
     );
 
-    const jumped = await transferShipsThroughJumpGate(player.userId, origin.id, destination.id, { spark: 2 });
+    const jumped = await transferShipsThroughJumpGate(player.userId, origin.id, destination.id, { spark: 2 }, idemKey('moon-jump-gate'));
     assert.equal(jumped.instantaneous, true);
     assert.equal(jumped.fuelCost, 0);
     assert.deepEqual(jumped.transferred, { spark: 2 });
@@ -363,7 +375,7 @@ if (!database) {
       "SELECT quantity FROM moon_ship_inventory WHERE moon_id=$1 AND ship_key='spark'", [destination.id]
     )).rows[0].quantity), 2);
     await assert.rejects(
-      () => transferShipsThroughJumpGate(player.userId, origin.id, destination.id, { spark: 1 }),
+      () => transferShipsThroughJumpGate(player.userId, origin.id, destination.id, { spark: 1 }, idemKey('moon-jump-cooldown')),
       (error) => error.code === 'JUMP_GATE_COOLDOWN'
     );
   });
