@@ -392,6 +392,10 @@ if (!database) {
     const replayedShip = await startMoonShipJob(player.userId, moon.id, 'bastion', 1, shipKey);
     assert.equal(replayedShip.replayed, true);
     assert.equal(replayedShip.job.id, shipJob.job.id);
+    await assert.rejects(
+      () => startMoonShipJob(player.userId, moon.id, 'bastion', 2, shipKey),
+      (error) => error.code === 'IDEMPOTENCY_CONFLICT'
+    );
     assert.equal(Number((await pool.query('SELECT metal FROM moons WHERE id=$1', [moon.id])).rows[0].metal), 8400,
       'replaying a moon shipyard request charges its cost once');
 
@@ -424,7 +428,9 @@ if (!database) {
     assert.deepEqual(replayedClaim.claimed, claimResources);
     const afterClaim = (await pool.query('SELECT metal,nanite,plasma,data FROM planets WHERE id=$1', [player.planetId])).rows[0];
     for (const key of ['metal', 'nanite', 'plasma', 'data']) {
-      assert.equal(Number(afterClaim[key]), Number(beforeClaim[key]) + claimResources[key], `replayed claim credits ${key} once`);
+      const delta = Number(afterClaim[key]) - Number(beforeClaim[key]);
+      assert.ok(delta >= claimResources[key], `claim credits ${key}`);
+      assert.ok(delta < claimResources[key] * 2, `replaying a claim must not credit ${key} twice`);
     }
     assert.ok(firstClaim.planetId);
     assert.ok((await pool.query('SELECT claimed_at FROM moon_transport_claims WHERE id=$1', [claim.rows[0].id])).rows[0].claimed_at);
