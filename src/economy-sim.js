@@ -94,7 +94,7 @@ function createState(profile, seed, cacheProduction = true) {
     waiting: null,
     xp: { combat: 0, build: 0, quest: 0, trade: 0, diplomacy: 0, science: 0 }, deliveredContracts: new Set(),
     diplomacy: { scores: Object.fromEntries(Object.keys(ENVOY_TARGETS).map((handle) => [handle, 0])), treaties: [], signed: 0 },
-    totals: { buildingValue: 0, researchValue: 0, expeditions: 0, contracts: 0, contractWins: 0, convoys: 0, tradeContracts: 0, envoys: 0, treaties: 0, research: 0, shipsLost: 0, rewardValue: 0, overflowValue: 0 },
+    totals: { buildingValue: 0, researchValue: 0, expeditions: 0, contracts: 0, contractWins: 0, convoys: 0, tradeContracts: 0, envoys: 0, treaties: 0, research: 0, shipsLost: 0, rewardValue: 0, overflowValue: 0, maxPendingClaimRecords: 0 },
     day: null, days: []
   };
 }
@@ -145,7 +145,14 @@ function grant(state, reward) {
   const applied = applyResourceGrant(state.planet, reward);
   for (const key of RESOURCE_KEYS) state.planet[key] = applied.resources[key];
   const overflow = Object.fromEntries(RESOURCE_KEYS.map((key) => [key, applied.overflow[key] || 0]));
-  if (resourceValue(overflow) > 0) state.claims.push(overflow);
+  if (resourceValue(overflow) > 0) {
+    // A player has one overflow claim balance, not one uncollectable row per expedition.
+    // Aggregation keeps repeated full-storage rewards O(1) instead of retrying a growing queue every minute.
+    const pending = state.claims[0] || Object.fromEntries(RESOURCE_KEYS.map((key) => [key, 0]));
+    for (const key of RESOURCE_KEYS) pending[key] += overflow[key];
+    if (!state.claims.length) state.claims.push(pending);
+    state.totals.maxPendingClaimRecords = Math.max(state.totals.maxPendingClaimRecords, state.claims.length);
+  }
   state.totals.rewardValue += resourceValue(reward);
 }
 
