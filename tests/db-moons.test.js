@@ -13,6 +13,10 @@ if (!database) {
   const {
     startMoonTransport,
     processDueMoonTransportMissions,
+    startMoonBuilding,
+    startMoonShipJob,
+    startMoonDefenseJob,
+    claimMoonTransportOverflow,
     scanMoonPhalanx,
     transferShipsThroughJumpGate,
     launchMoonDestruction,
@@ -142,12 +146,23 @@ if (!database) {
       (error) => error.code === 'CARGO_CAPACITY_EXCEEDED'
     );
 
-    const launched = await startMoonTransport(player.userId, {
-      originPlanetId: player.planetId,
-      targetMoonId: moon.id,
-      ships: { spark: 1 },
-      cargo: {}
-    }, idemKey('moon-transport-first'));
+    const transportKey = idemKey('moon-transport-first');
+    const [launched, replayedLaunch] = await Promise.all([
+      startMoonTransport(player.userId, {
+        originPlanetId: player.planetId,
+        targetMoonId: moon.id,
+        ships: { spark: 1 },
+        cargo: {}
+      }, transportKey),
+      startMoonTransport(player.userId, {
+        originPlanetId: player.planetId,
+        targetMoonId: moon.id,
+        ships: { spark: 1 },
+        cargo: {}
+      }, transportKey)
+    ]);
+    assert.equal(replayedLaunch.replayed, true);
+    assert.equal(replayedLaunch.mission.id, launched.mission.id, 'concurrent retries produce one transport mission');
     assert.deepEqual(launched.mission.cargo, { metal: 0, nanite: 0, plasma: 0, data: 0 });
     assert.equal(Number((await pool.query(
       'SELECT quantity FROM ship_inventory WHERE empire_id=$1 AND planet_id=$2 AND ship_key=\'spark\'',
@@ -192,7 +207,11 @@ if (!database) {
         moonAttackOwner.planetId, moon.id, JSON.stringify({ singularity_engine: 1, lance: 2 })]
     );
     const plasmaBeforeScan = Number((await pool.query('SELECT plasma FROM moons WHERE id=$1', [moon.id])).rows[0].plasma);
-    const scan = await scanMoonPhalanx(player.userId, moon.id, player.planetId, idemKey('moon-phalanx-scan'));
+    const scanKey = idemKey('moon-phalanx-scan');
+    const scan = await scanMoonPhalanx(player.userId, moon.id, player.planetId, scanKey);
+    const replayedScan = await scanMoonPhalanx(player.userId, moon.id, player.planetId, scanKey);
+    assert.equal(replayedScan.replayed, true);
+    assert.deepEqual(replayedScan.movements.map((movement) => movement.id), scan.movements.map((movement) => movement.id));
     assert.equal(scan.scanCost, 5000);
     assert.ok(scan.movements.some((movement) => movement.id === returnFlight.mission.id));
     const visible = scan.movements.find((movement) => movement.id === returnFlight.mission.id);
@@ -228,11 +247,19 @@ if (!database) {
       defenderPrefix: 'md',
       moonName: 'Defender Moon'
     });
+    const destructionKey = idemKey('moon-destruction-first');
     const launched = await launchMoonDestruction(attacker.userId, {
       originPlanetId: attacker.planetId,
       moonId: targetMoon.id,
       ships: { singularity_engine: 1 }
-    }, idemKey('moon-destruction-first'));
+    }, destructionKey);
+    const replayed = await launchMoonDestruction(attacker.userId, {
+      originPlanetId: attacker.planetId,
+      moonId: targetMoon.id,
+      ships: { singularity_engine: 1 }
+    }, destructionKey);
+    assert.equal(replayed.replayed, true);
+    assert.equal(replayed.mission.id, launched.mission.id);
     assert.ok(launched.mission.id);
     assert.equal(Object.hasOwn(launched.mission, 'seed'), false, 'the deterministic combat seed stays server-side');
     assert.equal(Object.hasOwn(launched.mission, 'request_hash'), false);
@@ -339,6 +366,70 @@ if (!database) {
     )).rows[0]?.quantity || 0), 2, 'both transport carriers return to the parent planet');
   });
 
+  test('moon construction, shipyard, defenses and overflow claims replay without duplicate charges', async () => {
+    const player = await createPlayer(pool, { prefix: 'idem' });
+    const moon = await createMoon(player, player.planetId, 'Idempotency Moon');
+    await pool.query(
+      `INSERT INTO moon_buildings(moon_id,building_key,level)
+       VALUES($1,'lunar_base',1),($1,'slipway',1)`,
+      [moon.id]
+    );
+    await pool.query(
+      'UPDATE moons SET metal=10000,nanite=10000,plasma=10000,data=1000 WHERE id=$1',
+      [moon.id]
+    );
+
+    const buildingKey = idemKey('moon-building');
+    const building = await startMoonBuilding(player.userId, moon.id, 'robotics_factory', buildingKey);
+    const replayedBuilding = await startMoonBuilding(player.userId, moon.id, 'robotics_factory', buildingKey);
+    assert.equal(replayedBuilding.replayed, true);
+    assert.equal(replayedBuilding.job.id, building.job.id);
+    assert.equal(Number((await pool.query('SELECT metal FROM moons WHERE id=$1', [moon.id])).rows[0].metal), 9600,
+      'replaying a moon building request charges its cost once');
+
+    const shipKey = idemKey('moon-shipyard');
+    const shipJob = await startMoonShipJob(player.userId, moon.id, 'bastion', 1, shipKey);
+    const replayedShip = await startMoonShipJob(player.userId, moon.id, 'bastion', 1, shipKey);
+    assert.equal(replayedShip.replayed, true);
+    assert.equal(replayedShip.job.id, shipJob.job.id);
+    assert.equal(Number((await pool.query('SELECT metal FROM moons WHERE id=$1', [moon.id])).rows[0].metal), 8400,
+      'replaying a moon shipyard request charges its cost once');
+
+    const defenseKey = idemKey('moon-defense');
+    const defenseJob = await startMoonDefenseJob(player.userId, moon.id, 'thorn_battery', 1, defenseKey);
+    const replayedDefense = await startMoonDefenseJob(player.userId, moon.id, 'thorn_battery', 1, defenseKey);
+    assert.equal(replayedDefense.replayed, true);
+    assert.equal(replayedDefense.job.id, defenseJob.job.id);
+    assert.equal(Number((await pool.query('SELECT metal FROM moons WHERE id=$1', [moon.id])).rows[0].metal), 7680,
+      'replaying a moon defense request charges its cost once');
+
+    await setResources(pool, player.planetId, { metal: 100, nanite: 100, plasma: 5000, data: 0 });
+    await setShips(pool, player, { spark: 1 });
+    const transport = await startMoonTransport(player.userId, {
+      originPlanetId: player.planetId,
+      targetMoonId: moon.id,
+      ships: { spark: 1 },
+      cargo: {}
+    }, idemKey('moon-claim-source'));
+    const claimResources = { metal: 50, nanite: 25, plasma: 10, data: 5 };
+    const claim = await pool.query(
+      'INSERT INTO moon_transport_claims(mission_id,owner_empire_id,resources) VALUES($1,$2,$3::jsonb) RETURNING id',
+      [transport.mission.id, player.empireId, JSON.stringify(claimResources)]
+    );
+    const beforeClaim = (await pool.query('SELECT metal,nanite,plasma,data FROM planets WHERE id=$1', [player.planetId])).rows[0];
+    const claimKey = idemKey('moon-transport-claim');
+    const firstClaim = await claimMoonTransportOverflow(player.userId, claim.rows[0].id, player.planetId, claimKey);
+    const replayedClaim = await claimMoonTransportOverflow(player.userId, claim.rows[0].id, player.planetId, claimKey);
+    assert.equal(replayedClaim.replayed, true);
+    assert.deepEqual(replayedClaim.claimed, claimResources);
+    const afterClaim = (await pool.query('SELECT metal,nanite,plasma,data FROM planets WHERE id=$1', [player.planetId])).rows[0];
+    for (const key of ['metal', 'nanite', 'plasma', 'data']) {
+      assert.equal(Number(afterClaim[key]), Number(beforeClaim[key]) + claimResources[key], `replayed claim credits ${key} once`);
+    }
+    assert.ok(firstClaim.planetId);
+    assert.ok((await pool.query('SELECT claimed_at FROM moon_transport_claims WHERE id=$1', [claim.rows[0].id])).rows[0].claimed_at);
+  });
+
   test('Jump Gate transfers stationed ships instantly and puts both gates on cooldown', async () => {
     const player = await createPlayer(pool, { prefix: 'jg' });
     const secondPlanetId = await createSecondPlanet(player);
@@ -364,7 +455,11 @@ if (!database) {
       [origin.id]
     );
 
-    const jumped = await transferShipsThroughJumpGate(player.userId, origin.id, destination.id, { spark: 2 }, idemKey('moon-jump-gate'));
+    const jumpKey = idemKey('moon-jump-gate');
+    const jumped = await transferShipsThroughJumpGate(player.userId, origin.id, destination.id, { spark: 2 }, jumpKey);
+    const replayedJump = await transferShipsThroughJumpGate(player.userId, origin.id, destination.id, { spark: 2 }, jumpKey);
+    assert.equal(replayedJump.replayed, true);
+    assert.deepEqual(replayedJump.transferred, jumped.transferred);
     assert.equal(jumped.instantaneous, true);
     assert.equal(jumped.fuelCost, 0);
     assert.deepEqual(jumped.transferred, { spark: 2 });
