@@ -30,6 +30,7 @@ test('LT-001: all seven current play styles survive a 90-day simulation without 
   for (const result of report.results) {
     assert.equal(result.days.length, 90, `${result.profile} has a full 90-day record`);
     assert.deepEqual(result.invariantErrors, [], `${result.profile} keeps resources non-negative and within storage`);
+    assert.ok(result.totals.maxPendingClaimRecords <= 1, `${result.profile} keeps pending overflow claims aggregated`);
     for (const day of [30, 60, 90]) {
       assert.ok(result.days[day - 1].score > 0, `${result.profile} retains measurable progress at day ${day}`);
       assert.ok(result.days[day - 1].empireLevel >= 1, `${result.profile} has a valid Empire Level at day ${day}`);
