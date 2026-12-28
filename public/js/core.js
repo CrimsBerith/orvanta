@@ -114,14 +114,25 @@ const SESSION_ENDED=new Set(['AUTH_REQUIRED','SESSION_INVALID']);
 // cannot be sent with a fresh key before the browser learns whether the server committed it.
 const PENDING_IDEMPOTENCY_STORAGE_KEY='orvanta.pending-idempotency.v1';
 const pendingIdempotency=new Map();
+let idempotencyStorageAvailable=true;
+let idempotencyStorageWarningShown=false;
+function reportIdempotencyStorageFailure(error){
+  idempotencyStorageAvailable=false;
+  if(!idempotencyStorageWarningShown&&typeof console!=='undefined'&&typeof console.warn==='function'){
+    idempotencyStorageWarningShown=true;
+    console.warn('Persistent retry keys are unavailable; retries remain protected only while this page stays open.',error);
+  }
+}
 function newIdempotencyKey(){return `web-${Date.now()}-${Math.random().toString(36).slice(2,12)}`}
 function persistPendingIdempotency(){
+  if(!idempotencyStorageAvailable){return;}
   try{
     if(pendingIdempotency.size){sessionStorage.setItem(PENDING_IDEMPOTENCY_STORAGE_KEY,JSON.stringify([...pendingIdempotency.entries()].slice(-100)));}
     else{sessionStorage.removeItem(PENDING_IDEMPOTENCY_STORAGE_KEY);}
-  }catch{}
+  }catch(error){reportIdempotencyStorageFailure(error);}
 }
 function restorePendingIdempotency(){
+  if(!idempotencyStorageAvailable){return;}
   try{
     const saved=JSON.parse(sessionStorage.getItem(PENDING_IDEMPOTENCY_STORAGE_KEY)||'[]');
     if(!Array.isArray(saved)){return;}
@@ -129,12 +140,14 @@ function restorePendingIdempotency(){
       if(Array.isArray(entry)&&entry.length===2&&typeof entry[0]==='string'&&entry[0].length<=4096
         &&typeof entry[1]==='string'&&/^[a-zA-Z0-9._:-]{8,120}$/.test(entry[1])){pendingIdempotency.set(entry[0],entry[1]);}
     }
-  }catch{}
+  }catch(error){reportIdempotencyStorageFailure(error);}
 }
 restorePendingIdempotency();
 function clearPendingIdempotency(){
   pendingIdempotency.clear();
-  try{sessionStorage.removeItem(PENDING_IDEMPOTENCY_STORAGE_KEY);}catch{}
+  if(!idempotencyStorageAvailable){return;}
+  try{sessionStorage.removeItem(PENDING_IDEMPOTENCY_STORAGE_KEY);}
+  catch(error){reportIdempotencyStorageFailure(error);}
 }
 async function api(path,options={}){
   const {idempotent,...init}=options;
