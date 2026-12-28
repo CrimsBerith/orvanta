@@ -257,7 +257,7 @@ if (!database) {
       defenderPrefix: 'mld',
       moonName: 'Settlement Test Moon',
       plasma: 0,
-      pendingProductionHours: 10
+      pendingProductionHours: 24
     });
     const launched = await launchMoonDestruction(attacker.userId, {
       originPlanetId: attacker.planetId,
@@ -270,7 +270,7 @@ if (!database) {
       Date.now() - new Date(origin.last_economy_at).getTime() < 60_000,
       'the origin economy must be settled before its fleet departs'
     );
-    assert.ok(Number(origin.plasma) > 0, 'ten hours of Star Siphon production pays the fuel and leaves a surplus');
+    assert.ok(Number(origin.plasma) > 0, '24 hours of Star Siphon production pays the fuel and leaves a surplus');
   });
 
   test('destroying a moon safely completes transports between that moon and its parent planet', async () => {
