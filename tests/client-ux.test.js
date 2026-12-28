@@ -19,20 +19,21 @@ function element(id) {
   };
 }
 
-function load({ responses = [], language = 'en-US', sessionValues = new Map() } = {}) {
+function load({ responses = [], language = 'en-US', sessionValues = new Map(), storageThrows = false } = {}) {
   const elements = new Map();
   const listeners = {};
   const requests = [];
   const queue = [...responses];
+  const warnings = [];
   const context = {
     navigator: { language },
     localStorage: { getItem: () => null, setItem() {} },
     sessionStorage: {
-      getItem: (key) => sessionValues.get(key) ?? null,
-      setItem: (key, value) => sessionValues.set(key, String(value)),
-      removeItem: (key) => sessionValues.delete(key)
+      getItem: (key) => { if (storageThrows) throw new Error('storage unavailable'); return sessionValues.get(key) ?? null; },
+      setItem: (key, value) => { if (storageThrows) throw new Error('storage unavailable'); sessionValues.set(key, String(value)); },
+      removeItem: (key) => { if (storageThrows) throw new Error('storage unavailable'); sessionValues.delete(key); }
     },
-    console,
+    console: { warn: (...args) => warnings.push(args) },
     setTimeout: () => 0, clearTimeout() {}, setInterval: () => 0,
     confirm: () => true,
     document: {
@@ -51,7 +52,7 @@ function load({ responses = [], language = 'en-US', sessionValues = new Map() } 
   };
   vm.createContext(context);
   vm.runInContext(`${i18n}\n${core}\nconst shipInfo={spark:'Spark',falcon:'Falcon'};\nfunction renderEmpire(){}\nglobalThis.__c={state,api,fmt,fmtDuration,fmtWhenText,fmtAmounts,currentPlanet,home,selectPlanet,claimLabel,setLanguage,pendingIdempotency,clearPendingIdempotency};`, context);
-  return { ...context.__c, requests, elements, listeners, sessionValues };
+  return { ...context.__c, requests, elements, listeners, sessionValues, warnings };
 }
 
 test('durations and relative times read as hours and minutes, with the date when not today', () => {
@@ -119,6 +120,19 @@ test('a pending retry key survives a page reload in the same tab', async () => {
   await send(refreshedPage);
   assert.equal(refreshedPage.requests[0].init.headers['Idempotency-Key'], originalKey, 'the reload retries with the original key');
   assert.equal(sessionValues.size, 0, 'a successful response removes the persisted key');
+});
+
+test('idempotent actions keep their in-memory retry key when sessionStorage is blocked', async () => {
+  const c = load({ storageThrows: true, responses: [{ networkError: true }, { status: 201, body: { ok: true } }] });
+  const send = () => c.api('/api/moons/moon-1/ships', {
+    method: 'POST', idempotent: true, body: JSON.stringify({ shipKey: 'spark', quantity: 2 })
+  });
+  await assert.rejects(send(), (error) => error.code === 'NETWORK_ERROR');
+  const firstKey = c.requests[0].init.headers['Idempotency-Key'];
+  await send();
+  assert.equal(c.requests[1].init.headers['Idempotency-Key'], firstKey, 'the same page retries with the in-memory key');
+  assert.ok(c.warnings.length > 0, 'the lost reload guarantee is visible in the console');
+  assert.equal(c.pendingIdempotency.size, 0, 'a successful action clears the in-memory key');
 });
 
 test('logout clears pending idempotency keys before another session starts', async () => {
