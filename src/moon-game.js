@@ -203,7 +203,7 @@ export async function startMoonBuilding(userId, moonIdInput, buildingKey) {
     );
     const job = await client.query(
       `INSERT INTO moon_building_jobs(moon_id,building_key,target_level,costs,duration_seconds,completes_at)
-       VALUES($1,$2,$3,$4::jsonb,$5,now()+($5 * interval '1 second')) RETURNING *`,
+       VALUES($1,$2,$3,$4::jsonb,$5::integer,now()+($5::double precision * interval '1 second')) RETURNING *`,
       [moonId, buildingKey, targetLevel, JSON.stringify(costs), durationSeconds]
     );
     return { job: job.rows[0], costs, durationSeconds, fields: { used: used + 1, capacity, available: Math.max(0, capacity - used - 1) } };
