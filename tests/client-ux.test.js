@@ -25,8 +25,15 @@ function load({ responses = [], language = 'en-US', sessionValues = new Map(), s
   const requests = [];
   const queue = [...responses];
   const warnings = [];
+  let randomByte = 0;
   const context = {
     navigator: { language },
+    crypto: {
+      getRandomValues: (bytes) => {
+        for (let i = 0; i < bytes.length; i += 1) { bytes[i] = randomByte++ % 256; }
+        return bytes;
+      }
+    },
     localStorage: { getItem: () => null, setItem() {} },
     sessionStorage: {
       getItem: (key) => { if (storageThrows) throw new Error('storage unavailable'); return sessionValues.get(key) ?? null; },
