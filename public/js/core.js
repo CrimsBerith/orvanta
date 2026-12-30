@@ -123,7 +123,16 @@ function reportIdempotencyStorageFailure(error){
     console.warn('Persistent retry keys are unavailable; retries remain protected only while this page stays open.',error);
   }
 }
-function newIdempotencyKey(){return `web-${Date.now()}-${Math.random().toString(36).slice(2,12)}`}
+function newIdempotencyKey(){
+  const cryptoApi=globalThis.crypto;
+  if(!cryptoApi||typeof cryptoApi.getRandomValues!=='function'){
+    throw new Error('Secure random number generation is required for safe moon-action retries.');
+  }
+  const bytes=new Uint8Array(16);
+  cryptoApi.getRandomValues(bytes);
+  const token=Array.from(bytes,value=>value.toString(16).padStart(2,'0')).join('');
+  return `web-${token}`;
+}
 function persistPendingIdempotency(){
   if(!idempotencyStorageAvailable){return;}
   try{
