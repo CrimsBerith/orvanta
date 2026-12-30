@@ -396,6 +396,11 @@ if (!database) {
       () => startMoonShipJob(player.userId, moon.id, 'bastion', 2, shipKey),
       (error) => error.code === 'IDEMPOTENCY_CONFLICT'
     );
+    await assert.rejects(
+      () => startMoonDefenseJob(player.userId, moon.id, 'thorn_battery', 1, shipKey),
+      (error) => error.code === 'IDEMPOTENCY_CONFLICT',
+      'one user cannot reuse a key from the shipyard for a different Moon action'
+    );
     assert.equal(Number((await pool.query('SELECT metal FROM moons WHERE id=$1', [moon.id])).rows[0].metal), 8400,
       'replaying a moon shipyard request charges its cost once');
 
