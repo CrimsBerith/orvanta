@@ -106,6 +106,7 @@ test('a resubmitted form reuses its idempotency key until the server accepts it'
   await send();
   await send();
   const keys = c.requests.map((r) => r.init.headers['Idempotency-Key']);
+  assert.match(keys[0], /^web-[0-9a-f]{32}$/, 'keys contain 128 bits from the secure random generator');
   assert.equal(keys[0], keys[1], 'the retry after a failure reuses the key');
   assert.notEqual(keys[1], keys[2], 'a new submission after success gets a new key');
   assert.equal(c.requests[0].init.headers['Content-Type'], 'application/json');
