@@ -1,5 +1,10 @@
 name: ORVANTA CI and staging verification
 
+# Keep only the newest verification run for a PR; long-horizon simulations are expensive.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 on:
   push:
     branches:
