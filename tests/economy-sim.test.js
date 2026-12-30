@@ -70,8 +70,8 @@ test('the long-horizon CLI documents its diagnostic scope and rejects unapproved
 
 test('CI cancels superseded PR runs while retaining all seven 800-day profile gates', () => {
   const workflow = readFileSync('.github/workflows/ci.yml', 'utf8');
-  assert.match(workflow, /^concurrency:\s*\n  group: \\$\\{\\{ github\\.workflow \\}\\}-\\$\\{\\{ github\\.event\\.pull_request\\.number \\|\\| github\\.ref \\}\\}\s*\n  cancel-in-progress: true/m);
-  assert.match(workflow, /profile: \\[warrior, architect, explorer, trader, diplomat, scientist, passive\\]/);
+  assert.ok(workflow.includes('concurrency:\n  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}\n  cancel-in-progress: true'));
+  assert.ok(workflow.includes('profile: [warrior, architect, explorer, trader, diplomat, scientist, passive]'));
   assert.match(workflow, /timeout-minutes: 120/);
 });
 
