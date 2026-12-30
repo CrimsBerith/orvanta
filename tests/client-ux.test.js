@@ -115,6 +115,17 @@ test('a resubmitted form reuses its idempotency key until the server accepts it'
   assert.equal(c.pendingIdempotency.size, 0);
 });
 
+test('idempotent requests fail closed when secure random generation is unavailable', async () => {
+  const c = load({ secureRandom: false });
+  await assert.rejects(
+    c.api('/api/moons/moon-1/ships', {
+      method: 'POST', idempotent: true, body: JSON.stringify({ shipKey: 'spark', quantity: 2 })
+    }),
+    /Secure random number generation is required/
+  );
+  assert.equal(c.requests.length, 0, 'no mutating request is sent with a weak fallback key');
+  assert.equal(c.pendingIdempotency.size, 0);
+});
 
 test('a pending retry key survives a page reload in the same tab', async () => {
   const sessionValues = new Map();
