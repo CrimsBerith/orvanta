@@ -13,6 +13,7 @@ on:
   workflow_dispatch:
 
 permissions:
+  checks: read
   contents: read
 
 jobs:
@@ -266,6 +267,15 @@ jobs:
           cat /tmp/orvanta-restore-api.log > artifacts/restore-api.log 2>/dev/null || true
           cat /tmp/orvanta-restore-worker.log > artifacts/restore-worker.log 2>/dev/null || true
           docker compose config > artifacts/compose-config.txt 2>&1 || true
+
+      - name: Capture SonarCloud check annotations
+        if: always() && github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          SONAR_COMMIT_SHA: ${{ github.event.pull_request.head.sha }}
+          REPORT_PATH: artifacts/sonar-annotations.json
+        run: node scripts/collect-sonar-annotations.mjs
 
       - name: Upload verification evidence
         if: always()
