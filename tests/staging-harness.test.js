@@ -47,6 +47,9 @@ test('load harness caps concurrency and duration and records useful latency/erro
   assert.ok(load.includes('p95'));
   assert.ok(load.includes('p99'));
   assert.ok(load.includes('errorRate'));
+  assert.ok(load.includes('errorCode: result.json?.error || result.json?.code || null'));
+  assert.ok(load.includes('refusedByReason'));
+  assert.ok(load.includes('refusedByRoute'));
   assert.ok(load.includes("ORVANTA_STAGING_LOAD_CONFIRM !== 'YES'"));
   assert.ok(load.includes("'/api/universe/current'"), 'read baseline uses the supported universe endpoint');
   assert.ok(!load.includes("'/api/seasons/current'"), 'read baseline must not call the removed seasons endpoint');
