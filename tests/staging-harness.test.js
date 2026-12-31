@@ -72,7 +72,7 @@ test('mixed load scenario gates server errors, read/write p95, due-job lag and i
 });
 
 test('CI captures SonarCloud check annotations in its evidence artifact', () => {
-  const workflow = read(' .github/workflows/ci.yml'.trim());
+  const workflow = read('.github/workflows/ci.yml');
   assert.ok(workflow.includes('checks: read'));
   assert.ok(workflow.includes('node scripts/collect-sonar-annotations.mjs'));
   assert.ok(workflow.includes('REPORT_PATH: artifacts/sonar-annotations.json'));
