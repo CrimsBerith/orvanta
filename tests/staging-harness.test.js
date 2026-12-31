@@ -71,6 +71,17 @@ test('mixed load scenario gates server errors, read/write p95, due-job lag and i
   assert.ok(ci.includes('SCENARIO: mixed'));
 });
 
+test('CI captures SonarCloud check annotations in its evidence artifact', () => {
+  const workflow = read(' .github/workflows/ci.yml'.trim());
+  assert.ok(workflow.includes('checks: read'));
+  assert.ok(workflow.includes('node scripts/collect-sonar-annotations.mjs'));
+  assert.ok(workflow.includes('REPORT_PATH: artifacts/sonar-annotations.json'));
+  assert.ok(workflow.includes('artifacts/'));
+  const collector = read('scripts/collect-sonar-annotations.mjs');
+  assert.ok(collector.includes("const CHECK_NAME = 'SonarCloud Code Analysis'"));
+  assert.ok(collector.includes('authorization: `Bearer ${token}`'));
+});
+
 test('CI signs in as a canary player on an API started against the restored database', () => {
   const restore = read('scripts/restore-smoke.mjs');
   assert.ok(restore.includes("ORVANTA_RESTORE_SMOKE_CONFIRM !== 'YES'"));
