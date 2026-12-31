@@ -51,7 +51,10 @@ export async function collectSonarAnnotations({ env = process.env, fetchImpl = f
     }
 
     const annotations = [];
-    let nextUrl = check.annotations_url;
+    const firstPageUrl = new URL(check.annotations_url);
+    firstPageUrl.searchParams.set('per_page', '100');
+    firstPageUrl.searchParams.set('page', '1');
+    let nextUrl = firstPageUrl.toString();
     let pageCount = 0;
     while (nextUrl && pageCount < 20) {
       const page = await getJson(nextUrl);
@@ -105,9 +108,11 @@ export async function collectSonarAnnotations({ env = process.env, fetchImpl = f
 // GitHub's check-run annotations endpoint is capped at 100 items per response.
 // The current Sonar gate uses six; continue only when a full page suggests more may exist.
 function responseLink(baseUrl, pageCount, itemCount) {
-  return itemCount === 100 && pageCount < 20
-    ? `${baseUrl.split('?')[0]}?per_page=100&page=${pageCount + 1}`
-    : null;
+  if (itemCount !== 100 || pageCount >= 20) return null;
+  const url = new URL(baseUrl);
+  url.searchParams.set('per_page', '100');
+  url.searchParams.set('page', String(pageCount + 1));
+  return url.toString();
 }
 
 const invokedPath = process.argv[1] ? pathToFileURL(resolve(process.argv[1])).href : null;
