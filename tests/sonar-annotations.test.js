@@ -23,7 +23,7 @@ test('Sonar annotation capture writes exact file and line diagnostics without sa
             name: 'SonarCloud Code Analysis',
             conclusion: 'failure',
             details_url: 'https://sonarcloud.io/dashboard?id=CrimsBerith_orvanta&pullRequest=90',
-            annotations_url: 'https://api.github.com/repos/CrimsBerith/orvanta/check-runs/123/annotations'
+            // annotations_url is not part of every GitHub check-runs response
           }]
         })
       };
@@ -50,6 +50,7 @@ test('Sonar annotation capture writes exact file and line diagnostics without sa
     assert.equal(report.annotationCount, 1);
     assert.equal(report.annotations[0].path, 'src/moon-game.js');
     assert.equal(report.annotations[0].start_line, 77);
+    assert.ok(requests.some((request) => request.url.startsWith('https://api.github.com/repos/CrimsBerith/orvanta/check-runs/123/annotations?')));
     assert.ok(requests.every((request) => request.authorization === 'Bearer secret-token'));
     const saved = await readFile(reportPath, 'utf8');
     assert.doesNotMatch(saved, /secret-token/);
