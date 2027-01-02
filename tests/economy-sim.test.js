@@ -68,6 +68,13 @@ test('the long-horizon CLI documents its diagnostic scope and rejects unapproved
   assert.match(invalidProfile.stderr, /supports only: warrior, architect, explorer, trader, diplomat, scientist, passive/);
 });
 
+test('CI cancels superseded PR runs while retaining all seven 800-day profile gates', () => {
+  const workflow = readFileSync('.github/workflows/ci.yml', 'utf8');
+  assert.ok(workflow.includes('concurrency:\n  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}\n  cancel-in-progress: true'));
+  assert.ok(workflow.includes('profile: [warrior, architect, explorer, trader, diplomat, scientist, passive]'));
+  assert.match(workflow, /timeout-minutes: 120/);
+});
+
 test('a Storage Sphere priority is eligible only when its next level is affordable', () => {
   const state = {
     levels: {},

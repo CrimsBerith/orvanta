@@ -17,7 +17,7 @@ async function afterAuth(){
 $('registerBtn').onclick=async()=>{try{const r=await api('/api/auth/register',{method:'POST',body:JSON.stringify({email:$('regEmail').value,username:$('regUsername').value,password:$('regPassword').value})});state.user=r.user;showEmpireChoice();toast(t('auth.created','Account created. Choose your homeworld.'))}catch(e){toast(e.message,true)}};
 $('loginBtn').onclick=async()=>{try{const r=await api('/api/auth/login',{method:'POST',body:JSON.stringify({email:$('loginEmail').value,password:$('loginPassword').value})});state.user=r.user;await afterAuth();toast(t('auth.welcomeBack','Welcome back.'))}catch(e){toast(e.message,true)}};
 $('createEmpireBtn').onclick=async()=>{try{const result=await api('/api/empire',{method:'POST',body:JSON.stringify({name:$('empireName').value,planetType:$('planetType').value})});toast(t('create.founded','Empire founded on {type}',{type:planetTypeName(result.planet.planet_type)}));await afterAuth()}catch(e){toast(e.message,true)}};
-$('logoutBtn').onclick=async()=>{try{await api('/api/auth/logout',{method:'POST',body:'{}'})}catch{}finally{state.user=null;state.empire=null;state.wallet=null;state.planetId=null;showAuth()}};
+$('logoutBtn').onclick=async()=>{try{await api('/api/auth/logout',{method:'POST',body:'{}'})}catch{}finally{clearPendingIdempotency();state.user=null;state.empire=null;state.wallet=null;state.planetId=null;showAuth()}};
 $('sendExpeditionBtn').onclick=sendExpedition;
 $('refreshGalaxyBtn').onclick=renderGalaxy;
 $('refreshCombatBtn').onclick=renderCombat;

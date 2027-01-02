@@ -96,7 +96,7 @@ Implemented first-pass formulas (PR #68):
 - Nanite Foundry doubles construction and ship-production speed per level.
 - CostKE uses the canonical resource weights in section 3.
 - Technology, artifact, colony-role and mega-project modifiers apply after the base duration, with existing per-effect caps preserved.
-- Universe Speed is an explicit shared speed factor of 10 for construction, research and ship production; it changes time only, never costs, output or combat strength.
+- Universe Speed is an explicit shared speed factor of 10 for construction, research, ship production and defensive structures; it changes time only, never costs, output or combat strength.
 - Durations have an explicit 15-second lower bound.
 
 The initial rate constants are calibration candidates and must be validated by bot profiles and 90/180/365/800-day simulations. They are not copied raw from OGame; the shared KE weights and ORVANTA starting stock require their own calibration.

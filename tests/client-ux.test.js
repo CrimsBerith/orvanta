@@ -6,6 +6,7 @@ import vm from 'node:vm';
 
 const i18n = await readFile(new URL('../public/js/i18n.js', import.meta.url), 'utf8');
 const core = await readFile(new URL('../public/js/core.js', import.meta.url), 'utf8');
+const app = await readFile(new URL('../public/js/app.js', import.meta.url), 'utf8');
 const html = await readFile(new URL('../public/index.html', import.meta.url), 'utf8');
 const css = await readFile(new URL('../public/css/app.css', import.meta.url), 'utf8');
 const empire = await readFile(new URL('../public/js/empire.js', import.meta.url), 'utf8');
@@ -18,15 +19,30 @@ function element(id) {
   };
 }
 
-function load({ responses = [], language = 'en-US' } = {}) {
+function load({ responses = [], language = 'en-US', sessionValues = new Map(), storageThrows = false, secureRandom = true } = {}) {
   const elements = new Map();
   const listeners = {};
   const requests = [];
   const queue = [...responses];
+  const warnings = [];
+  let randomByte = 0;
   const context = {
     navigator: { language },
+    ...(secureRandom ? {
+      crypto: {
+        getRandomValues: (bytes) => {
+          for (let i = 0; i < bytes.length; i += 1) { bytes[i] = randomByte++ % 256; }
+          return bytes;
+        }
+      }
+    } : {}),
     localStorage: { getItem: () => null, setItem() {} },
-    console,
+    sessionStorage: {
+      getItem: (key) => { if (storageThrows) throw new Error('storage unavailable'); return sessionValues.get(key) ?? null; },
+      setItem: (key, value) => { if (storageThrows) throw new Error('storage unavailable'); sessionValues.set(key, String(value)); },
+      removeItem: (key) => { if (storageThrows) throw new Error('storage unavailable'); sessionValues.delete(key); }
+    },
+    console: { warn: (...args) => warnings.push(args) },
     setTimeout: () => 0, clearTimeout() {}, setInterval: () => 0,
     confirm: () => true,
     document: {
@@ -44,8 +60,8 @@ function load({ responses = [], language = 'en-US' } = {}) {
     }
   };
   vm.createContext(context);
-  vm.runInContext(`${i18n}\n${core}\nconst shipInfo={spark:'Spark',falcon:'Falcon'};\nfunction renderEmpire(){}\nglobalThis.__c={state,api,fmt,fmtDuration,fmtWhenText,fmtAmounts,currentPlanet,home,selectPlanet,claimLabel,setLanguage,pendingIdempotency};`, context);
-  return { ...context.__c, requests, elements, listeners };
+  vm.runInContext(`${i18n}\n${core}\nconst shipInfo={spark:'Spark',falcon:'Falcon'};\nfunction renderEmpire(){}\nglobalThis.__c={state,api,fmt,fmtDuration,fmtWhenText,fmtAmounts,currentPlanet,home,selectPlanet,claimLabel,setLanguage,pendingIdempotency,clearPendingIdempotency};`, context);
+  return { ...context.__c, requests, elements, listeners, sessionValues, warnings };
 }
 
 test('durations and relative times read as hours and minutes, with the date when not today', () => {
@@ -92,10 +108,65 @@ test('a resubmitted form reuses its idempotency key until the server accepts it'
   await send();
   await send();
   const keys = c.requests.map((r) => r.init.headers['Idempotency-Key']);
+  assert.match(keys[0], /^web-[0-9a-f]{32}$/, 'keys contain 128 bits from the secure random generator');
   assert.equal(keys[0], keys[1], 'the retry after a failure reuses the key');
   assert.notEqual(keys[1], keys[2], 'a new submission after success gets a new key');
   assert.equal(c.requests[0].init.headers['Content-Type'], 'application/json');
   assert.equal(c.pendingIdempotency.size, 0);
+});
+
+test('idempotent requests fail closed when secure random generation is unavailable', async () => {
+  const c = load({ secureRandom: false });
+  await assert.rejects(
+    c.api('/api/moons/moon-1/ships', {
+      method: 'POST', idempotent: true, body: JSON.stringify({ shipKey: 'spark', quantity: 2 })
+    }),
+    /Secure random number generation is required/
+  );
+  assert.equal(c.requests.length, 0, 'no mutating request is sent with a weak fallback key');
+  assert.equal(c.pendingIdempotency.size, 0);
+});
+
+test('a pending retry key survives a page reload in the same tab', async () => {
+  const sessionValues = new Map();
+  const firstPage = load({ responses: [{ networkError: true }], sessionValues });
+  const send = (page) => page.api('/api/moons/moon-1/ships', {
+    method: 'POST', idempotent: true, body: JSON.stringify({ shipKey: 'spark', quantity: 2 })
+  });
+  await assert.rejects(send(firstPage), (error) => error.code === 'NETWORK_ERROR');
+  const originalKey = firstPage.requests[0].init.headers['Idempotency-Key'];
+  assert.ok(sessionValues.has('orvanta.pending-idempotency.v1'), 'the unknown request outcome is persisted for a reload');
+
+  const refreshedPage = load({ responses: [{ status: 201, body: { ok: true } }], sessionValues });
+  await send(refreshedPage);
+  assert.equal(refreshedPage.requests[0].init.headers['Idempotency-Key'], originalKey, 'the reload retries with the original key');
+  assert.equal(sessionValues.size, 0, 'a successful response removes the persisted key');
+});
+
+test('idempotent actions keep their in-memory retry key when sessionStorage is blocked', async () => {
+  const c = load({ storageThrows: true, responses: [{ networkError: true }, { status: 201, body: { ok: true } }] });
+  const send = () => c.api('/api/moons/moon-1/ships', {
+    method: 'POST', idempotent: true, body: JSON.stringify({ shipKey: 'spark', quantity: 2 })
+  });
+  await assert.rejects(send(), (error) => error.code === 'NETWORK_ERROR');
+  const firstKey = c.requests[0].init.headers['Idempotency-Key'];
+  await send();
+  assert.equal(c.requests[1].init.headers['Idempotency-Key'], firstKey, 'the same page retries with the in-memory key');
+  assert.ok(c.warnings.length > 0, 'the lost reload guarantee is visible in the console');
+  assert.equal(c.pendingIdempotency.size, 0, 'a successful action clears the in-memory key');
+});
+
+test('logout clears pending idempotency keys before another session starts', async () => {
+  const sessionValues = new Map();
+  const c = load({ responses: [{ networkError: true }], sessionValues });
+  await assert.rejects(c.api('/api/moons/1/ships', {
+    method: 'POST', idempotent: true, body: '{}'
+  }), (error) => error.code === 'NETWORK_ERROR');
+  assert.ok(sessionValues.has('orvanta.pending-idempotency.v1'), 'a failed request leaves its retry key in the tab session');
+  c.clearPendingIdempotency();
+  assert.equal(c.pendingIdempotency.size, 0);
+  assert.equal(sessionValues.size, 0, 'logout removes persisted retry keys as well');
+  assert.ok(app.includes('finally{clearPendingIdempotency();state.user=null'), 'explicit logout clears the pending retry-key cache');
 });
 
 test('the selected planet drives actions and claim labels; it falls back to the homeworld', () => {

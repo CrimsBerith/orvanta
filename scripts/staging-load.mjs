@@ -136,9 +136,9 @@ async function step(account, vu, writeIndex) {
   try {
     const result = isWrite ? await writeActions[writeIndex % writeActions.length](account) : await request(path, { cookie: account.cookie });
     if (!isWrite && path === '/api/empire') worstJobLagSeconds = Math.max(worstJobLagSeconds, dueJobLagSeconds(result.json));
-    results.push({ kind, status: result.status, elapsed: result.elapsed, path: result.path });
+    results.push({ kind, status: result.status, elapsed: result.elapsed, path: result.path, errorCode: result.json?.error || result.json?.code || null });
   } catch (error) {
-    results.push({ kind, status: 0, elapsed: 10_000, path, error: error.message });
+    results.push({ kind, status: 0, elapsed: 10_000, path, error: error.message, errorCode: null });
   }
   return isWrite;
 }
@@ -207,6 +207,13 @@ const latency = (items) => {
 };
 // 409 and 429 are the game refusing a move (busy queue, short on resources, rate limit). They are counted, not failed.
 const refused = results.filter((item) => item.status === 409 || item.status === 429);
+const refusedByReason = {};
+const refusedByRoute = {};
+for (const item of refused) {
+  const reason = `${item.status}:${item.errorCode || 'UNCLASSIFIED'}`;
+  refusedByReason[reason] = (refusedByReason[reason] || 0) + 1;
+  refusedByRoute[item.path] = (refusedByRoute[item.path] || 0) + 1;
+}
 const failures = results.filter((item) => item.status < 200 || (item.status >= 400 && item.status !== 409 && item.status !== 429));
 const reads = results.filter((item) => item.kind === 'read');
 const writes = results.filter((item) => item.kind === 'write');
@@ -225,6 +232,8 @@ const summary = {
   errorRate: Number((failures.length / Math.max(1, results.length)).toFixed(4)),
   serverErrors: results.filter((item) => item.status >= 500).length,
   refusedCount: refused.length,
+  refusedByReason,
+  refusedByRoute,
   latencyMs: latency(results),
   readLatencyMs: latency(reads),
   writeLatencyMs: latency(writes),

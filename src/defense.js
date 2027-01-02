@@ -3,6 +3,7 @@ import { HttpError } from './errors.js';
 import { settlePlanetEconomy } from './game.js';
 import { runIsolated } from './savepoint.js';
 import { DEFENSE_STRUCTURES, defenseBuildCost, defenseBuildDuration } from './defense-catalog.js';
+import { UNIVERSE_SPEED } from './game-speed.js';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const RESOURCE_KEYS = ['metal', 'nanite', 'plasma'];
@@ -72,7 +73,7 @@ export async function startDefenseBuild(userId, input) {
     if (current + quantity > definition.maxPerPlanet) throw new HttpError(409, 'DEFENSE_CAP_REACHED', `This planet can have at most ${definition.maxPerPlanet} ${definition.name} units.`);
     const costs = defenseBuildCost(defenseKey, quantity);
     if (!canAfford(planet, costs)) throw new HttpError(409, 'INSUFFICIENT_RESOURCES', 'Not enough resources to build this defense.', { costs });
-    const durationSeconds = defenseBuildDuration(defenseKey, quantity);
+    const durationSeconds = Math.max(15, Math.ceil(defenseBuildDuration(defenseKey, quantity) / UNIVERSE_SPEED));
     await client.query(
       `UPDATE planets SET metal=metal-$2,nanite=nanite-$3,plasma=plasma-$4 WHERE id=$1`,
       [planetId, costs.metal, costs.nanite, costs.plasma]

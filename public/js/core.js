@@ -110,17 +110,61 @@ function emptyState(text){return `<p class="muted small">${esc(text)}</p>`}
 
 // ---- API ----
 const SESSION_ENDED=new Set(['AUTH_REQUIRED','SESSION_INVALID']);
-// One idempotency key per form submission: a retry of the same request reuses it until the server accepts it,
-// so a request that timed out but went through is not carried out twice.
+// Pending idempotency keys survive a same-tab page reload, so a timed-out action
+// cannot be sent with a fresh key before the browser learns whether the server committed it.
+const PENDING_IDEMPOTENCY_STORAGE_KEY='orvanta.pending-idempotency.v1';
 const pendingIdempotency=new Map();
-function newIdempotencyKey(){return `web-${Date.now()}-${Math.random().toString(36).slice(2,12)}`}
+let idempotencyStorageAvailable=true;
+let idempotencyStorageWarningShown=false;
+function reportIdempotencyStorageFailure(error){
+  idempotencyStorageAvailable=false;
+  if(!idempotencyStorageWarningShown&&typeof console!=='undefined'&&typeof console.warn==='function'){
+    idempotencyStorageWarningShown=true;
+    console.warn('Persistent retry keys are unavailable; retries remain protected only while this page stays open.',error);
+  }
+}
+function newIdempotencyKey(){
+  const cryptoApi=globalThis.crypto;
+  if(!cryptoApi||typeof cryptoApi.getRandomValues!=='function'){
+    throw new Error('Secure random number generation is required for safe moon-action retries.');
+  }
+  const bytes=new Uint8Array(16);
+  cryptoApi.getRandomValues(bytes);
+  const token=Array.from(bytes,value=>value.toString(16).padStart(2,'0')).join('');
+  return `web-${token}`;
+}
+function persistPendingIdempotency(){
+  if(!idempotencyStorageAvailable){return;}
+  try{
+    if(pendingIdempotency.size){sessionStorage.setItem(PENDING_IDEMPOTENCY_STORAGE_KEY,JSON.stringify([...pendingIdempotency.entries()].slice(-100)));}
+    else{sessionStorage.removeItem(PENDING_IDEMPOTENCY_STORAGE_KEY);}
+  }catch(error){reportIdempotencyStorageFailure(error);}
+}
+function restorePendingIdempotency(){
+  if(!idempotencyStorageAvailable){return;}
+  try{
+    const saved=JSON.parse(sessionStorage.getItem(PENDING_IDEMPOTENCY_STORAGE_KEY)||'[]');
+    if(!Array.isArray(saved)){return;}
+    for(const entry of saved.slice(0,100)){
+      if(Array.isArray(entry)&&entry.length===2&&typeof entry[0]==='string'&&entry[0].length<=4096
+        &&typeof entry[1]==='string'&&/^[a-zA-Z0-9._:-]{8,120}$/.test(entry[1])){pendingIdempotency.set(entry[0],entry[1]);}
+    }
+  }catch(error){reportIdempotencyStorageFailure(error);}
+}
+restorePendingIdempotency();
+function clearPendingIdempotency(){
+  pendingIdempotency.clear();
+  if(!idempotencyStorageAvailable){return;}
+  try{sessionStorage.removeItem(PENDING_IDEMPOTENCY_STORAGE_KEY);}
+  catch(error){reportIdempotencyStorageFailure(error);}
+}
 async function api(path,options={}){
   const {idempotent,...init}=options;
   const headers={'Content-Type':'application/json',...(init.headers||{})};
   let signature=null;
   if(idempotent){
     signature=`${init.method||'GET'} ${path} ${init.body||''}`;
-    if(!pendingIdempotency.has(signature)){pendingIdempotency.set(signature,newIdempotencyKey());}
+    if(!pendingIdempotency.has(signature)){pendingIdempotency.set(signature,newIdempotencyKey());persistPendingIdempotency();}
     headers['Idempotency-Key']=pendingIdempotency.get(signature);
   }
   let res;
@@ -136,13 +180,13 @@ async function api(path,options={}){
     if(res.status===401&&SESSION_ENDED.has(error.code)){sessionEnded();}
     throw error;
   }
-  if(signature){pendingIdempotency.delete(signature);}
+  if(signature){pendingIdempotency.delete(signature);persistPendingIdempotency();}
   return data;
 }
 function sessionEnded(){
   const wasSignedIn=Boolean(state.user);
   state.user=null;state.empire=null;state.wallet=null;state.planetId=null;
-  pendingIdempotency.clear();
+  clearPendingIdempotency();
   showAuth();
   if(wasSignedIn){toast(t('auth.sessionEnded','Your session has ended. Please sign in again.'),true);}
 }
