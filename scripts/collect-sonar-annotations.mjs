@@ -51,7 +51,11 @@ export async function collectSonarAnnotations({ env = process.env, fetchImpl = f
     }
 
     const annotations = [];
-    const firstPageUrl = new URL(check.annotations_url);
+    // GitHub's check-runs response does not consistently include annotations_url;
+    // construct the documented endpoint from the repository and check-run ID.
+    const annotationsEndpoint = check.annotations_url
+      || `https://api.github.com/repos/${owner}/${name}/check-runs/${check.id}/annotations`;
+    const firstPageUrl = new URL(annotationsEndpoint);
     firstPageUrl.searchParams.set('per_page', '100');
     firstPageUrl.searchParams.set('page', '1');
     let nextUrl = firstPageUrl.toString();
@@ -71,7 +75,7 @@ export async function collectSonarAnnotations({ env = process.env, fetchImpl = f
         raw_details: item.raw_details || null
       })));
       pageCount += 1;
-      const link = responseLink(check.annotations_url, pageCount, page.length);
+      const link = responseLink(annotationsEndpoint, pageCount, page.length);
       nextUrl = link;
     }
 
